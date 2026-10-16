@@ -22,11 +22,23 @@ class NotesSheet extends StatelessWidget {
     this.openModule,
     this.fromVrs = '',
     this.onOpenModule,
+    this.panelLoader,
+    this.metaLoader,
   });
 
   final List<({int verse, NoteSpanDoc note})> notes;
   final int? selectedVerse;
   final ScrollController controller;
+
+  /// Ленивая выборка второго яруса ссылок (`xrefs-consensus-plus`):
+  /// `Future<List<PanelRef>>` для всей открытой главы, фильтрация по
+  /// стиху — в `_PanelRefs`. null — панельного слоя нет.
+  final Future<List<PanelRef>> Function()? panelLoader;
+
+  /// Ленивая выборка `xrefs_meta` главы (типы связей консенсусного
+  /// слоя) — включает фильтр чипов у слойных x-записей; null — слой
+  /// старый/нет.
+  final Future<List<XrefMeta>> Function()? metaLoader;
 
   /// Модуль открытой главы — источник текстов параллельных мест
   /// по умолчанию; задан → у записи выбранного стиха раскрываются
@@ -186,18 +198,28 @@ class NotesSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
-                      TextSpan(
-                        children: _noteSpans(
-                          _noteText(n),
-                          p,
-                          onRef,
-                          scale: n.kind == 'x'
-                              ? settings.xrefScale
-                              : settings.footScale,
+                    if (n.kind == 'x' &&
+                        n.attrs.contains('src="layer"') &&
+                        metaLoader != null)
+                      _LayerXrefs(
+                        loader: metaLoader!,
+                        verse: notes[i].verse,
+                        onRef: onRef,
+                        fallback: n.text,
+                      )
+                    else
+                      Text.rich(
+                        TextSpan(
+                          children: _noteSpans(
+                            _noteText(n),
+                            p,
+                            onRef,
+                            scale: n.kind == 'x'
+                                ? settings.xrefScale
+                                : settings.footScale,
+                          ),
                         ),
                       ),
-                    ),
                     if (sel && n.kind == 'x' && openModule != null)
                       _XrefTexts(
                         future: _noteTexts(
@@ -207,6 +229,22 @@ class NotesSheet extends StatelessWidget {
                         ),
                         onRef: onRef,
                         onOpenModule: onOpenModule,
+                      ),
+                    if (sel && n.kind == 'x' && panelLoader != null)
+                      _PanelRefs(
+                        loader: panelLoader!,
+                        verse: notes[i].verse,
+                        onRef: onRef,
+                      ),
+                    if (sel &&
+                        n.kind == 'x' &&
+                        n.attrs.contains('src="layer"') &&
+                        metaLoader != null)
+                      _LayerXrefs(
+                        loader: metaLoader!,
+                        verse: notes[i].verse,
+                        onRef: onRef,
+                        fallback: n.text,
                       ),
                   ],
                 ),
@@ -316,6 +354,8 @@ void showNoteCard(
   String fromVrs = '',
   void Function(Ref, String moduleId)? onOpenModule,
   VoidCallback? onShowAll,
+  Future<List<PanelRef>> Function()? panelLoader,
+  Future<List<XrefMeta>> Function()? metaLoader,
 }) {
   showModalBottomSheet(
     context: context,
@@ -325,6 +365,8 @@ void showNoteCard(
       verse: verse,
       openModule: openModule,
       fromVrs: fromVrs,
+      panelLoader: panelLoader,
+      metaLoader: metaLoader,
       onOpenModule: (r, mid) {
         Navigator.of(ctx).pop();
         onOpenModule!(r, mid);
@@ -355,6 +397,8 @@ class _NoteCard extends StatefulWidget {
   final String fromVrs;
   final void Function(Ref, String moduleId)? onOpenModule;
   final VoidCallback? onShowAll;
+  final Future<List<PanelRef>> Function()? panelLoader;
+  final Future<List<XrefMeta>> Function()? metaLoader;
   const _NoteCard({
     required this.note,
     required this.verse,
@@ -363,6 +407,8 @@ class _NoteCard extends StatefulWidget {
     this.fromVrs = '',
     this.onOpenModule,
     this.onShowAll,
+    this.panelLoader,
+    this.metaLoader,
   });
 
   @override
@@ -601,18 +647,34 @@ class _NoteCardState extends State<_NoteCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text.rich(
-                        TextSpan(
-                          children: _noteSpans(
-                            _noteText(note),
-                            p,
-                            widget.onRef,
-                            scale: note.kind == 'x'
-                                ? settings.xrefScale
-                                : settings.footScale,
+                      if (note.kind == 'x' &&
+                          note.attrs.contains('src="layer"') &&
+                          widget.metaLoader != null)
+                        _LayerXrefs(
+                          loader: widget.metaLoader!,
+                          verse: widget.verse,
+                          onRef: widget.onRef,
+                          fallback: note.text,
+                        )
+                      else
+                        Text.rich(
+                          TextSpan(
+                            children: _noteSpans(
+                              _noteText(note),
+                              p,
+                              widget.onRef,
+                              scale: note.kind == 'x'
+                                  ? settings.xrefScale
+                                  : settings.footScale,
+                            ),
                           ),
                         ),
-                      ),
+                      if (note.kind == 'x' && widget.panelLoader != null)
+                        _PanelRefs(
+                          loader: widget.panelLoader!,
+                          verse: widget.verse,
+                          onRef: widget.onRef,
+                        ),
                       FutureBuilder(
                         future: _texts,
                         builder: (context, snap) {
@@ -758,3 +820,200 @@ List<InlineSpan> _noteSpans(
 
 TextStyle _noteStyle(Palette p, [double scale = 1]) =>
     TextStyle(fontSize: 15 * scale, color: p.ink, height: 1.45);
+
+/// Раскрываемая строка второго яруса параллельных мест
+/// (`xrefs-consensus-plus`, ADR 0023): ссылки слабого ранга
+/// (односемейные тематические и им. рёбра) по требованию — слой
+/// ленивый, файл читается только при первом тапе.
+class _PanelRefs extends StatefulWidget {
+  const _PanelRefs({
+    required this.loader,
+    required this.verse,
+    required this.onRef,
+  });
+
+  /// Выборка панельных ссылок всей главы (из результата берём стих).
+  final Future<List<PanelRef>> Function() loader;
+  final int verse;
+  final void Function(Ref) onRef;
+
+  @override
+  State<_PanelRefs> createState() => _PanelRefsState();
+}
+
+class _PanelRefsState extends State<_PanelRefs> {
+  bool _open = false;
+  Future<List<PanelRef>>? _fut;
+
+  void _toggle() {
+    _fut ??= widget.loader();
+    setState(() => _open = !_open);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    if (!_open) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: _toggle,
+          icon: Icon(Icons.unfold_more, size: 15, color: p.muted),
+          label: Text(
+            tr('Ещё ссылки', 'More references'),
+            style: TextStyle(fontSize: 12, color: p.muted),
+          ),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            minimumSize: const Size(0, 28),
+          ),
+        ),
+      );
+    }
+    return FutureBuilder<List<PanelRef>>(
+      future: _fut,
+      builder: (context, snap) {
+        if (!snap.hasData) {
+          return Padding(
+            padding: const EdgeInsets.all(8),
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
+            ),
+          );
+        }
+        final mine = snap.data!.where((r) => r.verse == widget.verse).toList();
+        if (mine.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              tr('Дополнительных ссылок нет', 'No additional references'),
+              style: TextStyle(
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+                color: p.muted,
+              ),
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Divider(height: 14, color: p.edge),
+            for (final r in mine)
+              Text.rich(
+                TextSpan(
+                  children: _noteSpans(
+                    localizeRefs(r.refs, bookShort),
+                    p,
+                    widget.onRef,
+                    scale: settings.xrefScale,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Тело слойной x-записи (`src="layer"`) с фильтрацией по типу связи:
+/// чипы kinds из `xrefs_meta` + цели стиха (кликабельны). Старый слой
+/// без метаданных — фолбэк на сырой текст записи.
+class _LayerXrefs extends StatefulWidget {
+  const _LayerXrefs({
+    required this.loader,
+    required this.verse,
+    required this.onRef,
+    required this.fallback,
+  });
+
+  /// Выборка meta-целей главы (берём стих [verse]).
+  final Future<List<XrefMeta>> Function() loader;
+  final int verse;
+  final void Function(Ref) onRef;
+  final String fallback;
+
+  @override
+  State<_LayerXrefs> createState() => _LayerXrefsState();
+}
+
+class _LayerXrefsState extends State<_LayerXrefs> {
+  late final Future<List<XrefMeta>> _fut = widget.loader();
+  final Set<String> _on = {};
+
+  String _kindLabel(String k) => switch (k) {
+    'quote' => tr('цитата', 'quote'),
+    'para' => tr('параллель', 'parallel'),
+    'verbal' => tr('словесная', 'verbal'),
+    'historical' => tr('имя/история', 'name/history'),
+    'thematic' => tr('тема', 'theme'),
+    'prophecy' => tr('пророчество', 'prophecy'),
+    'typology' => tr('типология', 'typology'),
+    'contrast' => tr('контраст', 'contrast'),
+    _ => k,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return FutureBuilder<List<XrefMeta>>(
+      future: _fut,
+      builder: (context, snap) {
+        final all = (snap.data ?? const <XrefMeta>[])
+            .where((x) => x.verse == widget.verse)
+            .toList();
+        if (!snap.hasData || all.isEmpty) {
+          return Text.rich(
+            TextSpan(
+              children: _noteSpans(
+                localizeRefs(widget.fallback, bookShort),
+                p,
+                widget.onRef,
+                scale: settings.xrefScale,
+              ),
+            ),
+          );
+        }
+        final kinds = <String>{for (final x in all) ...x.kinds}.toList();
+        final shown = _on.isEmpty
+            ? all
+            : all.where((x) => x.kinds.any(_on.contains)).toList();
+        final text = shown.map((x) => x.label).join('; ');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 4,
+              runSpacing: 0,
+              children: [
+                for (final k in kinds)
+                  FilterChip(
+                    label: Text(_kindLabel(k)),
+                    selected: _on.contains(k),
+                    onSelected: (v) =>
+                        setState(() => v ? _on.add(k) : _on.remove(k)),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: const TextStyle(fontSize: 11),
+                    padding: EdgeInsets.zero,
+                  ),
+              ],
+            ),
+            Text.rich(
+              TextSpan(
+                children: _noteSpans(
+                  localizeRefs(text, bookShort),
+                  p,
+                  widget.onRef,
+                  scale: settings.xrefScale,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

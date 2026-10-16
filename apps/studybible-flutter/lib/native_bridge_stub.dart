@@ -6,6 +6,7 @@ library;
 
 import 'models.dart';
 import 'native_bridge.dart';
+import 'refs.dart';
 
 /// Каталог данных — в среде без файловой системы нет.
 String dataDir() => '';
@@ -36,6 +37,25 @@ Future<void> bridgeSettingsSave(String json) async {
 
 /// Общий слой параллельных (ADR 0023) — в стабе нет.
 Future<void> bridgeSetXrefLayer(bool enabled) async {}
+
+/// Второй ярус ссылок — в стабе нет.
+Future<void> bridgeSetXrefPanel(bool enabled) async {}
+
+/// Метаданные типов связей — в стабе пусто.
+Future<List<XrefMeta>> bridgeXrefsMeta(
+  String path,
+  String book,
+  int chapter,
+) async =>
+    const [];
+
+/// Панельные ссылки главы — в стабе пусто.
+Future<List<PanelRef>> bridgeXrefsPanel(
+  String path,
+  String book,
+  int chapter,
+) async =>
+    const [];
 
 /// Прогресс — на web только в памяти.
 Future<String?> bridgeProgressLoad() => Future.value(null);

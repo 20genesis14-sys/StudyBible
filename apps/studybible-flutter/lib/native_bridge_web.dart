@@ -21,9 +21,11 @@ import 'package:sqlite3/wasm.dart';
 import 'package:typed_data/typed_buffers.dart';
 import 'package:web/web.dart' as web;
 
+import 'data.dart' show bookShort;
 import 'frag.dart';
 import 'models.dart';
 import 'native_bridge.dart';
+import 'refs.dart';
 import 'search_norm.dart'
     show ftsQuery, normForIndex, normVersion, parseSearchQuery, scanMatch;
 
@@ -450,12 +452,90 @@ List<_PackedSpan> _decodeSpans(Uint8List blob) {
 // ---------- общий слой параллельных (ADR 0023) ----------
 
 /// Настройка `settings.externalXrefs`: модули без своих `x`-спанов
-/// получают ссылки `modules/openbible-xrefs.sb`.
+/// получают ссылки `modules/xrefs-consensus.sb` (фолбэк — старый
+/// `openbible-xrefs.sb`).
 bool _xrefLayerOn = true;
 
 /// Включить/выключить общий слой параллельных мест.
 Future<void> bridgeSetXrefLayer(bool enabled) async {
   _xrefLayerOn = enabled;
+}
+
+/// Открытая база слойного файла по приоритету имён.
+CommonDatabase? _layerDb(List<String> ids) {
+  for (final id in ids) {
+    final db = _dbs['modules/$id.sb'];
+    if (db != null) return db;
+  }
+  return null;
+}
+
+/// Цели слоя с типами связи (web): `xrefs_meta` из `xrefs-consensus`;
+/// конверсии версификаций на web нет — координаты как в слое.
+Future<List<XrefMeta>> bridgeXrefsMeta(
+  String path,
+  String book,
+  int chapter,
+) async {
+  final layer = _layerDb(const ['xrefs-consensus', 'openbible-xrefs']);
+  if (layer == null) return const [];
+  try {
+    final br = layer.select('SELECT book_id FROM books WHERE code=?', [book]);
+    if (br.isEmpty) return const [];
+    final rows = layer.select(
+      'SELECT verse, meta FROM xrefs_meta WHERE book_id=? AND chapter=?',
+      [br.first['book_id'], chapter],
+    );
+    final out = <XrefMeta>[];
+    for (final r in rows) {
+      final arr = jsonDecode(r['meta'] as String) as List;
+      for (final it in arr) {
+        final tb = it['tb'] as String;
+        final seg = (it['s'] ?? 0) as int;
+        var label = '${bookShort(tb)} ${it['tc']}:${it['tv']}';
+        if (seg > 0) label += String.fromCharCode(96 + seg);
+        out.add(XrefMeta(
+          r['verse'] as int,
+          label,
+          [for (final k in (it['k'] as List? ?? const [])) '$k'],
+          (it['v'] ?? 0) as int,
+        ));
+      }
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Второй ярус (`xrefs-consensus-plus`) на web: та же ленивая модель —
+/// `bridgeXrefsPanel` читает файл, если он есть в `_dbs`.
+Future<void> bridgeSetXrefPanel(bool enabled) async {}
+
+/// Панельные ссылки главы (web: без конверсии версификаций — см.
+/// комментарий у `_injectLayerXrefs`); пусто — файла нет.
+Future<List<PanelRef>> bridgeXrefsPanel(
+  String path,
+  String book,
+  int chapter,
+) async {
+  final layer = _layerDb(const ['xrefs-consensus-plus']);
+  if (layer == null) return const [];
+  try {
+    final br = layer.select('SELECT book_id FROM books WHERE code=?', [book]);
+    if (br.isEmpty) return const [];
+    final rows = layer.select(
+      "SELECT verse, text FROM spans WHERE book_id=? AND chapter=? "
+      "AND kind='x' AND verse IS NOT NULL ORDER BY seq",
+      [br.first['book_id'], chapter],
+    );
+    return [
+      for (final r in rows)
+        PanelRef(r['verse'] as int, r['text'] as String)
+    ];
+  } catch (_) {
+    return const [];
+  }
 }
 
 /// Координаты слоя — eng; на web конверсии версификаций нет (в io —
@@ -468,7 +548,7 @@ void _injectLayerXrefs(
   int chapter,
 ) {
   try {
-    final layer = _dbs['modules/openbible-xrefs.sb'];
+    final layer = _layerDb(const ['xrefs-consensus', 'openbible-xrefs']);
     if (layer == null) return;
     final br = layer.select('SELECT book_id FROM books WHERE code=?', [book]);
     if (br.isEmpty) return;

@@ -20,6 +20,7 @@ import 'package:path_provider/path_provider.dart';
 import 'frag.dart';
 import 'models.dart';
 import 'native_bridge.dart';
+import 'refs.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/rust/api/module.dart' as api_module;
 import 'src/rust/api/userdata.dart' as api_userdata;
@@ -59,7 +60,10 @@ Future<void> _initImpl() async {
 /// 10.10.2026 — + `openbible-xrefs`: общий слой параллельных мест
 /// (ADR 0023), сидируется так же, но это `kind="layer"`, в списках
 /// переводов не показывается.
-const _bundledModules = ['russyn', 'eng-kjv2006', 'openbible-xrefs'];
+/// 16.10.2026 — слой заменён консенсусным `xrefs-consensus`
+/// (семейный скоринг по 18 источникам, ~199k целей); `openbible-xrefs`
+/// остаётся фолбэком в `bridgeSetXrefLayer` для старых установок.
+const _bundledModules = ['russyn', 'eng-kjv2006', 'xrefs-consensus'];
 
 /// Скопировать встроенные .sbz в каталог данных при первом запуске:
 /// пропускаем модуль, если уже есть .sb или .sbz — импортированные
@@ -197,23 +201,67 @@ Future<T?> _guard<T>(String what, Future<T?> Function() f) async {
   }
 }
 
-/// Общий слой параллельных мест (ADR 0023): файл `openbible-xrefs`
-/// в каталоге модулей. Мост подмешивает его ссылки модулям без
-/// собственных `x`-спанов; настройка — `settings.externalXrefs`.
-Future<void> bridgeSetXrefLayer(bool enabled) => _guard('xrefLayer', () async {
-  var path = '';
-  if (enabled) {
-    final dir = _modulesDir();
+/// Найти слойный файл в каталоге модулей: первый существующий
+/// `id.sbz`/`.sb` из [ids]; '' — ничего нет.
+String _findLayerFile(List<String> ids) {
+  final dir = _modulesDir();
+  for (final id in ids) {
     for (final ext in ['sbz', 'sb']) {
-      final f = File('$dir${Platform.pathSeparator}openbible-xrefs.$ext');
-      if (f.existsSync()) {
-        path = f.path;
-        break;
-      }
+      final f = File('$dir${Platform.pathSeparator}$id.$ext');
+      if (f.existsSync()) return f.path;
     }
   }
+  return '';
+}
+
+/// Общий слой параллельных мест (ADR 0023): файл `xrefs-consensus`
+/// в каталоге модулей (фолбэк — старый `openbible-xrefs`). Мост
+/// подмешивает его ссылки модулям без собственных `x`-спанов;
+/// настройка — `settings.externalXrefs`.
+Future<void> bridgeSetXrefLayer(bool enabled) => _guard('xrefLayer', () async {
+  final path = enabled
+      ? _findLayerFile(const ['xrefs-consensus', 'openbible-xrefs'])
+      : '';
   await api_module.xrefLayerSet(path: path);
 }).then((_) {});
+
+/// Второй ярус ссылок (`xrefs-consensus-plus`, «показать ещё»):
+/// не подмешивается в главу — читается лениво через
+/// [bridgeXrefsPanel]. Файл необязателен: нет — панель пуста.
+Future<void> bridgeSetXrefPanel(bool enabled) => _guard('xrefPanel', () async {
+  final path = enabled ? _findLayerFile(const ['xrefs-consensus-plus']) : '';
+  await api_module.xrefPanelSet(path: path);
+}).then((_) {});
+
+/// Цели консенсусного слоя главы с типами связи (`xrefs_meta`):
+/// метки уже в версификации модуля, в OSIS-профиле имён (клиент
+/// локализует `localizeRefs`). Для фильтров UI по типу связи.
+Future<List<XrefMeta>> bridgeXrefsMeta(
+  String path,
+  String book,
+  int chapter,
+) =>
+    _guard('xrefsMeta',
+            () => api_module.chapterXrefsMeta(
+                path: path, book: book, chapter: chapter))
+        .then((v) => [
+              for (final x in v ?? const <api_module.XrefMetaItem>[])
+                XrefMeta(x.verse.toInt(), x.label,
+                    [for (final k in x.kinds.split(',')) if (k.isNotEmpty) k],
+                    x.score.toInt())
+            ]);
+
+/// Панельные ссылки главы модуля [path] (версификация модуля).
+Future<List<PanelRef>> bridgeXrefsPanel(
+  String path,
+  String book,
+  int chapter,
+) =>
+    _guard('xrefsPanel',
+            () => api_module.chapterXrefsPanel(
+                path: path, book: book, chapter: chapter))
+        .then((v) =>
+            [for (final x in v ?? const []) PanelRef(x.verse.toInt(), x.refs)]);
 
 /// JSON-документ модуля формата export.rs (без глав).
 Future<String?> bridgeModuleDoc(String path) =>

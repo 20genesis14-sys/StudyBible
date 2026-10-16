@@ -673,6 +673,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
                                   openModule: _moduleId,
                                   fromVrs: _module?.versification ?? '',
                                   onOpenModule: _goToRefModule,
+                                  panelLoader: _panelLoader(_ch),
+                                  metaLoader: _metaLoader(_ch),
                                 ),
                               ),
                             ],

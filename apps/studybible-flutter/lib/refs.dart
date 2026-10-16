@@ -396,6 +396,27 @@ List<RefMatch> findRefs(String text) {
   return out;
 }
 
+/// Панельная ссылка второго яруса (`xrefs-consensus-plus`): стих главы
+/// в версификации модуля + отформатированные цели.
+class PanelRef {
+  const PanelRef(this.verse, this.refs);
+
+  final int verse;
+  final String refs;
+}
+
+/// Цель слойной ссылки с типами связи (`xrefs_meta`, ADR 0023):
+/// стих в версификации модуля, метка «Пс 22:16b», типы (quote, para,
+/// verbal, historical, thematic, …) и семейный балл ×100.
+class XrefMeta {
+  const XrefMeta(this.verse, this.label, this.kinds, this.score);
+
+  final int verse;
+  final String label;
+  final List<String> kinds;
+  final int score;
+}
+
 /// Переписать имена книг в ссылках [text] через [bookName]
 /// (код → «Лев»/«Lev» по языку интерфейса и раскладке названий);
 /// числа, диапазоны и пунктуация остаются как в оригинале.

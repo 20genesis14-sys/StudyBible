@@ -310,6 +310,8 @@ extension _ChapterRenderer on _ReadingScreenState {
             fromVrs: _module?.versification ?? '',
             onOpenModule: _goToRefModule,
             onShowAll: _openNotes,
+            panelLoader: _panelLoader(chCtx ?? _ch),
+            metaLoader: _metaLoader(chCtx ?? _ch),
           ),
           child: Padding(
             padding: const EdgeInsets.only(left: 4, right: 4, bottom: 10),
@@ -496,6 +498,25 @@ extension _ChapterRenderer on _ReadingScreenState {
 
   // ---------- сноски ----------
 
+  /// Ленивая выборка панельных ссылок главы (`xrefs-consensus-plus`,
+  /// ADR 0023): итог — `null`, если модуля нет на диске; Future одного
+  /// вызова запоминается, повторные тапы не дёргают мост.
+  Future<List<PanelRef>> Function()? _panelLoader(int ch) {
+    final path = modulePathOf(_moduleId);
+    if (path == null) return null;
+    Future<List<PanelRef>>? fut;
+    return () => fut ??= bridgeXrefsPanel(path, _code, ch);
+  }
+
+  /// Ленивая выборка `xrefs_meta` главы (типы связей консенсусного
+  /// xref-слоя — фильтры чипов у слойных записей).
+  Future<List<XrefMeta>> Function()? _metaLoader(int ch) {
+    final path = modulePathOf(_moduleId);
+    if (path == null) return null;
+    Future<List<XrefMeta>>? fut;
+    return () => fut ??= bridgeXrefsMeta(path, _code, ch);
+  }
+
   /// Сноски главы с привязкой к стиху, где стоит маркер.
   List<({int verse, NoteSpanDoc note})> _notesOf(ChapterDoc ch) {
     final cached = ch.notesCache;
@@ -560,6 +581,8 @@ extension _ChapterRenderer on _ReadingScreenState {
             openModule: _moduleId,
             fromVrs: _module?.versification ?? '',
             onOpenModule: _goToRefModule,
+            panelLoader: _panelLoader(_ch),
+            metaLoader: _metaLoader(_ch),
           ),
         ),
       );
