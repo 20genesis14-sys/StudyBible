@@ -52,6 +52,159 @@ fn xref_layer_path() -> Option<PathBuf> {
     XREF_LAYER.lock().ok()?.clone()
 }
 
+/// Второй ярус параллельных мест (`xrefs-consensus-plus`): слабые
+/// рёбра за «показать ещё». Не подмешивается в главу автоматически —
+/// читается лениво через `chapter_xrefs_panel`.
+static XREF_PANEL: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| Mutex::new(None));
+
+/// Задать/убрать панельный слой ссылок (`path` пуст — отключён).
+pub fn xref_panel_set(path: String) {
+    let mut g = XREF_PANEL.lock().unwrap_or_else(|e| e.into_inner());
+    *g = (!path.is_empty()).then_some(PathBuf::from(path));
+}
+
+/// Ссылка панели «показать ещё»: стих главы (версификация модуля)
+/// + отформатированные цели ("Ps 22:16b; …").
+pub struct PanelXref {
+    pub verse: i64,
+    pub refs: String,
+}
+
+/// Панельные ссылки главы модуля: только если у модуля нет своих
+/// `x`-спанов и задан `XREF_PANEL`; координаты целей конвертируются
+/// в версификацию модуля (см. `inject_layer_xrefs`).
+pub fn chapter_xrefs_panel(path: String, book: String, chapter: i64) -> Result<Vec<PanelXref>> {
+    let m = open_cached(Path::new(&path))?;
+    let m = lock_module(&m)?;
+    if m.has_xrefs() {
+        return Ok(vec![]);
+    }
+    let Some(lp) = XREF_PANEL.lock().ok().and_then(|g| g.clone()) else {
+        return Ok(vec![]);
+    };
+    let layer = open_cached(&lp)?;
+    let layer = lock_module(&layer)?;
+    let code = BookCode::new(&book).ok_or_else(|| anyhow!("код книги {book}"))?;
+    let number = u16::try_from(chapter).map_err(|_| anyhow!("глава {chapter}"))?;
+    let Some(eng) = Versification::builtin("eng") else {
+        return Ok(vec![]);
+    };
+    let Some(dst) = Versification::builtin(&m.meta().versification) else {
+        return Ok(vec![]);
+    };
+    let cat = studybible_core::BookCatalog::builtin();
+    let mut by_verse: BTreeMap<u16, Vec<String>> = BTreeMap::new();
+    if layer.has_xref_targets() {
+        for t in layer.xref_targets(code, number)? {
+            for mk in eng.convert(dst, VerseKey::new(code, number, t.verse)) {
+                if mk.book != code || mk.chapter != number {
+                    continue;
+                }
+                let vs = by_verse.entry(mk.verse).or_default();
+                for l in xref_target_labels(eng, dst, cat, &t) {
+                    if !vs.contains(&l) {
+                        vs.push(l);
+                    }
+                }
+            }
+        }
+    } else {
+        for (v, text) in layer.xrefs(code, number)? {
+            for mk in eng.convert(dst, VerseKey::new(code, number, v)) {
+                if mk.book == code && mk.chapter == number {
+                    by_verse.entry(mk.verse).or_default().push(text.clone());
+                }
+            }
+        }
+    }
+    Ok(by_verse
+        .into_iter()
+        .map(|(v, refs)| PanelXref {
+            verse: v as i64,
+            refs: refs.join("; "),
+        })
+        .collect())
+}
+
+/// Цель ссылки с типами связи (метаданные `xrefs_meta` консенсусного
+/// слоя): метка в версификации модуля, `kinds` — csv (quote,para,
+/// verbal,historical,thematic,…), `score` — семейный балл ×100.
+pub struct XrefMetaItem {
+    pub verse: i64,
+    pub label: String,
+    pub kinds: String,
+    pub score: i64,
+}
+
+/// Цели общего xref-слоя главы с типами связей — для фильтров UI
+/// («только цитаты», «без слабых»). Метки — как в `inject_layer_xrefs`
+/// (eng -> версификация модуля); модулям с собственными `x`-спанами
+/// слой не подмешивается — пусто.
+pub fn chapter_xrefs_meta(path: String, book: String, chapter: i64) -> Result<Vec<XrefMetaItem>> {
+    let m = open_cached(Path::new(&path))?;
+    let m = lock_module(&m)?;
+    if m.has_xrefs() {
+        return Ok(vec![]);
+    }
+    let Some(lp) = xref_layer_path() else {
+        return Ok(vec![]);
+    };
+    let layer = open_cached(&lp)?;
+    let layer = lock_module(&layer)?;
+    let code = BookCode::new(&book).ok_or_else(|| anyhow!("код книги {book}"))?;
+    let number = u16::try_from(chapter).map_err(|_| anyhow!("глава {chapter}"))?;
+    let (Some(eng), Some(dst)) = (
+        Versification::builtin("eng"),
+        Versification::builtin(&m.meta().versification),
+    ) else {
+        return Ok(vec![]);
+    };
+    let cat = studybible_core::BookCatalog::builtin();
+    let mut out: Vec<XrefMetaItem> = vec![];
+    for (v, js) in layer.xref_meta(code, number)? {
+        // Источник — стих слоя (eng): конвертируем в версификацию модуля.
+        for mk in eng.convert(dst, VerseKey::new(code, number, v)) {
+            if mk.book != code || mk.chapter != number {
+                continue;
+            }
+            let Ok(items) = serde_json::from_str::<Value>(&js) else {
+                continue;
+            };
+            let Some(arr) = items.as_array() else {
+                continue;
+            };
+            for it in arr {
+                let Some(tb) = it["tb"].as_str().and_then(BookCode::new) else {
+                    continue;
+                };
+                let tc = it["tc"].as_u64().unwrap_or(0) as u16;
+                let tv = it["tv"].as_u64().unwrap_or(0) as u16;
+                let seg = it["s"].as_u64().unwrap_or(0) as u8;
+                let kinds = it["k"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .unwrap_or_default();
+                let score = it["v"].as_i64().unwrap_or(0);
+                for tk in eng.convert(dst, VerseKey::with_segment(tb, tc, tv, seg)) {
+                    let label = fmt_ref_key(cat, tk);
+                    out.push(XrefMetaItem {
+                        verse: mk.verse as i64,
+                        label,
+                        kinds: kinds.clone(),
+                        score,
+                    });
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Модуль из кэша соединений; при первом обращении — обычное открытие.
 /// Блокировка модуля сериализует запросы к нему (запросы короткие).
 pub(crate) fn open_cached(path: &Path) -> Result<Arc<Mutex<Module>>> {
@@ -573,22 +726,40 @@ fn inject_layer_xrefs(
     chapter: u16,
     to_vrs: &str,
 ) -> Result<()> {
-    let rows = layer.xrefs(book, chapter)?;
-    if rows.is_empty() {
-        return Ok(());
-    }
     let Some(eng) = Versification::builtin("eng") else {
         return Ok(());
     };
     let Some(dst) = Versification::builtin(to_vrs) else {
         return Ok(());
     };
-    // Ссылки по стиху версификации модуля.
+    let cat = studybible_core::BookCatalog::builtin();
+    // Ссылки по стиху версификации модуля. Структурные цели
+    // (`xrefs_pack`) предпочтительнее текста: координаты конвертируются
+    // eng -> версификация модуля (Пс 9:38 -> Пс 10:5, Mal 4 -> Mal 3:19+),
+    // имя книги остаётся OSIS-профилем — его локализует клиент
+    // (`localizeRefs`). Текстовые `xrefs` — фолбэк для старых слоёв.
     let mut by_verse: BTreeMap<u16, Vec<String>> = BTreeMap::new();
-    for (v, text) in rows {
-        for mk in eng.convert(dst, VerseKey::new(book, chapter, v)) {
-            if mk.book == book && mk.chapter == chapter {
-                by_verse.entry(mk.verse).or_default().push(text.clone());
+    if layer.has_xref_targets() {
+        for t in layer.xref_targets(book, chapter)? {
+            for mk in eng.convert(dst, VerseKey::new(book, chapter, t.verse)) {
+                if mk.book != book || mk.chapter != chapter {
+                    continue;
+                }
+                let labels = xref_target_labels(eng, dst, cat, &t);
+                let vs = by_verse.entry(mk.verse).or_default();
+                for l in labels {
+                    if !vs.contains(&l) {
+                        vs.push(l);
+                    }
+                }
+            }
+        }
+    } else {
+        for (v, text) in layer.xrefs(book, chapter)? {
+            for mk in eng.convert(dst, VerseKey::new(book, chapter, v)) {
+                if mk.book == book && mk.chapter == chapter {
+                    by_verse.entry(mk.verse).or_default().push(text.clone());
+                }
             }
         }
     }
@@ -596,6 +767,47 @@ fn inject_layer_xrefs(
         inject_verse_note(ch, v, &texts.join("; "));
     }
     Ok(())
+}
+
+/// Метка одиночной точки: `Ps 22:16b` (имя — профиль English,
+/// дальше локализует клиент `localizeRefs`).
+fn fmt_ref_key(cat: &studybible_core::BookCatalog, k: VerseKey) -> String {
+    let abbr = cat
+        .by_code(k.book)
+        .map(|x| x.abbr(studybible_core::NameProfile::English))
+        .unwrap_or("");
+    let mut a = format!("{abbr} {}:{}", k.chapter, k.verse);
+    if k.segment > 0 {
+        a.push((b'a' + k.segment - 1) as char);
+    }
+    a
+}
+
+/// Текст ссылки на цель в версификации модуля: `Ps 22:16b`,
+/// `Mal 4:1-2`, `Ps 2:7 – Acts 13:33` (диапазон через дефис в главе,
+/// через " – " между книгами). Конвертация eng -> `dst` может дать
+/// несколько ключей (стих разбит) — метка строится на каждый.
+fn xref_target_labels(
+    eng: &Versification,
+    dst: &Versification,
+    cat: &studybible_core::BookCatalog,
+    t: &studybible_store::XrefTarget,
+) -> Vec<String> {
+    let end_keys: Vec<VerseKey> = t.end.map(|e| eng.convert(dst, e)).unwrap_or_default();
+    eng.convert(dst, t.to)
+        .into_iter()
+        .map(|tk| {
+            let mut a = fmt_ref_key(cat, tk);
+            if let Some(ek) = end_keys.last() {
+                if ek.book == tk.book && ek.chapter == tk.chapter {
+                    a.push_str(&format!("-{}", ek.verse));
+                } else {
+                    a.push_str(&format!(" \u{2013} {}", fmt_ref_key(cat, *ek)));
+                }
+            }
+            a
+        })
+        .collect()
 }
 
 /// Наложить записи `links` слоя Стронга (`{id}-strongs.sb`) на текстовые
@@ -1918,6 +2130,8 @@ mod tests {
         w.add_xref(gen_, 1, 2, 1, "2Cor 4:6").unwrap();
         let psa = BookCode::new("PSA").unwrap();
         let jhn = BookCode::new("JHN").unwrap();
+        let mal = BookCode::new("MAL").unwrap();
+        let cor2 = BookCode::new("2CO").unwrap();
         w.add_xref_targets(
             gen_,
             1,
@@ -1925,7 +2139,18 @@ mod tests {
             &[
                 (VerseKey::new(psa, 33, 6), VerseKey::new(psa, 33, 6), 100),
                 (VerseKey::new(jhn, 1, 1), VerseKey::new(jhn, 1, 3), 90),
+                // eng-координата с известным сдвигом в rsc (Мал 4 -> 3:19+).
+                (VerseKey::new(mal, 4, 1), VerseKey::new(mal, 4, 1), 80),
             ],
+        )
+        .unwrap();
+        // Стих 2: текстовый xref есть, а структурного нет — при наличии
+        // таблицы xref_targets она авторитетна, текст теньюется.
+        w.add_xref_targets(
+            gen_,
+            1,
+            2,
+            &[(VerseKey::new(cor2, 4, 6), VerseKey::new(cor2, 4, 6), 70)],
         )
         .unwrap();
         w.finish().unwrap();
@@ -1950,7 +2175,9 @@ mod tests {
             .unwrap();
         assert!(matches!(spans[v2 - 1], Span::Note { kind: 'x', .. }));
         if let Span::Note { text, attrs, .. } = &spans[v2 - 1] {
-            assert_eq!(text, "Ps 33:6; John 1:1");
+            // Структурные цели: Ps 33:6 eng -> Ps 32:6 rsc (сдвиг
+            // нумерации псалмов МТ/LXX); Mal 4:1 в rsc остаётся 4:1.
+            assert_eq!(text, "Ps 32:6; John 1:1-3; Mal 4:1");
             assert_eq!(attrs, "src=\"layer\"");
         }
         let v3 = spans
@@ -1958,6 +2185,9 @@ mod tests {
             .position(|s| matches!(s, Span::Verse(3)))
             .unwrap();
         assert!(matches!(spans[v3 - 1], Span::Note { kind: 'x', .. }));
+        if let Span::Note { text, .. } = &spans[v3 - 1] {
+            assert_eq!(text, "2Cor 4:6");
+        }
         // Стих 3 без ссылки — ничего не добавлено.
         assert!(!matches!(spans.last(), Some(Span::Note { .. })));
     }
@@ -1970,7 +2200,7 @@ mod tests {
         let t = layer
             .xref_targets(BookCode::new("GEN").unwrap(), 1)
             .unwrap();
-        assert_eq!(t.len(), 2);
+        assert_eq!(t.len(), 4);
         assert_eq!(t[0].verse, 1);
         assert_eq!(t[0].to.book.as_str(), "PSA");
         assert_eq!((t[0].to.chapter, t[0].to.verse), (33, 6));
@@ -1978,6 +2208,8 @@ mod tests {
         assert_eq!(t[0].votes, 100);
         assert_eq!(t[1].to.book.as_str(), "JHN");
         assert_eq!(t[1].end.unwrap().verse, 3);
+        assert_eq!(t[2].to.book.as_str(), "MAL");
+        assert_eq!((t[3].verse, t[3].to.book.as_str()), (2, "2CO"));
         // Стих без целей — пусто.
         assert!(
             layer

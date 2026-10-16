@@ -7,12 +7,43 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `block_info`, `block_json`, `extract_attr`, `find_aux_module`, `find_entity_for_card`, `find_lex_module`, `find_strongs_layer`, `handle_special_query`, `inject_layer_strongs`, `inject_layer_xrefs`, `inject_verse_note`, `is_service_strong`, `load_entity_json`, `lock_module`, `norm_eid_key`, `open_any`, `open_cached`, `pad_strong_4`, `parse_wid_book_ch`, `query_book_chronology`, `query_dict_glosses`, `query_entity_by_id`, `query_lex_and_entity`, `query_visual_aid`, `span_info`, `span_json`, `split_span_by_w1`, `strip_strong_attrs`, `strongs_layer_fits`, `strongs_layer_mismatch`, `xref_layer_path`
+// These functions are ignored because they are not marked as `pub`: `block_info`, `block_json`, `extract_attr`, `find_aux_module`, `find_entity_for_card`, `find_lex_module`, `find_strongs_layer`, `fmt_ref_key`, `handle_special_query`, `inject_layer_strongs`, `inject_layer_xrefs`, `inject_verse_note`, `is_service_strong`, `load_entity_json`, `lock_module`, `norm_eid_key`, `open_any`, `open_cached`, `pad_strong_4`, `parse_wid_book_ch`, `query_book_chronology`, `query_dict_glosses`, `query_entity_by_id`, `query_lex_and_entity`, `query_visual_aid`, `span_info`, `span_json`, `split_span_by_w1`, `strip_strong_attrs`, `strongs_layer_fits`, `strongs_layer_mismatch`, `xref_layer_path`, `xref_target_labels`
 
 /// Включить/выключить общий слой параллельных мест (ADR 0023):
 /// `path` — `.sb`/`.sbz` слоя; пустая строка — слой отключён.
 Future<void> xrefLayerSet({required String path}) =>
     RustLib.instance.api.crateApiModuleXrefLayerSet(path: path);
+
+/// Задать/убрать панельный слой ссылок (`path` пуст — отключён).
+Future<void> xrefPanelSet({required String path}) =>
+    RustLib.instance.api.crateApiModuleXrefPanelSet(path: path);
+
+/// Панельные ссылки главы модуля: только если у модуля нет своих
+/// `x`-спанов и задан `XREF_PANEL`; координаты целей конвертируются
+/// в версификацию модуля (см. `inject_layer_xrefs`).
+Future<List<PanelXref>> chapterXrefsPanel({
+  required String path,
+  required String book,
+  required PlatformInt64 chapter,
+}) => RustLib.instance.api.crateApiModuleChapterXrefsPanel(
+  path: path,
+  book: book,
+  chapter: chapter,
+);
+
+/// Цели общего xref-слоя главы с типами связей — для фильтров UI
+/// («только цитаты», «без слабых»). Метки — как в `inject_layer_xrefs`
+/// (eng -> версификация модуля); модулям с собственными `x`-спанами
+/// слой не подмешивается — пусто.
+Future<List<XrefMetaItem>> chapterXrefsMeta({
+  required String path,
+  required String book,
+  required PlatformInt64 chapter,
+}) => RustLib.instance.api.crateApiModuleChapterXrefsMeta(
+  path: path,
+  book: book,
+  chapter: chapter,
+);
 
 /// Сканировать каталог и вернуть модули .sb/.sbz, которые открываются.
 /// Битые и посторонние файлы пропускаются — они не должны ронять UI.
@@ -377,6 +408,26 @@ class ModuleInfo {
           path == other.path;
 }
 
+/// Ссылка панели «показать ещё»: стих главы (версификация модуля)
+/// + отформатированные цели ("Ps 22:16b; …").
+class PanelXref {
+  final PlatformInt64 verse;
+  final String refs;
+
+  const PanelXref({required this.verse, required this.refs});
+
+  @override
+  int get hashCode => verse.hashCode ^ refs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PanelXref &&
+          runtimeType == other.runtimeType &&
+          verse == other.verse &&
+          refs == other.refs;
+}
+
 /// Чтение варианта критического аппарата.
 class ReadingDocInfo {
   final String text;
@@ -523,4 +574,35 @@ class VerseCountInfo {
           runtimeType == other.runtimeType &&
           key == other.key &&
           count == other.count;
+}
+
+/// Цель ссылки с типами связи (метаданные `xrefs_meta` консенсусного
+/// слоя): метка в версификации модуля, `kinds` — csv (quote,para,
+/// verbal,historical,thematic,…), `score` — семейный балл ×100.
+class XrefMetaItem {
+  final PlatformInt64 verse;
+  final String label;
+  final String kinds;
+  final PlatformInt64 score;
+
+  const XrefMetaItem({
+    required this.verse,
+    required this.label,
+    required this.kinds,
+    required this.score,
+  });
+
+  @override
+  int get hashCode =>
+      verse.hashCode ^ label.hashCode ^ kinds.hashCode ^ score.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is XrefMetaItem &&
+          runtimeType == other.runtimeType &&
+          verse == other.verse &&
+          label == other.label &&
+          kinds == other.kinds &&
+          score == other.score;
 }
