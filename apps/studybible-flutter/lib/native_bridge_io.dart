@@ -148,14 +148,20 @@ String? _mobileDataDir;
 
 String _modulesDir() => '${dataDir()}${Platform.pathSeparator}modules';
 
+/// Тестовая БД — лениво, один раз на изолят.
+String? _testUserdataPath;
+
 /// Под flutter test (FLUTTER_TEST=true) пользовательская БД уходит
 /// во временный каталог — тесты не трогают реальный userdata.db.
+/// flutter test гоняет файлы в параллельных изолятах — каждому свой
+/// свежий userdata.db (Platform.script у всех одинаковый, поэтому
+/// просто уникальный каталог на изолят). Иначе записи соседнего файла
+/// или прошлого запуска ломают дедуп истории и дефолты настроек.
 String _userdataPath() {
   if (Platform.environment['FLUTTER_TEST'] == 'true') {
-    final d = Directory(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}studybible-test',
-    )..createSync(recursive: true);
-    return '${d.path}${Platform.pathSeparator}userdata.db';
+    return _testUserdataPath ??= '${Directory.systemTemp
+            .createTempSync('studybible-test-')
+            .path}${Platform.pathSeparator}userdata.db';
   }
   return '${dataDir()}${Platform.pathSeparator}userdata.db';
 }
