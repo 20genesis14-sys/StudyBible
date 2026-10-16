@@ -65,3 +65,4 @@ are written together with the test fixture of their stage.
 | [0026](adr/0026-word-annotation-layers.md) | Word-level annotation layers (`kind="layer"`, links schema) |
 | [0027](adr/0027-rusb-reseated-alignments.md) | `rusb` module + reseated Aquifer alignments |
 | [0028](adr/0028-rusb-consensus-arbitration.md) | `rusb-strongs` consensus arbitration (Aquifer reseat × russyn) |
+| [0029](adr/0029-alignment-quality-framework.md) | Alignment quality framework: review-queue, verdicts, `extra-ds`/`tr-var`, edition corpus buckets |

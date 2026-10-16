@@ -1676,6 +1676,16 @@ plan, tasks, data inventory and skill specs —
   conf 8. Rejected: monotonic DP (94.95 %), full corpus-ru priors
   (92.7 %), bootstrap (−3.7 п.п.). `corpus-ru` fed only from conf ≥ 9
   links as a separately labeled `dstrong_rusb_ru` bucket.
+- **Alignment quality framework (ADR 0029)**: the rusb pipeline
+  generalizes — `text → reseat/align → consensus-arb → review-queue →
+  verdicts → rebuild → corpus buckets`. Applied: `russyn-strongs` v2
+  patch pass (`patched-by-aq`), generic `review_queue.py`, `extra-ds`/
+  `tr-var` self-check against the verse's own step-orig candidate set,
+  BSB arbitration vs `bsb_tables` (8,482 diffs), English edition
+  buckets `dstrong_bsb_en`/`dstrong_kjv_en` → `Usage (…)` lexicon
+  lines. xref-arbitration for `knowledge.sb` deferred by design.
+  Key finding recorded: Clear-Bible alignment quality is per-file —
+  RUSSYN was shifted auto-output (47.6 %), BSB files are good.
 - **biblica-keyterms article placement**: canonically on
   `knowledge.sb` entities (`acai` id = our `entity_id`); `lex_def`
   receives `short_description` + an `eid` link — no full-text

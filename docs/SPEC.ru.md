@@ -63,3 +63,4 @@
 | [0026](adr/0026-word-annotation-layers.md) | Словесные слои аннотаций (`kind="layer"`, схема links) |
 | [0027](adr/0027-rusb-reseated-alignments.md) | Модуль `rusb` + перепосаженные выравнивания Aquifer |
 | [0028](adr/0028-rusb-consensus-arbitration.md) | Консенсус-арбитраж `rusb-strongs` (Aquifer reseat × russyn) |
+| [0029](adr/0029-alignment-quality-framework.md) | Каркас качества выравниваний: очередь рецензий, вердикты, `extra-ds`/`tr-var`, корпусные bucket'ы редакций |
