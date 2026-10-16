@@ -31,6 +31,14 @@ Usability and intuitiveness — fixing visual rough edges.
 - Docs: the entity/knowledge module is renamed — "Biblical
   mega-encyclopedia" → **Tree of Knowledge** («Древо знаний»); ADR 0024
   files renamed to `0024-tree-of-knowledge.*`.
+- Fixed the whole Flutter test suite: parallel test files no longer
+  share one temporary `userdata.db`, the `.vrs` parser keeps verse
+  letter segments (`ESG 1:1a`), and tests were aligned with the
+  documented Strong's-list and settings-storage semantics.
+- Web builds are leaner: `scripts/build-web.ps1` builds `build/web`
+  and strips the duplicated `assets/assets/modules/*.sbz` (~11 MB) —
+  the web fetches modules from `modules/` and never uses the bundled
+  copies.
 - Copying selected text now puts a neat quote in your clipboard with
   the exact verse reference and translation name, without extra spaces
   or markers.

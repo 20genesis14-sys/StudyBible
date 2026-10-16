@@ -4,6 +4,43 @@
 
 Format: date, symptom, cause/fix, commit. New entries on top.
 
+## 2026-10-16
+
+- **Flutter tests raced on a shared `userdata.db`** — `flutter test`
+  runs test files in parallel isolates, but `_userdataPath()` handed
+  every isolate the same `%TEMP%/studybible-test/userdata.db`: `hist*`
+  rows and settings left by previous runs and concurrent files broke
+  history dedup (`touchSearch` saw 2 entries instead of 1, `touchDict`
+  3 instead of 2) and `Settings.load` defaults. Fixed: every isolate
+  now gets its own fresh `createTempSync('studybible-test-')`
+  directory, cached per isolate.
+- **Voice-settings roundtrip test waited for a row in the legacy
+  `mark` table** — settings moved to `meta` via
+  `settings_save`/`settings_load` long ago, while the test polled
+  `entriesList('mark')` where a `settings` row never appears. Fixed:
+  poll `bridgeSettingsLoad()` for the `com.test.tts` marker in the
+  JSON.
+- **Stale expectations after semantic changes** — `TextSpanDoc.strong`
+  returns the full multi-Strong list (`"H1 H2"`) while the test
+  expected the first one; the verse letter segment (`ESG 1:1a`) is
+  preserved since `VerseKey.segment` while the test expected it to be
+  dropped. Tests updated to the documented semantics.
+- **`vrs_parser.dart` dropped the verse segment — diverged from the
+  core golden** — after `VerseKey.segment` landed in core and
+  `vrs_golden.json` was regenerated with segments (`ESG 1:1a`,
+  `ESG 10:3a..i`), the Dart port still discarded the letter, polluting
+  `to_org`/`from_org` with self-mappings (golden tests `eng` and `rso`
+  failed). Fixed: ported `segment` (0 = whole verse, 1..26 = a..z),
+  segment-aware table keys, segment propagation across ranges, and in
+  `convert` — whole-verse lookup with the segment re-applied to
+  segment-less results.
+- **`assets/modules/*.sbz` duplicated ~11 MB in the web bundle** —
+  Flutter copied the native-seeding `.sbz` into
+  `build/web/assets/assets/modules/` while the web bridge actually
+  fetches modules from `web/modules/`; the assets copy was dead weight
+  in every deploy. Fixed: `scripts/build-web.ps1` runs
+  `flutter build web` and strips the duplicated directory.
+
 ## 2026-10-14
 
 - **Reader mutated shared highlight/TTS cursors on `_ReadingScreenState`
