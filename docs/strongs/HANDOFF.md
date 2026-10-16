@@ -549,6 +549,18 @@ Implemented in `tools/strongs/pipeline/prep_rlob.py`,
 - **8.2 Russian dictionary interlinear & cards in the app:** Rust bridge
   (`find_lex_module`) and Flutter UI automatically use
   `strongs-step-ru.sbz` when `settings.lang == 'ru'`.
+- **8.5 `rusb` + `rusb-strongs` (ADR 0027/0028):** `rusb` is the
+  modernized Synodal edition (CC0, `rsc`). Aquifer RUSSYN alignments
+  proved to be unverified auto-alignment (47.6 % agreement) →
+  `reseat_rusb_layer.py` reseats source-side mids onto RSB words via
+  `priors_ru` (96.44 %) → `adjudicate_rusb.py` consensus arbitration
+  with `russyn` on identical verses. **Full 450-item review**
+  (`review-rusb-verdicts.json`): arb-a ≈ 62 % correct, ties favor
+  russyn ≈ 68 % → TIE default flipped to russyn, verdicts applied as
+  overrides, N-links dropped, unreviewed `arb-a` capped at conf 8 →
+  **99.46 % agreement, 543,080 links**. `corpus-ru` now fed via a
+  separate `dstrong_rusb_ru` priors bucket (conf ≥ 9 + head) and a
+  third lexicon usage line `Синодальный (обновлённый, RSB): …`.
 - **8.3 Three Russian `dStrong` layers:**
   - `russyn-strongs.sbz` (570,826 links, 100 % `w1` coverage of
     `russyn.sb`, `rsc ↔ eng` mapped via `verse_map.json`);

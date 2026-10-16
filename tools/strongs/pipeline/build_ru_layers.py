@@ -634,12 +634,36 @@ def main() -> None:
                     if not d.startswith("H9"):
                         dstrong_to_synodal_ru[d][w] += 1
 
+    # RSB (обновлённый Синодальный, rusb) — отдельный bucket редакции (ADR 0028):
+    # сканируем рецензированный слой rusb-strongs.sb, только conf >= 9
+    dstrong_to_rusb_ru: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    rusb_sb = DATA / "work" / "strongs" / "layers" / "rusb.sb"
+    rusb_lay = DATA / "work" / "strongs" / "layers" / "rusb-strongs.sb"
+    if rusb_sb.exists() and rusb_lay.exists():
+        _rm, rusb_verses = tokenize_module(rusb_sb)
+        rusb_word_map = {(bid, ch, v, idx): w for (bid, ch, v), (ws, _) in rusb_verses.items() for idx, w in enumerate(ws)}
+        rl = sqlite3.connect(rusb_lay)
+        for bid, ch, v, w_idx, st_s, conf, fl_s in rl.execute(
+            "SELECT book_id,chapter,verse,word,strong,conf,flags FROM links"
+        ):
+            if "head" in fl_s and st_s and conf >= 9:
+                w0 = rusb_word_map.get((bid, ch, v, w_idx))
+                if w0 is None:
+                    continue
+                w = norm_ru(w0)
+                if w not in AUX_RU_WORDS and len(w) >= 2:
+                    for d in st_s.split():
+                        if not d.startswith("H9"):
+                            dstrong_to_rusb_ru[d][w] += 1
+        rl.close()
+
     priors_ru_path = DATA / "work" / "strongs" / "pipeline" / "priors_ru.json"
     priors_ru_path.write_text(
         json.dumps(
             {
                 "dstrong_modern_ru": {k: ctr.most_common(8) for k, ctr in dstrong_to_modern_ru.items()},
                 "dstrong_synodal_ru": {k: ctr.most_common(8) for k, ctr in dstrong_to_synodal_ru.items()},
+                "dstrong_rusb_ru": {k: ctr.most_common(8) for k, ctr in dstrong_to_rusb_ru.items()},
             },
             ensure_ascii=False,
         ),
@@ -647,7 +671,8 @@ def main() -> None:
     )
     print(
         f"Saved {priors_ru_path} in {time.time() - t0:.1f}s: "
-        f"modern dStrong={len(dstrong_to_modern_ru)}, synodal dStrong={len(dstrong_to_synodal_ru)}"
+        f"modern dStrong={len(dstrong_to_modern_ru)}, synodal dStrong={len(dstrong_to_synodal_ru)}, "
+        f"rusb dStrong={len(dstrong_to_rusb_ru)}"
     )
     cli = REPO / "target" / "debug" / "studybible.exe"
     import shutil

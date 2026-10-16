@@ -761,10 +761,12 @@ def main() -> None:
     priors_ru = json.loads((DATA / "work" / "strongs" / "pipeline" / "priors_ru.json").read_text(encoding="utf-8"))
     mod_ru_map: dict[str, list[tuple[str, int]]] = priors_ru.get("dstrong_modern_ru", {})
     syn_ru_map: dict[str, list[tuple[str, int]]] = priors_ru.get("dstrong_synodal_ru", {})
+    rsb_ru_map: dict[str, list[tuple[str, int]]] = priors_ru.get("dstrong_rusb_ru", {})
 
     # Также агрегируем корпусные слова по классическому номеру (для редких буквенных подзначений)
     mod_by_cl: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     syn_by_cl: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    rsb_by_cl: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     for d, lst in mod_ru_map.items():
         cl = norm_classic(d)
         if cl:
@@ -775,6 +777,11 @@ def main() -> None:
         if cl:
             for w, c in lst:
                 syn_by_cl[cl][w] += c
+    for d, lst in rsb_ru_map.items():
+        cl = norm_classic(d)
+        if cl:
+            for w, c in lst:
+                rsb_by_cl[cl][w] += c
 
     tw_map = load_door43_tw()
     ent_names = load_entity_ru_names()
@@ -877,6 +884,7 @@ def main() -> None:
         cl = norm_classic(key) or norm_classic(base) or key
         m_corp = mod_ru_map.get(key) or (mod_by_cl[cl].most_common(6) if cl in mod_by_cl else [])
         s_corp = syn_ru_map.get(key) or (syn_by_cl[cl].most_common(6) if cl in syn_by_cl else [])
+        r_corp = rsb_ru_map.get(key) or (rsb_by_cl[cl].most_common(6) if cl in rsb_by_cl else [])
 
         ru_gloss, ru_sense, conf = build_modern_gloss(
             key, base, pos, en_gloss, en_sense, m_corp, s_corp, tw_map, ent_names, ref_lemmas
@@ -919,6 +927,9 @@ def main() -> None:
         if s_corp:
             s_str = ", ".join(f"{w} ({c})" for w, c in s_corp[:6])
             usage_parts.append(f"Синодальный перевод: {s_str}.")
+        if r_corp:
+            r_str = ", ".join(f"{w} ({c})" for w, c in r_corp[:6])
+            usage_parts.append(f"Синодальный (обновлённый, RSB): {r_str}.")
         if usage_parts:
             def_rows.append((
                 key,

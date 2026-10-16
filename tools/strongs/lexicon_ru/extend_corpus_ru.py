@@ -67,7 +67,8 @@ def scan_layer(layer_sb: Path, module_sb: Path, missing: set[str], weight: int) 
     return out
 
 
-def def_text(modern: collections.Counter, synodal: collections.Counter) -> str:
+def def_text(modern: collections.Counter, synodal: collections.Counter,
+             rsb: collections.Counter) -> str:
     parts = []
     if modern:
         parts.append(
@@ -79,6 +80,12 @@ def def_text(modern: collections.Counter, synodal: collections.Counter) -> str:
         parts.append(
             "Синодальный перевод: "
             + ", ".join(f"{w} ({c})" for w, c in synodal.most_common(6))
+            + "."
+        )
+    if rsb:
+        parts.append(
+            "Синодальный (обновлённый, RSB): "
+            + ", ".join(f"{w} ({c})" for w, c in rsb.most_common(6))
             + "."
         )
     return "\n".join(parts)
@@ -94,15 +101,20 @@ def main() -> None:
     for k, ctr in scan_layer(LAYERS / "ru_rob-strongs.sb", MODULES / "ru_rob.sb", missing, 1).items():
         modern.setdefault(k, collections.Counter()).update(ctr)
     syn = scan_layer(LAYERS / "russyn-strongs.sb", MODULES / "russyn.sb", missing, 1)
+    # RSB (rusb) — отдельный счётчик редакции (ADR 0028): rusb-strongs.sb
+    rsb = scan_layer(LAYERS / "rusb-strongs.sb", LAYERS / "rusb.sb", missing, 1)
 
-    got = [k for k in missing if modern.get(k) or syn.get(k)]
+    got = [k for k in missing if modern.get(k) or syn.get(k) or rsb.get(k)]
     still = [k for k in missing if k not in got]
-    print(f"corpus-ru добрано: {len(got)}; всё ещё пусто: {len(still)}")
+    print(f"corpus-ru добрано: {len(got)} (rsb-вклад: "
+          f"{sum(1 for k in missing if rsb.get(k))} ключей); всё ещё пусто: {len(still)}")
 
     con.executemany(
         "INSERT INTO lex_def(key, lang, def, def_source, def_license, conf, flags, review)"
         " VALUES(?, 'ru', ?, 'corpus-ru', 'CC BY-SA 4.0', ?, '', 'auto')",
-        [(k, def_text(modern.get(k, collections.Counter()), syn.get(k, collections.Counter())), ROW_CONF) for k in got],
+        [(k, def_text(modern.get(k, collections.Counter()),
+                      syn.get(k, collections.Counter()),
+                      rsb.get(k, collections.Counter())), ROW_CONF) for k in got],
     )
     con.commit()
     con.close()

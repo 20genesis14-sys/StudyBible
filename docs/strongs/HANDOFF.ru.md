@@ -569,6 +569,18 @@ kind='biblical'. Лицензия CC BY-SA 4.0. Отчёт —
 - **8.2 Русский словарный подстрочник и карточки в приложении:**
   Rust-мост (`find_lex_module`) и Flutter автоматически используют
   `strongs-step-ru.sbz` при `settings.lang == 'ru'`.
+- **8.5 `rusb` + `rusb-strongs` (ADR 0027/0028):** `rusb` — обновлённый
+  Синодальный перевод (CC0, `rsc`). Выравнивания Aquifer RUSSYN
+  оказались непроверенным автовыравниванием (47.6 % согласия) →
+  `reseat_rusb_layer.py` пересаживает source-mid на слова RSB по
+  `priors_ru` (96.44 %) → `adjudicate_rusb.py` консенсус-арбитраж с
+  `russyn` на идентичных стихах. **Полная рецензия 450 позиций**
+  (`review-rusb-verdicts.json`): arb-a точен ~62 %, ничьи выигрывает
+  russyn ~68 % → TIE-дефолт → russyn, вердикты как override, N-связи
+  сняты, нерецензированный `arb-a` занижен до conf 8 →
+  **99.46 % согласия, 543 080 связей**. `corpus-ru` подключён через
+  отдельный bucket `dstrong_rusb_ru` (conf ≥ 9 + head) и третью строку
+  лексикона «Синодальный (обновлённый, RSB): …».
 - **8.3 Три русских накладных слоя `dStrong`:**
   - `russyn-strongs.sbz` (570 826 связей, 100 % слов `w1` модуля
     `russyn.sb`, сдвиги `rsc ↔ eng` по `verse_map.json`);
