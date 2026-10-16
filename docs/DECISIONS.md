@@ -760,6 +760,25 @@ allusions, not quotations); the run stays in `kinfo` for review.
 After merge: verbal 444,635, prophecy 1,155, weak-1fam 11,178,
 quote 4,112 (catalog+exact run). Showcase: 199,318 targets.
 
+Phase-A cleanup (same date): miss diagnostics showed the Hebrew
+"misses" were mostly CATSS apparatus markers (`־־ט` placeholder in
+`is_lxx_plus` cells, `ֿֿ` cell-end marks) and Psalm-title words
+absent from eng numbering — now skipped, real miss rate ~2.6 K.
+Greek side moved to a positional join `lxx_morph ↔ Rahlfs CSV`
+(same LXX text in LXX coords): per-verse position→Strong arrays,
+fixing the ς/σ conversion artifact and elided forms; residual
+misses ~21.6 K are mostly proper names (covered by the
+`historical`/lex-map channel anyway). Calibration fix in
+`xtt_evidence`: candidates restricted to h<9000 (no grammatical
+markers) and target hits counted only on rare codes
+(`idf_norm >= RARE` on the NT side too) — removed ~50 K phantom
+`verbal` edges inflated by article/conjunction hits (e.g.
+Isa 11:12→Rev 20:8 dropped from lxx:20 to lxx:5, the genuine
+content hits — four/corners/earth/nations/gather). Final:
+verbal 391,829, prophecy 683, weak-1fam 55,920, quote 4,112;
+showcase 199,170 targets; `lxx_lemma_g` lemma→G map exported for
+the future lexicon field.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
