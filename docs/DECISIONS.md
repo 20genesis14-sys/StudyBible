@@ -789,6 +789,21 @@ was pure noise). Effect: verbal −1.3 K phantom edges; showcase
 base `score>=2` gate in `build_consensus` (it previously bypassed
 only the kind filter).
 
+Rarity by base code (same date): suffixed dStrong variants of
+frequent words (`H3588B` כי, `H0518I` אם) passed the `RARE` gate
+because document frequency was counted per suffixed code — particle
+hits (כִּי↔ἵνα) inflated `lxc`. `idf_norm` now counts `df` on the
+base number (suffix stripped). Effect: quote 4,112→3,789,
+verbal 390,524→385,299, weak-1fam 56,965→61,338, prophecy 668→594;
+showcase 199,164 targets / 868 panel. Review batch `echo2` (5 edges,
+no catalog support, `lxc`≥3): Lev 21:14→Eph 5:27 `valid`
+(thematic/typology), Job 1:11→John 8:44 `valid` (thematic),
+1Ki 18:31→Rev 21:12 `valid` (twelve tribes echo), Jer 5:22→Rev 15:4
+`valid` (verbal+thematic), Isa 62:5→John 3:29 `weak-keep` (image
+echo, low utility). Calibration readout: `lxc` alone does not
+measure edge quality — function-word pairs must stay out of the
+rare-code gate, which the base-code fix now enforces.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
