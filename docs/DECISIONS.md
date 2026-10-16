@@ -730,6 +730,19 @@ populated — positions of shared rare codes inside the target verse's
 token sequence pick a third of the verse → labels render as
 `Ps 22:16b` (~41.7 K targets, 21 %).
 
+LXX bridge, phase B (same date): `work/xrefs/build_lxx_equiv.py`
+builds an `H→G` equivalence table in `edges.sqlite.lxx_equiv` from
+verse-level co-occurrence — LXX-Rahlfs-1935 tagged text
+(eliranwong, CC BY-NC-SA, kept in `sources/lxx-rahlfs/`, not
+republished) joined to step-orig by verse via `lxx→org→eng`
+versification conversion. 254 K pairs; dice score ≥0.12, top-3
+G per H. In `classify_edges` the channel `xtt_evidence` projects
+OT Hebrew codes into expected Greek sets and validates NT targets:
++14.9 K cross-testament `verbal` edges, `weak-1fam` −11.5 K,
+quote/para control pairs gain self evidence (Isa 53:7→Acts 8:32
+`lxx:8`). Phase A (CATSS word-level alignment) is planned as
+calibration+extension of the same table.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
