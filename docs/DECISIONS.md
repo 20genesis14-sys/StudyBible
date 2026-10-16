@@ -1669,11 +1669,13 @@ plan, tasks, data inventory and skill specs —
   arbitration** (`adjudicate_rusb.py`) of reseated Aquifer × russyn on
   identical verses: union on agreement, evidence-weighted arbiter
   (prior support, POS class, FUNC codes, claim penalty) on conflicts —
-  **99.25 % agreement**, 543,114 links, manual spot-check ≈ 90 %
-  arbiter precision → ≈ 99 % true accuracy. Rejected: monotonic DP
-  (94.95 %), full corpus-ru priors (92.7 %), bootstrap (−3.7 п.п.).
-  `corpus-ru` not fed from it yet (needs an edition label, not
-  conflated with classical `russyn`).
+  **99.46 % agreement**, 543,080 links. Full 450-item review
+  (`review-rusb-verdicts.json`): arb-a correct ~62 %, ties favor
+  russyn ~68 % → TIE default flipped to russyn, verdicts applied as
+  overrides, `N` links dropped (34), unreviewed `arb-a` capped at
+  conf 8. Rejected: monotonic DP (94.95 %), full corpus-ru priors
+  (92.7 %), bootstrap (−3.7 п.п.). `corpus-ru` fed only from conf ≥ 9
+  links as a separately labeled `dstrong_rusb_ru` bucket.
 - **biblica-keyterms article placement**: canonically on
   `knowledge.sb` entities (`acai` id = our `entity_id`); `lex_def`
   receives `short_description` + an `eid` link — no full-text

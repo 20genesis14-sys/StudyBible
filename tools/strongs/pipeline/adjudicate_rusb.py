@@ -32,6 +32,14 @@ from build_ru_layers import (  # noqa: E402
 import reseat_rusb_layer as R  # noqa: E402
 
 LEX_SB = R.DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"
+VERDICTS = R.DATA / "work" / "strongs" / "layers" / "review-rusb-verdicts.json"
+
+
+def load_verdicts() -> dict[str, str]:
+    """Вердикты рецензии: triple `word|dsR|dsA` -> L/R/B/N (ADR 0028)."""
+    if not VERDICTS.exists():
+        return {}
+    return json.loads(VERDICTS.read_text(encoding="utf-8"))
 
 # --- POS нормализация ----------------------------------------------------
 POS_CLASS = {
@@ -248,6 +256,8 @@ def main() -> None:
     ex = []
     rows: dict[tuple, tuple] = {}
     conf_how = {"lex": 9, "stem": 8, "func": 8}
+    verdicts = load_verdicts()
+    vdrop = 0
     for k, ws2 in identical.items():
         n = len(ws2)
         for w in range(n):
@@ -260,17 +270,32 @@ def main() -> None:
                     ds = sorted(sa | sb)
                     rows[kk] = (" ".join(ds), 10, "head,consensus")
                 else:
-                    who, det = arbitrate(
-                        ws2[w], a[0].split(), b, wf, sf, lexpos,
-                        CLAIM.get(kk, False))
+                    tkey = f"{norm_ru(ws2[w])}|{a[0]}|{' '.join(b)}"
+                    vd = verdicts.get(tkey)
+                    if vd:
+                        # вердикт рецензии имеет приоритет над эвристикой
+                        who = {"L": "A", "B": "TIE", "R": "R",
+                               "N": "NONE"}[vd]
+                    else:
+                        who, det = arbitrate(
+                            ws2[w], a[0].split(), b, wf, sf, lexpos,
+                            CLAIM.get(kk, False))
                     wins[who] += 1
                     if len(ex) < 400:
-                        ex.append((k, ws2[w], a[0].split(), b, who, det))
-                    if who == "R":
-                        rows[kk] = (a[0], 9, "head,arb-r")
-                    else:  # A и TIE: ds Aquifer — реальный mid стиха
-                        rows[kk] = (" ".join(b), 8 if who == "TIE" else 9,
-                                    "head,arb-a" if who == "A" else "head,arb-tie")
+                        ex.append((k, ws2[w], a[0].split(), b, who,
+                                   {"verdict": vd} if vd else {}))
+                    if who == "NONE":
+                        vdrop += 1
+                        continue  # рецензия: обе стороны неверны — не пишем
+                    if who == "R" or who == "TIE":
+                        # рецензия (ADR 0028): на ничьих russyn верен в ~68 %
+                        rows[kk] = (a[0], 9 if who == "R" else 8,
+                                    "head,arb-r" if who == "R" else "head,arb-tie")
+                    else:
+                        # нерецензированный arb-a точен лишь в ~62 % —
+                        # conf 8, чтобы не попадать в приоры корпуса (>=9)
+                        rows[kk] = (" ".join(b), 9 if vd == "L" else 8,
+                                    "head,arb-a")
             elif a:
                 rows[kk] = (a[0], min(a[1], 9), "head,russyn-fill")
             elif b:

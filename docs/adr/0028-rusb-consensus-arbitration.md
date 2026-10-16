@@ -53,11 +53,32 @@ manual spot-checks show most of them correct russyn errors.
 - The deployed `rusb-strongs.sbz` is a hybrid layer, not a pure Aquifer
   derivative; `source='consensus'`, flags record the decision class
   (`consensus`/`arb-a`/`arb-r`/`arb-tie`/`russyn-fill`/`aq-only`).
-- Manual review of ~70 arbitrated cases estimates arbiter precision
-  ≈ 90 % on conflicts → layer accuracy ≈ 99 % against an independent
-  estimate, not merely against russyn.
-- Known limit: TIE rows are coin flips between two real verse codes —
-  they stay conf 8 and are the first candidates for `strongs-review`
-  pass.
 - `corpus-ru` is still not fed: an `rusb`/`russyn` edition label is a
   prerequisite.
+
+## Amendment (2026-10-16): full 450-item review
+
+A stratified review queue (`review_queue_rusb.py` →
+`review-rusb-queue.json`: 200 `arb-a`, 150 `arb-tie`, 50 `consensus`,
+50 `aq-fill`; 413 unique `(word, dsR, dsA)` triples) was fully reviewed;
+verdicts live in `review-rusb-verdicts.json` and are applied inside
+`adjudicate_rusb.py` as overrides (`load_verdicts`).
+
+Measured verdicts: `arb-a` — L 53 % / R 31 % / both 9 % / neither 7 %;
+`arb-tie` — L 14 % / **R 68 %** / both 13 % / neither 5 %; control
+classes (`consensus`, `aq-fill`) — 100 %. The earlier informal estimate
+"arbiter ≈ 90 %" was wrong; the structured review superseded it.
+
+Applied corrections:
+
+- **TIE default flipped to russyn** (`arb-tie` now writes the russyn
+  side, conf 8) — russyn wins ~68 % of ties.
+- Verdict `N` links are dropped (34 positions).
+- Unreviewed `arb-a` links are emitted at `conf 8` (arbiter is right
+  ≈ 62 % on conflicts — below the conf ≥ 9 bar used by corpus priors);
+  review-confirmed `arb-a` (verdict L) keeps `conf 9`.
+
+Result: 543,080 links; agreement vs russyn **99.46 %**
+(514,392 exact + 8,354 intersect; 2,822 disjoints = deliberate,
+confidence-capped Aquifer-side picks). Spot checks Gen 1:2,
+John 3:16, Matt 1:1 — correct.
