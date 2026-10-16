@@ -54,3 +54,31 @@ has `meta.kind="layer"` (ADR 0016) for modules without their own text.
   (they are not part of the reading stream's text).
 - The layer's OSIS labels (`Ps.104.30`) are re-rendered into the UI
   locale by the app; the stored form stays language-neutral.
+
+## Update 2026-10-16 — consensus layer and panel tier
+
+1. **`xrefs-consensus` replaces `openbible-xrefs`** as the bundled
+   layer: 18 sources deduplicated into ~199 K displayed targets after
+   family-aware scoring, verdict application and class filtering
+   (details — `docs/DECISIONS.md` «Консенсус параллельных мест»).
+   `openbible-xrefs` remains a fallback for old data dirs.
+2. **Two tiers**: `xrefs-consensus` (inline) +
+   `xrefs-consensus-plus` (weak edges — single-family thematic/name
+   links). The plus layer is not injected into the chapter text; the
+   bridge exposes it lazily via `chapter_xrefs_panel` and the UI shows
+   it behind «Ещё ссылки» in the notes sheet and the note card.
+3. **Structured targets win**: when the layer has `xrefs_pack`, the
+   reader builds labels from `xref_targets` and converts *target*
+   coordinates `eng → module vrs` (e.g. `Ps 33:6` → `Ps 32:6` under
+   `rsc`), keeping `to_seg` letters (`Ps 22:16b`). The pre-rendered
+   `spans` text stays only as a fallback for layers without packed
+   targets.
+4. **`xrefs_meta` sidecar table** (additive, ignored by old readers):
+   per verse a JSON array `{tb, tc, tv, s?, k:[kinds], v}` carrying the
+   multi-kind vector (`quote`, `para`, `verbal`, `historical`,
+   `thematic`, …) and the family score. The bridge exposes
+   `chapter_xrefs_meta`; the UI filters layer references with kind
+   chips without touching the binary pack format.
+5. `votes` remains `round(score*100)`; kind bits are intentionally
+   not packed into the blob — metadata lives in `xrefs_meta` so the
+   format does not change.

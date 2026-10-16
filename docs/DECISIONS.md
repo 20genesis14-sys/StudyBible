@@ -708,8 +708,38 @@ keeps every pair with kind/utility/verdict provenance; user verdicts
 knowledge.sb stream. `doctrinal-suspect` was renamed `weak-1fam`:
 calibration (15 items) showed it detects weak single-family edges,
 not doctrine — doctrinal marking is a separate later task.
-`kind` is planned to become a multi-kind vector (allusion, contrast,
-chronology, typology overlap on one edge).
+
+Multi-kind classification (2026-10-16): each edge carries a `kinds`
+vector plus `kinfo` evidence instead of a single `kind`. Channels:
+catalog evidence (`pa`/`pp`/`ubs-pp` → quote/para), ordered runs of
+shared *rare* dStrong codes (verbatim_run → quote/verbal), proper-name
+evidence via the `lex-map.json` G→H bridge for cross-testament edges
+(→ historical), fulfilment/typology markers (G5179/G4639/G5262/G4137).
+~95 K edges carry >1 kind (e.g. Zech 12:10↔John 19:37 = quote+para).
+The run detector finds ~2.7 K quote edges absent from the catalogs
+(Rom 3:20↔Gal 2:16, 2Chr 20:7↔Isa 41:8); recall vs the pa/ubs-pp gold
+is low mainly because Hebrew/Greek codes do not intersect — LXX bridge
+is future work. Display rule updated: edges without quote/para/verbal
+channels AND n_fam=1 fall to the panel tier; name-only historical
+edges with n_fam≥2 stay inline (family consensus = attestation).
+Explicit `valid` verdicts punch through class filters, `reject` is
+absolute in both layers.
+
+Phrase anchors (same date): the `to_seg` field of `xrefs_pack` is
+populated — positions of shared rare codes inside the target verse's
+token sequence pick a third of the verse → labels render as
+`Ps 22:16b` (~41.7 K targets, 21 %).
+
+Reader integration (same date): `inject_layer_xrefs` prefers
+structured `xrefs_pack` targets — target coordinates are converted
+`eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
+names keep the OSIS profile and are localized client-side by
+`localizeRefs`. The bridge gains `xref_panel_set`/`chapter_xrefs_panel`
+(lazy plus tier, «Ещё ссылки») and `chapter_xrefs_meta` — kinds come
+from the additive `xrefs_meta` sidecar table (`{tb,tc,tv,s?,k[],v}`
+JSON per verse; old readers ignore it), so the binary pack format is
+unchanged. Kind chips filter layer references in the notes sheet and
+the note card.
 
 ## Converter
 A library (crate) plus a shell; used as a library on mobile. No GPL in
