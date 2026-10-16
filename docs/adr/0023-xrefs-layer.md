@@ -82,3 +82,8 @@ has `meta.kind="layer"` (ADR 0016) for modules without their own text.
 5. `votes` remains `round(score*100)`; kind bits are intentionally
    not packed into the blob — metadata lives in `xrefs_meta` so the
    format does not change.
+6. **Web parity**: the web bridge performs the same
+   `eng → module vrs` conversion through the Dart port
+   (`vrs_parser.dart`, golden-tested against the Rust core) — packed
+   targets, panel and `xrefs_meta` labels included. Earlier the web
+   applied layer coordinates as-is; that limitation is removed.

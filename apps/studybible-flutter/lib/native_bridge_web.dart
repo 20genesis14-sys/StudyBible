@@ -21,11 +21,14 @@ import 'package:sqlite3/wasm.dart';
 import 'package:typed_data/typed_buffers.dart';
 import 'package:web/web.dart' as web;
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'data.dart' show bookShort;
 import 'frag.dart';
 import 'models.dart';
 import 'native_bridge.dart';
 import 'refs.dart';
+import 'vrs_parser.dart' show Versification, VerseKey;
 import 'search_norm.dart'
     show ftsQuery, normForIndex, normVersion, parseSearchQuery, scanMatch;
 
@@ -471,7 +474,8 @@ CommonDatabase? _layerDb(List<String> ids) {
 }
 
 /// Цели слоя с типами связи (web): `xrefs_meta` из `xrefs-consensus`;
-/// конверсии версификаций на web нет — координаты как в слое.
+/// координаты слоя — `eng`, конвертируются в версификацию модуля
+/// Dart-портом `Versification` (`vrs_parser.dart`, см. `_cvt`).
 Future<List<XrefMeta>> bridgeXrefsMeta(
   String path,
   String book,
@@ -486,20 +490,31 @@ Future<List<XrefMeta>> bridgeXrefsMeta(
       'SELECT verse, meta FROM xrefs_meta WHERE book_id=? AND chapter=?',
       [br.first['book_id'], chapter],
     );
+    final cvt = await _cvtOf(path);
     final out = <XrefMeta>[];
     for (final r in rows) {
-      final arr = jsonDecode(r['meta'] as String) as List;
-      for (final it in arr) {
-        final tb = it['tb'] as String;
-        final seg = (it['s'] ?? 0) as int;
-        var label = '${bookShort(tb)} ${it['tc']}:${it['tv']}';
-        if (seg > 0) label += String.fromCharCode(96 + seg);
-        out.add(XrefMeta(
-          r['verse'] as int,
-          label,
-          [for (final k in (it['k'] as List? ?? const [])) '$k'],
-          (it['v'] ?? 0) as int,
-        ));
+      final sv = (r['verse'] as num).toInt();
+      final List arr;
+      try {
+        arr = jsonDecode(r['meta'] as String) as List;
+      } catch (_) {
+        continue;
+      }
+      for (final mk in cvt(VerseKey(book, chapter, sv))) {
+        if (mk.book != book || mk.chapter != chapter) continue;
+        for (final it in arr) {
+          final tb = '${it['tb']}';
+          final seg = (it['s'] ?? 0) as int;
+          final kinds = [
+            for (final k in (it['k'] as List? ?? const [])) '$k'
+          ];
+          final score = (it['v'] ?? 0) as int;
+          for (final tk in cvt(
+            VerseKey(tb, (it['tc'] as num).toInt(), (it['tv'] as num).toInt(), seg),
+          )) {
+            out.add(XrefMeta(mk.verse, _xrefLabel(tk), kinds, score));
+          }
+        }
       }
     }
     return out;
@@ -508,12 +523,179 @@ Future<List<XrefMeta>> bridgeXrefsMeta(
   }
 }
 
+/// Версификации `.vrs` на web: тот же кэш-загрузчик ассетов, что
+/// `vrs_web.dart`, но с доступом к `VerseKey` с сегментами
+/// (`bridgeConvertVerse` сегмент отбрасывает — слою он нужен).
+final Map<String, Versification?> _vrsCache = {};
+
+Future<Versification?> _vrs(String name) async {
+  if (_vrsCache.containsKey(name)) return _vrsCache[name];
+  try {
+    final text = await rootBundle.loadString('assets/data/vrs/$name.vrs');
+    return _vrsCache[name] = Versification.parse(name, text);
+  } catch (_) {
+    return _vrsCache[name] = null;
+  }
+}
+
+/// Конвертер координат слоя (`eng`) → версификация модуля [path]:
+/// таблицы грузятся лениво и кэшируются; неизвестная/пустая
+/// версификация или отсутствие таблиц — координаты как есть
+/// (старое поведение web, не хуже отсутствия ссылок).
+Future<List<VerseKey> Function(VerseKey)> _cvtOf(String path) async {
+  final eng = await _vrs('eng');
+  final mdb = _dbs[path];
+  final name = mdb == null ? '' : (_meta(mdb)['versification'] ?? '');
+  final dst = name.isEmpty ? eng : await _vrs(name);
+  List<VerseKey> cvt(VerseKey k) =>
+      (eng == null || dst == null || identical(eng, dst))
+      ? [k]
+      : eng.convert(dst, k);
+  return cvt;
+}
+
+/// Метка цели в версификации модуля: `Пс 22:16b`,
+/// `Пс 22:16-17`, `Пс 2:7 – Деян 13:33` — зеркало
+/// `fmt_ref_key`/`xref_target_labels` в api/module.rs; имя книги
+/// сразу локализованное (`bookShort`).
+String _xrefLabel(VerseKey k, [VerseKey? end]) {
+  var s = '${bookShort(k.book)} ${k.chapter}:${k.verse}';
+  if (k.segment > 0) s += String.fromCharCode(96 + k.segment);
+  if (end != null) {
+    if (end.book == k.book && end.chapter == k.chapter) {
+      s += '-${end.verse}';
+      if (end.segment > 0) s += String.fromCharCode(96 + end.segment);
+    } else {
+      s += ' – ${_xrefLabel(end)}';
+    }
+  }
+  return s;
+}
+
+/// Одна запись `xrefs_pack` слоя — порт `PackedXref`/`decode_xrefs`
+/// из crates/studybible-store/src/pack.rs (флаги: 1 = есть конец
+/// диапазона).
+class _PackedXref {
+  String toBook = '';
+  int toChapter = 0;
+  int toVerse = 0;
+  int toSeg = 0;
+  String? endBook;
+  int endChapter = 0;
+  int endVerse = 0;
+  int endSeg = 0;
+}
+
+List<_PackedXref>? _decodeXrefs(Uint8List blob) {
+  try {
+    final r = _PackReader(blob);
+    final pool = r.pool();
+    final n = r.varint();
+    if (n > 100000) return null;
+    final out = <_PackedXref>[];
+    for (var i = 0; i < n; i++) {
+      final flags = r.buf[r.pos++];
+      final e = _PackedXref()
+        ..toBook = pool[r.varint()]
+        ..toChapter = r.varint()
+        ..toVerse = r.varint()
+        ..toSeg = r.varint();
+      if (flags & 1 != 0) {
+        e
+          ..endBook = pool[r.varint()]
+          ..endChapter = r.varint()
+          ..endVerse = r.varint()
+          ..endSeg = r.varint();
+      }
+      r.varint(); // votes — на web не показываем
+      out.add(e);
+    }
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Собрать «стих → метки целей» из `xrefs_pack` слоя с конверсией
+/// eng → версификация модуля; null — таблицы нет/битая.
+Map<int, List<String>>? _layerPackedRefs(
+  CommonDatabase layer,
+  int lbid,
+  String book,
+  int chapter,
+  List<VerseKey> Function(VerseKey) cvt,
+) {
+  try {
+    final has = layer.select(
+      "SELECT count(*) AS n FROM sqlite_master "
+      "WHERE name='xrefs_pack' AND type='table'",
+    );
+    if ((has.first['n'] as num) == 0) return null;
+    final rows = layer.select(
+      'SELECT verse, blob FROM xrefs_pack WHERE book_id=? AND chapter=?',
+      [lbid, chapter],
+    );
+    if (rows.isEmpty) return null;
+    final byVerse = <int, List<String>>{};
+    for (final r in rows) {
+      final targets = _decodeXrefs(r['blob'] as Uint8List);
+      if (targets == null) continue;
+      for (final mk in cvt(VerseKey(book, chapter, (r['verse'] as num).toInt()))) {
+        if (mk.book != book || mk.chapter != chapter) continue;
+        final vs = byVerse.putIfAbsent(mk.verse, () => []);
+        for (final e in targets) {
+          VerseKey? ek;
+          if (e.endBook != null) {
+            final ends = cvt(
+              VerseKey(e.endBook!, e.endChapter, e.endVerse, e.endSeg),
+            );
+            if (ends.isNotEmpty) ek = ends.last;
+          }
+          for (final tk in cvt(VerseKey(e.toBook, e.toChapter, e.toVerse, e.toSeg))) {
+            final label = _xrefLabel(tk, ek);
+            if (!vs.contains(label)) vs.add(label);
+          }
+        }
+      }
+    }
+    return byVerse;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Текстовые x-спаны слоя (фолбэк для слоёв без `xrefs_pack`):
+/// координата источника всё равно конвертируется в версификацию
+/// модуля — метки остаются как в слое (eng).
+Map<int, List<String>> _layerTextRefs(
+  CommonDatabase layer,
+  int lbid,
+  String book,
+  int chapter,
+  List<VerseKey> Function(VerseKey) cvt,
+) {
+  final rows = layer.select(
+    "SELECT verse, text FROM spans WHERE book_id=? AND chapter=? "
+    "AND kind='x' AND verse IS NOT NULL ORDER BY seq",
+    [lbid, chapter],
+  );
+  final byVerse = <int, List<String>>{};
+  for (final r in rows) {
+    for (final mk in cvt(VerseKey(book, chapter, (r['verse'] as num).toInt()))) {
+      if (mk.book == book && mk.chapter == chapter) {
+        byVerse.putIfAbsent(mk.verse, () => []).add('${r['text']}');
+      }
+    }
+  }
+  return byVerse;
+}
+
 /// Второй ярус (`xrefs-consensus-plus`) на web: та же ленивая модель —
 /// `bridgeXrefsPanel` читает файл, если он есть в `_dbs`.
 Future<void> bridgeSetXrefPanel(bool enabled) async {}
 
-/// Панельные ссылки главы (web: без конверсии версификаций — см.
-/// комментарий у `_injectLayerXrefs`); пусто — файла нет.
+/// Панельные ссылки главы: структурные цели `xrefs_pack` с конверсией
+/// в версификацию модуля; текстовые спаны — фолбэк. Пусто — файла нет.
 Future<List<PanelRef>> bridgeXrefsPanel(
   String path,
   String book,
@@ -524,42 +706,43 @@ Future<List<PanelRef>> bridgeXrefsPanel(
   try {
     final br = layer.select('SELECT book_id FROM books WHERE code=?', [book]);
     if (br.isEmpty) return const [];
-    final rows = layer.select(
-      "SELECT verse, text FROM spans WHERE book_id=? AND chapter=? "
-      "AND kind='x' AND verse IS NOT NULL ORDER BY seq",
-      [br.first['book_id'], chapter],
-    );
+    final lbid = br.first['book_id'] as int;
+    final cvt = await _cvtOf(path);
+    final byVerse =
+        _layerPackedRefs(layer, lbid, book, chapter, cvt) ??
+        _layerTextRefs(layer, lbid, book, chapter, cvt);
     return [
-      for (final r in rows)
-        PanelRef(r['verse'] as int, r['text'] as String)
-    ];
+      for (final e in byVerse.entries)
+        PanelRef(e.key, e.value.join('; ')),
+    ]..sort((a, b) => a.verse.compareTo(b.verse));
   } catch (_) {
     return const [];
   }
 }
 
-/// Координаты слоя — eng; на web конверсии версификаций нет (в io —
-/// через Versification::convert), поэтому номера стихов применяются
-/// как есть: главы стабильны, расхождения — только редкие псалмы.
-void _injectLayerXrefs(
+/// Координаты слоя — `eng`; конверсия в версификацию модуля через
+/// Dart-порт `Versification` (`_cvtOf`): Пс 33:6 eng → Пс 32:6 rsc.
+/// Структурные цели `xrefs_pack` предпочтительнее текста — метки
+/// пересобираются в целевой нумерации; текстовые спаны — фолбэк.
+Future<void> _injectLayerXrefs(
   List<Map<String, dynamic>> out,
   CommonDatabase db,
   String book,
   int chapter,
-) {
+  String path,
+) async {
   try {
     final layer = _layerDb(const ['xrefs-consensus', 'openbible-xrefs']);
     if (layer == null) return;
     final br = layer.select('SELECT book_id FROM books WHERE code=?', [book]);
     if (br.isEmpty) return;
-    final lbid = br.first['book_id'];
-    final rows = layer.select(
-      "SELECT verse, text FROM spans WHERE book_id=? AND chapter=? "
-      "AND kind='x' AND verse IS NOT NULL ORDER BY seq",
-      [lbid, chapter],
-    );
-    for (final r in rows) {
-      _injectLayerNote(out, (r['verse'] as num).toInt(), r['text'] as String);
+    final lbid = br.first['book_id'] as int;
+    final cvt = await _cvtOf(path);
+    final byVerse =
+        _layerPackedRefs(layer, lbid, book, chapter, cvt) ??
+        _layerTextRefs(layer, lbid, book, chapter, cvt);
+    for (final e in byVerse.entries) {
+      _injectLayerNote(out, e.key, e.value.join('; '));
     }
   } catch (_) {
     // Слоя нет или он битый — чтение идёт без параллельных.
@@ -608,12 +791,20 @@ void _injectLayerNote(List<Map<String, dynamic>> blocks, int v, String text) {
   }
 }
 
-/// Открыть слой параллельных, если файл есть в бандле (не обязателен).
+/// Открыть слои параллельных, если файлы есть в web/modules
+/// (не обязательны): консенсус-ядро, панельный ярус, старый
+/// openbible — фолбэк. `_layerDb` выбирает по приоритету имён.
 Future<void> _openXrefLayer() async {
-  try {
-    await _openDb('modules/openbible-xrefs.sb');
-  } catch (_) {
-    // Без слоя читаем как раньше.
+  for (final id in const [
+    'xrefs-consensus',
+    'xrefs-consensus-plus',
+    'openbible-xrefs',
+  ]) {
+    try {
+      await _openDb('modules/$id.sb');
+    } catch (_) {
+      // Файла нет — следующий.
+    }
   }
 }
 
@@ -730,7 +921,7 @@ Future<String?> bridgeChapterDoc(String path, String book, int chapter) async {
     // ADR 0023: модуль без своих x-спанов получает ссылки общего слоя.
     if (_xrefLayerOn && !_moduleHasXrefs(db)) {
       await _openXrefLayer();
-      _injectLayerXrefs(out, db, book, chapter);
+      await _injectLayerXrefs(out, db, book, chapter, path);
     }
 
     // ADR 0016: аппарат главы, если таблица есть (у старых .sb — нет).
