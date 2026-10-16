@@ -743,6 +743,23 @@ quote/para control pairs gain self evidence (Isa 53:7→Acts 8:32
 `lxx:8`). Phase A (CATSS word-level alignment) is planned as
 calibration+extension of the same table.
 
+LXX bridge, phase A (same date): `work/xrefs/build_lxx_catss.py`
+consumes the prebuilt `catss.db` (GitHub release of
+curran-gehring/catss, v0.1.0 — no CCAT declaration needed; CATSS
+usage terms still apply: non-commercial, no republication — the db
+lives in `sources/catss/`). It assigns H codes to MT words by
+walking step-orig morpheme skeletons (maqqef-split tolerant,
+ketiv/qere variants tried), G codes via a surface→Strong map from
+the Rahlfs CSV. Result `catss_pairs(h,g,n,n_direct)`: 201,761
+paired cells → 5,736 direct pairs (n≥2); top-3 cooc covers 76%
+weighted. In `classify_edges` the projection set is the union of
+top-3 cooc and CATSS direct pairs, with provenance: `lxc` counts
+hits on pairs verified by n_direct≥2. Key calibration finding —
+`lxxrun` does NOT promote to `quote` (sampled edges were echoes/
+allusions, not quotations); the run stays in `kinfo` for review.
+After merge: verbal 444,635, prophecy 1,155, weak-1fam 11,178,
+quote 4,112 (catalog+exact run). Showcase: 199,318 targets.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
