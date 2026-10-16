@@ -688,6 +688,29 @@ with native links is untouched. Enabled by the setting xrefLayer
 (default on); the layer is bundled and seeded like a Bible but hidden
 from pickers. inject_xrefs stays for modules embedding native links.
 
+Consensus cross-reference layers (2026-10-16, supersedes the single
+`openbible-xrefs` display layer): 18 xref sources are merged offline
+into `xrefs-consensus` / `xrefs-consensus-plus` layer modules
+(pipeline in `work/xrefs/` under STUDYBIBLE_DATA). Scoring counts
+*source families*, not editions (ob∈tsk, {is1,is2}∈is1, six eng
+editions∈eng, jeruz+sigao∈cath, …); votes are normalized by
+percentile rank inside a source; negative OpenBible votes are a
+provenance flag (`ob_neg`), not score evidence — review showed they
+do not separate valid links from invalid ones. Two display axes:
+`score` (attestation) and `utility` (reader usefulness); `overhead`
+and `kg_hint` edges stay out of the inline layer unconditionally.
+Tiers: `xrefs-consensus` = inline (score≥2, canonical ends, no
+near-links, no `weak-1fam`, no single-family thematic);
+`xrefs-consensus-plus` = drill-down panel for those weak classes
+(kept, not deleted — ~26 % of them are real). The working sqlite
+keeps every pair with kind/utility/verdict provenance; user verdicts
+`reject` remove an edge from both layers, `kg_hint` feeds the future
+knowledge.sb stream. `doctrinal-suspect` was renamed `weak-1fam`:
+calibration (15 items) showed it detects weak single-family edges,
+not doctrine — doctrinal marking is a separate later task.
+`kind` is planned to become a multi-kind vector (allusion, contrast,
+chronology, typology overlap on one edge).
+
 ## Converter
 A library (crate) plus a shell; used as a library on mobile. No GPL in
 our code.

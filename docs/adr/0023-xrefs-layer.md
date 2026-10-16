@@ -6,7 +6,13 @@ Status: accepted (2026-10-10).
 
 ## Context
 
-Cross-references (the OpenBible set, ~29.4 K links) used to be embedded
+Cross-references (parallel passages) are links to other Bible verses
+that editors or scholars consider related to a given passage — by topic,
+wording, events, quotation, or allusion. The original text carried no
+such apparatus: readers kept these associations in memory and made the
+connections themselves.
+
+The OpenBible set (~29.4 K links) used to be embedded
 into each module at build time by `inject_xrefs`, duplicating the same
 dataset into every translation: ~2 MB of `x` spans per module, a build
 step per module, and the links baked into `content_hash`. A translation
