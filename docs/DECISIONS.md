@@ -779,6 +779,16 @@ verbal 391,829, prophecy 683, weak-1fam 55,920, quote 4,112;
 showcase 199,170 targets; `lxx_lemma_g` lemma→G map exported for
 the future lexicon field.
 
+Negative evidence (same date): `build_lxx_catss` also emits
+`lxx_minus(gid,h)` — 10,467 Hebrew words CATSS marks as untranslated
+in that verse (`is_lxx_minus`). `xtt_evidence` excludes minus-flagged
+candidates from the projection (soft signal: the NT may quote a
+different recension, but treating untranslated words as projected
+was pure noise). Effect: verbal −1.3 K phantom edges; showcase
+199,174 targets. Also fixed `verdict='valid'` to punch through the
+base `score>=2` gate in `build_consensus` (it previously bypassed
+only the kind filter).
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
