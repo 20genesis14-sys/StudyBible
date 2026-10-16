@@ -1335,6 +1335,25 @@ impl Module {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Метаданные типов связей целей ссылок (`xrefs_meta`, слои
+    /// консенсуса): (стих, JSON-массив `[{tb,tc,tv,s?,k:[],v}]`).
+    /// Таблица аддитивная — у слоёв без неё пусто.
+    pub fn xref_meta(&self, book: BookCode, chapter: u16) -> Result<Vec<(u16, String)>> {
+        let Some(bid) = self.bid(book) else {
+            return Ok(vec![]);
+        };
+        let Ok(mut st) = self.conn.prepare(
+            "SELECT verse, meta FROM xrefs_meta
+             WHERE book_id=?1 AND chapter=?2 ORDER BY verse",
+        ) else {
+            return Ok(vec![]);
+        };
+        let rows = st.query_map(params![bid, chapter], |r| {
+            Ok((r.get::<_, u16>(0)?, r.get::<_, String>(1)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Разметка Стронга главы (таблица `links`, ADR 0025): записи
     /// слоя `kind='layer'`/`features='strongs'` в координатах целевого
     /// текста. Применяется вызывающим только при совпадении
