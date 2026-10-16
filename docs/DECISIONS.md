@@ -804,6 +804,25 @@ echo, low utility). Calibration readout: `lxc` alone does not
 measure edge quality — function-word pairs must stay out of the
 rare-code gate, which the base-code fix now enforces.
 
+Function-word stoplist (same date): ~50+60 base codes per language
+(particles, conjunctions, pronouns, demonstratives, interrogatives,
+existential/copula verbs, speech verbs, standalone prepositions,
+most frequent motion/action verbs) get `idf_norm = 0`, dropping out
+of every rarity gate at once (projection, verbatim run, shared
+codes). Effect: quote 3,789→2,613, verbal 385,299→361,781,
+prophecy 594→226, weak-1fam 61,338→80,946; showcase 199,082
+targets / 954 panel. Control quotes unaffected. The stoplist
+exposed edges whose `lxc` was entirely function-word pairs
+(Lev 21:14→Eph 5:27, Job 1:11→John 8:44 → `weak-1fam`; kept inline
+by `valid` verdicts). Review batches `echo3` (1Ch 2:12→Mat 1:5,
+Exo 16:4→John 6:32, Ezk 18:24→1Jn 5:16 `valid`; Deu 10:12→1Jn 4:20,
+Isa 66:4→Act 28:26 `reject`) and `echo4` (Jos 9:13→Mar 2:22
+`reject`; Jer 16:4→Rev 6:8 `unsure`; 1Sa 12:19→1Jn 5:16,
+Job 32:19→Mar 2:22, Gen 25:26→Mat 1:2 `weak-keep`). Readout: even
+with clean content-only hits, ~half of catalog-less echo edges are
+displayable — `lxc` measures lexical density, not referential
+intent; the echo channel needs the review queue, not auto-inline.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
