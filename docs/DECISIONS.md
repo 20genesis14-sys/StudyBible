@@ -1959,3 +1959,15 @@ independent, `"main"` follows main, arbitrary ids give several sync
 groups; verse sync across translations uses `Versification::convert`;
 presets set link defaults («Сравнение» linked, «Места» unlinked); TTS,
 history and progress follow the focused pane.
+
+## Word → all occurrences via dStrong (2026-10-18, C11)
+
+Entry point for "find all verses with this word's lemma": the Strong
+card gains an «Все вхождения» action that opens the search screen with
+the number as the query — the search screen already auto-runs the
+reverse search for a bare Strong number (`bridgeModuleStrongSearch`,
+layer `{id}-strongs` first, then the module's own markup; OQ 54 makes
+it work on `.sbz`). No new bridge code; the search scope is the module
+the card was opened from. Wired from the reader (long-press card) and
+from the dictionary-lookup history; hidden inside the search screen
+itself (already there).
