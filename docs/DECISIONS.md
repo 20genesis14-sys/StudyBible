@@ -1949,3 +1949,13 @@ were unaffected, which is why local dev never saw it). `search_strong`
 already used `module.conn()`; its signature is unchanged. Regression
 tests pack a fixture into a real SBZ1 container (embedded fts + glob +
 notes) and assert results; `.idx`-cache path covered separately.
+
+## Workspace panes: same translation, optional link groups (2026-10-18, ADR 0014 addendum)
+
+Accepted for the B10 pane track: two panes may open the same
+translation at different places (per-pane positions; ADR 0019 stack
+keeps pane-position snapshots); `link_group` is optional — `null`
+independent, `"main"` follows main, arbitrary ids give several sync
+groups; verse sync across translations uses `Versification::convert`;
+presets set link defaults («Сравнение» linked, «Места» unlinked); TTS,
+history and progress follow the focused pane.
