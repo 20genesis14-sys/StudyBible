@@ -2039,3 +2039,28 @@ useful.
   exceeds the measured worst-case flood and stays below a preloaded JSON
   module's ~1200 resident chapters. An evicted `ChapterDoc` takes its
   caches with it and reloads on demand.
+
+## Panes to code — stage 1 architecture (2026-10-18, B10 / ADR 0014)
+
+Implementation order confirmed: pane controller → ReaderPane widget →
+split → link_group → presets + persistence. Stage 1 decisions:
+
+- **ReaderPaneController** (`ChangeNotifier`) owns all pane-volatile
+  state: position (module/book/chapter/verse), module docs, verse
+  records maps, fragment ranges, selection, compare/interleaved, scroll
+  and seek state, line/chapter caches, recognizers, conversions. Render
+  extensions become extensions on the controller; `_rebuild` becomes
+  `notifyListeners`; `ReaderPane` is a `ListenableBuilder` over the
+  controller. The screen keeps workspace integration, chrome, TTS,
+  overlays — under the active-pane rule they belong to the screen until
+  panes multiply. The `part` structure stays (single library) —
+  mechanical move, no library reshuffle.
+- **Per-pane positions** in the workspace model: `PaneConfig` gains a
+  position (module/book/chapter/verse); the ADR 0019 stack stores
+  whole-workspace snapshots. **Presets** («Чтение», «Сравнение»,
+  «Места») are constants — ready-made `WorkspaceConfig` JSON;
+  **persistence** rides in the settings JSON blob under a `workspace`
+  key (no bridge changes).
+- Stage 2 (same track): horizontal split of two pane controllers on
+  wide screens with a draggable divider; link_group sync by verse via
+  `Versification::convert`; link toggle per pane header; preset picker.
