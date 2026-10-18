@@ -894,7 +894,14 @@ class _ReadingScreenState extends State<ReadingScreen> {
     }
 
     return switch (loc.pane['screen']) {
-      'history' => HistoryScreen(onBack: _stackBack, onOpenVerse: openVerse),
+      'history' => HistoryScreen(
+        onBack: _stackBack,
+        onOpenVerse: openVerse,
+        // «Все вхождения» из карточки Стронга: на экран поиска —
+        // автоматический обратный поиск dStrong (18.10.2026).
+        onFindStrongVerses: (s) =>
+            _openScreen('search', {'module': _moduleId, 'q': s}),
+      ),
       'search' => SearchScreen(
         moduleId: loc.pane['module'] as String? ?? _moduleId,
         initialBook: loc.pane['book'] as String? ?? _code,

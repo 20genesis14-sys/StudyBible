@@ -563,12 +563,13 @@ class _ChunkedLongTextState extends State<_ChunkedLongText> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: () => setState(() => _visible += 12),
-              icon: Icon(Icons.expand_more, size: 16, color: widget.accentColor),
+              icon: Icon(
+                Icons.expand_more,
+                size: 16,
+                color: widget.accentColor,
+              ),
               label: Text(
-                tr(
-                  'Показать ещё ($rem абз.)',
-                  'Show more ($rem paragraphs)',
-                ),
+                tr('Показать ещё ($rem абз.)', 'Show more ($rem paragraphs)'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -606,7 +607,10 @@ void showEntityCard(BuildContext context, String modulePath, String entityId) {
               final raw = snap.data;
               if (raw == null) {
                 return Text(
-                  tr('Сущность $entityId не найдена.', 'Entity $entityId not found.'),
+                  tr(
+                    'Сущность $entityId не найдена.',
+                    'Entity $entityId not found.',
+                  ),
                   style: TextStyle(fontSize: 13, color: p.muted),
                 );
               }
@@ -673,7 +677,8 @@ Widget _buildEntitySection(
   final articleEn = ent['article'] as String? ?? '';
   final articleRu = ent['article_ru'] as String? ?? '';
   final namesRu = (ent['names_ru'] as List? ?? const []).cast<String>();
-  final rels = (ent['relations'] as List? ?? const []).cast<Map<String, dynamic>>();
+  final rels = (ent['relations'] as List? ?? const [])
+      .cast<Map<String, dynamic>>();
   final desc = tr(
     descRu.isNotEmpty ? descRu : descEn,
     descEn.isNotEmpty ? descEn : descRu,
@@ -712,10 +717,7 @@ Widget _buildEntitySection(
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                [
-                  if (headRu.isNotEmpty) headRu,
-                  name,
-                ].join(' · '),
+                [if (headRu.isNotEmpty) headRu, name].join(' · '),
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -758,26 +760,20 @@ Widget _buildEntitySection(
               for (final r in rels.take(12))
                 ActionChip(
                   visualDensity: VisualDensity.compact,
-                  label: Text(
-                    () {
-                      final rt = r['type'] as String? ?? '';
-                      final rtLabel = tr(_relationTypeRu[rt] ?? rt, rt);
-                      final nRu = r['name_ru'] as String? ?? '';
-                      final nEn = r['name'] as String? ?? '';
-                      final targetLabel = tr(
-                        nRu.isNotEmpty ? nRu : nEn,
-                        nEn,
-                      );
-                      return '$rtLabel: $targetLabel';
-                    }(),
-                    style: const TextStyle(fontSize: 11),
-                  ),
+                  label: Text(() {
+                    final rt = r['type'] as String? ?? '';
+                    final rtLabel = tr(_relationTypeRu[rt] ?? rt, rt);
+                    final nRu = r['name_ru'] as String? ?? '';
+                    final nEn = r['name'] as String? ?? '';
+                    final targetLabel = tr(nRu.isNotEmpty ? nRu : nEn, nEn);
+                    return '$rtLabel: $targetLabel';
+                  }(), style: const TextStyle(fontSize: 11)),
                   onPressed: modulePath != null && modulePath.isNotEmpty
                       ? () => showEntityCard(
-                            context,
-                            modulePath,
-                            r['id'] as String? ?? '',
-                          )
+                          context,
+                          modulePath,
+                          r['id'] as String? ?? '',
+                        )
                       : null,
                 ),
             ],
@@ -817,8 +813,20 @@ void showStrongCard(
   String word, {
   String attrs = '',
   String? modulePath,
+
+  /// Действие «Все вхождения» (DECISIONS 18.10.2026 «От слова к стихам
+  /// через dStrong»): шторка закрывается, затем колбэк получает
+  /// нормализованный ПЕРВЫЙ код (строка может нести несколько номеров).
+  /// Дальше читатель/история открывают экран поиска, где при
+  /// initialQuery с кодом уже работает автоматический обратный поиск
+  /// dStrong (bridgeModuleStrongSearch) — нового кода моста не нужно.
+  /// null — кнопки нет (вызов из поиска: все стихи уже на экране).
+  void Function(String strong)? onFindVerses,
 }) {
   final p = context.palette;
+  // Код для «Все вхождения» считаем до шторки: кнопка живёт в шапке,
+  // вне FutureBuilder, и показывается не дожидаясь статьи словаря.
+  final findCode = (normalizeStrong(strong) ?? strong).split(' ').first;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -828,159 +836,218 @@ void showStrongCard(
       builder: (ctx, scrollCtrl) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: FutureBuilder<(Map<String, dynamic>?, Map<String, LexiconEntry>)>(
-            future: () async {
-              final ext = await _loadExtendedStrong(modulePath, strong, attrs);
-              final dict = await lexicon();
-              return (ext, dict);
-            }(),
-            builder: (_, snap) {
-              final ext = snap.data?.$1;
-              final extEntries =
-                  (ext?['entries'] as List? ?? const []).cast<Map<String, dynamic>>();
-              final extMorphs =
-                  (ext?['morph'] as List? ?? const []).cast<Map<String, dynamic>>();
-              final extEntity = ext?['entity'] as Map<String, dynamic>?;
-              final ctxSense = ext?['context_sense'] as String? ?? '';
-              final dict = snap.data?.$2;
-              final firstCode =
-                  (normalizeStrong(strong) ?? strong).split(' ').first;
-              final e = dict?[firstCode] ??
-                  dict?[firstCode.replaceAll(RegExp(r'[A-Z]$'), '')];
-
-              final items = <Widget>[
-                Text(
-                  strong,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: p.accent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Шапка карточки — вне FutureBuilder: код, слово и
+              // действие видны сразу, не дожидаясь загрузки словаря.
+              Text(
+                strong,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: p.accent,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '«${word.trim()}»',
+                style: TextStyle(fontSize: 16, color: p.ink),
+              ),
+              if (onFindVerses != null) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    // Сначала закрываем шторку, потом действие —
+                    // как у остальных «pop, затем колбэк» здесь.
+                    Navigator.of(ctx).pop();
+                    onFindVerses(findCode);
+                  },
+                  icon: const Icon(Icons.manage_search, size: 18),
+                  label: Text(tr('Все вхождения', 'All occurrences')),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.accent,
+                    foregroundColor: p.onAccent,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '«${word.trim()}»',
-                  style: TextStyle(fontSize: 16, color: p.ink),
-                ),
-                if (ctxSense.isNotEmpty)
-                  _strongLine(
-                    p,
-                    tr('Контекстное значение в стихе', 'Contextual sense in verse'),
-                    ctxSense,
-                  ),
-                if (extMorphs.isNotEmpty)
-                  _strongLine(
-                    p,
-                    tr('Морфология', 'Morphology'),
-                    [
-                      for (final m in extMorphs)
-                        '${m['code']}: ${m['long'] ?? m['short'] ?? ''}',
-                    ].join('\n'),
-                  ),
-                if (extEntity != null)
-                  _buildEntitySection(ctx, p, extEntity, modulePath),
-                const SizedBox(height: 8),
-                if (extEntries.isNotEmpty)
-                  for (final ee in extEntries) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        [
-                          ee['key'] as String? ?? '',
-                          ee['lemma'] as String? ?? '',
-                          ee['xlit'] as String? ?? '',
-                        ].where((s) => s.isNotEmpty).join('  ·  '),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: p.ink,
-                        ),
-                      ),
-                    ),
-                    if ((ee['gloss'] as String? ?? '').isNotEmpty)
-                      _strongLine(
-                        p,
-                        tr('Краткое толкование (STEPBible)', 'STEPBible Gloss'),
-                        ee['gloss'] as String,
-                      ),
-                    if ((ee['sense_label'] as String? ?? '').isNotEmpty)
-                      _strongLine(
-                        p,
-                        tr('Метка значения', 'Sense label'),
-                        ee['sense_label'] as String,
-                      ),
-                    if ((ee['sense_domain'] as String? ?? '').isNotEmpty)
-                      _strongLine(
-                        p,
-                        tr('Семантический домен (UBS, CC BY-SA 4.0)', 'Semantic domain (UBS, CC BY-SA 4.0)'),
-                        ee['sense_domain'] as String,
-                      ),
-                    for (final d
-                        in (ee['defs'] as List? ?? const [])
-                            .cast<Map<String, dynamic>>())
-                      _strongLine(
-                        p,
-                        '${d['src']} (${d['lic']})',
-                        d['def'] as String? ?? '',
-                      ),
-                  ]
-                else if (e == null)
-                  Text(
-                    snap.hasData
-                        ? tr(
-                            'Нет статьи $strong в словаре.',
-                            'No lexicon entry for $strong.',
-                          )
-                        : tr('Загружаю словарь…', 'Loading lexicon…'),
-                    style: TextStyle(fontSize: 13, color: p.muted),
-                  )
-                else ...[
-                  if (e.lemma.isNotEmpty || e.xlit.isNotEmpty)
-                    Text(
-                      [
-                        e.lemma,
-                        e.xlit,
-                        e.pron,
-                      ].where((s) => s.isNotEmpty).join('  ·  '),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: p.ink,
-                      ),
-                    ),
-                  if (e.pos.isNotEmpty)
-                    _strongLine(p, tr('Часть речи', 'Part of speech'), e.pos),
-                  if (e.expl.isNotEmpty)
-                    _strongLine(p, tr('Определение', 'Definition'), e.expl),
-                  for (final d in e.defs)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        '• $d',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: p.ink,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  if (e.deriv.isNotEmpty)
-                    _strongLine(
-                      p,
-                      tr('Происхождение', 'Derivation'),
-                      e.deriv,
-                    ),
-                  if (e.kjv.isNotEmpty)
-                    _strongLine(p, tr('В KJV', 'In KJV'), e.kjv),
-                ],
-              ];
+              ],
+              const SizedBox(height: 12),
+              Expanded(
+                child:
+                    FutureBuilder<
+                      (Map<String, dynamic>?, Map<String, LexiconEntry>)
+                    >(
+                      future: () async {
+                        final ext = await _loadExtendedStrong(
+                          modulePath,
+                          strong,
+                          attrs,
+                        );
+                        final dict = await lexicon();
+                        return (ext, dict);
+                      }(),
+                      builder: (_, snap) {
+                        final ext = snap.data?.$1;
+                        final extEntries =
+                            (ext?['entries'] as List? ?? const [])
+                                .cast<Map<String, dynamic>>();
+                        final extMorphs = (ext?['morph'] as List? ?? const [])
+                            .cast<Map<String, dynamic>>();
+                        final extEntity =
+                            ext?['entity'] as Map<String, dynamic>?;
+                        final ctxSense = ext?['context_sense'] as String? ?? '';
+                        final dict = snap.data?.$2;
+                        final firstCode = (normalizeStrong(strong) ?? strong)
+                            .split(' ')
+                            .first;
+                        final e =
+                            dict?[firstCode] ??
+                            dict?[firstCode.replaceAll(RegExp(r'[A-Z]$'), '')];
 
-              return ListView.builder(
-                controller: scrollCtrl,
-                itemCount: items.length,
-                itemBuilder: (_, i) => RepaintBoundary(child: items[i]),
-              );
-            },
+                        // Код и слово — в шапке карточки (выше, вне FutureBuilder).
+                        final items = <Widget>[
+                          if (ctxSense.isNotEmpty)
+                            _strongLine(
+                              p,
+                              tr(
+                                'Контекстное значение в стихе',
+                                'Contextual sense in verse',
+                              ),
+                              ctxSense,
+                            ),
+                          if (extMorphs.isNotEmpty)
+                            _strongLine(
+                              p,
+                              tr('Морфология', 'Morphology'),
+                              [
+                                for (final m in extMorphs)
+                                  '${m['code']}: ${m['long'] ?? m['short'] ?? ''}',
+                              ].join('\n'),
+                            ),
+                          if (extEntity != null)
+                            _buildEntitySection(ctx, p, extEntity, modulePath),
+                          const SizedBox(height: 8),
+                          if (extEntries.isNotEmpty)
+                            for (final ee in extEntries) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  [
+                                    ee['key'] as String? ?? '',
+                                    ee['lemma'] as String? ?? '',
+                                    ee['xlit'] as String? ?? '',
+                                  ].where((s) => s.isNotEmpty).join('  ·  '),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.ink,
+                                  ),
+                                ),
+                              ),
+                              if ((ee['gloss'] as String? ?? '').isNotEmpty)
+                                _strongLine(
+                                  p,
+                                  tr(
+                                    'Краткое толкование (STEPBible)',
+                                    'STEPBible Gloss',
+                                  ),
+                                  ee['gloss'] as String,
+                                ),
+                              if ((ee['sense_label'] as String? ?? '')
+                                  .isNotEmpty)
+                                _strongLine(
+                                  p,
+                                  tr('Метка значения', 'Sense label'),
+                                  ee['sense_label'] as String,
+                                ),
+                              if ((ee['sense_domain'] as String? ?? '')
+                                  .isNotEmpty)
+                                _strongLine(
+                                  p,
+                                  tr(
+                                    'Семантический домен (UBS, CC BY-SA 4.0)',
+                                    'Semantic domain (UBS, CC BY-SA 4.0)',
+                                  ),
+                                  ee['sense_domain'] as String,
+                                ),
+                              for (final d
+                                  in (ee['defs'] as List? ?? const [])
+                                      .cast<Map<String, dynamic>>())
+                                _strongLine(
+                                  p,
+                                  '${d['src']} (${d['lic']})',
+                                  d['def'] as String? ?? '',
+                                ),
+                            ]
+                          else if (e == null)
+                            Text(
+                              snap.hasData
+                                  ? tr(
+                                      'Нет статьи $strong в словаре.',
+                                      'No lexicon entry for $strong.',
+                                    )
+                                  : tr('Загружаю словарь…', 'Loading lexicon…'),
+                              style: TextStyle(fontSize: 13, color: p.muted),
+                            )
+                          else ...[
+                            if (e.lemma.isNotEmpty || e.xlit.isNotEmpty)
+                              Text(
+                                [
+                                  e.lemma,
+                                  e.xlit,
+                                  e.pron,
+                                ].where((s) => s.isNotEmpty).join('  ·  '),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.ink,
+                                ),
+                              ),
+                            if (e.pos.isNotEmpty)
+                              _strongLine(
+                                p,
+                                tr('Часть речи', 'Part of speech'),
+                                e.pos,
+                              ),
+                            if (e.expl.isNotEmpty)
+                              _strongLine(
+                                p,
+                                tr('Определение', 'Definition'),
+                                e.expl,
+                              ),
+                            for (final d in e.defs)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  '• $d',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: p.ink,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            if (e.deriv.isNotEmpty)
+                              _strongLine(
+                                p,
+                                tr('Происхождение', 'Derivation'),
+                                e.deriv,
+                              ),
+                            if (e.kjv.isNotEmpty)
+                              _strongLine(p, tr('В KJV', 'In KJV'), e.kjv),
+                          ],
+                        ];
+
+                        return ListView.builder(
+                          controller: scrollCtrl,
+                          itemCount: items.length,
+                          itemBuilder: (_, i) =>
+                              RepaintBoundary(child: items[i]),
+                        );
+                      },
+                    ),
+              ),
+            ],
           ),
         ),
       ),

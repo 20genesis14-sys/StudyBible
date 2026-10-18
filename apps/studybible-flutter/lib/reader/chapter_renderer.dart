@@ -503,6 +503,11 @@ extension _ChapterRenderer on _ReadingScreenState {
       word,
       attrs: attrs,
       modulePath: modulePathOf(_moduleId),
+      // «Все вхождения»: шторка закрывается сама, читалка открывает
+      // экран поиска с кодом — там автоматический обратный поиск
+      // dStrong (DECISIONS 18.10.2026).
+      onFindVerses: (code) =>
+          _openScreen('search', {'module': _moduleId, 'q': code}),
     );
   }
 
