@@ -34,6 +34,31 @@ Format: date, symptom, cause/fix, commit. New entries on top.
   the live `module.conn()` (the `search_strong` pattern); regression
   tests pack a fixture into a real SBZ1 container and assert results
   (`4cc7860`).
+- **Navigation killed read-aloud** — `_applyLocation` began with
+  `_stopTts()`: a chapter swipe or a verse tap stopped playback
+  outright, and opening Search/History silenced it too. Fixed: screen
+  locations no longer touch the queue; a verse location restarts the
+  new chapter's queue at the target verse once it loads
+  (`_ttsResumeChapter`, `TtsService.start(…, from:)`); manual controls
+  cancel a stale resume (`d7eed0f`).
+- **Hardcoded compare default** — the second compare translation fell
+  back to literals `'engwebp'`/`'russyn'`. Now the user's explicit
+  choice is kept separately and the dynamic default is the first
+  installed module different from the main one; the literal remains
+  only as the last resort when a single module is installed
+  (`d7eed0f`).
+- **Prototype placeholder in the reader** — a missing chapter showed
+  «Эта глава не выгружена в прототип». Now loading shows a spinner and
+  an absent book/chapter shows a proper message with a hint
+  (`22acce2`).
+- **Silent error swallowing** — settings load/save, font loading and
+  module fallbacks discarded errors. Added `ErrorLog` (200-record ring
+  buffer) and a «Диагностика» section in Settings: count, record list,
+  copy to clipboard, clear (`bafcff1`).
+- **Mini-player and slider rebuilds** — the player position followed
+  the hidden control bar only on the next verse tick (bar visibility is
+  now a listened notifier), and the player slider triggered a
+  full-screen `setState` per pixel (own notifier now) (`d7eed0f`).
 
 ## 2026-10-16
 
