@@ -2029,9 +2029,13 @@ useful.
   matches the open chapter (events coalesced per frame). Initial loads
   stay direct. The contributions registry (ADR 0020) and future panes
   subscribe the same way.
-- **Chapter LRU (B9)**: `ModuleDoc.chapters` is bounded at 48 chapters
+- **Chapter LRU (B9)**: `ModuleDoc.chapters` is bounded at 512 chapters
   per module with access-order eviction (touch on `chapter()` and
   `ensureChapter()`); only bridge-loaded lazy modules evict — fully
   preloaded JSON documents keep all chapters. The active chapter is
-  always MRU, so book-feed scrolling and open chapters are safe; an
-  evicted `ChapterDoc` takes its caches with it and reloads on demand.
+  always MRU in theory — but `prefetchChapterNotes` warms ~300 footnote-target
+  chapters of Ps 119 in one async flood between builds, and a cap of 48
+  evicted the active chapter itself (render bench proved causality); 512
+  exceeds the measured worst-case flood and stays below a preloaded JSON
+  module's ~1200 resident chapters. An evicted `ChapterDoc` takes its
+  caches with it and reloads on demand.

@@ -54,6 +54,28 @@ class ModuleDoc {
   /// 'code:n' -> идущий запрос (чтобы не грузить одну главу дважды).
   final Map<String, Future<ChapterDoc?>> _pending = {};
 
+  /// Потолок кэша глав ленивого модуля (B9, DECISIONS 18.10.2026).
+  /// Выбран с запасом над прогревом сносок: prefetchChapterNotes для
+  /// самой большой главы (Пс 119) грузит ~300 глав-мишеней одним
+  /// залпом между сборками, и потолок 48 вытеснял активную главу
+  /// (замер render_bench). 512 меньше целой Библии (~1200 глав), уже
+  /// живущей в памяти у предвыгруженного JSON-модуля, — т.е. ленивый
+  /// модуль остаётся экономнее статус-кво; 3 перевода × 512 глав —
+  /// худший случай сравнения.
+  static const int kChapterLruCap = 512;
+
+  /// Ключи глав в порядке доступа (LRU): прикосновение — чтение из
+  /// кэша в [chapter] или загрузка в [ensureChapter] — переносит ключ
+  /// в конец (MRU); при превышении [kChapterLruCap] вытесняется самый
+  /// старый. Только для ленивых модулей — предвыгруженные
+  /// JSON-документы не вытесняются никогда.
+  final Set<String> _chapterLru = <String>{};
+
+  /// Ленивый ли источник глав: память ограничиваем только у модулей,
+  /// догружающих главы по запросу; у полностью предвыгруженных все
+  /// главы уже в [chapters] и вытеснять их нечего.
+  bool get _lazyChapters => chapterLoader != null || typedChapterLoader != null;
+
   ModuleDoc({
     required this.id,
     required this.title,
@@ -98,7 +120,33 @@ class ModuleDoc {
         const {},
   );
 
-  ChapterDoc? chapter(String code, int n) => chapters['$code:$n'];
+  /// Глава из кэша. Для ленивого модуля чтение — прикосновение к LRU:
+  /// активная глава перестраивается при каждом build, остаётся MRU
+  /// и не вытесняется.
+  ChapterDoc? chapter(String code, int n) {
+    final key = '$code:$n';
+    final ch = chapters[key];
+    if (ch != null && _lazyChapters) _touchChapter(key);
+    return ch;
+  }
+
+  /// Прикосновение: перенос ключа в конец LRU (MRU). Дёшево — две
+  /// операции над множеством, без аллокаций.
+  void _touchChapter(String key) {
+    _chapterLru.remove(key);
+    _chapterLru.add(key);
+  }
+
+  /// Вытеснить самые старые главы сверх [kChapterLruCap]. Вытесненная
+  /// глава самовосстанавливается: следующий [ensureChapter] загрузит
+  /// её через лоадер заново.
+  void _evictOldChapters() {
+    while (_chapterLru.length > kChapterLruCap) {
+      final oldest = _chapterLru.first;
+      _chapterLru.remove(oldest);
+      chapters.remove(oldest);
+    }
+  }
 
   /// Тексты уже вычитанных стихов («код:глава:стих» → текст) —
   /// соседние сноски со ссылкой на один стих не режут главу заново.
@@ -110,13 +158,20 @@ class ModuleDoc {
   Future<ChapterDoc?> ensureChapter(String code, int n) {
     final key = '$code:$n';
     final cached = chapters[key];
-    if (cached != null) return Future.value(cached);
+    if (cached != null) {
+      if (_lazyChapters) _touchChapter(key);
+      return Future.value(cached);
+    }
     if (_pending.containsKey(key)) return _pending[key]!;
     final typed = typedChapterLoader;
     if (typed != null) {
       final fut = typed(code, n).then((ch) {
         _pending.remove(key);
-        if (ch != null) chapters[key] = ch;
+        if (ch != null) {
+          chapters[key] = ch;
+          _touchChapter(key);
+          _evictOldChapters();
+        }
         return ch;
       });
       _pending[key] = fut;
@@ -129,6 +184,8 @@ class ModuleDoc {
       if (raw == null) return null;
       final ch = ChapterDoc.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       chapters[key] = ch;
+      _touchChapter(key);
+      _evictOldChapters();
       return ch;
     });
     _pending[key] = fut;
