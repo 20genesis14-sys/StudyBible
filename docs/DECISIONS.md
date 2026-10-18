@@ -1936,3 +1936,16 @@ The reading screen's chapter tree becomes a cache, not a rebuild:
 - **Compare list from snapshots** goes to a screen override field, not
   into `Settings.interleavedModules` — navigation no longer rewrites a
   global setting. Book-feed caching is deferred within the same track.
+
+## Search on packed modules (2026-10-18, OQ 54 closed)
+
+`SearchIndex` borrows the module's live connection
+(`SearchIndex<'m> { idx: Option<Connection>, module_conn: &'m Connection }`)
+instead of reopening `module.path()`: for `.sbz` that path is a
+zstd-compressed file, not SQLite — the embedded-fts fast path, the glob
+`scan` and `search_notes_with_layer` failed with NotADatabase, and the
+bridge guard turned the error into silent empty results (`.sb` modules
+were unaffected, which is why local dev never saw it). `search_strong`
+already used `module.conn()`; its signature is unchanged. Regression
+tests pack a fixture into a real SBZ1 container (embedded fts + glob +
+notes) and assert results; `.idx`-cache path covered separately.

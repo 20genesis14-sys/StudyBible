@@ -25,6 +25,15 @@ Format: date, symptom, cause/fix, commit. New entries on top.
   taps on cached compare/interlinear lines could silently die. Fixed
   by ownership in `ChapterLineCache` (ADR 0030): recognizers belong to
   the cache entry, disposed post-frame on eviction/clear/dispose.
+- **Search silently empty on packed `.sbz` modules (OQ 54)** — the
+  embedded-FTS fast path, the glob `scan` and `search_notes_with_layer`
+  reopened `module.path()` as SQLite; for a compressed module that is
+  not a database, and the bridge guard turned the error into empty
+  results. Unnoticed locally: the module scan skips an `.sbz` when a
+  same-named `.sb` exists next to it. Fixed: `SearchIndex<'m>` borrows
+  the live `module.conn()` (the `search_strong` pattern); regression
+  tests pack a fixture into a real SBZ1 container and assert results
+  (`4cc7860`).
 
 ## 2026-10-16
 
