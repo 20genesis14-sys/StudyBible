@@ -1401,9 +1401,11 @@ was implemented and locally verified end-to-end:
 - Metadata `/home/vagrant/fdroiddata/metadata/dev.studybible.yml`:
   one build block per ABI, `flutter build apk --release --split-per-abi
   --target-platform android-arm|android-arm64|android-x64`, rustup
-  toolchain 1.99.0 + three Android Rust targets, JDK 17 forced,
-  `AllowedAPKSigningKeys` set to the release key's SHA-256
-  (`e0e45a73…2f32af8`).
+  toolchain 1.99.0 + three Android Rust targets, Debian
+  `openjdk-21-jdk-headless` (`JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`,
+  per reviewer request — no downloaded JDK; JDK 17- vs 21-built APKs
+  verified byte-identical), `AllowedAPKSigningKeys` set to the release
+  key's SHA-256 (`34be45e3…360494`).
 - **Root cause of the `ryanheise`/`AudioServiceActivity` failure**:
   in a monorepo where `pubspec.lock` lives at
   `apps/studybible-flutter/pubspec.lock`, placing `PUB_CACHE` at the

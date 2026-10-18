@@ -1291,8 +1291,11 @@ versionCode `versionCode * 10 + abiCode`, rustup из Debian) реализова
 - Метадата `/home/vagrant/fdroiddata/metadata/dev.studybible.yml`:
   отдельный блок на ABI, `flutter build apk --release --split-per-abi
   --target-platform android-arm|android-arm64|android-x64`, rustup
-  1.99.0 + три Android-таргета Rust, JDK 17, `AllowedAPKSigningKeys` =
-  SHA-256 релизного ключа (`e0e45a73…2f32af8`).
+  1.99.0 + три Android-таргета Rust, Debian `openjdk-21-jdk-headless`
+  (`JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`, по требованию ревьюера
+  — без скачиваемого JDK; APK на JDK 17 и 21 проверены побайтово
+  идентичными), `AllowedAPKSigningKeys` = SHA-256 релизного ключа
+  (`34be45e3…360494`).
 - **Причина падения `ryanheise`/`AudioServiceActivity`**: в монорепо,
   где `pubspec.lock` лежит в `apps/studybible-flutter/pubspec.lock`,
   при `PUB_CACHE` в корне репо (`$(pwd)/.pub-cache`) сканер
