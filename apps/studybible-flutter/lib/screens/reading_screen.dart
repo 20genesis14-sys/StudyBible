@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../data.dart';
+import '../error_log.dart';
 import '../lexicon.dart';
 import '../models.dart';
 import '../frag.dart';
@@ -98,7 +99,34 @@ class _ReadingScreenState extends State<ReadingScreen> {
   final _searchFocus = FocusNode();
 
   /// Второй перевод в режиме сравнения.
-  late String _compareModuleId = _moduleId == 'engwebp' ? 'russyn' : 'engwebp';
+  ///
+  /// Хранится только явный выбор пользователя; если его не было,
+  /// эффективный [_compareModuleId] берёт первый установленный модуль,
+  /// отличный от основного (динамический дефолт: следует и за набором
+  /// модулей, и за сменой основного перевода).
+  String? _compareModuleIdExplicit;
+
+  /// Эффективный второй перевод или null, когда сравнивать не с чем
+  /// (явного выбора нет, а установлен единственный модуль).
+  String? get _compareModuleIdOrNull {
+    final explicit = _compareModuleIdExplicit;
+    if (explicit != null) return explicit;
+    for (final id in installedModules.keys) {
+      if (id != _moduleId) return id;
+    }
+    return null;
+  }
+
+  /// Эффективный второй перевод — не-null для читателей вне этого
+  /// файла (reader_pane, chapter_renderer). При единственном
+  /// установленном модуле последним рубежом остаётся прежний
+  /// литеральный дефолт: модуль не установлен — колонка сравнения
+  /// покажет «не выгружена», как и раньше.
+  String get _compareModuleId =>
+      _compareModuleIdOrNull ?? (_moduleId == 'engwebp' ? 'russyn' : 'engwebp');
+
+  set _compareModuleId(String v) => _compareModuleIdExplicit = v;
+
   final ScrollController _compareScroll = ScrollController();
 
   /// Кэши конверсии версификаций по каждому модулю сравнения:
@@ -157,6 +185,12 @@ class _ReadingScreenState extends State<ReadingScreen> {
   // TTS: чтение главы вслух с подсветкой читаемого стиха.
   late final ReaderTtsService _ttsService;
 
+  /// Отложенное возобновление чтения вслух после перехода
+  /// (книга, глава, стих). Ставится в [_applyLocation], когда чтение
+  /// шло; потребляется в [_load]/[_ensureChapter], когда глава
+  /// догрузилась. null — возобновления нет.
+  ({String book, int chapter, int verse})? _ttsResumeChapter;
+
   bool get _ttsPlaying => _ttsService.playing;
   bool get _ttsPaused => _ttsService.paused;
   int? get _ttsVerse => _ttsService.verse;
@@ -166,7 +200,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
   int get _ttsIndex => _ttsService.index;
 
   /// Позиция ползунка плеера во время перетаскивания (null — не тащат).
-  int? _ttsDrag;
+  /// Нотифаер: на каждый шаг драга перестраивается только мини-плеер,
+  /// не весь экран (ADR 0030).
+  final ValueNotifier<int?> _ttsDragN = ValueNotifier(null);
 
   /// «Жидкое стекло» панелей: минимальный блюр (текст сквозь панель
   /// читается), лёгкая заливка и светлый блик по краю, обращённому
@@ -261,8 +297,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
         .where(installedModules.containsKey)
         .where((id) => id != _moduleId)
         .toList();
-    if (ids.isEmpty && _compareModuleId != _moduleId) {
-      ids.add(_compareModuleId);
+    if (ids.isEmpty) {
+      final c = _compareModuleIdOrNull;
+      if (c != null && c != _moduleId) ids.add(c);
     }
     return ids;
   }
@@ -271,12 +308,25 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// свайпов, ссылок и шагов «назад/вперёд»: перевод, глава, снимок
   /// панели, прокрутка до стиха, журнал. Новых экранов не создаёт.
   void _applyLocation(Location loc, [String? banner]) {
-    _stopTts();
     // Внешний экран как позиция рабочего места: читалка остаётся
     // под ним, _overlayScreen() в build показывает нужный экран.
     if (loc.kind == 'screen') {
+      // Чтение вслух не глушим: слушать главу, пока открыты
+      // Поиск/История, — ожидаемый сценарий.
       _rebuild(() {});
       return;
+    }
+    // Переход на стих не убивает чтение вслух: глушим текущую
+    // очередь, но если оно шло — запоминаем стих возобновления;
+    // как только новая глава догрузится (_load/_ensureChapter),
+    // очередь перезапустится с этого места.
+    final wasPlaying = _ttsPlaying;
+    _stopTts();
+    if (wasPlaying) {
+      final target = loc.verse > 0
+          ? loc.verse
+          : (progress.lastVerse['${loc.book}:${loc.chapter}'] ?? 1);
+      _ttsResumeChapter = (book: loc.book, chapter: loc.chapter, verse: target);
     }
     final cmp = loc.pane['cmp'] as String?;
     _rebuild(() {
@@ -391,6 +441,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     _searchOpenN.dispose();
     _notesOpenN.dispose();
     _ttsWordN.dispose();
+    _ttsDragN.dispose();
     _notesCtrl.dispose();
     _ttsService.dispose();
     _searchCtrl.dispose();
@@ -710,18 +761,26 @@ class _ReadingScreenState extends State<ReadingScreen> {
                             ),
                             // Мини-плеер чтения вслух: пауза/перемотка по стихам,
                             // плавает над нижней панелью и остаётся, когда панели
-                            // спрятаны прокруткой.
-                            if (_ttsPlaying)
-                              AnimatedPositioned(
-                                duration: const Duration(milliseconds: 200),
-                                curve: Curves.easeOut,
-                                left: 12,
-                                right: 12,
-                                bottom: (_barVisible && !wide)
-                                    ? MediaQuery.of(context).padding.bottom + 64
-                                    : MediaQuery.of(context).padding.bottom +
-                                          12,
-                                child: _ttsPlayer(p),
+                            // спрятаны прокруткой. Виден и в паузе перехода
+                            // (_ttsResumeChapter): смена главы не заставляет его
+                            // мигать. Позиция ведётся нотифаером бара (ADR 0030):
+                            // скрытие панели уводит плеер вниз сразу, не дожидаясь
+                            // тика следующего стиха.
+                            if (_ttsPlaying || _ttsResumeChapter != null)
+                              ValueListenableBuilder<bool>(
+                                valueListenable: _barVisN,
+                                builder: (_, visible, _) => AnimatedPositioned(
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.easeOut,
+                                  left: 12,
+                                  right: 12,
+                                  bottom: (visible && !wide)
+                                      ? MediaQuery.of(context).padding.bottom +
+                                            64
+                                      : MediaQuery.of(context).padding.bottom +
+                                            12,
+                                  child: _ttsPlayer(p),
+                                ),
                               ),
                           ],
                         ),
@@ -811,7 +870,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
         pane: {'screen': name, ...extra},
       ),
     );
-    _stopTts();
+    // Чтение вслух не глушим: поиск/история при звучащей главе —
+    // нормальный сценарий (экран — не смена места чтения).
     _rebuild(() {});
   }
 

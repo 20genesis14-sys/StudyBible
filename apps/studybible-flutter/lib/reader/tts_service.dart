@@ -70,9 +70,13 @@ class ReaderTtsService {
   /// id активного бэкенда ('system'/'neural') — для значка в плеере.
   String? get backendId => _backend?.id;
 
+  /// Запустить чтение очереди [verses]. [from] — стартовый индекс
+  /// очереди: возобновление после перехода на другую главу начинается
+  /// не с первого стиха, а с целевого (см. возобновление в экране).
   Future<void> start({
     required String language,
     required List<MapEntry<int, String>> verses,
+    int from = 0,
   }) async {
     if (verses.isEmpty) return;
     final pick = await pickVoiceBackend(language);
@@ -106,7 +110,7 @@ class ReaderTtsService {
       onNext: () => seek(1),
       onStop: stop,
     );
-    await speakFrom(0);
+    await speakFrom(from.clamp(0, verses.length - 1));
   }
 
   /// Цикл чтения с позиции [start] в очереди. Каждый запуск —

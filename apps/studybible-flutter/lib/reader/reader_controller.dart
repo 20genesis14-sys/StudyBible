@@ -434,15 +434,23 @@ extension _ReaderController on _ReadingScreenState {
     ModuleDoc m;
     try {
       m = await loadModule(id);
-    } catch (e) {
+    } catch (e, st) {
       // Модуль в списке, но недоступен (на web — нет .sb в бандле):
-      // логируем, строки сравнения остаются «…», приложение живёт.
-      debugPrint('[reader] module $id: $e');
+      // строки сравнения остаются «…», приложение живёт; провал —
+      // в журнале («Диагностика» в настройках).
+      errorLog.logError('reader.module.$id', e, st);
+      // Основной модуль не загрузился — зависшее возобновление
+      // чтения вслух гасим, иначе мини-плеер останется висеть.
+      if (id == _moduleId) _ttsResumeChapter = null;
       return;
     }
     if (!mounted) return;
     // Для .sb-модулей глава подгружается лениво через мост.
     await m.ensureChapter(_code, _ch);
+    // Возобновление чтения вслух — до кадра с новым модулем: если
+    // поле погасилось (очередь пуста), плеер скроется этим же кадром,
+    // без зависшего пустого мини-плеера.
+    if (id == _moduleId && mounted) _ttsResumeAfterNavigation(m);
     if (mounted) _rebuild(() => _mods[id] = m);
     _prefetchNotes(m);
     // Глава подгрузилась — второй шанс прокрутить к целевому стиху
@@ -457,6 +465,11 @@ extension _ReaderController on _ReadingScreenState {
     m.ensureChapter(code, ch).then((_) {
       if (mounted) _rebuild(() {});
       if (code == _code && ch == _ch) _prefetchNotes(m);
+      // Глава основного модуля догрузилась — возможно, ждёт
+      // возобновление чтения вслух (переход при игре).
+      if (m.id == _moduleId && code == _code && ch == _ch) {
+        _ttsResumeAfterNavigation(m);
+      }
     });
   }
 
@@ -481,6 +494,8 @@ extension _ReaderController on _ReadingScreenState {
   };
 
   Future<void> _toggleTts() async {
+    // Ручной запуск/останов — отложенное возобновление не нужно.
+    _ttsResumeChapter = null;
     if (_ttsPlaying) {
       _stopTts();
       return;
@@ -495,18 +510,63 @@ extension _ReaderController on _ReadingScreenState {
     );
   }
 
-  void _pauseTts() => _ttsService.pause();
-  void _resumeTts() => _ttsService.resume();
+  void _pauseTts() {
+    _ttsResumeChapter = null;
+    _ttsService.pause();
+  }
+
+  void _resumeTts() {
+    _ttsResumeChapter = null;
+    _ttsService.resume();
+  }
 
   /// Переход ползунком плеера на стих с индексом [i]: на паузе
   /// только сдвигает позицию, при игре — сразу озвучивает его.
-  void _slideTts(int i) => _ttsService.slide(i);
+  void _slideTts(int i) {
+    _ttsResumeChapter = null;
+    _ttsService.slide(i);
+  }
 
   /// Перемотка на [dir] стихов. На паузе — просто сдвигает
   /// позицию, при игре — сразу озвучивает новый стих.
-  void _seekTts(int dir) => _ttsService.seek(dir);
+  void _seekTts(int dir) {
+    _ttsResumeChapter = null;
+    _ttsService.seek(dir);
+  }
 
-  void _stopTts() => _ttsService.stop();
+  void _stopTts() {
+    // Ручной стоп и стоп перед переходом гасят и отложенное
+    // возобновление: [_applyLocation] ставит его уже ПОСЛЕ [_stopTts].
+    _ttsResumeChapter = null;
+    _ttsService.stop();
+  }
+
+  /// Возобновить чтение вслух после перехода ([_applyLocation]):
+  /// глава догрузилась — перезапускаем очередь с целевого стиха.
+  /// Поле [_ttsResumeChapter] потребляется один раз: кто первым
+  /// увидел главу готовой ([_load] или [_ensureChapter]), тот и
+  /// запустил, повторный вызов — no-op. Если очередь пуста, поле
+  /// всё равно гасится — мини-плеер не зависает.
+  void _ttsResumeAfterNavigation([ModuleDoc? doc]) {
+    final r = _ttsResumeChapter;
+    if (r == null) return;
+    _ttsResumeChapter = null;
+    if (_code != r.book || _ch != r.chapter) return;
+    final ch = (doc ?? _module)?.chapter(r.book, r.chapter);
+    if (ch == null) return;
+    final entries = _plainVerses(ch).entries.toList();
+    if (entries.isEmpty) return;
+    // Целевого стиха может не быть в очереди (неканонический номер,
+    // надписание) — тогда начинаем с первого стиха главы.
+    final idx = entries.indexWhere((e) => e.key == r.verse);
+    unawaited(
+      _ttsService.start(
+        language: _ttsLang,
+        verses: entries,
+        from: idx < 0 ? 0 : idx,
+      ),
+    );
+  }
 
   /// Контекст для прокрутки к стиху [v]. Якорь-ключ висит на самом
   /// номере стиха внутри текста — обычно попадание точное. Если у

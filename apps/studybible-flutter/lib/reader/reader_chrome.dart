@@ -1241,12 +1241,11 @@ extension _ReaderChrome on _ReadingScreenState {
   /// Мини-плеер чтения вслух: «стих N», ‹ › перемотка по стихам,
   /// пауза/продолжить, стоп и ползунок прогресса по стихам главы
   /// (перетаскиваемый). Та же «стеклянная» заливка, что у
-  /// верхней и нижней панелей.
+  /// верхней и нижней панелей. Драг ползунка ведётся нотифаером
+  /// [_ttsDragN]: перестраивается только плеер, не весь экран
+  /// (ADR 0030).
   Widget _ttsPlayer(Palette p) {
     final len = _ttsList.length;
-    // Пока ползунок тащат — показываем стих под пальцем.
-    final shown = len == 0 ? 0 : (_ttsDrag ?? _ttsIndex).clamp(0, len - 1);
-    final v = len == 0 ? _ttsVerse : _ttsList[shown].key;
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: BackdropFilter(
@@ -1261,79 +1260,93 @@ extension _ReaderChrome on _ReadingScreenState {
             border: Border.all(color: _ReadingScreenState._glassRim(p)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 46,
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: tr('Предыдущий стих', 'Previous verse'),
-                      icon: Icon(Icons.skip_previous, color: p.muted),
-                      onPressed: _ttsIndex > 0 ? () => _seekTts(-1) : null,
-                    ),
-                    IconButton(
-                      tooltip: _ttsPaused
-                          ? tr('Продолжить', 'Resume')
-                          : tr('Пауза', 'Pause'),
-                      icon: Icon(
-                        _ttsPaused ? Icons.play_arrow : Icons.pause,
-                        color: p.accent,
-                        size: 28,
-                      ),
-                      onPressed: _ttsPaused ? _resumeTts : _pauseTts,
-                    ),
-                    IconButton(
-                      tooltip: tr('Следующий стих', 'Next verse'),
-                      icon: Icon(Icons.skip_next, color: p.muted),
-                      onPressed: _ttsIndex < len - 1 ? () => _seekTts(1) : null,
-                    ),
-                    Expanded(
-                      child: Text(
-                        v == null
-                            ? ''
-                            : tr('стих $v', 'verse $v') + _ttsBackendTag(),
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: p.muted),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: tr('Стоп', 'Stop'),
-                      icon: Icon(Icons.stop, color: p.jesus),
-                      onPressed: _stopTts,
-                    ),
-                  ],
-                ),
-              ),
-              if (len > 1)
-                SizedBox(
-                  height: 18,
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 3,
-                      thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 7,
-                      ),
-                      overlayShape: const RoundSliderOverlayShape(
-                        overlayRadius: 14,
-                      ),
-                    ),
-                    child: Slider(
-                      value: shown.toDouble(),
-                      max: (len - 1).toDouble(),
-                      onChanged: (x) => _rebuild(() => _ttsDrag = x.round()),
-                      onChangeEnd: (x) {
-                        final i = x.round();
-                        _ttsDrag = null;
-                        _slideTts(i);
-                      },
+          child: ValueListenableBuilder<int?>(
+            valueListenable: _ttsDragN,
+            builder: (_, drag, _) {
+              // Пока ползунок тащат — показываем стих под пальцем.
+              final shown = len == 0
+                  ? 0
+                  : (drag ?? _ttsIndex).clamp(0, len - 1);
+              final v = len == 0 ? _ttsVerse : _ttsList[shown].key;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 46,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: tr('Предыдущий стих', 'Previous verse'),
+                          icon: Icon(Icons.skip_previous, color: p.muted),
+                          onPressed: _ttsIndex > 0 ? () => _seekTts(-1) : null,
+                        ),
+                        IconButton(
+                          tooltip: _ttsPaused
+                              ? tr('Продолжить', 'Resume')
+                              : tr('Пауза', 'Pause'),
+                          icon: Icon(
+                            _ttsPaused ? Icons.play_arrow : Icons.pause,
+                            color: p.accent,
+                            size: 28,
+                          ),
+                          onPressed: _ttsPaused ? _resumeTts : _pauseTts,
+                        ),
+                        IconButton(
+                          tooltip: tr('Следующий стих', 'Next verse'),
+                          icon: Icon(Icons.skip_next, color: p.muted),
+                          onPressed: _ttsIndex < len - 1
+                              ? () => _seekTts(1)
+                              : null,
+                        ),
+                        Expanded(
+                          child: Text(
+                            v == null
+                                ? ''
+                                : tr('стих $v', 'verse $v') + _ttsBackendTag(),
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: p.muted),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr('Стоп', 'Stop'),
+                          icon: Icon(Icons.stop, color: p.jesus),
+                          onPressed: _stopTts,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              const SizedBox(height: 4),
-            ],
+                  if (len > 1)
+                    SizedBox(
+                      height: 18,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 7,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 14,
+                          ),
+                        ),
+                        child: Slider(
+                          value: shown.toDouble(),
+                          max: (len - 1).toDouble(),
+                          // Во время драга — только нотифаер: экран
+                          // и текст главы не перестраиваются.
+                          onChanged: (x) => _ttsDragN.value = x.round(),
+                          onChangeEnd: (x) {
+                            final i = x.round();
+                            _ttsDragN.value = null;
+                            _slideTts(i);
+                          },
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                ],
+              );
+            },
           ),
         ),
       ),
