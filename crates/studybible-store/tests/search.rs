@@ -300,6 +300,117 @@ fn search_notes_includes_external_layer() {
     assert_eq!(hits[0].verse, 3);
 }
 
+/// Модуль со сноской (spans kind='f'): текст сноски ищется notes-поиском.
+const SRC_NOTE: &str = "\\id GEN\n\\mt1 Бытие\n\
+\\c 1\n\\p\n\
+\\v 1 В начале сотворил Бог небо и землю.\\f + \\fr 1:1 \\ft Примечание о сотворении мира\\f*\n\
+\\v 2 Земля же была безвидна и пуста.\n\
+\\v 3 И сказал Бог: да будет свет. И стал свет.\n";
+
+/// Минимальный валидный кадр zstd из raw-блоков (RFC 8878): магия,
+/// дескриптор кадра без FCS/checksum, окно 16 МиБ, блоки ≤ 64 КиБ.
+/// Настоящий упаковщик — `module pack` в CLI (`zstd::stream`); здесь
+/// самодостаточная сборка контейнера без новых зависимостей.
+fn zstd_raw_frame(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + 16);
+    out.extend_from_slice(&0xFD2FB528u32.to_le_bytes());
+    out.push(0x00); // Frame_Header_Descriptor
+    out.push(0x70); // Window_Descriptor: Exponent 14 → windowLog 24
+    let mut rest = data;
+    loop {
+        let n = rest.len().min(1 << 16);
+        let (chunk, tail) = rest.split_at(n);
+        let last = u32::from(tail.is_empty());
+        // Block_Header: Last_Block | тип Raw(0) << 1 | размер << 3.
+        out.extend_from_slice(&(last | (chunk.len() as u32) << 3).to_le_bytes()[..3]);
+        out.extend_from_slice(chunk);
+        if last == 1 {
+            return out;
+        }
+        rest = tail;
+    }
+}
+
+/// SBZ1-контейнер (ADR 0016 п. 6): magic + кодек 0 (zstd) + кадр —
+/// как у `module pack`.
+fn pack_sbz(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw.len() + 16);
+    out.extend_from_slice(studybible_store::sbz::MAGIC);
+    out.push(0);
+    out.extend_from_slice(&zstd_raw_frame(raw));
+    out
+}
+
+/// Собрать .sb (со сноской; `fts` — со встроенным индексом), упаковать
+/// в .sbz на диск и открыть «как .sbz»: `Module::open_bytes` — живое
+/// соединение в памяти, а `module.path()` указывает на сжатый файл.
+fn open_as_sbz(dir: &tempfile::TempDir, name: &str, src: &str, fts: bool) -> Module {
+    let sb = dir.path().join(name);
+    let b = usfm::parse(src).unwrap();
+    let mut w = ModuleWriter::create(&sb, &meta()).unwrap();
+    w.add_book(b.code, 1, "Бытие", &b.header).unwrap();
+    for ch in &b.chapters {
+        w.add_chapter(b.code, ch).unwrap();
+    }
+    if fts {
+        w.build_search_index().unwrap();
+    }
+    w.finish().unwrap();
+    let raw = std::fs::read(&sb).unwrap();
+    let path = dir.path().join(name.replace(".sb", ".sbz"));
+    std::fs::write(&path, pack_sbz(&raw)).unwrap();
+    let unpacked = studybible_store::sbz::unpack(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(unpacked, raw, "контейнер .sbz должен распаковываться");
+    Module::open_bytes(&path, &unpacked).unwrap()
+}
+
+/// OQ 54: модуль, распакованный из `.sbz` в память, ищется тем же
+/// `SearchIndex`: встроенный fts, glob-скан и сноски читают живое
+/// соединение модуля, а не его путь — сжатый `.sbz` не SQLite, и
+/// открытие пути давало ошибку → пустая выдача в UI.
+#[test]
+fn sbz_embedded_fts_search_scan_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = open_as_sbz(&dir, "emb.sb", SRC_NOTE, true);
+    assert!(m.has_search_index());
+
+    let idx = SearchIndex::open(&dir.path().join("emb.idx"), &m).unwrap();
+    // Встроенный fts: слово находится.
+    let hits = idx.search("свет", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].verse, 3);
+    // Glob `?` — скан по verses живого соединения.
+    let hits = idx.search("све?", 10).unwrap();
+    assert!(!hits.is_empty(), "glob-скан по .sbz пуст");
+    // Сноска — spans того же соединения.
+    let hits = idx.search_notes("примечание", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].snippet.contains("примечание"));
+    let hits = idx
+        .search_notes_with_layer("примечание", 10, None, "")
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+}
+
+/// OQ 54: то же при закэшированном `.idx` (у модуля нет встроенного
+/// fts): скан стихов и сноски — снова живое соединение, не путь `.sbz`.
+#[test]
+fn sbz_cache_idx_scan_and_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = open_as_sbz(&dir, "cch.sb", SRC_NOTE, false);
+    assert!(!m.has_search_index());
+
+    let idx_path = dir.path().join("cch.idx");
+    let idx = SearchIndex::open(&idx_path, &m).unwrap();
+    assert!(idx_path.exists(), "кэш .idx должен быть построен");
+    let hits = idx.search("свет", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    let hits = idx.search("све?", 10).unwrap();
+    assert!(!hits.is_empty(), "glob-скан по .sbz пуст");
+    let hits = idx.search_notes("примечание", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+}
+
 /// Обратный поиск Стронга: собственная разметка модуля
 /// (`strong=` в спанах → `token_pack`) и слой `links` с пометкой
 /// слова `w1` в сниппете.

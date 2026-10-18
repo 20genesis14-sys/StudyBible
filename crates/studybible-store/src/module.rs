@@ -1040,7 +1040,8 @@ impl ModuleWriter {
 pub struct Module {
     conn: Connection,
     meta: Meta,
-    /// Путь к файлу — нужен SearchIndex для встроенного `fts`.
+    /// Путь к файлу модуля (для `.sbz` — путь сжатого исходника; поиску
+    /// он больше не нужен: SearchIndex читает живое соединение, OQ 54).
     path: std::path::PathBuf,
     /// Необязательные таблицы ADR 0016, которые есть в файле.
     has_tokens: bool,

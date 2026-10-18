@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use studybible_core::BookCode;
 use studybible_core::normalize::for_search;
 use studybible_core::text::collapse_spaces;
@@ -211,12 +211,15 @@ fn scan_match(norm: &str, terms: &[Term]) -> Option<String> {
     Some(s)
 }
 
-/// Построенный или переиспользованный индекс модуля.
-pub struct SearchIndex {
-    conn: Connection,
-    /// Путь к файлу модуля — нужен glob-скану (`?`/внутренняя `*`)
-    /// при закэшированном индексе: там `conn` — отдельная `.idx`.
-    module_path: std::path::PathBuf,
+/// Построенный или переиспользованный индекс модуля. Заимствует живое
+/// соединение модуля: для `.sbz` (OQ 54) модуль открыт из памяти
+/// (`Module::open_bytes`), и его путь — сжатый файл, не SQLite.
+pub struct SearchIndex<'m> {
+    /// Соединение кэша `.idx`; `None` — поиск по встроенному `fts` модуля.
+    idx: Option<Connection>,
+    /// Живое соединение модуля (в т.ч. распакованного из `.sbz`) —
+    /// источник для scan/notes/strong и для встроенного `fts`.
+    module_conn: &'m Connection,
 }
 
 /// Версия нормализации встроенного `fts` (`meta.norm_version`);
@@ -231,21 +234,22 @@ fn module_norm_version(module: &Module) -> Result<String, ModuleError> {
         .unwrap_or_else(|| "1".into()))
 }
 
-impl SearchIndex {
+impl<'m> SearchIndex<'m> {
     /// Открыть индекс модуля: у модуля со встроенной таблицей `fts`
-    /// (ADR 0016 п. 11) поиск идёт прямо по файлу модуля, иначе —
+    /// (ADR 0016 п. 11) поиск идёт по живому соединению модуля, иначе —
     /// кэш `.idx` по пути `path`; при несовпадении ключа перестроить.
-    pub fn open(path: &Path, module: &Module) -> Result<Self, ModuleError> {
+    /// Заимствование `'m` привязывает индекс к модулю: модуль не может
+    /// закрыться, пока жив индекс (OQ 54).
+    pub fn open(path: &Path, module: &'m Module) -> Result<Self, ModuleError> {
         // Встроенная `fts` действительна только при совпадающей версии
         // нормализации; старый индекс (без `meta.norm_version` = «1»)
         // пропускаем — дальше строится/открывается кэш `.idx`.
         if module.has_search_index() && module_norm_version(module)? == TOKENIZER_VERSION {
-            let conn =
-                Connection::open_with_flags(module.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-            conn.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF")?;
+            // OQ 54: путь модуля (.sbz) — не SQLite; запросы идут прямо
+            // по его живому соединению (у `.sbz` — из памяти).
             return Ok(Self {
-                conn,
-                module_path: module.path().to_path_buf(),
+                idx: None,
+                module_conn: module.conn(),
             });
         }
         let conn = Connection::open(path)?;
@@ -266,9 +270,14 @@ impl SearchIndex {
             )?;
         }
         Ok(Self {
-            conn,
-            module_path: module.path().to_path_buf(),
+            idx: Some(conn),
+            module_conn: module.conn(),
         })
+    }
+
+    /// Соединение для FTS-запросов: кэш `.idx` или встроенный `fts` модуля.
+    fn fts_conn(&self) -> &Connection {
+        self.idx.as_ref().unwrap_or(self.module_conn)
     }
 
     fn rebuild(conn: &Connection, module: &Module) -> Result<(), ModuleError> {
@@ -329,7 +338,7 @@ impl SearchIndex {
             })
             .collect::<Vec<_>>()
             .join(" AND ");
-        let mut st = self.conn.prepare(
+        let mut st = self.fts_conn().prepare(
             "SELECT book, chapter, verse, snippet(fts, 3, '[', ']', '…', 8)
              FROM fts WHERE fts MATCH ?1 ORDER BY rank LIMIT ?2",
         )?;
@@ -348,12 +357,10 @@ impl SearchIndex {
 
     /// Glob-скан: лексемы проверяются по словам нормализованного
     /// текста (фраза — подпоследовательность слов). Читает `verses`
-    /// модуля отдельным read-only соединением — `self.conn` может
-    /// указывать на кэш `.idx`, где стихов нет.
+    /// живого соединения модуля — у кэша `.idx` стихов нет, а путь
+    /// модуля может быть `.sbz` (сжатый файл, не SQLite; OQ 54).
     fn scan(&self, terms: &[Term], limit: usize) -> Result<Vec<Hit>, ModuleError> {
-        let conn =
-            Connection::open_with_flags(&self.module_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        conn.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF")?;
+        let conn = self.module_conn;
         let mut st = conn.prepare(
             "SELECT b.code, v.chapter, v.verse, v.text
              FROM verses v JOIN books b ON b.book_id = v.book_id
@@ -412,9 +419,8 @@ impl SearchIndex {
         if terms.is_empty() {
             return Ok(vec![]);
         }
-        let conn =
-            Connection::open_with_flags(&self.module_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        conn.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF")?;
+        // Живое соединение модуля: путь `.sbz` — не SQLite (OQ 54).
+        let conn = self.module_conn;
         let mut st = conn.prepare(
             "SELECT b.code, s.chapter, s.verse, s.text
              FROM spans s JOIN books b ON b.book_id = s.book_id
@@ -559,8 +565,8 @@ impl SearchIndex {
     }
 
     /// Один проход сканирования по ключам запроса (см. `search_strong`).
-    /// Таблицы модуля читаются через `module.conn()` — прямое открытие
-    /// `module_path` ломалось бы на `.sbz` (сжатый файл).
+    /// Таблицы модуля читаются через `module.conn()` — живое соединение
+    /// (у `.sbz` — из памяти, OQ 54).
     fn strong_scan(
         &self,
         keys: &[(char, u32, char)],
