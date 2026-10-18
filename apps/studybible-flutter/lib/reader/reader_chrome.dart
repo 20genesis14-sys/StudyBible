@@ -1213,6 +1213,8 @@ extension _ReaderChrome on _ReadingScreenState {
       text: '',
       context: '${_titleOf(_code)} $_ch',
     );
+    // Мутация извещает шину (B8): закладка главы — тоже запись.
+    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Закладка добавлена', 'Bookmark added'))),

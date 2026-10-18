@@ -28,6 +28,7 @@ import '../refs.dart';
 import '../state.dart';
 import '../vrs.dart';
 import '../theme.dart';
+import '../userdata_bus.dart';
 import '../voice/voice_backend.dart' show WordMark;
 import '../workspace/contributions.dart';
 import '../workspace/reader_workspace.dart';
@@ -371,9 +372,38 @@ class _ReadingScreenState extends State<ReadingScreen> {
     }
   }
 
+  /// Отложенная перечитка главы по шине записей пользователя: не
+  /// более одной на кадр, сколько бы мутаций ни пришло (B8).
+  bool _userDataReloadQueued = false;
+
+  /// Извещение шины записей пользователя (B8): перечитать открытую
+  /// главу, когда область мутации совпадает с ней — или область не
+  /// указана. События коалицируются: на кадр не больше одной
+  /// перечитки. Начальные загрузки (initState, _applyLocation) и
+  /// смены контекста (перевод, глава) шину не проходят.
+  void _onUserDataChanged() {
+    final scope = userDataBus.lastScope;
+    if (scope != null &&
+        (scope.module != _moduleId ||
+            scope.book != _code ||
+            scope.chapter != _ch)) {
+      return;
+    }
+    if (_userDataReloadQueued) return;
+    _userDataReloadQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _userDataReloadQueued = false;
+      if (!mounted) return;
+      _loadVerseEntries();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    // Шина записей пользователя (B8): мутации извещают — экран
+    // перечитывает главу сам, без ручных перечиток у мест мутаций.
+    userDataBus.addListener(_onUserDataChanged);
     _ttsService = ReaderTtsService(
       isActive: () => mounted,
       onChanged: () {
@@ -424,6 +454,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
 
   @override
   void dispose() {
+    userDataBus.removeListener(_onUserDataChanged);
     for (final r in _tapRecognizers) {
       r.dispose();
     }

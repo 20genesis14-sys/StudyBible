@@ -51,7 +51,8 @@ extension _ReaderController on _ReadingScreenState {
         context: txt.substring(0, txt.length.clamp(0, 40)),
       );
     }
-    await _loadVerseEntries();
+    // Мутация извещает шину (B8): перечитку делает подписчик-ридер.
+    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
   }
 
   /// Диалог тегов стиха (kind=tag, text — имена через запятую,
@@ -86,7 +87,8 @@ extension _ReaderController on _ReadingScreenState {
         context: txt.substring(0, txt.length.clamp(0, 40)),
       );
     }
-    await _loadVerseEntries();
+    // Мутация извещает шину (B8).
+    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
   }
 
   /// Выделить/снять выделение стиха (kind=hl в UserData);
@@ -108,7 +110,8 @@ extension _ReaderController on _ReadingScreenState {
         context: _verseText(v).substring(0, _verseText(v).length.clamp(0, 40)),
       );
     }
-    await _loadVerseEntries();
+    // Мутация извещает шину (B8).
+    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
   }
 
   /// Меню цвета выделения стиха: тап по «Выделить» открывает выбор
@@ -161,11 +164,11 @@ extension _ReaderController on _ReadingScreenState {
               (await bridgeEntriesForeign(_moduleId, _code, _ch, v)).length,
         ),
       );
-      if (action == 'save' || action == 'delete') {
-        await _loadVerseEntries();
-      } else if (action == 'foreign') {
+      if (action == 'foreign') {
         unawaited(_showForeignEntries(v));
       }
+      // save/delete: записи мутирует сам NoteDialog — извещение шине
+      // (B8) отправляет он, ручная перечитка здесь не нужна.
       return;
     }
     if (c == 'remove') {
@@ -187,7 +190,8 @@ extension _ReaderController on _ReadingScreenState {
       // Перекраска: имя цвета живёт в `text` записи.
       await bridgeEntryUpdate(entry.id, c);
     }
-    await _loadVerseEntries();
+    // Пачка снятий/перекраска — одно извещение шины (B8).
+    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
   }
 
   /// Диалог заметки к стиху: текст + вложения (картинки, аудио).
@@ -211,11 +215,11 @@ extension _ReaderController on _ReadingScreenState {
             (await bridgeEntriesForeign(_moduleId, _code, _ch, v)).length,
       ),
     );
-    if (action == 'save' || action == 'delete') {
-      await _loadVerseEntries();
-    } else if (action == 'foreign') {
+    if (action == 'foreign') {
       unawaited(_showForeignEntries(v));
     }
+    // save/delete: записи мутирует сам NoteDialog — извещение шине
+    // (B8) отправляет он, ручная перечитка здесь не нужна.
   }
 
   /// Список записей других переводов к стиху (в.12, этап А):

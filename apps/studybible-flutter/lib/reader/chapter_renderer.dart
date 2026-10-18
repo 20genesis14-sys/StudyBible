@@ -1056,7 +1056,9 @@ extension _ChapterRenderer on _ReadingScreenState {
         created: ts,
       );
     }
-    await _loadVerseEntries();
+    // Пачка frag-записей — одно извещение шины (B8): перечитку
+    // делает подписчик-ридер.
+    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
   }
 
   // ---------- построение главы ----------

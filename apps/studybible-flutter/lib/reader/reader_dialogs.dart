@@ -15,6 +15,7 @@ import '../native_bridge_stub.dart'
     if (dart.library.io) '../native_bridge_io.dart'
     if (dart.library.js_interop) '../native_bridge_web.dart';
 import '../theme.dart';
+import '../userdata_bus.dart';
 
 /// Диалог тегов стиха: контроллер живёт в State. Если dispose()
 /// вызывать снаружи сразу после await showDialog, он срабатывал до
@@ -177,6 +178,13 @@ class _NoteDialogState extends State<NoteDialog> {
       frag: widget.frag,
     );
     _entryId = id;
+    // Диалог сам мутирует записи — извещает шину (B8): заметка с
+    // вложениями создаётся до «Сохранить».
+    userDataBus.changed(
+      module: widget.moduleId,
+      book: widget.book,
+      chapter: widget.chapter,
+    );
     return id!;
   }
 
@@ -249,9 +257,11 @@ class _NoteDialogState extends State<NoteDialog> {
   Future<void> _save() async {
     final text = joinNote(_titleCtrl.text.trim(), _ctrl.text.trim());
     var id = _entryId;
+    var mutated = false;
     if (id != null) {
       // Заметка без текста, но с вложениями — остаётся.
       await bridgeEntryUpdate(id, text);
+      mutated = true;
     } else if (text.isNotEmpty) {
       id = await bridgeEntryAdd(
         kind: 'note',
@@ -264,6 +274,7 @@ class _NoteDialogState extends State<NoteDialog> {
         frag: widget.frag,
       );
       _entryId = id;
+      mutated = true;
     }
     // Теги стиха: одна tag-запись, текст — имена через запятую.
     final cleaned = [
@@ -274,8 +285,10 @@ class _NoteDialogState extends State<NoteDialog> {
     if (tag != null) {
       if (cleaned.isEmpty) {
         await bridgeEntryRemove(tag.id);
+        mutated = true;
       } else {
         await bridgeEntryUpdate(tag.id, cleaned);
+        mutated = true;
       }
     } else if (cleaned.isNotEmpty) {
       await bridgeEntryAdd(
@@ -287,6 +300,17 @@ class _NoteDialogState extends State<NoteDialog> {
         text: cleaned,
         context: widget.contextText,
       );
+      mutated = true;
+    }
+    // Пачка правок (заметка + теги) — одно извещение шины (B8):
+    // перечитку делает подписчик; область — координаты диалога,
+    // они могут не совпадать с открытым экраном (чужой перевод).
+    if (mutated) {
+      userDataBus.changed(
+        module: widget.moduleId,
+        book: widget.book,
+        chapter: widget.chapter,
+      );
     }
     _pop('save');
   }
@@ -296,6 +320,12 @@ class _NoteDialogState extends State<NoteDialog> {
     if (id != null) {
       await attachRemoveFor(id);
       await bridgeEntryRemove(id);
+      // Мутация извещает шину (B8).
+      userDataBus.changed(
+        module: widget.moduleId,
+        book: widget.book,
+        chapter: widget.chapter,
+      );
     }
     _pop('delete');
   }
