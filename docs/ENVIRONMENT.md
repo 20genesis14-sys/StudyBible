@@ -56,8 +56,10 @@ inside `~` is physically on `D:` but accessed as native ext4, avoiding the
   `/home/vagrant/fdroiddata` is the local `fdroid` workspace.
 - `~/fdroid-fork` — fdroiddata fork for the upstream MR (GitHub-source
   recipe with `binary:` + `AllowedAPKSigningKeys`).
-- `~/flutter` — Flutter SDK checkout pinned at `5fc346839b` (3.47.6),
-  used by F-Droid builds (srclib) and Linux builds.
+- `~/flutter` — Flutter SDK checkout at tag `3.47.6` (= `5fc346839b`),
+  used by F-Droid builds (srclib `flutter@stable` + `checkout -f` of the
+  `flutter-version` pin from `.github/workflows/release.yml`) and Linux
+  builds.
 - `~/Android/Sdk` — Android SDK + NDK 28.2 inside ext4; rustup 1.99.0 in
   `~/.cargo`.
 - `D:\StudyBible-fdroid` — **outdated** copy of an old local-repo

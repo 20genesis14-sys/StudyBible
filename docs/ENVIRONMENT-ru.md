@@ -58,8 +58,10 @@
   `/home/vagrant/fdroiddata` — локальное рабочее дерево `fdroid`.
 - `~/fdroid-fork` — форк fdroiddata для апстрим-MR (рецепт с источником
   GitHub, `binary:` + `AllowedAPKSigningKeys`).
-- `~/flutter` — чекаут Flutter SDK, пин `5fc346839b` (3.47.6);
-  используется F-Droid-сборками (srclib) и Linux-сборкой.
+- `~/flutter` — чекаут Flutter SDK на теге `3.47.6` (= `5fc346839b`);
+  используется F-Droid-сборками (srclib `flutter@stable` + `checkout -f`
+  пина `flutter-version` из `.github/workflows/release.yml`) и
+  Linux-сборкой.
 - `~/Android/Sdk` — Android SDK + NDK 28.2 в ext4; rustup 1.99.0
   в `~/.cargo`.
 - `D:\StudyBible-fdroid` — **устаревшая** копия старого локального

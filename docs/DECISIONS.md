@@ -1408,6 +1408,14 @@ was implemented and locally verified end-to-end:
   per reviewer request — no downloaded JDK; JDK 17- vs 21-built APKs
   verified byte-identical), `AllowedAPKSigningKeys` set to the release
   key's SHA-256 (`34be45e3…360494`).
+- **Flutter version pinned in-repo** (per reviewer request): srclib is
+  `flutter@stable`; `prebuild` extracts the version from
+  `.github/workflows/release.yml` (`flutter-version: '3.47.6'`) and runs
+  `git -C $$flutter$$ checkout -f $flutterVersion`. Tag `3.47.6` is the
+  same commit `5fc3468` previously pinned via the srclib ref. The pin
+  line does not exist at tag `v1.1.1`, so the build `commit:` is
+  `d79472e` on branch `v1.1.1-fdroid` (v1.1.1 + this CI line only — not
+  packaged into the APK, artifacts stay byte-identical).
 - **Root cause of the `ryanheise`/`AudioServiceActivity` failure**:
   in a monorepo where `pubspec.lock` lives at
   `apps/studybible-flutter/pubspec.lock`, placing `PUB_CACHE` at the

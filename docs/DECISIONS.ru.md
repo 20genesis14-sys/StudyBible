@@ -1299,6 +1299,14 @@ versionCode `versionCode * 10 + abiCode`, rustup из Debian) реализова
   — без скачиваемого JDK; APK на JDK 17 и 21 проверены побайтово
   идентичными), `AllowedAPKSigningKeys` = SHA-256 релизного ключа
   (`34be45e3…360494`).
+- **Пин версии Flutter в репозитории** (по требованию ревьюера): srclib —
+  `flutter@stable`; в `prebuild` версия извлекается из
+  `.github/workflows/release.yml` (`flutter-version: '3.47.6'`), затем
+  `git -C $$flutter$$ checkout -f $flutterVersion`. Тег `3.47.6` — тот же
+  коммит `5fc3468`, что был запинен через ref srclib'а. Строки пина в теге
+  `v1.1.1` нет, поэтому `commit:` сборки — `d79472e` в ветке
+  `v1.1.1-fdroid` (v1.1.1 + одна строка CI — в APK не попадает,
+  артефакты побайтово те же).
 - **Причина падения `ryanheise`/`AudioServiceActivity`**: в монорепо,
   где `pubspec.lock` лежит в `apps/studybible-flutter/pubspec.lock`,
   при `PUB_CACHE` в корне репо (`$(pwd)/.pub-cache`) сканер
