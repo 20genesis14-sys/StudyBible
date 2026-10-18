@@ -370,6 +370,9 @@ extension _ReaderController on _ReadingScreenState {
   Future<void> _loadVerseEntries() async {
     final all = await bridgeEntriesChapter(_moduleId, _code, _ch);
     if (!mounted) return;
+    // Записи пользователя запечены в строки главы — кэш больше не
+    // актуален (ADR 0030).
+    _chapterCache.clear();
     _rebuild(() {
       _highlights.clear();
       _verseNotes.clear();

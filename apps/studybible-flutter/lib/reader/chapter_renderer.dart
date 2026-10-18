@@ -98,7 +98,13 @@ extension _ChapterRenderer on _ReadingScreenState {
     final r = TapGestureRecognizer()
       ..onTap = f
       ..onTapDown = (d) => _lastTapPos = d.globalPosition;
-    _tapRecognizers.add(r);
+    // В открытой строковой партии (сборка кэшируемой строки) — партия,
+    // вне её — сразу во временную ротацию (dispose после кадра).
+    if (_recsOpen) {
+      _lineRecs.add(r);
+    } else {
+      _tapRecognizers.add(r);
+    }
     return r;
   }
 
@@ -106,7 +112,11 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// (тап на выделенном куске занят меню фрагмента).
   LongPressGestureRecognizer _longPress(VoidCallback f) {
     final r = LongPressGestureRecognizer()..onLongPress = f;
-    _tapRecognizers.add(r);
+    if (_recsOpen) {
+      _lineRecs.add(r);
+    } else {
+      _tapRecognizers.add(r);
+    }
     return r;
   }
 
@@ -547,10 +557,12 @@ extension _ChapterRenderer on _ReadingScreenState {
     progress.setVerse(_code, _ch, v);
     _rebuild(() {
       _selectedVerse = v;
-      if (wide && ch != null && _notesOf(ch).isNotEmpty) {
-        _notesOpen = true;
-      }
     });
+    // Панель сносок — свой нотифаер (ADR 0030): открытие не
+    // пересобирает текст главы.
+    if (wide && ch != null && _notesOf(ch).isNotEmpty) {
+      _notesOpenN.value = true;
+    }
     // Меню действий стиха — у места тапа, в следующем кадре
     // (иначе позиция ещё не проставлена onTapDown).
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -564,7 +576,7 @@ extension _ChapterRenderer on _ReadingScreenState {
     final notes = _notesOf(ch);
     final wide = MediaQuery.of(context).size.width >= 700;
     if (wide) {
-      _rebuild(() => _notesOpen = !_notesOpen);
+      _notesOpenN.value = !_notesOpenN.value;
     } else {
       showModalBottomSheet(
         context: context,
@@ -720,9 +732,7 @@ extension _ChapterRenderer on _ReadingScreenState {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            tr('Скопировано со ссылкой', 'Copied with reference'),
-          ),
+          content: Text(tr('Скопировано со ссылкой', 'Copied with reference')),
         ),
       );
     }
@@ -1047,11 +1057,11 @@ extension _ChapterRenderer on _ReadingScreenState {
   // ---------- построение главы ----------
 
   /// Сигнатура всего, что влияет на содержимое построенных строк
-  /// (кэш [_lineCache]): глава, модули, настройки отображения,
+  /// (кэш [_chapterCache]): глава, модули, настройки отображения,
   /// палитра, готовность словаря и конверсий версификаций.
   /// При смене сигнатуры кэш очищается. TTS и выделенный стих в
-  /// сигнатуру не входят — кэшируются только вторые строки,
-  /// которые от них не зависят.
+  /// сигнатуру не входят — их строки не кэшируются (динамическое
+  /// исключение, ADR 0030), остальное переживает их смену.
   void _syncLineCache(Palette p, List<String> ids) {
     final sig = [
       _moduleId,
@@ -1061,6 +1071,7 @@ extension _ChapterRenderer on _ReadingScreenState {
       settings.fontWeightStep,
       _study,
       settings.layoutMode.index,
+      settings.interlinearMode.index,
       settings.layerStrongs,
       settings.layerFootnotes,
       settings.layerXrefs,
@@ -1072,14 +1083,57 @@ extension _ChapterRenderer on _ReadingScreenState {
         _convs.containsKey(id) ? _convs[id]?.length ?? 0 : -1,
     ].join('|');
     if (sig != _lineSig) {
-      _lineCache.clear();
+      _chapterCache.clear();
       _lineSig = sig;
     }
   }
 
+  /// Стихи, чьи строки не кэшируются: выбранный и читаемый вслух
+  /// (ADR 0030, динамическое исключение).
+  Set<int> get _dynamicVerses => {
+    ?_selectedVerse,
+    if (_ttsVerse != null && _ttsVerse != _selectedVerse) _ttsVerse!,
+  };
+
+  /// Устаревшие записи динамических строк удаляются, пока те активны:
+  /// стих, переставший быть динамическим, перестроится один раз с
+  /// чистой стилизацией и вернётся в кэш.
+  void _evictDynamicLines() {
+    for (final v in _dynamicVerses) {
+      _chapterCache.evict('L:$v');
+      _chapterCache.evict('I:$v');
+    }
+  }
+
+  /// Построить строку главы с учётом кэша. [cacheable] — false для
+  /// динамических строк и peek-подглядываний без якорей… peek кэшируется
+  /// под префиксом `p|`, false значит «только динамическая». Во время
+  /// [build] распознаватели идут в партию `_lineRecs`: кэшируемая строка
+  /// забирает их себе, динамическая — отдаёт во временную ротацию.
+  Widget _cacheLine(String key, bool cacheable, Widget Function() build) {
+    if (cacheable) {
+      final hit = _chapterCache.get(key);
+      if (hit != null) return hit;
+    }
+    assert(!_recsOpen);
+    _recsOpen = true;
+    _lineRecs.clear();
+    final widget = build();
+    _recsOpen = false;
+    if (cacheable) {
+      _chapterCache.put(key, widget, _lineRecs);
+    } else {
+      _tapRecognizers.addAll(_lineRecs);
+    }
+    _lineRecs.clear();
+    return widget;
+  }
+
   /// Виджет второй строки из кэша (или построить и запомнить).
+  /// Распознаватели построенной строки забирает запись кэша — чинит
+  /// прежнюю утечку: ротация могла уничтожить их у живой записи.
   Widget _cachedLine(String key, Widget Function() build) =>
-      _lineCache.putIfAbsent(key, build);
+      _cacheLine(key, true, build);
 
   /// Спаны пересоздаются каждый build — их recognizer'ы тоже.
   /// Раз в кадр переносим прежний набор в «старые» и dispose'им
@@ -1104,6 +1158,8 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// трогаем (иначе дубль GlobalKey с живой страницей).
   List<Widget> _buildChapter(ChapterDoc ch, Palette p, [bool peek = false]) {
     _rotateTapRecognizers();
+    _syncLineCache(p, const []);
+    if (!peek) _evictDynamicLines();
     // Модуль-подстрочник (пары слово/слово в attrs gr="…") во всех
     // режимах рисуется колонками «перевод над оригиналом».
     if (_hasPairs(ch)) return _buildPairsChapter(ch, p, peek: peek);
@@ -1179,7 +1235,7 @@ extension _ChapterRenderer on _ReadingScreenState {
         }
         ch.dictGlosses = gm;
         ch.dictMorphs = mm;
-        _lineCache.clear();
+        _chapterCache.clear();
         _rebuild(() {});
       } catch (_) {}
     });
@@ -1309,7 +1365,13 @@ extension _ChapterRenderer on _ReadingScreenState {
                     // главу несёт chapterNum.
                     child: _cachedLine(
                       'P:${chapterNum ?? _ch}:$v:${settings.interlinearMode.index}:${ch.dictGlosses != null}',
-                      () => _interlinearLine(words[v] ?? const [], p, null, null, ch),
+                      () => _interlinearLine(
+                        words[v] ?? const [],
+                        p,
+                        null,
+                        null,
+                        ch,
+                      ),
                     ),
                   ),
                 ],
@@ -1478,7 +1540,14 @@ extension _ChapterRenderer on _ReadingScreenState {
               child: Text.rich(
                 TextSpan(
                   style: _baseStyle(p),
-                  children: _spansOf(b, p, chapterNum, anchorVerses, null, cursor),
+                  children: _spansOf(
+                    b,
+                    p,
+                    chapterNum,
+                    anchorVerses,
+                    null,
+                    cursor,
+                  ),
                 ),
               ),
             ),
@@ -1529,7 +1598,16 @@ extension _ChapterRenderer on _ReadingScreenState {
       }
     }
     final out = <Widget>[];
-    final cursor = _SpanRenderCursor();
+    // Динамические блоки: содержат выбранный или читаемый вслух стих
+    // (ADR 0030) — строятся мимо кэша; устаревшие записи удалены, пока
+    // блоки активны.
+    final dynBlocks = <int>{
+      for (final v in _dynamicVerses)
+        if (verseBlock[v] != null) verseBlock[v]!,
+    };
+    for (final i in dynBlocks) {
+      _chapterCache.evict('B:$i');
+    }
     for (var i = 0; i < ch.blocks.length; i++) {
       final b = ch.blocks[i];
       // Стихи, чей первый маркер в этом блоке, — несут якорь-ключ
@@ -1578,57 +1656,122 @@ extension _ChapterRenderer on _ReadingScreenState {
         case BlockKind.blank:
           out.add(const SizedBox(height: 8));
         case BlockKind.poetry:
-          out.add(
-            Padding(
-              padding: const EdgeInsets.only(left: 28, bottom: 6),
-              child: Text.rich(
-                TextSpan(
-                  style: _baseStyle(p),
-                  children: [
-                    if (i == capAt) _chapterCap(p),
-                    ..._spansOf(
-                      b,
-                      p,
-                      peek ? 0 : null,
-                      anchorVerses,
-                      i == capAt ? 1 : null,
-                      cursor,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
         case BlockKind.paragraph:
           out.add(
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Text.rich(
-                TextSpan(
-                  style: _baseStyle(p),
-                  // Красная строка — как в печатных изданиях;
-                  // буквица главы заменяет её в первом абзаце.
-                  children: [
-                    if (i == capAt)
-                      _chapterCap(p)
-                    else
-                      const TextSpan(text: '\u2003'),
-                    ..._spansOf(
-                      b,
-                      p,
-                      peek ? 0 : null,
-                      anchorVerses,
-                      i == capAt ? 1 : null,
-                      cursor,
-                    ),
-                  ],
-                ),
+            _cacheLine(
+              peek ? 'p|B:$i' : 'B:$i',
+              peek || !dynBlocks.contains(i),
+              () => _textBlockWidget(
+                ch,
+                b,
+                p,
+                i,
+                capAt,
+                anchorVerses,
+                verseBlock,
+                peek,
               ),
             ),
           );
       }
     }
     return out;
+  }
+
+  /// Текстовый блок (абзац/поэзия): буквица, красная строка, спаны.
+  /// Читаемый вслух блок с подсветкой слов — слушатель слова (ADR 0030).
+  Widget _textBlockWidget(
+    ChapterDoc ch,
+    BlockDoc b,
+    Palette p,
+    int i,
+    int capAt,
+    Set<int> anchorVerses,
+    Map<int, int> verseBlock,
+    bool peek,
+  ) {
+    Widget body() {
+      final cursor = _seedCursor(ch, verseBlock, i);
+      final isPoetry = b.kind == BlockKind.poetry;
+      final spans = [
+        if (i == capAt)
+          _chapterCap(p)
+        else if (!isPoetry)
+          const TextSpan(text: '\u2003'),
+        ..._spansOf(
+          b,
+          p,
+          peek ? 0 : null,
+          anchorVerses,
+          i == capAt ? 1 : null,
+          cursor,
+        ),
+      ];
+      return Padding(
+        // Поэзия — отступ слева; абзац — красная строка уже внутри
+        // спанов (эм-пробел), как в печатных изданиях; буквица главы
+        // заменяет её в первом абзаце.
+        padding: isPoetry
+            ? const EdgeInsets.only(left: 28, bottom: 6)
+            : const EdgeInsets.only(bottom: 14),
+        child: Text.rich(TextSpan(style: _baseStyle(p), children: spans)),
+      );
+    }
+
+    final wrapped =
+        !peek &&
+        settings.voiceWords &&
+        _ttsVerse != null &&
+        verseBlock[_ttsVerse] == i;
+    final content = wrapped
+        ? ListenableBuilder(listenable: _ttsWordN, builder: (_, _) => body())
+        : body();
+    return content;
+  }
+
+  /// Курсор спанов для блока [blockIndex]: счётчики стиха, набранные
+  /// предшествующими блоками. Стих тянется через границу блоков в поэзии
+  /// — смещения `_hlFrags` и слова TTS в перестроенном динамическом
+  /// блоке должны остаться непрерывными. Правила повторяют счётчики
+  /// [_spanOf]; менять вместе. Без продолжения стиха слева — пустой
+  /// курсор (обычный случай).
+  _SpanRenderCursor _seedCursor(
+    ChapterDoc ch,
+    Map<int, int> verseBlock,
+    int blockIndex,
+  ) {
+    final c = _SpanRenderCursor();
+    var need = false;
+    for (final v in _dynamicVerses) {
+      final start = verseBlock[v];
+      if (start != null && start < blockIndex) need = true;
+    }
+    if (!need) return c;
+    for (var bi = 0; bi < blockIndex; bi++) {
+      for (final s in ch.blocks[bi].spans) {
+        if (s is VerseSpanDoc) {
+          c.curVerse = s.verse;
+          c.inVerse = _ttsVerse == s.verse;
+          if (c.inVerse) {
+            c.ttsRaw = 0;
+            c.ttsLead = 0;
+            c.ttsLeadDone = false;
+          }
+          c.hlRaw = 0;
+        } else if (s is TextSpanDoc && c.curVerse != null) {
+          if (c.inVerse) {
+            if (s.text.isNotEmpty && !c.ttsLeadDone) {
+              final lead = s.text.length - s.text.trimLeft().length;
+              c.ttsLead += lead;
+              if (lead < s.text.length) c.ttsLeadDone = true;
+            }
+            c.ttsRaw += s.text.length;
+          }
+          c.hlRaw += s.text.length;
+        }
+      }
+    }
+    return c;
   }
 
   /// Буквица главы: крупная цифра в потоке первого блока — базовая
@@ -1707,102 +1850,132 @@ extension _ChapterRenderer on _ReadingScreenState {
     }
     for (final v in order) {
       if (!peek) _blockKeys.putIfAbsent(v, () => GlobalKey());
-      final selected = _selectedVerse == v;
-      final hlEntry = _wholeHl(v);
       if (!peek) _verseItemIndex[v] = out.length;
+      final dynamicLine = !peek && _dynamicVerses.contains(v);
       out.add(
-        RepaintBoundary(
-          child: Container(
-            key: peek ? null : _blockKeys[v],
-            color: selected
-                ? p.accent.withValues(alpha: 0.08)
-                : (hlEntry != null
-                      ? highlightColor(hlEntry.text).withValues(alpha: 0.2)
-                      : null),
-            // Строки чуть реже абзацев: номер слева должен «дышать».
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  button: true,
-                  label: tr('Стих $v', 'Verse $v'),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _lastTapPos = d.globalPosition,
-                    onTap: () => _selectVerse(v),
-                    child: SizedBox(
-                      width: 40,
-                      // Номер стиха — крупная «вешалка» слева, как в
-                      // классических читалках (образец );
-                      // под номером — мини-маркеры закладки и тегов.
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '$v',
-                            style: TextStyle(
-                              fontSize: _readingSize * settings.fontScale,
-                              color: selected ? p.accent : _verseColor(p),
-                              fontWeight: FontWeight.w900,
-                              fontVariations: _verseNumVariations,
-                              height: 1.4,
-                            ),
-                          ),
-                          if (_verseMarks.containsKey(v) ||
-                              _tagEntries.containsKey(v))
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_verseMarks.containsKey(v))
-                                  Icon(
-                                    Icons.bookmark,
-                                    size: 10,
-                                    color: p.accent,
-                                  ),
-                                if (_tagEntries.containsKey(v))
-                                  Icon(Icons.label, size: 10, color: p.muted),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      style: _baseStyle(p),
-                      children: _verseSpans(verses[v]!, p, v, hlWord: !peek),
-                    ),
-                  ),
-                ),
-                if (_verseNotes.containsKey(v))
-                  Semantics(
-                    button: true,
-                    label: tr('Заметка к стиху $v', 'Note for verse $v'),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => _lastTapPos = d.globalPosition,
-                      onTap: () => _selectVerse(v),
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 4, top: 2),
-                        child: Icon(
-                          Icons.sticky_note_2_outlined,
-                          size: 15,
-                          color: p.accent,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        _cacheLine(
+          peek ? 'p|L:$v' : 'L:$v',
+          !dynamicLine,
+          () => _verseLineWidget(ch, p, verses, v, peek),
         ),
       );
     }
     return out;
+  }
+
+  /// Строка одного стиха (тело [_buildVerseLines]). Для читаемого вслух
+  /// стиха с подсветкой слов — слушатель слова (ADR 0030): тик слова
+  /// перестраивает только эту строку, а не экран. Обёрнутая строка
+  /// всегда динамическая (в кэш не попадает).
+  Widget _verseLineWidget(
+    ChapterDoc ch,
+    Palette p,
+    Map<int, List<SpanDoc>> verses,
+    int v,
+    bool peek,
+  ) {
+    final wrapped = !peek && _ttsVerse == v && settings.voiceWords;
+    final content = wrapped
+        ? ListenableBuilder(
+            listenable: _ttsWordN,
+            builder: (_, _) => _verseLineBody(ch, p, verses, v, peek),
+          )
+        : _verseLineBody(ch, p, verses, v, peek);
+    return RepaintBoundary(child: content);
+  }
+
+  Widget _verseLineBody(
+    ChapterDoc ch,
+    Palette p,
+    Map<int, List<SpanDoc>> verses,
+    int v,
+    bool peek,
+  ) {
+    final selected = _selectedVerse == v;
+    final hlEntry = _wholeHl(v);
+    return Container(
+      key: peek ? null : _blockKeys[v],
+      color: selected
+          ? p.accent.withValues(alpha: 0.08)
+          : (hlEntry != null
+                ? highlightColor(hlEntry.text).withValues(alpha: 0.2)
+                : null),
+      // Строки чуть реже абзацев: номер слева должен «дышать».
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            button: true,
+            label: tr('Стих $v', 'Verse $v'),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (d) => _lastTapPos = d.globalPosition,
+              onTap: () => _selectVerse(v),
+              child: SizedBox(
+                width: 40,
+                // Номер стиха — крупная «вешалка» слева, как в
+                // классических читалках (образец );
+                // под номером — мини-маркеры закладки и тегов.
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$v',
+                      style: TextStyle(
+                        fontSize: _readingSize * settings.fontScale,
+                        color: selected ? p.accent : _verseColor(p),
+                        fontWeight: FontWeight.w900,
+                        fontVariations: _verseNumVariations,
+                        height: 1.4,
+                      ),
+                    ),
+                    if (_verseMarks.containsKey(v) ||
+                        _tagEntries.containsKey(v))
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_verseMarks.containsKey(v))
+                            Icon(Icons.bookmark, size: 10, color: p.accent),
+                          if (_tagEntries.containsKey(v))
+                            Icon(Icons.label, size: 10, color: p.muted),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: _baseStyle(p),
+                children: _verseSpans(verses[v]!, p, v, hlWord: !peek),
+              ),
+            ),
+          ),
+          if (_verseNotes.containsKey(v))
+            Semantics(
+              button: true,
+              label: tr('Заметка к стиху $v', 'Note for verse $v'),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => _lastTapPos = d.globalPosition,
+                onTap: () => _selectVerse(v),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4, top: 2),
+                  child: Icon(
+                    Icons.sticky_note_2_outlined,
+                    size: 15,
+                    color: p.accent,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// Стих -> плоский текст главы (без номеров и сносок) —
@@ -1921,7 +2094,9 @@ extension _ChapterRenderer on _ReadingScreenState {
                     style: TextStyle(
                       fontFamily: readingFontFamily(settings.readingFont),
                       fontSize: 14 * settings.fontScale,
-                      fontWeight: w.eid != null ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: w.eid != null
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                       color: w.eid != null ? p.accent : p.ink,
                       height: 1.25,
                     ),
@@ -1997,7 +2172,8 @@ extension _ChapterRenderer on _ReadingScreenState {
         chDoc?.dictGlosses != null &&
         w.strong != null) {
       final raw = w.strong!;
-      final g = chDoc!.dictGlosses![raw] ??
+      final g =
+          chDoc!.dictGlosses![raw] ??
           chDoc.dictGlosses![_primaryStrongCode(raw)];
       if (g != null && g.isNotEmpty) return g;
     }
@@ -2170,6 +2346,7 @@ extension _ChapterRenderer on _ReadingScreenState {
     }
     if (interlinears.isNotEmpty) _ensureLex();
     _syncLineCache(p, ids);
+    _evictDynamicLines();
     final out = <Widget>[];
     final vg = _verseGroups(ch);
     final verses = vg.groups;
@@ -2235,137 +2412,139 @@ extension _ChapterRenderer on _ReadingScreenState {
     for (final v in order) {
       if (v == 0 && hasSup) continue;
       _blockKeys.putIfAbsent(v, () => GlobalKey());
-      final selected = _selectedVerse == v;
-      final hlEntry = _wholeHl(v);
       _verseItemIndex[v] = out.length;
       out.add(
-        RepaintBoundary(
-          child: Container(
-            key: _blockKeys[v],
-            color: selected
-                ? p.accent.withValues(alpha: 0.08)
-                : (hlEntry != null
-                      ? highlightColor(hlEntry.text).withValues(alpha: 0.2)
-                      : null),
-            padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      button: true,
-                      label: tr('Стих $v', 'Verse $v'),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: (d) => _lastTapPos = d.globalPosition,
-                        onTap: () => _selectVerse(v),
-                        child: SizedBox(
-                          width: 30,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '$v.',
-                                style: TextStyle(
-                                  fontSize: 13 * settings.fontScale,
-                                  color: selected ? p.accent : _verseColor(p),
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (_verseMarks.containsKey(v) ||
-                                  _tagEntries.containsKey(v))
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (_verseMarks.containsKey(v))
-                                      Icon(
-                                        Icons.bookmark,
-                                        size: 9,
-                                        color: p.accent,
-                                      ),
-                                    if (_tagEntries.containsKey(v))
-                                      Icon(
-                                        Icons.label,
-                                        size: 9,
-                                        color: p.muted,
-                                      ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          style: _baseStyle(p),
-                          children: _verseSpans(verses[v]!, p, v),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                // Строки переводов сравнения: соответствия по
-                // версификации, приглушённые; у модулей оригинала —
-                // подстрочник слово-к-слову (по конвертированной ссылке).
-                // При двух и более модулях — ярлык имени перевода.
-                for (final id in ids)
-                  _cachedLine(
-                    'S:$id:$v',
-                    () => interlinears.contains(id)
-                        ? Padding(
-                            padding: const EdgeInsets.only(
-                              left: 30,
-                              top: 2,
-                              bottom: 4,
-                            ),
-                            child: _interlinearLine(
-                              _secondWordsOf(
-                                mods[id]!,
-                                wordCaches[id]!,
-                                _targetsOf(v, id),
-                              ),
-                              p,
-                              mods[id]!.language,
-                              ids.length > 1 ? moduleName(id) : null,
-                            ),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.only(
-                              left: 30,
-                              top: 2,
-                              bottom: 4,
-                            ),
-                            child: Text.rich(
-                              TextSpan(
-                                style: TextStyle(
-                                  fontFamily: readingFontFamily(
-                                    settings.readingFont,
+        _cacheLine('I:$v', !_dynamicVerses.contains(v), () {
+          final selected = _selectedVerse == v;
+          final hlEntry = _wholeHl(v);
+          return RepaintBoundary(
+            child: Container(
+              key: _blockKeys[v],
+              color: selected
+                  ? p.accent.withValues(alpha: 0.08)
+                  : (hlEntry != null
+                        ? highlightColor(hlEntry.text).withValues(alpha: 0.2)
+                        : null),
+              padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: tr('Стих $v', 'Verse $v'),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) => _lastTapPos = d.globalPosition,
+                          onTap: () => _selectVerse(v),
+                          child: SizedBox(
+                            width: 30,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$v.',
+                                  style: TextStyle(
+                                    fontSize: 13 * settings.fontScale,
+                                    color: selected ? p.accent : _verseColor(p),
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  fontSize: 15 * settings.fontScale,
-                                  color: p.muted,
-                                  fontStyle: FontStyle.italic,
-                                  height: 1.5,
                                 ),
-                                children: _secondLineSpans(
-                                  v,
-                                  mods[id],
-                                  plainCaches[id] ?? const {},
-                                  p,
-                                  ids.length > 1 ? moduleName(id) : null,
+                                if (_verseMarks.containsKey(v) ||
+                                    _tagEntries.containsKey(v))
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (_verseMarks.containsKey(v))
+                                        Icon(
+                                          Icons.bookmark,
+                                          size: 9,
+                                          color: p.accent,
+                                        ),
+                                      if (_tagEntries.containsKey(v))
+                                        Icon(
+                                          Icons.label,
+                                          size: 9,
+                                          color: p.muted,
+                                        ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            style: _baseStyle(p),
+                            children: _verseSpans(verses[v]!, p, v),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Строки переводов сравнения: соответствия по
+                  // версификации, приглушённые; у модулей оригинала —
+                  // подстрочник слово-к-слову (по конвертированной ссылке).
+                  // При двух и более модулях — ярлык имени перевода.
+                  for (final id in ids)
+                    _cachedLine(
+                      'S:$id:$v',
+                      () => interlinears.contains(id)
+                          ? Padding(
+                              padding: const EdgeInsets.only(
+                                left: 30,
+                                top: 2,
+                                bottom: 4,
+                              ),
+                              child: _interlinearLine(
+                                _secondWordsOf(
+                                  mods[id]!,
+                                  wordCaches[id]!,
+                                  _targetsOf(v, id),
+                                ),
+                                p,
+                                mods[id]!.language,
+                                ids.length > 1 ? moduleName(id) : null,
+                              ),
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.only(
+                                left: 30,
+                                top: 2,
+                                bottom: 4,
+                              ),
+                              child: Text.rich(
+                                TextSpan(
+                                  style: TextStyle(
+                                    fontFamily: readingFontFamily(
+                                      settings.readingFont,
+                                    ),
+                                    fontSize: 15 * settings.fontScale,
+                                    color: p.muted,
+                                    fontStyle: FontStyle.italic,
+                                    height: 1.5,
+                                  ),
+                                  children: _secondLineSpans(
+                                    v,
+                                    mods[id],
+                                    plainCaches[id] ?? const {},
+                                    p,
+                                    ids.length > 1 ? moduleName(id) : null,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                  ),
-              ],
+                    ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        }),
       );
     }
     return out;

@@ -4,6 +4,28 @@
 
 Format: date, symptom, cause/fix, commit. New entries on top.
 
+## 2026-10-18
+
+- **Desktop notes panel lost scroll position on every rebuild** —
+  the side panel's `ScrollController()` was created inline in
+  `build()`; hiding the control bar, a TTS tick or a selection
+  produced a new controller each pass — the panel jumped to the top
+  and old controllers leaked. Fixed: the controller is a state field
+  (`_notesCtrl`), disposed with the screen.
+- **Navigation rewrote a global setting on every back/forward step** —
+  `_applyLocation` restored the compare-module list from the position
+  snapshot by assigning `Settings.interleavedModules` directly: a
+  userdata write per navigation, no notify, and a pane state (ADR 0019)
+  leaking into persistent settings. Fixed: the snapshot list goes to a
+  screen override field (`_interleavedOverride`); settings change only
+  on explicit user choice.
+- **Latent: cached second-line widgets held disposed recognizers** —
+  the old `_lineCache` entries kept `GestureRecognizer`s that the
+  per-frame rotation had already disposed one frame after their build;
+  taps on cached compare/interlinear lines could silently die. Fixed
+  by ownership in `ChapterLineCache` (ADR 0030): recognizers belong to
+  the cache entry, disposed post-frame on eviction/clear/dispose.
+
 ## 2026-10-16
 
 - **Flutter tests raced on a shared `userdata.db`** — `flutter test`

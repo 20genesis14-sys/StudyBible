@@ -18,6 +18,7 @@ import '../native_bridge.dart' show UserEntry;
 import '../native_bridge_stub.dart'
     if (dart.library.io) '../native_bridge_io.dart'
     if (dart.library.js_interop) '../native_bridge_web.dart';
+import '../reader/line_cache.dart';
 import '../reader/notes_sheet.dart';
 import '../reader/page_swipe.dart';
 import '../reader/reader_dialogs.dart';
@@ -83,20 +84,12 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// Строчное сравнение: под каждым стихом основного перевода —
   /// тот же стих второго перевода (макет будущего подстрочника).
   bool _interleaved = false;
-  bool _notesOpen = false;
   int? _selectedVerse;
 
   /// Позиция последнего тапа по тексту — якорь всплывающего
   /// меню стиха (меню открывается рядом с местом нажатия).
   Offset _lastTapPos = Offset.zero;
 
-  /// Нижняя панель управления: прячется при прокрутке, возвращается
-  /// по тапу на тексте.
-  bool _barVisible = true;
-
-  /// Мобильный поиск: плавающее поле над нижней панелью (кнопка
-  /// «Поиск» рядом с «Ещё»).
-  bool _searchOpen = false;
   final _searchCtrl = TextEditingController();
 
   /// Фокус поля поиска: autofocus одного TextField при вставке в
@@ -191,18 +184,58 @@ class _ReadingScreenState extends State<ReadingScreen> {
   final _tapRecognizers = <GestureRecognizer>{};
   Map<String, LexiconEntry>? _lex;
 
-  /// Кэш виджетов вторых строк (подстрочник слово-к-слову и строки
-  /// сравнения) — самая дорогая часть дерева на длинных главах.
-  /// Инвалидируется сменой сигнатуры [_renderSig] (глава, модули,
-  /// настройки отображения, палитра, словарь, конверсии).
-  final Map<String, Widget> _lineCache = {};
+  /// Кэш построенных строк главы (ADR 0030): строки стихов (`L:`),
+  /// блоки абзацев (`B:`), строки сравнения (`I:`), вторые строки
+  /// (`S:`) и подстрочник (`P:`). Инвалидируется сменой сигнатуры
+  /// `_lineSig` (глава, модули, настройки отображения, палитра,
+  /// словарь, конверсии) и перечиткой записей пользователя.
+  final ChapterLineCache _chapterCache = ChapterLineCache();
   String _lineSig = '';
 
-  /// Распознаватели тапов прошлого кадра: спаны главы пересоздаются
-  /// при каждом build, старые recognizer'ы надо dispose'ить после
-  /// кадра (на длинных главах в «Изучении» иначе копятся сотни).
+  /// Партия распознавателей текущей строки: открытая партия собирает
+  /// их для записи кэша, закрытая уходит во временную ротацию
+  /// (ADR 0030).
+  final _lineRecs = <GestureRecognizer>[];
+  bool _recsOpen = false;
+
+  /// Распознаватели тапов прошлого кадра: динамические строки и
+  /// заголовки пересоздаются при каждом build, старые recognizer'ы
+  /// надо dispose'ить после кадра (на длинных главах в «Изучении»
+  /// иначе копятся сотни).
   final _tapRecognizersOld = <GestureRecognizer>{};
   bool _tapGcQueued = false;
+
+  // ---------- хром на нотифаерах (ADR 0030) ----------
+
+  /// Видимость верхней/нижней панелей и плавающих кнопок.
+  final ValueNotifier<bool> _barVisN = ValueNotifier(true);
+
+  /// Плавающее поле поиска (мобильная раскладка).
+  final ValueNotifier<bool> _searchOpenN = ValueNotifier(false);
+
+  /// Боковая панель сносок (десктоп).
+  final ValueNotifier<bool> _notesOpenN = ValueNotifier(false);
+
+  /// Текущее слово чтения вслух: тик слова перестраивает только
+  /// активную строку, слушающую этот нотифаер (ADR 0030).
+  final ValueNotifier<WordMark?> _ttsWordN = ValueNotifier(null);
+
+  /// Контроллер скролла десктопной панели сносок — поле состояния:
+  /// создание в build() сбрасывало позицию и текло (BUGS 18.10.2026).
+  final ScrollController _notesCtrl = ScrollController();
+
+  /// Список модулей строчного сравнения из снимка позиции стека
+  /// (ADR 0019): перекрывает настройку на время позиции и не пишет её
+  /// (раньше навигация переписывала глобальную настройку).
+  String? _interleavedOverride;
+
+  /// Доступ к хрому через нотифаеры (ADR 0030): запись вне build
+  /// меняет только слушающий хром, текст не трогает.
+  bool get _barVisible => _barVisN.value;
+  set _barVisible(bool v) => _barVisN.value = v;
+  bool get _searchOpen => _searchOpenN.value;
+  bool get _notesOpen => _notesOpenN.value;
+  set _notesOpen(bool v) => _notesOpenN.value = v;
 
   ModuleDoc? get _module => _mods[_moduleId];
 
@@ -214,14 +247,18 @@ class _ReadingScreenState extends State<ReadingScreen> {
   Map<String, Object?> _paneSnapshot() => {
     'interleaved': _interleaved,
     'cmp': _compareModuleId,
-    'cmps': _compareIds.join(','),
+    'cmps': _interleavedOverride ?? settings.interleavedModules,
   };
 
   /// Модули строчного сравнения по порядку показа (основной
   /// исключён); пустой список настроек — старый одиночный второй
-  /// перевод. Слой compare как вклад (ADR 0020): `modules: [...]`.
+  /// перевод. Снимок позиции перекрывает настройку (ADR 0030).
+  /// Слой compare как вклад (ADR 0020): `modules: [...]`.
   List<String> get _compareIds {
-    final ids = settings.interleavedList
+    final raw = _interleavedOverride ?? settings.interleavedModules;
+    final ids = raw
+        .split(',')
+        .where(installedModules.containsKey)
         .where((id) => id != _moduleId)
         .toList();
     if (ids.isEmpty && _compareModuleId != _moduleId) {
@@ -251,7 +288,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
       _interleaved = loc.pane['interleaved'] as bool? ?? _interleaved;
       if (cmp != null && cmp != _moduleId) _compareModuleId = cmp;
       final cmps = loc.pane['cmps'] as String?;
-      if (cmps != null) settings.interleavedModules = cmps;
+      // Список сравнения — состояние панели позиции, не настройка:
+      // навигация не должна переписывать глобальную (ADR 0030).
+      if (cmps != null) _interleavedOverride = cmps;
       _blockKeys.clear();
       _bookVerseKeys.clear();
     });
@@ -290,6 +329,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
       onChanged: () {
         if (mounted) setState(() {});
       },
+      // Тик слова обновляет только активную строку через нотифаер
+      // (ADR 0030); тик стиха остаётся на экране — с кэшем строк он
+      // дёшев (перестраиваются одна-две строки).
+      onWordChanged: () => _ttsWordN.value = _ttsService.word,
       onVerse: _scrollToVerse,
       onError: (message) {
         if (!mounted) return;
@@ -339,6 +382,16 @@ class _ReadingScreenState extends State<ReadingScreen> {
       r.dispose();
     }
     _tapRecognizersOld.clear();
+    for (final r in _lineRecs) {
+      r.dispose();
+    }
+    _lineRecs.clear();
+    _chapterCache.dispose();
+    _barVisN.dispose();
+    _searchOpenN.dispose();
+    _notesOpenN.dispose();
+    _ttsWordN.dispose();
+    _notesCtrl.dispose();
     _ttsService.dispose();
     _searchCtrl.dispose();
     _searchFocus.dispose();
@@ -452,8 +505,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
             if (didPop) return;
             // Порядок закрытия (ADR 0019): шторки/меню закрывает
             // дерево само; поле поиска — следующим; затем стек.
-            if (_searchOpen) {
-              setState(() => _searchOpen = false);
+            if (_searchOpenN.value) {
+              _searchOpenN.value = false;
               return;
             }
             final loc = workspace.back();
@@ -485,11 +538,13 @@ class _ReadingScreenState extends State<ReadingScreen> {
                         child: Stack(
                           children: [
                             NotificationListener<ScrollNotification>(
-                              // Прокрутка текста прячет панель управления.
+                              // Прокрутка текста прячет панель управления —
+                              // только нотифаер хрома, текст главы не
+                              // перестраивается (ADR 0030).
                               onNotification: (n) {
                                 if (n is ScrollUpdateNotification &&
-                                    _barVisible) {
-                                  setState(() => _barVisible = false);
+                                    _barVisN.value) {
+                                  _barVisN.value = false;
                                 }
                                 return false;
                               },
@@ -529,20 +584,25 @@ class _ReadingScreenState extends State<ReadingScreen> {
                             // Верхняя панель: назад + «Книга Гл.» + поле поиска.
                             // На десктопе она же несёт все кнопки управления; на
                             // телефоне кнопки живут в нижней панели.
+                            // Хром слушает свои нотифаеры (ADR 0030):
+                            // скрытие бара не пересобирает текст главы.
                             Positioned(
                               left: 0,
                               right: 0,
                               top: 0,
-                              child: AnimatedSlide(
-                                offset: _barVisible
-                                    ? Offset.zero
-                                    : const Offset(0, -1),
-                                duration: const Duration(milliseconds: 250),
-                                curve: Curves.easeOut,
-                                child: AnimatedOpacity(
-                                  opacity: _barVisible ? 1.0 : 0.0,
+                              child: ListenableBuilder(
+                                listenable: _barVisN,
+                                builder: (_, _) => AnimatedSlide(
+                                  offset: _barVisN.value
+                                      ? Offset.zero
+                                      : const Offset(0, -1),
                                   duration: const Duration(milliseconds: 250),
-                                  child: _topBar(p, color, wide: wide),
+                                  curve: Curves.easeOut,
+                                  child: AnimatedOpacity(
+                                    opacity: _barVisN.value ? 1.0 : 0.0,
+                                    duration: const Duration(milliseconds: 250),
+                                    child: _topBar(p, color, wide: wide),
+                                  ),
                                 ),
                               ),
                             ),
@@ -552,67 +612,102 @@ class _ReadingScreenState extends State<ReadingScreen> {
                                 left: 0,
                                 right: 0,
                                 bottom: 0,
-                                child: AnimatedSlide(
-                                  offset: _barVisible
-                                      ? Offset.zero
-                                      : const Offset(0, 1),
-                                  duration: const Duration(milliseconds: 250),
-                                  curve: Curves.easeOut,
-                                  child: AnimatedOpacity(
-                                    opacity: _barVisible ? 1.0 : 0.0,
+                                child: ListenableBuilder(
+                                  listenable: _barVisN,
+                                  builder: (_, _) => AnimatedSlide(
+                                    offset: _barVisN.value
+                                        ? Offset.zero
+                                        : const Offset(0, 1),
                                     duration: const Duration(milliseconds: 250),
-                                    child: _controlBar(p, color, wide: wide),
+                                    curve: Curves.easeOut,
+                                    child: AnimatedOpacity(
+                                      opacity: _barVisN.value ? 1.0 : 0.0,
+                                      duration: const Duration(
+                                        milliseconds: 250,
+                                      ),
+                                      child: _controlBar(p, color, wide: wide),
+                                    ),
                                   ),
                                 ),
                               ),
                             // Плавающее поле поиска — над нижней панелью, не
                             // закрывает текст (мобильная раскладка).
-                            if (!wide && _searchOpen) _searchField(p),
+                            if (!wide)
+                              Positioned(
+                                left: 12,
+                                right: 12,
+                                bottom:
+                                    MediaQuery.of(context).padding.bottom +
+                                    66 +
+                                    (_ttsPlaying ? 64 : 0),
+                                child: ListenableBuilder(
+                                  listenable: _searchOpenN,
+                                  builder: (_, _) => _searchOpenN.value
+                                      ? _searchField(p)
+                                      : const SizedBox.shrink(),
+                                ),
+                              ),
                             // «Очки» — плавающий переключатель
                             // Чтение ↔ Изучение (ADR 0015): справа
                             // внизу над нижней панелью; живёт и
                             // прячется вместе с остальным хромом.
-                            if (!_searchOpen)
-                              Positioned(
-                                right: 16,
-                                bottom:
-                                    MediaQuery.of(context).padding.bottom +
-                                    (wide ? 16 : 76),
-                                child: AnimatedSlide(
-                                  offset: _barVisible
-                                      ? Offset.zero
-                                      : const Offset(0, 0.4),
-                                  duration: const Duration(milliseconds: 250),
-                                  curve: Curves.easeOut,
-                                  child: AnimatedOpacity(
-                                    opacity: _barVisible ? 1.0 : 0.0,
-                                    duration: const Duration(milliseconds: 250),
-                                    child: _glassesFab(p),
-                                  ),
-                                ),
+                            Positioned(
+                              right: 16,
+                              bottom:
+                                  MediaQuery.of(context).padding.bottom +
+                                  (wide ? 16 : 76),
+                              child: ListenableBuilder(
+                                listenable: _barVisN,
+                                builder: (_, _) => _searchOpenN.value
+                                    ? const SizedBox.shrink()
+                                    : AnimatedSlide(
+                                        offset: _barVisN.value
+                                            ? Offset.zero
+                                            : const Offset(0, 0.4),
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
+                                        curve: Curves.easeOut,
+                                        child: AnimatedOpacity(
+                                          opacity: _barVisN.value ? 1.0 : 0.0,
+                                          duration: const Duration(
+                                            milliseconds: 250,
+                                          ),
+                                          child: _glassesFab(p),
+                                        ),
+                                      ),
                               ),
+                            ),
                             // «Оглавление» — плавающая кнопка выбора
                             // книги/главы слева внизу, пара к «очкам»;
                             // тот же ритм появления/скрытия.
-                            if (!_searchOpen)
-                              Positioned(
-                                left: 16,
-                                bottom:
-                                    MediaQuery.of(context).padding.bottom +
-                                    (wide ? 16 : 76),
-                                child: AnimatedSlide(
-                                  offset: _barVisible
-                                      ? Offset.zero
-                                      : const Offset(0, 0.4),
-                                  duration: const Duration(milliseconds: 250),
-                                  curve: Curves.easeOut,
-                                  child: AnimatedOpacity(
-                                    opacity: _barVisible ? 1.0 : 0.0,
-                                    duration: const Duration(milliseconds: 250),
-                                    child: _bookFab(p),
-                                  ),
-                                ),
+                            Positioned(
+                              left: 16,
+                              bottom:
+                                  MediaQuery.of(context).padding.bottom +
+                                  (wide ? 16 : 76),
+                              child: ListenableBuilder(
+                                listenable: _barVisN,
+                                builder: (_, _) => _searchOpenN.value
+                                    ? const SizedBox.shrink()
+                                    : AnimatedSlide(
+                                        offset: _barVisN.value
+                                            ? Offset.zero
+                                            : const Offset(0, 0.4),
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
+                                        curve: Curves.easeOut,
+                                        child: AnimatedOpacity(
+                                          opacity: _barVisN.value ? 1.0 : 0.0,
+                                          duration: const Duration(
+                                            milliseconds: 250,
+                                          ),
+                                          child: _bookFab(p),
+                                        ),
+                                      ),
                               ),
+                            ),
                             // Мини-плеер чтения вслух: пауза/перемотка по стихам,
                             // плавает над нижней панелью и остаётся, когда панели
                             // спрятаны прокруткой.
@@ -631,54 +726,68 @@ class _ReadingScreenState extends State<ReadingScreen> {
                           ],
                         ),
                       ),
-                      if (_notesOpen && wide)
-                        Container(
-                          width: 360,
-                          decoration: BoxDecoration(
-                            color: p.card,
-                            border: Border(left: BorderSide(color: p.edge)),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Text(
-                                      tr(
-                                        'Сноски и параллельные',
-                                        'Footnotes and cross-refs',
-                                      ),
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: p.ink,
-                                      ),
+                      if (wide)
+                        ListenableBuilder(
+                          listenable: _notesOpenN,
+                          builder: (_, _) => _notesOpenN.value
+                              ? Container(
+                                  width: 360,
+                                  decoration: BoxDecoration(
+                                    color: p.card,
+                                    border: Border(
+                                      left: BorderSide(color: p.edge),
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: tr('Закрыть', 'Close'),
-                                    icon: const Icon(Icons.close, size: 18),
-                                    onPressed: () =>
-                                        setState(() => _notesOpen = false),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const SizedBox(width: 16),
+                                          Expanded(
+                                            child: Text(
+                                              tr(
+                                                'Сноски и параллельные',
+                                                'Footnotes and cross-refs',
+                                              ),
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                color: p.ink,
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: tr('Закрыть', 'Close'),
+                                            icon: const Icon(
+                                              Icons.close,
+                                              size: 18,
+                                            ),
+                                            onPressed: () =>
+                                                _notesOpenN.value = false,
+                                          ),
+                                        ],
+                                      ),
+                                      Expanded(
+                                        child: NotesSheet(
+                                          notes: notes,
+                                          selectedVerse: _selectedVerse,
+                                          // Контроллер — поле состояния:
+                                          // создание здесь сбрасывало
+                                          // скролл панели при каждой
+                                          // пересборке (BUGS 18.10.2026).
+                                          controller: _notesCtrl,
+                                          onRef: _goToRef,
+                                          variants: ch?.variants ?? const [],
+                                          openModule: _moduleId,
+                                          fromVrs: _module?.versification ?? '',
+                                          onOpenModule: _goToRefModule,
+                                          panelLoader: _panelLoader(_ch),
+                                          metaLoader: _metaLoader(_ch),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                              Expanded(
-                                child: NotesSheet(
-                                  notes: notes,
-                                  selectedVerse: _selectedVerse,
-                                  controller: ScrollController(),
-                                  onRef: _goToRef,
-                                  variants: ch?.variants ?? const [],
-                                  openModule: _moduleId,
-                                  fromVrs: _module?.versification ?? '',
-                                  onOpenModule: _goToRefModule,
-                                  panelLoader: _panelLoader(_ch),
-                                  metaLoader: _metaLoader(_ch),
-                                ),
-                              ),
-                            ],
-                          ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                     ],
                   ),

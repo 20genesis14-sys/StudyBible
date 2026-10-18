@@ -356,52 +356,46 @@ extension _ReaderChrome on _ReadingScreenState {
   /// Плавающее поле поиска над нижней панелью (мобильная раскладка):
   /// не закрывает экран, клавиатура поднимается поверх. Enter или
   /// кнопка-стрелка — переход на экран результатов с запросом.
+  /// Позицию (Positioned) задаёт место вызова; видимость ведёт
+  /// нотифаер [_searchOpenN] (ADR 0030).
   Widget _searchField(Palette p) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-    return Positioned(
-      left: 12,
-      right: 12,
-      // Над нижней панелью (инсет + высота кнопок ~66) и над
-      // мини-плеером TTS, если он есть.
-      bottom: bottomInset + 66 + (_ttsPlaying ? 64 : 0),
-      child: Material(
-        color: p.card,
-        elevation: 6,
-        borderRadius: BorderRadius.circular(24),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Row(
-            children: [
-              Icon(Icons.search, size: 18, color: p.muted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _searchCtrl,
-                  focusNode: _searchFocus,
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  style: TextStyle(fontSize: 14, color: p.ink),
-                  decoration: InputDecoration(
-                    hintText: tr('Поиск по тексту', 'Search the text'),
-                    hintStyle: TextStyle(color: p.muted),
-                    border: InputBorder.none,
-                    isDense: true,
-                  ),
-                  onSubmitted: (_) => _openSearch(),
+    return Material(
+      color: p.card,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: Row(
+          children: [
+            Icon(Icons.search, size: 18, color: p.muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _searchCtrl,
+                focusNode: _searchFocus,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: TextStyle(fontSize: 14, color: p.ink),
+                decoration: InputDecoration(
+                  hintText: tr('Поиск по тексту', 'Search the text'),
+                  hintStyle: TextStyle(color: p.muted),
+                  border: InputBorder.none,
+                  isDense: true,
                 ),
+                onSubmitted: (_) => _openSearch(),
               ),
-              IconButton(
-                icon: Icon(Icons.close, size: 18, color: p.muted),
-                tooltip: tr('Закрыть', 'Close'),
-                onPressed: () => _rebuild(() => _searchOpen = false),
-              ),
-              IconButton(
-                icon: Icon(Icons.arrow_forward, size: 18, color: p.accent),
-                tooltip: tr('Искать', 'Search'),
-                onPressed: _openSearch,
-              ),
-            ],
-          ),
+            ),
+            IconButton(
+              icon: Icon(Icons.close, size: 18, color: p.muted),
+              tooltip: tr('Закрыть', 'Close'),
+              onPressed: () => _searchOpenN.value = false,
+            ),
+            IconButton(
+              icon: Icon(Icons.arrow_forward, size: 18, color: p.accent),
+              tooltip: tr('Искать', 'Search'),
+              onPressed: _openSearch,
+            ),
+          ],
         ),
       ),
     );
@@ -409,7 +403,7 @@ extension _ReaderChrome on _ReadingScreenState {
 
   void _openSearch() {
     final q = _searchCtrl.text.trim();
-    _rebuild(() => _searchOpen = false);
+    _searchOpenN.value = false;
     _openScreen('search', {
       'module': _moduleId,
       'book': _code,
@@ -509,14 +503,14 @@ extension _ReaderChrome on _ReadingScreenState {
                 () => _toggleTts(),
               ),
               btn(Icons.search, tr('Поиск', 'Search'), _searchOpen, () {
-                _rebuild(() {
-                  _searchOpen = !_searchOpen;
-                  if (!_searchOpen) _searchCtrl.clear();
-                });
+                // Хром на нотифаере (ADR 0030): текст главы не
+                // перестраивается.
+                _searchOpenN.value = !_searchOpenN.value;
+                if (!_searchOpenN.value) _searchCtrl.clear();
                 // Поле вставлено в этот же кадр — autofocus на
                 // Android часто не поднимает клавиатуру; просим
                 // фокус явно, когда виджет уже на дереве.
-                if (_searchOpen) {
+                if (_searchOpenN.value) {
                   WidgetsBinding.instance.addPostFrameCallback(
                     (_) => _searchFocus.requestFocus(),
                   );

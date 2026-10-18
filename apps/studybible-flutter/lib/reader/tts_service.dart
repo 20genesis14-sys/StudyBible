@@ -19,6 +19,7 @@ class ReaderTtsService {
     required this.onVerse,
     required this.onError,
     required this.titleOf,
+    this.onWordChanged,
   });
 
   /// Экран ещё жив (аналог mounted).
@@ -26,6 +27,11 @@ class ReaderTtsService {
 
   /// Перерисовать UI после изменения состояния.
   final void Function() onChanged;
+
+  /// Тик слова (пословная подсветка, ADR 0030): обновляет только
+  /// активную строку через нотифаер, экран не перестраивается.
+  /// null — тики идут через [onChanged] (старое поведение).
+  final void Function()? onWordChanged;
 
   /// Прокрутить текст к читаемому стиху.
   final void Function(int verse) onVerse;
@@ -81,7 +87,15 @@ class ReaderTtsService {
       if (!settings.voiceWords) return;
       if (_word?.start == w.start && _word?.end == w.end) return;
       _word = w;
-      if (isActive()) onChanged();
+      // Тик слова — только активная строка (ADR 0030); без канала —
+      // старое поведение (перерисовка экрана).
+      if (isActive()) {
+        if (onWordChanged != null) {
+          onWordChanged!();
+        } else {
+          onChanged();
+        }
+      }
     });
     _list = verses;
     await readAloud.ensurePermission();
