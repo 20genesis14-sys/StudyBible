@@ -15,7 +15,11 @@ class _SpanRenderCursor {
 }
 
 /// Построение текста главы: спаны, вёрстки, подстрочник и сравнение.
-extension _ChapterRenderer on _ReadingScreenState {
+/// После B10 этап 1 (ADR 0014) методы работают с
+/// [ReaderPaneController]; `BuildContext` у методов с диалогами
+/// приходит параметром (говорливые места: карточка сноски, Стронг,
+/// тулбар выделения).
+extension _ChapterRenderer on ReaderPaneController {
   // ---------- спаны ----------
 
   /// Режим «Изучение» (ADR 0015): стих на строку + учебные метки
@@ -130,6 +134,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// ключ, иконки закладки/тегов, точка заметки и курсоры TTS/
   /// выделений сохраняются, пропадает только сама цифра.
   List<InlineSpan> _spansOf(
+    BuildContext context,
     BlockDoc b,
     Palette p, [
     int? chCtx,
@@ -156,11 +161,14 @@ extension _ChapterRenderer on _ReadingScreenState {
             took.add(s.verse);
       }
       if (s is NoteSpanDoc) {
-        out.add(_spanOf(s, p, c, chCtx, c.curVerse, anchor, noteIdx++));
+        out.add(
+          _spanOf(context, s, p, c, chCtx, c.curVerse, anchor, noteIdx++),
+        );
         continue;
       }
       out.add(
         _spanOf(
+          context,
           s,
           p,
           c,
@@ -185,13 +193,19 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// текстов стиха и ведущие пробелы, чтобы красить точные символы.
 
   /// Текущее слово — только если включена настройка подсветки слов.
-  WordMark? get _ttsWord => settings.voiceWords ? _ttsService.word : null;
+  /// TTS-сервис остаётся на экране (B10 этап 1) — значение приходит
+  /// хуком `ttsWordOf`.
+  WordMark? get _ttsWord => settings.voiceWords ? ttsWordOf() : null;
+
+  /// Читаемый вслух стих — из экранного TTS-сервиса (хук `ttsVerseOf`).
+  int? get _ttsVerse => ttsVerseOf();
 
   /// Спаны одного стиха (versePerLine / строчное сравнение):
   /// сноски нумеруются буквами a, b, c… внутри стиха.
   /// [hlWord] — этот стих принадлежит основному тексту главы
   /// (для соседней peek-главы или чужого текста — false).
   List<InlineSpan> _verseSpans(
+    BuildContext context,
     List<SpanDoc> spans,
     Palette p,
     int v, {
@@ -207,13 +221,23 @@ extension _ChapterRenderer on _ReadingScreenState {
     return [
       for (final s in spans)
         if (s is! VerseSpanDoc)
-          _spanOf(s, p, c, null, v, false, s is NoteSpanDoc ? ni++ : 0),
+          _spanOf(
+            context,
+            s,
+            p,
+            c,
+            null,
+            v,
+            false,
+            s is NoteSpanDoc ? ni++ : 0,
+          ),
     ];
   }
 
   /// [suppressVerse] — маркер стиха без цифры: якорь и иконки меток
   /// остаются, номер скрыт за буквицей главы.
   InlineSpan _spanOf(
+    BuildContext context,
     SpanDoc s,
     Palette p,
     _SpanRenderCursor c, [
@@ -284,7 +308,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                     ? p.accent.withValues(alpha: 0.30)
                     : null),
         ),
-        recognizer: _tap(() => _selectVerse(s.verse, chCtx)),
+        recognizer: _tap(() => onSelectVerse(s.verse, chCtx)),
       );
     }
     if (s is NoteSpanDoc) {
@@ -319,7 +343,8 @@ extension _ChapterRenderer on _ReadingScreenState {
             onRef: _goToRef,
             fromVrs: _module?.versification ?? '',
             onOpenModule: _goToRefModule,
-            onShowAll: _openNotes,
+            // Панель сносок открывает экран (хром — на экране).
+            onShowAll: onOpenNotes,
             panelLoader: _panelLoader(chCtx ?? _ch),
             metaLoader: _metaLoader(chCtx ?? _ch),
           ),
@@ -370,7 +395,7 @@ extension _ChapterRenderer on _ReadingScreenState {
     // Стронг — по долгому нажатию: тап у выделенных кусков занят
     // меню фрагмента (решение пользователя, 14.10.2026).
     final recognizer = _study && settings.layerStrongs && strong != null
-        ? _longPress(() => _showStrong(strong, t.text, t.attrs))
+        ? _longPress(() => _showStrong(context, strong, t.text, t.attrs))
         : null;
     // Сырой сдвиг по текстовым спанам стиха — под него размечены
     // диапазоны частичных выделений (_hlFrags, frag-селекторы).
@@ -461,6 +486,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                 ? null
                 : _tap(
                     () => _fragMenu(
+                      context,
                       cuts
                           .where(
                             (c) => c.s <= ordered[i] && c.e >= ordered[i + 1],
@@ -492,10 +518,16 @@ extension _ChapterRenderer on _ReadingScreenState {
       pane: _paneSnapshot(),
     );
     workspace.go(loc);
-    _applyLocation(loc);
+    // Стек рабочего места — на экране: переход через хук.
+    applyLocation(loc);
   }
 
-  void _showStrong(String strong, String word, [String attrs = '']) {
+  void _showStrong(
+    BuildContext context,
+    String strong,
+    String word, [
+    String attrs = '',
+  ]) {
     history.touchDict(strong, word);
     showStrongCard(
       context,
@@ -505,9 +537,9 @@ extension _ChapterRenderer on _ReadingScreenState {
       modulePath: modulePathOf(_moduleId),
       // «Все вхождения»: шторка закрывается сама, читалка открывает
       // экран поиска с кодом — там автоматический обратный поиск
-      // dStrong (DECISIONS 18.10.2026).
+      // dStrong (DECISIONS 18.10.2026). Экран — хук `openScreen`.
       onFindVerses: (code) =>
-          _openScreen('search', {'module': _moduleId, 'q': code}),
+          openScreen('search', {'module': _moduleId, 'q': code}),
     );
   }
 
@@ -548,63 +580,10 @@ extension _ChapterRenderer on _ReadingScreenState {
     return out;
   }
 
-  /// Тап по стиху: панель действий + на десктопе сразу боковая панель сносок.
-  /// Двойной тап по тому же стиху — режим сравнения переводов.
-  /// [chCtx] — глава, в которой тапнули (режим «книга»: лента охватывает
-  /// всю книгу, и _ch переключается на главу тапнутого стиха).
-  void _selectVerse(int v, [int? chCtx]) {
-    if (chCtx != null && chCtx != _ch) {
-      _ch = chCtx;
-      _loadVerseEntries();
-    }
-    final ch = _module?.chapter(_code, _ch);
-    final wide = MediaQuery.of(context).size.width >= 700;
-    progress.setVerse(_code, _ch, v);
-    _rebuild(() {
-      _selectedVerse = v;
-    });
-    // Панель сносок — свой нотифаер (ADR 0030): открытие не
-    // пересобирает текст главы.
-    if (wide && ch != null && _notesOf(ch).isNotEmpty) {
-      _notesOpenN.value = true;
-    }
-    // Меню действий стиха — у места тапа, в следующем кадре
-    // (иначе позиция ещё не проставлена onTapDown).
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _selectedVerse == v) _verseMenu(v);
-    });
-  }
-
-  void _openNotes() {
-    final ch = _module?.chapter(_code, _ch);
-    if (ch == null) return;
-    final notes = _notesOf(ch);
-    final wide = MediaQuery.of(context).size.width >= 700;
-    if (wide) {
-      _notesOpenN.value = !_notesOpenN.value;
-    } else {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        builder: (_) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: notes.length > 1 ? 0.6 : 0.3,
-          builder: (_, c) => NotesSheet(
-            notes: notes,
-            selectedVerse: _selectedVerse,
-            controller: c,
-            onRef: _goToRef,
-            variants: ch.variants,
-            openModule: _moduleId,
-            fromVrs: _module?.versification ?? '',
-            onOpenModule: _goToRefModule,
-            panelLoader: _panelLoader(_ch),
-            metaLoader: _metaLoader(_ch),
-          ),
-        ),
-      );
-    }
-  }
+  // Тап по стиху (_selectVerse) и панель сносок (_openNotes) остались
+  // на экране: панель сносок — хром на нотифаере экрана, меню действий
+  // стиха — экранное; в спаны они приходят хуками onSelectVerse /
+  // onOpenNotes (B10 этап 1).
 
   // ---------- выделение текста с привязкой к стихам ----------
 
@@ -708,7 +687,11 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// Чистое копирование выделенного фрагмента со ссылкой на стихи
   /// и названием перевода (без служебных отступов `\u2003` и точек
   /// заметок `\u00B7`).
-  Future<void> _copySelection(String? selText, VoidCallback? fallback) async {
+  Future<void> _copySelection(
+    BuildContext context,
+    String? selText,
+    VoidCallback? fallback,
+  ) async {
     final r = _selRange(selText);
     if (selText == null || r == null) {
       fallback?.call();
@@ -734,7 +717,7 @@ extension _ChapterRenderer on _ReadingScreenState {
     final mod = moduleName(_moduleId);
     final quote = tr('«$clean» ($ref, $mod)', '“$clean” ($ref, $mod)');
     await Clipboard.setData(ClipboardData(text: quote));
-    if (mounted) {
+    if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(tr('Скопировано со ссылкой', 'Copied with reference')),
@@ -744,7 +727,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   }
 
   /// Дополнительные пункты контекстного меню выделения.
-  List<ContextMenuButtonItem> _selectionMenuItems() {
+  List<ContextMenuButtonItem> _selectionMenuItems(BuildContext context) {
     // Текст выделения фиксируем при показе меню: после hideToolbar/
     // диалога палитры selection снимается и _selectedText = null.
     final t = _selectedText;
@@ -753,13 +736,17 @@ extension _ChapterRenderer on _ReadingScreenState {
     return [
       ContextMenuButtonItem(
         label: tr('Выделить', 'Highlight'),
-        onPressed: () => _pickHighlightColor().then((c) {
-          if (c != null && c != 'remove') _highlightRange(t, c);
+        onPressed: () => _pickHighlightColor(context).then((c) {
+          // Тулбар жив только пока жив экран: mounted-проверка
+          // контекста страхует асинхронный разрыв после диалога.
+          if (context.mounted && c != null && c != 'remove') {
+            _highlightRange(context, t, c);
+          }
         }),
       ),
       ContextMenuButtonItem(
         label: tr('Заметка', 'Note'),
-        onPressed: () => _editNote(r.lo),
+        onPressed: () => _editNote(context, r.lo),
       ),
     ];
   }
@@ -795,12 +782,12 @@ extension _ChapterRenderer on _ReadingScreenState {
     // Свои действия: сначала закрыть тулбар, само действие — в конце
     // кадра. Иначе OverlayEntry тулбара и route диалога перестраиваются
     // одним проходом и движок редко падает с assert
-    // '_dependents.isEmpty' (та же семья, что у _NoteDialog ниже).
+    // '_dependents.isEmpty' (та же семья, что и _NoteDialog ниже).
     void act(VoidCallback? f) {
       state.hideToolbar();
       if (f == null) return;
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) f();
+        if (_alive) f();
       });
     }
 
@@ -814,7 +801,7 @@ extension _ChapterRenderer on _ReadingScreenState {
       ContextMenuButtonType.copy => iconBtn(
         Icons.copy_outlined,
         tr('Копировать', 'Copy'),
-        () => act(() => _copySelection(selText, it.onPressed)),
+        () => act(() => _copySelection(ctx, selText, it.onPressed)),
       ),
       ContextMenuButtonType.paste => iconBtn(
         Icons.content_paste,
@@ -839,7 +826,7 @@ extension _ChapterRenderer on _ReadingScreenState {
       _ => stockFallback(it),
     };
 
-    final ours = _selectionMenuItems();
+    final ours = _selectionMenuItems(ctx);
     final range = _selRange(selText);
     final stock = state.contextMenuButtonItems;
     final copy = stock.where((i) => i.type == ContextMenuButtonType.copy);
@@ -870,7 +857,7 @@ extension _ChapterRenderer on _ReadingScreenState {
           iconBtn(
             Icons.label_outline,
             tr('Теги', 'Tags'),
-            () => act(() => _editTags(range.lo)),
+            () => act(() => _editTags(ctx, range.lo)),
           ),
         ] else ...[
           for (final it in ours)
@@ -889,7 +876,8 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// отмечается галочкой, [removable] — корзина «Убрать», [note] —
   /// кнопка заметки к фразе ([hasNote] — уже есть, иконка полная).
   /// Возвращает имя цвета, 'remove', 'note' или null (отмена).
-  Future<String?> _pickHighlightColor({
+  Future<String?> _pickHighlightColor(
+    BuildContext context, {
     String? current,
     bool removable = false,
     bool note = false,
@@ -968,7 +956,11 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// Пересечение с существующими выделениями блокирует действие —
   /// занятое место можно только снять. Записям пачки проставляется
   /// общий `created`, чтобы история склеивала их в одно действие.
-  Future<void> _highlightRange(String? selText, String color) async {
+  Future<void> _highlightRange(
+    BuildContext context,
+    String? selText,
+    String color,
+  ) async {
     final r = _selRange(selText);
     if (r == null) return;
     final lo = r.lo, hi = r.hi;
@@ -1010,7 +1002,7 @@ extension _ChapterRenderer on _ReadingScreenState {
             ),
       );
       if (clash) {
-        if (mounted) {
+        if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -1027,7 +1019,7 @@ extension _ChapterRenderer on _ReadingScreenState {
       plan.add((v: v, frag: frag));
     }
     if (plan.isEmpty && missed) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -1163,17 +1155,22 @@ extension _ChapterRenderer on _ReadingScreenState {
 
   /// [peek] — входящая страница листания: якоря и общие ключи не
   /// трогаем (иначе дубль GlobalKey с живой страницей).
-  List<Widget> _buildChapter(ChapterDoc ch, Palette p, [bool peek = false]) {
+  List<Widget> _buildChapter(
+    BuildContext context,
+    ChapterDoc ch,
+    Palette p, [
+    bool peek = false,
+  ]) {
     _rotateTapRecognizers();
     _syncLineCache(p, const []);
     if (!peek) _evictDynamicLines();
     // Модуль-подстрочник (пары слово/слово в attrs gr="…") во всех
     // режимах рисуется колонками «перевод над оригиналом».
-    if (_hasPairs(ch)) return _buildPairsChapter(ch, p, peek: peek);
+    if (_hasPairs(ch)) return _buildPairsChapter(context, ch, p, peek: peek);
     // «Изучение» — всегда стих на строку (ADR 0015).
     final body = (_study || settings.layoutMode == LayoutMode.versePerLine)
-        ? _buildVerseLines(ch, p, peek)
-        : _buildBlocks(ch, p, peek);
+        ? _buildVerseLines(context, ch, p, peek)
+        : _buildBlocks(context, ch, p, peek);
     if (!ch.layerMismatch) return body;
     return [
       Container(
@@ -1225,7 +1222,7 @@ extension _ChapterRenderer on _ReadingScreenState {
       chNum,
     ).then((raw) {
       ch.dictLoading = false;
-      if (raw == null || !mounted) return;
+      if (raw == null || !_alive) return;
       try {
         final j = jsonDecode(raw) as Map<String, dynamic>;
         final gm = <String, String>{};
@@ -1243,7 +1240,7 @@ extension _ChapterRenderer on _ReadingScreenState {
         ch.dictGlosses = gm;
         ch.dictMorphs = mm;
         _chapterCache.clear();
-        _rebuild(() {});
+        rebuild();
       } catch (_) {}
     });
   }
@@ -1251,6 +1248,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// Лента подстрочника на всю главу: номер стиха + колонки пар.
   /// [chapterNum] — внутри ленты книги: якоря на _bookVerseKeys.
   List<Widget> _buildPairsChapter(
+    BuildContext context,
     ChapterDoc ch,
     Palette p, {
     bool peek = false,
@@ -1352,8 +1350,8 @@ extension _ChapterRenderer on _ReadingScreenState {
                       behavior: HitTestBehavior.opaque,
                       onTapDown: (d) => _lastTapPos = d.globalPosition,
                       onTap: () => chapterNum == null
-                          ? _selectVerse(v)
-                          : _selectVerse(v, chapterNum),
+                          ? onSelectVerse(v)
+                          : onSelectVerse(v, chapterNum),
                       child: SizedBox(
                         width: 30,
                         child: Text(
@@ -1373,6 +1371,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                     child: _cachedLine(
                       'P:${chapterNum ?? _ch}:$v:${settings.interlinearMode.index}:${ch.dictGlosses != null}',
                       () => _interlinearLine(
+                        context,
                         words[v] ?? const [],
                         p,
                         null,
@@ -1395,7 +1394,7 @@ extension _ChapterRenderer on _ReadingScreenState {
 
   /// Лента целой книги: главы идут друг за другом, каждая с жирным
   /// заголовком. Главы подгружаются лениво при прокрутке.
-  Widget _bookFeed(Palette p, bool wide) {
+  Widget _bookFeed(BuildContext context, Palette p, bool wide) {
     final book = _module?.bookByCode(_code);
     final total = book?.chapters ?? _ch;
     final maxW = settings.columnWidth == ColumnWidth.reading && wide
@@ -1419,12 +1418,12 @@ extension _ChapterRenderer on _ReadingScreenState {
                 controller: _scroll,
                 padding: EdgeInsets.fromLTRB(
                   wide ? 48 : 20,
-                  _topClear(),
+                  _topClear(context),
                   wide ? 48 : 20,
-                  wide ? 16 : _bottomClear(),
+                  wide ? 16 : _bottomClear(context),
                 ),
                 itemCount: total,
-                itemBuilder: (_, i) => _bookChapter(i + 1, p),
+                itemBuilder: (_, i) => _bookChapter(context, i + 1, p),
               ),
             ),
           ),
@@ -1435,7 +1434,7 @@ extension _ChapterRenderer on _ReadingScreenState {
 
   /// Одна глава внутри ленты книги: заголовок «Глава N» + её блоки.
   /// Загружается через ensureChapter — до загрузки короткий спейсер.
-  Widget _bookChapter(int n, Palette p) {
+  Widget _bookChapter(BuildContext context, int n, Palette p) {
     final m = _module;
     final ch = m?.chapter(_code, n);
     if (ch == null) {
@@ -1460,8 +1459,8 @@ extension _ChapterRenderer on _ReadingScreenState {
         ),
         // Подстрочник — колонками пар «перевод над оригиналом».
         ..._hasPairs(ch)
-            ? _buildPairsChapter(ch, p, chapterNum: n)
-            : _bookBlocks(ch, p, n),
+            ? _buildPairsChapter(context, ch, p, chapterNum: n)
+            : _bookBlocks(context, ch, p, n),
       ],
     );
   }
@@ -1470,6 +1469,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// _blockKeys (прокрутка к стиху здесь не используется) и с тапом,
   /// переключающим _ch на главу тапнутого стиха.
   List<Widget> _bookBlocks(
+    BuildContext context,
     ChapterDoc ch,
     Palette p,
     int chapterNum, [
@@ -1546,7 +1546,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                       fontStyle: FontStyle.italic,
                       color: p.muted,
                     ),
-                    children: _spansOf(b, p, 0, const {}),
+                    children: _spansOf(context, b, p, 0, const {}),
                   ),
                 ),
               ),
@@ -1561,6 +1561,7 @@ extension _ChapterRenderer on _ReadingScreenState {
               peek ? 'p|bk:$chapterNum:B:$i' : 'bk:$chapterNum:B:$i',
               peek || !dynBlocks.contains(i),
               () => _bookBlockWidget(
+                context,
                 ch,
                 b,
                 p,
@@ -1581,6 +1582,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// без буквицы, всегда красная строка у абзацев. Читаемый вслух блок
   /// текущей главы с подсветкой слов — слушатель слова (ADR 0030).
   Widget _bookBlockWidget(
+    BuildContext context,
     ChapterDoc ch,
     BlockDoc b,
     Palette p,
@@ -1598,10 +1600,18 @@ extension _ChapterRenderer on _ReadingScreenState {
           : _SpanRenderCursor();
       final isPoetry = b.kind == BlockKind.poetry;
       final spans = isPoetry
-          ? _spansOf(b, p, chapterNum, anchorVerses, null, cursor)
+          ? _spansOf(context, b, p, chapterNum, anchorVerses, null, cursor)
           : [
               const TextSpan(text: '\u2003'),
-              ..._spansOf(b, p, chapterNum, anchorVerses, null, cursor),
+              ..._spansOf(
+                context,
+                b,
+                p,
+                chapterNum,
+                anchorVerses,
+                null,
+                cursor,
+              ),
             ];
       return Padding(
         padding: isPoetry
@@ -1618,11 +1628,16 @@ extension _ChapterRenderer on _ReadingScreenState {
         _ttsVerse != null &&
         verseBlock[_ttsVerse] == i;
     return wrapped
-        ? ListenableBuilder(listenable: _ttsWordN, builder: (_, _) => body())
+        ? ListenableBuilder(listenable: ttsWordN, builder: (_, _) => body())
         : body();
   }
 
-  List<Widget> _buildBlocks(ChapterDoc ch, Palette p, [bool peek = false]) {
+  List<Widget> _buildBlocks(
+    BuildContext context,
+    ChapterDoc ch,
+    Palette p, [
+    bool peek = false,
+  ]) {
     // Первый проход: стих -> блок, где он начинается (для прокрутки).
     final verseBlock = <int, int>{};
     for (var i = 0; i < ch.blocks.length; i++) {
@@ -1697,7 +1712,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                       fontStyle: FontStyle.italic,
                       color: p.muted,
                     ),
-                    children: _spansOf(b, p, 0, const {}),
+                    children: _spansOf(context, b, p, 0, const {}),
                   ),
                 ),
               ),
@@ -1712,6 +1727,7 @@ extension _ChapterRenderer on _ReadingScreenState {
               peek ? 'p|B:$i' : 'B:$i',
               peek || !dynBlocks.contains(i),
               () => _textBlockWidget(
+                context,
                 ch,
                 b,
                 p,
@@ -1731,6 +1747,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// Текстовый блок (абзац/поэзия): буквица, красная строка, спаны.
   /// Читаемый вслух блок с подсветкой слов — слушатель слова (ADR 0030).
   Widget _textBlockWidget(
+    BuildContext context,
     ChapterDoc ch,
     BlockDoc b,
     Palette p,
@@ -1745,10 +1762,11 @@ extension _ChapterRenderer on _ReadingScreenState {
       final isPoetry = b.kind == BlockKind.poetry;
       final spans = [
         if (i == capAt)
-          _chapterCap(p)
+          _chapterCap(context, p)
         else if (!isPoetry)
           const TextSpan(text: '\u2003'),
         ..._spansOf(
+          context,
           b,
           p,
           peek ? 0 : null,
@@ -1774,7 +1792,7 @@ extension _ChapterRenderer on _ReadingScreenState {
         _ttsVerse != null &&
         verseBlock[_ttsVerse] == i;
     final content = wrapped
-        ? ListenableBuilder(listenable: _ttsWordN, builder: (_, _) => body())
+        ? ListenableBuilder(listenable: ttsWordN, builder: (_, _) => body())
         : body();
     return content;
   }
@@ -1829,13 +1847,13 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// Совмещает роль маркера стиха 1 (его номер в блоке скрыт за
   /// буквицей — дубль «1 1» недопустим): тап выбирает стих 1,
   /// акцент — когда стих выделен/выбран.
-  InlineSpan _chapterCap(Palette p) => WidgetSpan(
+  InlineSpan _chapterCap(BuildContext context, Palette p) => WidgetSpan(
     alignment: PlaceholderAlignment.baseline,
     baseline: TextBaseline.alphabetic,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (d) => _lastTapPos = d.globalPosition,
-      onTap: () => _selectVerse(1),
+      onTap: () => onSelectVerse(1),
       child: Padding(
         padding: const EdgeInsets.only(right: 8),
         child: Semantics(
@@ -1856,7 +1874,12 @@ extension _ChapterRenderer on _ReadingScreenState {
   );
 
   /// versePerLine: каждый стих — отдельная строка.
-  List<Widget> _buildVerseLines(ChapterDoc ch, Palette p, [bool peek = false]) {
+  List<Widget> _buildVerseLines(
+    BuildContext context,
+    ChapterDoc ch,
+    Palette p, [
+    bool peek = false,
+  ]) {
     final out = <Widget>[];
     final vg = _verseGroups(ch);
     final verses = vg.groups;
@@ -1890,7 +1913,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                   fontStyle: FontStyle.italic,
                   color: p.muted,
                 ),
-                children: _spansOf(b, p, 0, const {}),
+                children: _spansOf(context, b, p, 0, const {}),
               ),
             ),
           ),
@@ -1906,7 +1929,7 @@ extension _ChapterRenderer on _ReadingScreenState {
         _cacheLine(
           peek ? 'p|L:$v' : 'L:$v',
           !dynamicLine,
-          () => _verseLineWidget(ch, p, verses, v, peek),
+          () => _verseLineWidget(context, ch, p, verses, v, peek),
         ),
       );
     }
@@ -1918,6 +1941,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// перестраивает только эту строку, а не экран. Обёрнутая строка
   /// всегда динамическая (в кэш не попадает).
   Widget _verseLineWidget(
+    BuildContext context,
     ChapterDoc ch,
     Palette p,
     Map<int, List<SpanDoc>> verses,
@@ -1927,14 +1951,15 @@ extension _ChapterRenderer on _ReadingScreenState {
     final wrapped = !peek && _ttsVerse == v && settings.voiceWords;
     final content = wrapped
         ? ListenableBuilder(
-            listenable: _ttsWordN,
-            builder: (_, _) => _verseLineBody(ch, p, verses, v, peek),
+            listenable: ttsWordN,
+            builder: (_, _) => _verseLineBody(context, ch, p, verses, v, peek),
           )
-        : _verseLineBody(ch, p, verses, v, peek);
+        : _verseLineBody(context, ch, p, verses, v, peek);
     return RepaintBoundary(child: content);
   }
 
   Widget _verseLineBody(
+    BuildContext context,
     ChapterDoc ch,
     Palette p,
     Map<int, List<SpanDoc>> verses,
@@ -1961,7 +1986,7 @@ extension _ChapterRenderer on _ReadingScreenState {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (d) => _lastTapPos = d.globalPosition,
-              onTap: () => _selectVerse(v),
+              onTap: () => onSelectVerse(v),
               child: SizedBox(
                 width: 40,
                 // Номер стиха — крупная «вешалка» слева, как в
@@ -2001,7 +2026,7 @@ extension _ChapterRenderer on _ReadingScreenState {
             child: Text.rich(
               TextSpan(
                 style: _baseStyle(p),
-                children: _verseSpans(verses[v]!, p, v, hlWord: !peek),
+                children: _verseSpans(context, verses[v]!, p, v, hlWord: !peek),
               ),
             ),
           ),
@@ -2012,7 +2037,7 @@ extension _ChapterRenderer on _ReadingScreenState {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (d) => _lastTapPos = d.globalPosition,
-                onTap: () => _selectVerse(v),
+                onTap: () => onSelectVerse(v),
                 child: Padding(
                   padding: const EdgeInsets.only(left: 4, top: 2),
                   child: Icon(
@@ -2114,6 +2139,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// краткая глосса». Для иврита — RTL. [label] — ярлык перевода
   /// при нескольких строках сравнения.
   Widget _interlinearLine(
+    BuildContext context,
     List<TextSpanDoc> words,
     Palette p, [
     String? lang,
@@ -2131,7 +2157,7 @@ extension _ChapterRenderer on _ReadingScreenState {
           InkWell(
             borderRadius: BorderRadius.circular(4),
             onTap: (w.strong != null || w.eid != null)
-                ? () => _showStrong(w.strong ?? '', w.text, w.attrs)
+                ? () => _showStrong(context, w.strong ?? '', w.text, w.attrs)
                 : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
@@ -2273,7 +2299,10 @@ extension _ChapterRenderer on _ReadingScreenState {
   void _ensureLex() {
     if (_lex != null) return;
     lexicon().then((d) {
-      if (mounted) _rebuild(() => _lex = d);
+      if (_alive) {
+        _lex = d;
+        rebuild();
+      }
     });
   }
 
@@ -2308,8 +2337,9 @@ extension _ChapterRenderer on _ReadingScreenState {
           }
         }
       }
-      if (mounted && _convKeys[id] == key) {
-        _rebuild(() => _convs[id] = map);
+      if (_alive && _convKeys[id] == key) {
+        _convs[id] = map;
+        rebuild();
       }
     }();
   }
@@ -2366,7 +2396,11 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// [_compareIds] (список модулей слоя, ADR 0020). У модуля со
   /// словами Стронга (оригиналы OSHB/UGNT) строка рисуется как
   /// подстрочник слово-к-слову.
-  List<Widget> _buildInterleaved(ChapterDoc ch, Palette p) {
+  List<Widget> _buildInterleaved(
+    BuildContext context,
+    ChapterDoc ch,
+    Palette p,
+  ) {
     final ids = _compareIds;
     // Кэши по каждому модулю: плоский текст / слова по главам
     // ('книга:глава' -> ...), чтобы соответствия в соседних главах
@@ -2430,7 +2464,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                   fontStyle: FontStyle.italic,
                   color: p.muted,
                 ),
-                children: _spansOf(b, p, 0, const {}),
+                children: _spansOf(context, b, p, 0, const {}),
               ),
             ),
           ),
@@ -2488,7 +2522,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTapDown: (d) => _lastTapPos = d.globalPosition,
-                          onTap: () => _selectVerse(v),
+                          onTap: () => onSelectVerse(v),
                           child: SizedBox(
                             width: 30,
                             child: Column(
@@ -2531,7 +2565,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                         child: Text.rich(
                           TextSpan(
                             style: _baseStyle(p),
-                            children: _verseSpans(verses[v]!, p, v),
+                            children: _verseSpans(context, verses[v]!, p, v),
                           ),
                         ),
                       ),
@@ -2552,6 +2586,7 @@ extension _ChapterRenderer on _ReadingScreenState {
                                 bottom: 4,
                               ),
                               child: _interlinearLine(
+                                context,
                                 _secondWordsOf(
                                   mods[id]!,
                                   wordCaches[id]!,

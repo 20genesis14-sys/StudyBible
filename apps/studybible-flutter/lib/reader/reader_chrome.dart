@@ -1,6 +1,9 @@
 part of '../screens/reading_screen.dart';
 
-/// Панели и элементы управления экрана чтения.
+/// Панели и элементы управления экрана чтения. Хром остаётся на
+/// `_ReadingScreenState` (B10 этап 1): нотифаеры баров, поле поиска
+/// и стек рабочего места — экранные; панечно-волатильные поля читаются
+/// через `pane.` и меняются парой «мутация + pane.rebuild()».
 extension _ReaderChrome on _ReadingScreenState {
   /// Флаги слоёв по id вклада (ADR 0020): реестр задаёт порядок и
   /// доступность, настройки хранят состояние. Неизвестный id — мягкий
@@ -42,20 +45,21 @@ extension _ReaderChrome on _ReadingScreenState {
           // главы в том же кадре оставляла зависший барьер меню на web.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            _rebuild(() => _moduleId = v);
+            pane._moduleId = v;
+            pane.rebuild();
             // Подгружает модуль и текущую главу (лениво через мост).
-            _load(v);
-            _loadVerseEntries();
-            history.touch(v, _code, _ch);
+            pane._load(v);
+            pane._loadVerseEntries();
+            history.touch(v, pane._code, pane._ch);
             // Смена перевода на месте — переход: «назад» возвращает
             // прежний перевод (ADR 0019).
             workspace.go(
               Location.verse(
                 moduleId: v,
-                book: _code,
-                chapter: _ch,
-                verse: _selectedVerse ?? 0,
-                pane: _paneSnapshot(),
+                book: pane._code,
+                chapter: pane._ch,
+                verse: pane._selectedVerse ?? 0,
+                pane: pane._paneSnapshot(),
               ),
             );
           });
@@ -66,7 +70,7 @@ extension _ReaderChrome on _ReadingScreenState {
               value: e.key,
               child: Row(
                 children: [
-                  if (e.key == _moduleId)
+                  if (e.key == pane._moduleId)
                     Icon(Icons.check, size: 16, color: p.accent)
                   else
                     const SizedBox(width: 16),
@@ -82,15 +86,14 @@ extension _ReaderChrome on _ReadingScreenState {
         icon: Icon(
           Icons.view_day_outlined,
           size: sz,
-          color: cc(_interleaved, cInterl),
+          color: cc(pane._interleaved, cInterl),
         ),
         onPressed: () {
-          _rebuild(() {
-            _interleaved = !_interleaved;
-            if (_interleaved) _compare = false;
-          });
-          if (_interleaved) _initCompareModules();
-          workspace.updateSnapshot(_paneSnapshot());
+          pane._interleaved = !pane._interleaved;
+          if (pane._interleaved) pane._compare = false;
+          pane.rebuild();
+          if (pane._interleaved) pane._initCompareModules();
+          workspace.updateSnapshot(pane._paneSnapshot());
         },
       ),
       IconButton(
@@ -108,8 +111,10 @@ extension _ReaderChrome on _ReadingScreenState {
         IconButton(
           tooltip: tr('Поиск', 'Search'),
           icon: Icon(Icons.search, size: sz, color: p.muted),
-          onPressed: () =>
-              _openScreen('search', {'module': _moduleId, 'book': _code}),
+          onPressed: () => _openScreen('search', {
+            'module': pane._moduleId,
+            'book': pane._code,
+          }),
         ),
       IconButton(
         tooltip: tr('История чтения', 'Reading history'),
@@ -266,7 +271,7 @@ extension _ReaderChrome on _ReadingScreenState {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    '${_titleCapped()} $_ch',
+                                    '${pane._titleCapped()} ${pane._ch}',
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 1,
                                     style: const TextStyle(
@@ -289,7 +294,7 @@ extension _ReaderChrome on _ReadingScreenState {
                               TextSpan(
                                 children: [
                                   TextSpan(
-                                    text: '${moduleName(_moduleId)} · ',
+                                    text: '${moduleName(pane._moduleId)} · ',
                                     style: TextStyle(
                                       color: p.ink.withValues(alpha: 0.7),
                                       fontWeight: FontWeight.w500,
@@ -323,12 +328,12 @@ extension _ReaderChrome on _ReadingScreenState {
                     IconButton(
                       tooltip: tr('Предыдущая глава', 'Previous chapter'),
                       icon: Icon(Icons.chevron_left, color: p.muted),
-                      onPressed: () => _go(-1),
+                      onPressed: () => pane._go(-1),
                     ),
                     IconButton(
                       tooltip: tr('Следующая глава', 'Next chapter'),
                       icon: Icon(Icons.chevron_right, color: p.muted),
-                      onPressed: () => _go(1),
+                      onPressed: () => pane._go(1),
                     ),
                     Expanded(
                       child: Align(
@@ -405,8 +410,8 @@ extension _ReaderChrome on _ReadingScreenState {
     final q = _searchCtrl.text.trim();
     _searchOpenN.value = false;
     _openScreen('search', {
-      'module': _moduleId,
-      'book': _code,
+      'module': pane._moduleId,
+      'book': pane._code,
       if (q.isNotEmpty) 'q': q,
     });
   }
@@ -414,14 +419,14 @@ extension _ReaderChrome on _ReadingScreenState {
   /// Полоса прокрутки главы (была в AppBar).
   Widget _scrollProgress(Color color) {
     return ListenableBuilder(
-      listenable: _scroll,
+      listenable: pane._scroll,
       builder: (_, _) {
         final ready =
-            _scroll.hasClients &&
-            _scroll.positions.length == 1 &&
-            _scroll.position.hasContentDimensions;
-        final max = ready ? _scroll.position.maxScrollExtent : 0.0;
-        final off = ready ? _scroll.position.pixels : 0.0;
+            pane._scroll.hasClients &&
+            pane._scroll.positions.length == 1 &&
+            pane._scroll.position.hasContentDimensions;
+        final max = ready ? pane._scroll.position.maxScrollExtent : 0.0;
+        final off = ready ? pane._scroll.position.pixels : 0.0;
         return LinearProgressIndicator(
           value: max > 0 ? (off / max).clamp(0.0, 1.0) : 0.0,
           minHeight: 2,
@@ -491,7 +496,7 @@ extension _ReaderChrome on _ReadingScreenState {
               btn(
                 Icons.layers_outlined,
                 tr('Слои', 'Layers'),
-                _compare || _interleaved,
+                pane._compare || pane._interleaved,
                 _layersSheet,
               ),
               btn(
@@ -536,24 +541,25 @@ extension _ReaderChrome on _ReadingScreenState {
             for (final e in installedModules.entries)
               ListTile(
                 dense: true,
-                leading: e.key == _moduleId
+                leading: e.key == pane._moduleId
                     ? Icon(Icons.check, size: 18, color: p.accent)
                     : const SizedBox(width: 18),
                 title: Text(e.value),
                 onTap: () {
                   Navigator.of(context).pop();
                   _stopTts();
-                  _rebuild(() => _moduleId = e.key);
-                  _load(e.key);
-                  _loadVerseEntries();
-                  history.touch(e.key, _code, _ch);
+                  pane._moduleId = e.key;
+                  pane.rebuild();
+                  pane._load(e.key);
+                  pane._loadVerseEntries();
+                  history.touch(e.key, pane._code, pane._ch);
                   workspace.go(
                     Location.verse(
                       moduleId: e.key,
-                      book: _code,
-                      chapter: _ch,
-                      verse: _selectedVerse ?? 0,
-                      pane: _paneSnapshot(),
+                      book: pane._code,
+                      chapter: pane._ch,
+                      verse: pane._selectedVerse ?? 0,
+                      pane: pane._paneSnapshot(),
                     ),
                   );
                 },
@@ -610,17 +616,18 @@ extension _ReaderChrome on _ReadingScreenState {
                     'Второй перевод под каждым стихом',
                     'Second line per verse',
                   ),
-                  _interleaved,
-                  (v) => _rebuild(() {
-                    _interleaved = v;
+                  pane._interleaved,
+                  (v) {
+                    pane._interleaved = v;
                     if (v) {
-                      _compare = false;
-                      _initCompareModules();
+                      pane._compare = false;
+                      pane._initCompareModules();
                     }
-                    workspace.updateSnapshot(_paneSnapshot());
-                  }),
+                    workspace.updateSnapshot(pane._paneSnapshot());
+                    pane.rebuild();
+                  },
                 ),
-                if (_interleaved)
+                if (pane._interleaved)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(
@@ -631,11 +638,11 @@ extension _ReaderChrome on _ReadingScreenState {
                           style: TextStyle(fontSize: 13, color: p.muted),
                         ),
                         const SizedBox(height: 6),
-                        _interleavedPicker(p),
+                        pane._interleavedPicker(context, p),
                       ],
                     ),
                   )
-                else if (_compare)
+                else if (pane._compare)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
@@ -645,7 +652,7 @@ extension _ReaderChrome on _ReadingScreenState {
                           style: TextStyle(fontSize: 13, color: p.muted),
                         ),
                         const SizedBox(width: 12),
-                        _comparePicker(p),
+                        pane._comparePicker(p),
                       ],
                     ),
                   ),
@@ -657,7 +664,7 @@ extension _ReaderChrome on _ReadingScreenState {
                     in contributions
                         .ofKind(ContributionKind.layer)
                         .where((c) => c.id != 'layer.compare'))
-                  if (c.availableFor(_module))
+                  if (c.availableFor(pane._module))
                     sw(c.title, c.subtitle, _layerFlag(c.id), (v) {
                       settings.update(() => _setLayerFlag(c.id, v));
                       setSheet(() {});
@@ -798,7 +805,7 @@ extension _ReaderChrome on _ReadingScreenState {
   /// Быстрый переход по тапу на заголовок: книга → глава (ADR 0015).
   void _quickNav() {
     final p = context.palette;
-    final books = _module?.books ?? const <BookDoc>[];
+    final books = pane._module?.books ?? const <BookDoc>[];
     String? sel;
     showModalBottomSheet(
       context: context,
@@ -883,7 +890,7 @@ extension _ReaderChrome on _ReadingScreenState {
                           ),
                           Expanded(
                             child: Text(
-                              _titleOf(sel!),
+                              pane._titleOf(sel!),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
@@ -918,7 +925,7 @@ extension _ReaderChrome on _ReadingScreenState {
                                 },
                                 child: Container(
                                   decoration: BoxDecoration(
-                                    color: sel == _code && i == _ch
+                                    color: sel == pane._code && i == pane._ch
                                         ? p.accent.withValues(alpha: 0.16)
                                         : null,
                                     borderRadius: BorderRadius.circular(8),
@@ -928,10 +935,11 @@ extension _ReaderChrome on _ReadingScreenState {
                                   child: Text(
                                     '$i',
                                     style: TextStyle(
-                                      fontWeight: sel == _code && i == _ch
+                                      fontWeight:
+                                          sel == pane._code && i == pane._ch
                                           ? FontWeight.w700
                                           : FontWeight.w400,
-                                      color: sel == _code && i == _ch
+                                      color: sel == pane._code && i == pane._ch
                                           ? p.accent
                                           : p.ink,
                                     ),
@@ -957,7 +965,7 @@ extension _ReaderChrome on _ReadingScreenState {
         .map((e) => e.$3)
         .firstOrNull;
     final theme = appThemeOf(context);
-    final cur = b.code == _code;
+    final cur = b.code == pane._code;
     return Material(
       color: group != null ? groupColor(group, theme) : p.card,
       borderRadius: BorderRadius.circular(8),
@@ -993,10 +1001,10 @@ extension _ReaderChrome on _ReadingScreenState {
   /// как и свайп (ADR 0019).
   void _jumpTo(String code, int ch) {
     final loc = Location.verse(
-      moduleId: _moduleId,
+      moduleId: pane._moduleId,
       book: code,
       chapter: ch,
-      pane: _paneSnapshot(),
+      pane: pane._paneSnapshot(),
     );
     workspace.go(loc);
     _applyLocation(loc);
@@ -1206,15 +1214,19 @@ extension _ReaderChrome on _ReadingScreenState {
   Future<void> _bookmarkChapter() async {
     await bridgeEntryAdd(
       kind: 'mark',
-      module: _moduleId,
-      book: _code,
-      chapter: _ch,
+      module: pane._moduleId,
+      book: pane._code,
+      chapter: pane._ch,
       verse: 0,
       text: '',
-      context: '${_titleOf(_code)} $_ch',
+      context: '${pane._titleOf(pane._code)} ${pane._ch}',
     );
     // Мутация извещает шину (B8): закладка главы — тоже запись.
-    userDataBus.changed(module: _moduleId, book: _code, chapter: _ch);
+    userDataBus.changed(
+      module: pane._moduleId,
+      book: pane._code,
+      chapter: pane._ch,
+    );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Закладка добавлена', 'Bookmark added'))),
@@ -1224,14 +1236,14 @@ extension _ReaderChrome on _ReadingScreenState {
 
   /// Плоский текст главы в буфер обмена.
   Future<void> _copyChapter() async {
-    final ch = _module?.chapter(_code, _ch);
+    final ch = pane._module?.chapter(pane._code, pane._ch);
     if (ch == null) return;
-    final verses = _plainVerses(ch);
-    final buf = StringBuffer('${_titleOf(_code)} $_ch\n\n');
+    final verses = pane._plainVerses(ch);
+    final buf = StringBuffer('${pane._titleOf(pane._code)} ${pane._ch}\n\n');
     for (final e in verses.entries) {
       buf.writeln('${e.key} ${e.value}');
     }
-    buf.write('(${moduleName(_moduleId)})');
+    buf.write('(${moduleName(pane._moduleId)})');
     await Clipboard.setData(ClipboardData(text: buf.toString()));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1374,35 +1386,91 @@ extension _ReaderChrome on _ReadingScreenState {
       _openNotes();
       return;
     }
-    final ch = _module?.chapter(_code, _ch);
+    final ch = pane._module?.chapter(pane._code, pane._ch);
     if (ch == null) return;
     showVerseCard(
       context,
-      notes: _notesOf(ch),
+      notes: pane._notesOf(ch),
       verse: v,
-      onRef: _goToRef,
-      openModule: _moduleId,
-      fromVrs: _module?.versification ?? '',
-      onOpenModule: _goToRefModule,
-      panelLoader: _panelLoader(_ch),
-      metaLoader: _metaLoader(_ch),
+      onRef: pane._goToRef,
+      openModule: pane._moduleId,
+      fromVrs: pane._module?.versification ?? '',
+      onOpenModule: pane._goToRefModule,
+      panelLoader: pane._panelLoader(pane._ch),
+      metaLoader: pane._metaLoader(pane._ch),
     );
   }
 
-  /// Единый отступ контента под плавающей верхней панелью:
-  /// строка состояния + прогресс (2) + ряд кнопок (~48) + зазор.
-  double _topClear() => MediaQuery.of(context).padding.top + 56;
+  /// Тап по стиху: панель действий + на десктопе сразу боковая панель
+  /// сносок. Двойной тап по тому же стиху — режим сравнения переводов.
+  /// Осталась на экране (B10 этап 1): панель сносок — хром на нотифаере,
+  /// меню действий — экранное; в спаны приходит хуком onSelectVerse.
+  /// [chCtx] — глава, в которой тапнули (режим «книга»: лента охватывает
+  /// всю книгу, и _ch переключается на главу тапнутого стиха).
+  void _selectVerse(int v, [int? chCtx]) {
+    if (chCtx != null && chCtx != pane._ch) {
+      pane._ch = chCtx;
+      pane._loadVerseEntries();
+    }
+    final ch = pane._module?.chapter(pane._code, pane._ch);
+    final wide = MediaQuery.of(context).size.width >= 700;
+    progress.setVerse(pane._code, pane._ch, v);
+    pane._selectedVerse = v;
+    pane.rebuild();
+    // Панель сносок — свой нотифаер (ADR 0030): открытие не
+    // пересобирает текст главы.
+    if (wide && ch != null && pane._notesOf(ch).isNotEmpty) {
+      _notesOpenN.value = true;
+    }
+    // Меню действий стиха — у места тапа, в следующем кадре
+    // (иначе позиция ещё не проставлена onTapDown).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && pane._selectedVerse == v) _verseMenu(v);
+    });
+  }
 
-  /// Отступ контента над нижней панелью кнопок (узкий экран).
-  double _bottomClear() => MediaQuery.of(context).padding.bottom + 62;
+  /// Боковая панель сносок: на десктопе — панель на нотифаере экрана,
+  /// на телефоне — шторка. Осталась на экране (B10 этап 1): владелец
+  /// панели — хром; записи главы читает у контроллера.
+  void _openNotes() {
+    final ch = pane._module?.chapter(pane._code, pane._ch);
+    if (ch == null) return;
+    final notes = pane._notesOf(ch);
+    final wide = MediaQuery.of(context).size.width >= 700;
+    if (wide) {
+      _notesOpenN.value = !_notesOpenN.value;
+    } else {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: notes.length > 1 ? 0.6 : 0.3,
+          builder: (_, c) => NotesSheet(
+            notes: notes,
+            selectedVerse: pane._selectedVerse,
+            controller: c,
+            onRef: pane._goToRef,
+            variants: ch.variants,
+            openModule: pane._moduleId,
+            fromVrs: pane._module?.versification ?? '',
+            onOpenModule: pane._goToRefModule,
+            panelLoader: pane._panelLoader(pane._ch),
+            metaLoader: pane._metaLoader(pane._ch),
+          ),
+        ),
+      );
+    }
+  }
 
   /// Всплывающее меню действий стиха — у места тапа (_lastTapPos).
   /// Порядок: выделить, заметка, закладка, теги, сравнить (5-й),
   /// параллельные, копировать, поделиться.
   Future<void> _verseMenu(int v) async {
     final p = context.palette;
-    final chNow = _module?.chapter(_code, _ch);
-    final hasNotes = chNow != null && _notesOf(chNow).any((n) => n.verse == v);
+    final chNow = pane._module?.chapter(pane._code, pane._ch);
+    final hasNotes =
+        chNow != null && pane._notesOf(chNow).any((n) => n.verse == v);
 
     PopupMenuItem<String> mi(String id, IconData i, String l) =>
         PopupMenuItem<String>(
@@ -1417,7 +1485,7 @@ extension _ReaderChrome on _ReadingScreenState {
           ),
         );
 
-    final pos = _lastTapPos;
+    final pos = pane._lastTapPos;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final choice = await showMenu<String>(
       context: context,
@@ -1442,26 +1510,28 @@ extension _ReaderChrome on _ReadingScreenState {
         mi('copy', Icons.copy_outlined, tr('Копировать', 'Copy')),
         mi(
           'hl',
-          _highlights.containsKey(v)
+          pane._highlights.containsKey(v)
               ? Icons.highlight
               : Icons.highlight_outlined,
           tr('Выделить', 'Highlight'),
         ),
         mi(
           'note',
-          _verseNotes.containsKey(v)
+          pane._verseNotes.containsKey(v)
               ? Icons.sticky_note_2
               : Icons.edit_outlined,
           tr('Заметка', 'Note'),
         ),
         mi(
           'tags',
-          _tagEntries.containsKey(v) ? Icons.label : Icons.label_outline,
+          pane._tagEntries.containsKey(v) ? Icons.label : Icons.label_outline,
           tr('Теги', 'Tags'),
         ),
         mi(
           'mark',
-          _verseMarks.containsKey(v) ? Icons.bookmark : Icons.bookmark_outline,
+          pane._verseMarks.containsKey(v)
+              ? Icons.bookmark
+              : Icons.bookmark_outline,
           tr('Закладка', 'Bookmark'),
         ),
         // «Сравнить» — стих во всех переводах (экран; список
@@ -1476,31 +1546,36 @@ extension _ReaderChrome on _ReadingScreenState {
         mi('share', Icons.share_outlined, tr('Поделиться', 'Share')),
       ],
     );
+    // Экран мог разобраться за время открытого меню: дальше и диалоги
+    // с контекстом, и pane.rebuild() — размонтированному экрану делать
+    // нечего (раньше гасился только пункт «Сравнить»).
+    if (!mounted) return;
     switch (choice) {
       case 'hl':
-        _chooseHighlight(v);
+        pane._chooseHighlight(context, v);
       case 'note':
-        _editNote(v);
+        pane._editNote(context, v);
       case 'mark':
-        _toggleMark(v);
+        pane._toggleMark(v);
       case 'tags':
-        _editTags(v);
+        pane._editTags(context, v);
       case 'cmp':
         if (!mounted) return;
         _openScreen('compare', {
-          'book': _code,
-          'ch': _ch,
+          'book': pane._code,
+          'ch': pane._ch,
           'v': v,
-          'vrs': _module?.versification ?? '',
+          'vrs': pane._module?.versification ?? '',
         });
       case 'refs':
         _openVerseCard(v);
       case 'copy':
-        _copyVerse(v);
+        pane._copyVerse(context, v);
       case 'share':
-        _shareVerse(v);
+        pane._shareVerse(context, v);
       case null:
-        _rebuild(() => _selectedVerse = null); // тап мимо — снять выбор
+        pane._selectedVerse = null; // тап мимо — снять выбор
+        pane.rebuild();
     }
   }
 }
