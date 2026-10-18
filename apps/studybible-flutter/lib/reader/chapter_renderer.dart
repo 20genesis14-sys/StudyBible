@@ -1111,7 +1111,7 @@ extension _ChapterRenderer on _ReadingScreenState {
   /// [build] распознаватели идут в партию `_lineRecs`: кэшируемая строка
   /// забирает их себе, динамическая — отдаёт во временную ротацию.
   Widget _cacheLine(String key, bool cacheable, Widget Function() build) {
-    if (cacheable) {
+    if (cacheable && !kRenderCacheDisabled) {
       final hit = _chapterCache.get(key);
       if (hit != null) return hit;
     }
@@ -1120,7 +1120,7 @@ extension _ChapterRenderer on _ReadingScreenState {
     _lineRecs.clear();
     final widget = build();
     _recsOpen = false;
-    if (cacheable) {
+    if (cacheable && !kRenderCacheDisabled) {
       _chapterCache.put(key, widget, _lineRecs);
     } else {
       _tapRecognizers.addAll(_lineRecs);
@@ -1485,7 +1485,21 @@ extension _ChapterRenderer on _ReadingScreenState {
       }
     }
     final out = <Widget>[];
-    final cursor = _SpanRenderCursor();
+    // Сигнатура рендера: лента книги минует _buildChapter — кэш должен
+    // инвалидироваться и здесь (ADR 0030).
+    _syncLineCache(p, const []);
+    // Динамические блоки ленты: содержат выбранный или читаемый стих.
+    // Цвет номера стиха зависит от _selectedVerse без привязки к главе
+    // (chCtx) — консервативно динамичен блок с этим стихом в любой
+    // главе ленты; подсветка TTS/выделений рисуется только в главе _ch.
+    final dynBlocks = <int>{
+      for (final v in _dynamicVerses)
+        if (verseBlock[v] != null) verseBlock[v]!,
+    };
+    for (final i in dynBlocks) {
+      _chapterCache.evict('bk:$chapterNum:B:$i');
+      _chapterCache.evict('p|bk:$chapterNum:B:$i');
+    }
     for (var i = 0; i < ch.blocks.length; i++) {
       final b = ch.blocks[i];
       // Стихи, чей первый маркер в этом блоке, — несут якорь-ключ
@@ -1534,42 +1548,71 @@ extension _ChapterRenderer on _ReadingScreenState {
         case BlockKind.blank:
           out.add(const SizedBox(height: 8));
         case BlockKind.poetry:
-          out.add(
-            Padding(
-              padding: const EdgeInsets.only(left: 28, bottom: 6),
-              child: Text.rich(
-                TextSpan(
-                  style: _baseStyle(p),
-                  children: _spansOf(
-                    b,
-                    p,
-                    chapterNum,
-                    anchorVerses,
-                    null,
-                    cursor,
-                  ),
-                ),
-              ),
-            ),
-          );
         case BlockKind.paragraph:
           out.add(
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Text.rich(
-                TextSpan(
-                  style: _baseStyle(p),
-                  children: [
-                    const TextSpan(text: '\u2003'),
-                    ..._spansOf(b, p, chapterNum, anchorVerses, null, cursor),
-                  ],
-                ),
+            _cacheLine(
+              peek ? 'p|bk:$chapterNum:B:$i' : 'bk:$chapterNum:B:$i',
+              peek || !dynBlocks.contains(i),
+              () => _bookBlockWidget(
+                ch,
+                b,
+                p,
+                i,
+                chapterNum,
+                anchorVerses,
+                verseBlock,
+                peek,
               ),
             ),
           );
       }
     }
     return out;
+  }
+
+  /// Текстовый блок главы в ленте книги (тело [_bookBlocks]):
+  /// без буквицы, всегда красная строка у абзацев. Читаемый вслух блок
+  /// текущей главы с подсветкой слов — слушатель слова (ADR 0030).
+  Widget _bookBlockWidget(
+    ChapterDoc ch,
+    BlockDoc b,
+    Palette p,
+    int i,
+    int chapterNum,
+    Set<int> anchorVerses,
+    Map<int, int> verseBlock,
+    bool peek,
+  ) {
+    Widget body() {
+      // Смещения слов/выделений рисуются только в главе _ch — сеялка
+      // нужна только ей (в чужих главах ленты курсор свежий).
+      final cursor = chapterNum == _ch
+          ? _seedCursor(ch, verseBlock, i)
+          : _SpanRenderCursor();
+      final isPoetry = b.kind == BlockKind.poetry;
+      final spans = isPoetry
+          ? _spansOf(b, p, chapterNum, anchorVerses, null, cursor)
+          : [
+              const TextSpan(text: '\u2003'),
+              ..._spansOf(b, p, chapterNum, anchorVerses, null, cursor),
+            ];
+      return Padding(
+        padding: isPoetry
+            ? const EdgeInsets.only(left: 28, bottom: 6)
+            : const EdgeInsets.only(bottom: 14),
+        child: Text.rich(TextSpan(style: _baseStyle(p), children: spans)),
+      );
+    }
+
+    final wrapped =
+        !peek &&
+        settings.voiceWords &&
+        chapterNum == _ch &&
+        _ttsVerse != null &&
+        verseBlock[_ttsVerse] == i;
+    return wrapped
+        ? ListenableBuilder(listenable: _ttsWordN, builder: (_, _) => body())
+        : body();
   }
 
   List<Widget> _buildBlocks(ChapterDoc ch, Palette p, [bool peek = false]) {

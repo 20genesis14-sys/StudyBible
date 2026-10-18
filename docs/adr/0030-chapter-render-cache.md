@@ -78,3 +78,38 @@ or two verses. Everything else is cacheable.
   on an interlinear chapter, freed on signature change.
 - The seed walker for dynamic blocks mirrors the counter rules of
   `_spanOf`; both sides must change together.
+
+## Update 2026-10-18 — book feed and measurements
+
+1. **Book feed cached** (`_bookBlocks`, same-day follow-up): keys
+   `bk:<chapter>:B:<block>` (`p|` prefix for peek). The verse-number
+   color depends on `_selectedVerse` without a chapter gate, so a block
+   containing the selected/read-aloud verse is conservatively dynamic
+   in *every* chapter of the feed; TTS/selection painting itself is
+   gated to `_ch`, and only that chapter gets a seeded cursor.
+   `_bookBlocks` bypasses `_buildChapter`, so it now calls
+   `_syncLineCache` itself — without it the feed's cache would never
+   invalidate on settings changes.
+2. **Diagnostics and a kill switch** (`line_cache.dart`): instance and
+   static hit/miss counters (`ChapterLineCache.totalHits/totalMisses`)
+   and the compile-time flag `STUDYBIBLE_NO_RENDER_CACHE` — with it
+   every line takes the dynamic path, reproducing the pre-ADR behavior
+   for honest before/after runs.
+3. **Bench** (`test/render_bench_test.dart`): the real `ReadingScreen`
+   on engbsb PSA 119 (176 verses, "Study" mode), cold build + 20 hot
+   rebuilds (settings notifications) + book-feed smoke. Wall-clock in
+   the test environment (no raster) — only ON/OFF ratios are
+   meaningful:
+
+   | Scenario (PSA 119, study) | cache ON | cache OFF | delta |
+   |---|---|---|---|
+   | cold chapter build | 117 ms | 118 ms | no first-build penalty |
+   | hot screen rebuild, avg (chapter) | 19.4 ms | 22.3 ms | ~12 % |
+   | hot screen rebuild, avg (book feed) | 14.8 ms | 20.0 ms | ~26 % |
+   | cache after 20 hot rebuilds | 3 520 hits / 0 misses | 0 / 0 | 100 % hit rate |
+
+   On a device the gap should grow: widget/recognizer construction
+   competes with real raster work there. The per-word-tick win is not
+   directly visible in these numbers — a word tick rebuilds one wrapped
+   line (notifier), while the bench measures screen-level rebuilds,
+   which is what every tick cost before the change.

@@ -11,6 +11,14 @@ class CachedLine {
   final List<GestureRecognizer> recognizers;
 }
 
+/// Отключение кэша строки: компиляционный флаг для замеров «до/после»
+/// (ADR 0030, шаг 5). Запуск:
+/// `flutter test --dart-define=STUDYBIBLE_NO_RENDER_CACHE=true` —
+/// все строки строятся мимо кэша, поведение как до ADR 0030.
+const bool kRenderCacheDisabled = bool.fromEnvironment(
+  'STUDYBIBLE_NO_RENDER_CACHE',
+);
+
 /// Кэш построенных строк главы (ADR 0030).
 ///
 /// Спаны главы пересоздавались на каждый `setState` экрана — тик слова
@@ -27,11 +35,48 @@ class ChapterLineCache {
   final List<CachedLine> _retired = [];
   bool _retireScheduled = false;
 
+  int _hits = 0;
+  int _misses = 0;
+
+  /// Суммарные попадания по всем экземплярам кэша (диагностика/замеры:
+  /// экземпляр кэша — частное поле экрана, наружу смотрит статистика
+  /// класса).
+  static int totalHits = 0;
+  static int totalMisses = 0;
+
+  /// Обнулить суммарные счётчики (замеры).
+  static void resetTotalStats() {
+    totalHits = 0;
+    totalMisses = 0;
+  }
+
   /// Число живых записей (диагностика/тесты).
   int get length => _lines.length;
 
+  /// Попадания в кэш (диагностика/замеры, ADR 0030 шаг 5).
+  int get hits => _hits;
+
+  /// Промахи при обращении по ключу (диагностика/замеры).
+  int get misses => _misses;
+
+  /// Обнулить счётчики попаданий (замеры).
+  void resetStats() {
+    _hits = 0;
+    _misses = 0;
+  }
+
   /// Виджет записи или null (промах).
-  Widget? get(String key) => _lines[key]?.widget;
+  Widget? get(String key) {
+    final line = _lines[key];
+    if (line != null) {
+      _hits++;
+      totalHits++;
+    } else {
+      _misses++;
+      totalMisses++;
+    }
+    return line?.widget;
+  }
 
   /// Положить строку вместе с её распознавателями (владение переходит
   /// кэшу; прежняя запись с тем же ключом выселяется).
