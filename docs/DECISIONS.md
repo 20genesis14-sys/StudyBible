@@ -2011,3 +2011,27 @@ Propose–Probe–Compose pattern (Harness², arXiv:2610.14224); the
 in-repo precedent is the Strong's track (ADR 0025). Automation of the
 probe/judge is deliberately out of scope until the manual loop proves
 useful.
+
+## Paper tones, userdata bus, chapter LRU (2026-10-18)
+
+- **Paper tones** («оттенок бумаги»): not a new theme — three shades of
+  the light "book" palette (0 classic `F3EDDE`, 1 light `F7F4EC`,
+  2 sepia `EDE3CB`; background/card/edge swap, ink and vermilion
+  unchanged). Dark/AMOLED are not affected. Applied in
+  `buildThemeData(AppTheme, {paperTone})` — the tone is a parameter, not
+  an import (theme.dart cannot import state.dart). Setting `paperTone`
+  0–2 in Settings JSON; selector in «Оформление», visible under the
+  light theme.
+- **Userdata event bus (B8)**: verse-record mutations notify instead of
+  reloading — `userDataBus.changed({module, book, chapter})` after
+  bridge add/update/remove in the reader library; the reading screen is
+  the first subscriber and reloads `_loadVerseEntries()` when the event
+  matches the open chapter (events coalesced per frame). Initial loads
+  stay direct. The contributions registry (ADR 0020) and future panes
+  subscribe the same way.
+- **Chapter LRU (B9)**: `ModuleDoc.chapters` is bounded at 48 chapters
+  per module with access-order eviction (touch on `chapter()` and
+  `ensureChapter()`); only bridge-loaded lazy modules evict — fully
+  preloaded JSON documents keep all chapters. The active chapter is
+  always MRU, so book-feed scrolling and open chapters are safe; an
+  evicted `ChapterDoc` takes its caches with it and reloads on demand.
