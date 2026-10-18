@@ -66,3 +66,4 @@ are written together with the test fixture of their stage.
 | [0027](adr/0027-rusb-reseated-alignments.md) | `rusb` module + reseated Aquifer alignments |
 | [0028](adr/0028-rusb-consensus-arbitration.md) | `rusb-strongs` consensus arbitration (Aquifer reseat × russyn) |
 | [0029](adr/0029-alignment-quality-framework.md) | Alignment quality framework: review-queue, verdicts, `extra-ds`/`tr-var`, edition corpus buckets |
+| [0030](adr/0030-chapter-render-cache.md) | Chapter render cache, dynamic-verse exclusion, chrome on notifiers, TTS tick routing |

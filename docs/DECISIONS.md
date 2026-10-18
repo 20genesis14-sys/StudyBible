@@ -1910,3 +1910,27 @@ plan, tasks, data inventory and skill specs —
 - Renderer binding deferred: options — verse-note injection,
   strong-attr, `bab=` attr + badge widget (see ADR 0026
   consequences).
+## Chapter render cache and chrome notifiers (2026-10-18, ADR 0030)
+
+The reading screen's chapter tree becomes a cache, not a rebuild:
+
+- **`ChapterLineCache`** (`lib/reader/line_cache.dart`): built verse
+  lines (`L:`), paragraph blocks (`B:`), interleaved rows (`I:`),
+  second lines (`S:`) and interlinear pair lines (`P:`) are cached per
+  key; peek pages carry a `p|` prefix. Cleared on render-signature
+  change and on user-records reload.
+- **Dynamic exclusion**: lines containing the selected or read-aloud
+  verse are built past the cache and evicted while active; in paragraph
+  mode the containing block is dynamic and its span cursor is seeded
+  with the active verse's counters from preceding blocks.
+- **Recognizer ownership**: a cached line's recognizers belong to the
+  cache entry, disposed post-frame on eviction/clear; uncached builders
+  keep per-frame rotation. Fixes the latent disposed-recognizer bug of
+  the old second-line cache.
+- **Chrome on `ValueNotifier`s**: bar visibility, search field, notes
+  panel — local rebuilds only; the notes panel controller is a state
+  field. **TTS word ticks** rebuild only the active line (notifier);
+  verse ticks stay screen-level.
+- **Compare list from snapshots** goes to a screen override field, not
+  into `Settings.interleavedModules` — navigation no longer rewrites a
+  global setting. Book-feed caching is deferred within the same track.
