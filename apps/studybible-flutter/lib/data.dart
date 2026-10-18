@@ -10,6 +10,7 @@ import 'models.dart';
 // на web — sqlite3.wasm читает те же .sb из web/modules/,
 // фоллбэк — предвыгруженные JSON-ассеты.
 import 'l10n.dart';
+import 'error_log.dart';
 import 'native_bridge_stub.dart'
     if (dart.library.js_interop) 'native_bridge_web.dart'
     if (dart.library.io) 'native_bridge_io.dart';
@@ -466,11 +467,18 @@ Future<void> _scanModules() => _scan ??= () async {
 }();
 
 /// Пересканировать каталог модулей (после импорта нового .sb).
+/// Провал скана фиксируем в журнале и пробрасываем дальше — поведение
+/// прежнее, но сбой остаётся видимым в «Диагностике» (BUGS 18.10.2026).
 Future<void> rescanModules() async {
   _scan = null;
   _cache.clear();
   _sbPaths.clear();
-  await _scanModules();
+  try {
+    await _scanModules();
+  } catch (e, st) {
+    errorLog.logError('modules.rescan', e, st);
+    rethrow;
+  }
 }
 
 /// Загрузить документ модуля:
@@ -484,6 +492,13 @@ Future<ModuleDoc> loadModule(String id) async {
   if (path != null) {
     final doc = await _loadSbModule(id, path);
     if (doc != null) return _cache[id] = doc;
+    // .sb найден, но мост не вернул документ (ошибку моста _guard уже
+    // напечатал в stderr) — тихий откат на JSON-ассет; провал .sb
+    // фиксируем в журнале (BUGS 18.10.2026).
+    errorLog.logError(
+      'module.load',
+      StateError('$id: .sb не загружен, фоллбэк на JSON ($path)'),
+    );
   }
 
   final raw = await rootBundle.loadString('assets/data/$id.json');

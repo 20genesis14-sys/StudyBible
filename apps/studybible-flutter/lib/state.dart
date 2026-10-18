@@ -18,6 +18,7 @@ import 'native_bridge_stub.dart'
     if (dart.library.js_interop) 'native_bridge_web.dart';
 import 'native_bridge.dart' show UserEntry;
 import 'data.dart' show installedModules, mainModuleId;
+import 'error_log.dart';
 import 'theme.dart';
 
 /// Два варианта вёрстки главы.
@@ -126,7 +127,10 @@ Future<bool> ensureReadingFontLoaded(ReadingFont f) {
     try {
       await loader.load();
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      // Шрифт не загрузился — вызывающий оставляет прежний; провал
+      // фиксируем в журнале (BUGS 18.10.2026).
+      errorLog.logError('settings.font.load', e, st);
       _lazyFontLoads.remove(f);
       return false;
     }
@@ -427,8 +431,10 @@ class Settings extends ChangeNotifier {
         systemVoice = j['systemVoice'] as String? ?? '';
         defaultModule = j['defaultModule'] as String? ?? 'russyn';
       }
-    } catch (_) {
-      // Битый JSON/ошибка моста — работаем на значениях по умолчанию.
+    } catch (e, st) {
+      // Битый JSON/ошибка моста — работаем на значениях по умолчанию,
+      // но провал фиксируем в журнале (BUGS 18.10.2026).
+      errorLog.logError('settings.load', e, st);
     }
     _loaded = true;
     _syncNightTimer();
@@ -477,8 +483,10 @@ class Settings extends ChangeNotifier {
     });
     try {
       await bridgeSettingsSave(j);
-    } catch (_) {
-      // Не сохранилось — следующий запуск вернёт старые значения.
+    } catch (e, st) {
+      // Не сохранилось — следующий запуск вернёт старые значения;
+      // провал фиксируем в журнале (BUGS 18.10.2026).
+      errorLog.logError('settings.save', e, st);
     }
   }
 
