@@ -47,14 +47,43 @@ extension _ReaderPane on _ReadingScreenState {
       return _bookFeed(p, wide);
     }
     if (ch == null) {
+      // Главы нет: модуль ещё загружается, либо книги/главы нет в этом
+      // переводе, либо глава существующая и просто ещё не выгружена.
+      final book = _module?.bookByCode(_code);
+      final absent =
+          _module != null && (book == null || _ch < 1 || _ch > book.chapters);
       content = Center(
-        child: Text(
-          tr(
-            'Эта глава не выгружена в прототип',
-            'This chapter is not available in the prototype',
-          ),
-          style: TextStyle(color: p.muted),
-        ),
+        child: absent
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    tr(
+                      'Главы нет в этом переводе',
+                      'Chapter not available in this translation',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: p.muted),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(
+                      'Выберите другую книгу или перевод',
+                      'Choose another book or translation',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: p.muted),
+                  ),
+                ],
+              )
+            : SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: p.muted,
+                ),
+              ),
       );
     } else {
       // Ленивая лента главы (08.10.2026, вариант 1): строки стихов
