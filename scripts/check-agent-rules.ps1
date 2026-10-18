@@ -82,3 +82,4 @@ if ($violations.Count -gt 0) {
   exit 1
 }
 Write-Host 'AGENT-RULES OK' -ForegroundColor Green
+exit 0
