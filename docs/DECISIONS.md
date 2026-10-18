@@ -452,8 +452,8 @@ detailed legal review.
 Bundled module statuses and per-module requirements are documented
 in `docs/MODULE-LICENSES.md` (2026-10-11): `russyn` — public domain,
 `eng-kjv2006` — public domain outside the UK, `xrefs-consensus` /
-`xrefs-consensus-plus` — consensus merge of 18 xref sources, status
-*needs verification* (`openbible-xrefs` — CC-BY — stays bundled only
+`xrefs-consensus-plus` — CC-BY, consensus merge of 18 xref sources on
+the OpenBible base (`openbible-xrefs` — CC-BY — stays bundled only
 as a fallback layer); all other modules — user import only.
 
 ## Data and modules
