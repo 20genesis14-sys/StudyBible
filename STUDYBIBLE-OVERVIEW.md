@@ -136,7 +136,7 @@ Strong's dictionary — 14 298 entries + Tsygankov's Russian dictionary
 (8 674 Hebrew + 5 523 Greek), search by number/lemma/word.
 
 ### Settings (11, 12)
-Appearance (light/dark/AMOLED; sepia and warm tones — planned),
+Appearance (light/dark/AMOLED; paper tone — classic/light/sepia shades of the light palette),
 UI language (ru/en), text font (Literata/Gentium/system) and scale
 ×0.8–1.6 with live preview, layout (paragraphs/verses/book), column
 width for desktop, the verse-picker toggle, **main translation** (applies
@@ -166,7 +166,7 @@ directory.
 
 ## Known prototype limitations
 
-- Sepia/warm tones — placeholders ("soon").
+- Sepia as a separate theme — dropped: the light palette is already warm paper; paper tone shades cover the reading-surface cases.
 - "Schedule" — so far only a read-chapters counter (reading plans —
   after 1.0).
 - TTS on Android — the system engine (a Russian voice is needed;
