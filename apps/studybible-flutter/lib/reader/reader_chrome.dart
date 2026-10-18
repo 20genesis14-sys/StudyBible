@@ -1347,6 +1347,33 @@ extension _ReaderChrome on _ReadingScreenState {
     _ => tr(' · сист.', ' · sys'),
   };
 
+  /// Пункт меню стиха «Параллельные»: на узком экране — стихо-центричная
+  /// карточка (все x-группы стиха + общий второй ярус, showVerseCard);
+  /// на широком — прежняя боковая панель сносок главы ([_openNotes]):
+  /// там панель и так открывается тапом по стиху (_selectVerse), а
+  /// обзор главы в ней уместен. Кнопка «Сноски» панели инструментов
+  /// ведёт в [_openNotes] на всех экранах — обзор главы там и есть цель.
+  void _openVerseCard(int v) {
+    final wide = MediaQuery.of(context).size.width >= 700;
+    if (wide) {
+      _openNotes();
+      return;
+    }
+    final ch = _module?.chapter(_code, _ch);
+    if (ch == null) return;
+    showVerseCard(
+      context,
+      notes: _notesOf(ch),
+      verse: v,
+      onRef: _goToRef,
+      openModule: _moduleId,
+      fromVrs: _module?.versification ?? '',
+      onOpenModule: _goToRefModule,
+      panelLoader: _panelLoader(_ch),
+      metaLoader: _metaLoader(_ch),
+    );
+  }
+
   /// Единый отступ контента под плавающей верхней панелью:
   /// строка состояния + прогресс (2) + ряд кнопок (~48) + зазор.
   double _topClear() => MediaQuery.of(context).padding.top + 56;
@@ -1452,7 +1479,7 @@ extension _ReaderChrome on _ReadingScreenState {
           'vrs': _module?.versification ?? '',
         });
       case 'refs':
-        _openNotes();
+        _openVerseCard(v);
       case 'copy':
         _copyVerse(v);
       case 'share':

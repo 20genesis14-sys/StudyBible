@@ -415,6 +415,158 @@ class _NoteCard extends StatefulWidget {
   State<_NoteCard> createState() => _NoteCardState();
 }
 
+/// Карточка параллельных мест ОДНОГО стиха — мобильный пункт меню
+/// стиха «Параллельные» (reader_chrome, `_openVerseCard`). Показывает
+/// все x-группы стиха подряд — каждая как в карточке по маркеру
+/// (чипы типов слойных записей, кликабельные ссылки, тексты мест
+/// из выбранного перевода), а второй ярус («Ещё ссылки») — один
+/// общий на стих внизу: слабые ссылки привязаны к стиху, а не к
+/// группе, и дублировать раскрывашку в каждой группе незачем.
+///
+/// UX-решение: тап по «Параллельные» — запрос именно стиха, поэтому
+/// на узком экране открывается стихо-центричная карточка, а не шторка
+/// всех сносок главы (chapter sheet): та смешивает стихи и прячет
+/// нужную группу в общем списке. Обзор главы остаётся за кнопкой
+/// «Сноски» панели инструментов (там он и есть цель), а на широком
+/// экране обе точки входа ведут в боковую панель (_openNotes).
+///
+/// Если у стиха нет x-групп — короткая строка-заглушка, но общий
+/// второй ярус всё равно показывается (при [panelLoader] != null):
+/// слабые ссылки бывают и без сильных групп.
+void showVerseCard(
+  BuildContext context, {
+  required List<({int verse, NoteSpanDoc note})> notes,
+  required int verse,
+  required void Function(Ref) onRef,
+  required String openModule,
+  String fromVrs = '',
+  void Function(Ref, String moduleId)? onOpenModule,
+  Future<List<PanelRef>> Function()? panelLoader,
+  Future<List<XrefMeta>> Function()? metaLoader,
+}) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _VerseCard(
+      notes: notes,
+      verse: verse,
+      openModule: openModule,
+      fromVrs: fromVrs,
+      panelLoader: panelLoader,
+      metaLoader: metaLoader,
+      onOpenModule: onOpenModule == null
+          ? null
+          : (r, mid) {
+              Navigator.of(ctx).pop();
+              onOpenModule(r, mid);
+            },
+      onRef: (r) {
+        Navigator.of(ctx).pop();
+        onRef(r);
+      },
+    ),
+  );
+}
+
+/// Тело карточки стиха: список всех x-групп стиха + общий второй
+/// ярус. Та же геометрия, что у [_NoteCard] (высота по содержимому,
+/// потолок 75 % экрана).
+class _VerseCard extends StatelessWidget {
+  final List<({int verse, NoteSpanDoc note})> notes;
+  final int verse;
+  final void Function(Ref) onRef;
+  final String openModule;
+  final String fromVrs;
+  final void Function(Ref, String moduleId)? onOpenModule;
+  final Future<List<PanelRef>> Function()? panelLoader;
+  final Future<List<XrefMeta>> Function()? metaLoader;
+  const _VerseCard({
+    required this.notes,
+    required this.verse,
+    required this.onRef,
+    required this.openModule,
+    this.fromVrs = '',
+    this.onOpenModule,
+    this.panelLoader,
+    this.metaLoader,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    // X-группы стиха — в порядке следования в главе; сноски (kind
+    // 'f') и чужие стихи в карточку не попадают.
+    final groups = [
+      for (final n in notes)
+        if (n.verse == verse && n.note.kind == 'x') n.note,
+    ];
+    return SafeArea(
+      // Высота по содержимому, потолок — 75 % экрана (как у карточки
+      // записи): короткий стих не показывает пустую форму, длинный —
+      // прокручивается.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (groups.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            tr(
+                              'Параллельных мест у стиха нет',
+                              'No cross-references for this verse',
+                            ),
+                            style: TextStyle(color: p.muted),
+                          ),
+                        ),
+                      for (final (i, note) in groups.indexed) ...[
+                        if (i > 0) Divider(height: 18, color: p.edge),
+                        _NoteGroupView(
+                          note: note,
+                          verse: verse,
+                          onRef: onRef,
+                          openModule: openModule,
+                          fromVrs: fromVrs,
+                          onOpenModule: onOpenModule,
+                          metaLoader: metaLoader,
+                          // Второй ярус — один общий на стих (ниже).
+                          showPanelRefs: false,
+                        ),
+                      ],
+                      // Общий второй ярус — один на стих, даже без
+                      // сильных групп: слабые ссылки есть без сильных.
+                      if (panelLoader != null) ...[
+                        Divider(height: 18, color: p.edge),
+                        _PanelRefs(
+                          loader: panelLoader!,
+                          verse: verse,
+                          onRef: onRef,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Одна строка списка параллельных мест карточки: [mid] — модуль,
 /// из которого реально показан текст (основной путь или фоллбэк).
 typedef NoteTextItems =
@@ -546,6 +698,87 @@ Future<NoteTextItems> _loadNoteTexts(
 }
 
 class _NoteCardState extends State<_NoteCard> {
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      // Высота по содержимому, потолок — 75 % экрана: короткая
+      // сноска не показывает пустую форму, длинная — прокручивается.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: _NoteGroupView(
+                  note: widget.note,
+                  verse: widget.verse,
+                  onRef: widget.onRef,
+                  openModule: widget.openModule,
+                  fromVrs: widget.fromVrs,
+                  onOpenModule: widget.onOpenModule,
+                  panelLoader: widget.panelLoader,
+                  metaLoader: widget.metaLoader,
+                ),
+              ),
+              if (widget.onShowAll != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: widget.onShowAll,
+                    child: Text(tr('Все сноски главы', 'All chapter notes')),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Содержимое одной записи (x-группы или сноски) — общий тело
+/// карточки записи ([_NoteCard]) и карточки стиха ([_VerseCard]):
+/// заголовок (вид записи, стих, привязка к части), текст с
+/// активными ссылками (у слойных x-записей — чипы типов
+/// `_LayerXrefs`), опциональный второй ярус и тексты параллельных
+/// мест из выбранного перевода (settings.xrefModule; '' — открытый
+/// [openModule]).
+class _NoteGroupView extends StatefulWidget {
+  final NoteSpanDoc note;
+  final int verse;
+  final void Function(Ref) onRef;
+  final String openModule;
+  final String fromVrs;
+  final void Function(Ref, String moduleId)? onOpenModule;
+  final Future<List<PanelRef>> Function()? panelLoader;
+  final Future<List<XrefMeta>> Function()? metaLoader;
+
+  /// Второй ярус («Ещё ссылки») у этой записи: в карточке записи —
+  /// да; в карточке стиха — нет (один общий внизу, [showVerseCard]).
+  final bool showPanelRefs;
+
+  const _NoteGroupView({
+    required this.note,
+    required this.verse,
+    required this.onRef,
+    required this.openModule,
+    this.fromVrs = '',
+    this.onOpenModule,
+    this.panelLoader,
+    this.metaLoader,
+    this.showPanelRefs = true,
+  });
+
+  @override
+  State<_NoteGroupView> createState() => _NoteGroupViewState();
+}
+
+class _NoteGroupViewState extends State<_NoteGroupView> {
   /// ref → текст стиха(ов) + навигационная цель; общий кэш с
   /// фоновым прогревом главы — обычно уже готово к моменту тапа.
   late final Future<NoteTextItems> _texts = _noteTexts(
@@ -561,201 +794,183 @@ class _NoteCardState extends State<_NoteCard> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final note = widget.note;
-    return SafeArea(
-      // Высота по содержимому, потолок — 75 % экрана: короткая
-      // сноска не показывает пустую форму, длинная — прокручивается.
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.75,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: note.kind == 'x'
-                          ? p.accent.withValues(alpha: 0.14)
-                          : p.muted.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      note.kind == 'x'
-                          ? '°'
-                          : (note.caller.isEmpty ? '•' : note.caller),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: p.accent,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    note.kind == 'x'
-                        ? tr('Параллельные места', 'Cross-references')
-                        : tr('Сноска', 'Footnote'),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: p.muted,
-                    ),
-                  ),
-                  if (widget.verse > 0) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      tr(
-                        '· ст. ${widget.verse}${note.part ?? ''}',
-                        '· v. ${widget.verse}${note.part ?? ''}',
-                      ),
-                      style: TextStyle(fontSize: 13, color: p.muted),
-                    ),
-                  ],
-                  // Цитата привязки к части стиха (ADR 0016, п. 8).
-                  if (note.anchor != null && note.anchor!.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        tr('· «${note.anchor}»', '· “${note.anchor}”'),
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontStyle: FontStyle.italic,
-                          color: p.muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: note.kind == 'x'
+                    ? p.accent.withValues(alpha: 0.14)
+                    : p.muted.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(5),
               ),
-              const SizedBox(height: 12),
-              // Прокручиваемая часть: сам текст сноски (со ссылками-
-              // гиперссылками, масштаб footScale/xrefScale) и под ним —
-              // тексты параллельных мест. Список небольшой — ссылки
-              // дедуплицированы, поэтому обычная колонка внутри общего
-              // скролла, а не вложенный ListView.
+              child: Text(
+                note.kind == 'x'
+                    ? '°'
+                    : (note.caller.isEmpty ? '•' : note.caller),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: p.accent,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              note.kind == 'x'
+                  ? tr('Параллельные места', 'Cross-references')
+                  : tr('Сноска', 'Footnote'),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.muted,
+              ),
+            ),
+            if (widget.verse > 0) ...[
+              const SizedBox(width: 6),
+              Text(
+                tr(
+                  '· ст. ${widget.verse}${note.part ?? ''}',
+                  '· v. ${widget.verse}${note.part ?? ''}',
+                ),
+                style: TextStyle(fontSize: 13, color: p.muted),
+              ),
+            ],
+            // Цитата привязки к части стиха (ADR 0016, п. 8).
+            if (note.anchor != null && note.anchor!.isNotEmpty) ...[
+              const SizedBox(width: 6),
               Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (note.kind == 'x' &&
-                          note.attrs.contains('src="layer"') &&
-                          widget.metaLoader != null)
-                        _LayerXrefs(
-                          loader: widget.metaLoader!,
-                          verse: widget.verse,
-                          onRef: widget.onRef,
-                          fallback: note.text,
-                        )
-                      else
-                        Text.rich(
-                          TextSpan(
-                            children: _noteSpans(
-                              _noteText(note),
-                              p,
-                              widget.onRef,
-                              scale: note.kind == 'x'
-                                  ? settings.xrefScale
-                                  : settings.footScale,
+                child: Text(
+                  tr('· «${note.anchor}»', '· “${note.anchor}”'),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontStyle: FontStyle.italic,
+                    color: p.muted,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        // Прокручиваемая часть: сам текст записи (со ссылками-
+        // гиперссылками, масштаб footScale/xrefScale) и под ним —
+        // тексты параллельных мест. Список небольшой — ссылки
+        // дедуплицированы, поэтому обычная колонка внутри общего
+        // скролла, а не вложенный ListView.
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (note.kind == 'x' &&
+                    note.attrs.contains('src="layer"') &&
+                    widget.metaLoader != null)
+                  _LayerXrefs(
+                    loader: widget.metaLoader!,
+                    verse: widget.verse,
+                    onRef: widget.onRef,
+                    fallback: note.text,
+                  )
+                else
+                  Text.rich(
+                    TextSpan(
+                      children: _noteSpans(
+                        _noteText(note),
+                        p,
+                        widget.onRef,
+                        scale: note.kind == 'x'
+                            ? settings.xrefScale
+                            : settings.footScale,
+                      ),
+                    ),
+                  ),
+                if (widget.showPanelRefs &&
+                    note.kind == 'x' &&
+                    widget.panelLoader != null)
+                  _PanelRefs(
+                    loader: widget.panelLoader!,
+                    verse: widget.verse,
+                    onRef: widget.onRef,
+                  ),
+                FutureBuilder(
+                  future: _texts,
+                  builder: (context, snap) {
+                    if (!snap.hasData) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.muted,
                             ),
                           ),
                         ),
-                      if (note.kind == 'x' && widget.panelLoader != null)
-                        _PanelRefs(
-                          loader: widget.panelLoader!,
-                          verse: widget.verse,
-                          onRef: widget.onRef,
-                        ),
-                      FutureBuilder(
-                        future: _texts,
-                        builder: (context, snap) {
-                          if (!snap.hasData) {
-                            return Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: p.muted,
-                                  ),
+                      );
+                    }
+                    final items = snap.data!;
+                    if (items.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final it in items) ...[
+                          Divider(height: 14, color: p.edge),
+                          GestureDetector(
+                            onTap: () {
+                              final open = widget.onOpenModule;
+                              if (open != null) {
+                                open(it.nav, it.mid);
+                              } else {
+                                widget.onRef(it.ref);
+                              }
+                            },
+                            child: Text(
+                              it.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: p.accent,
+                              ),
+                            ),
+                          ),
+                          if (it.text != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                it.text!,
+                                style: TextStyle(
+                                  fontSize:
+                                      14 *
+                                      (note.kind == 'x'
+                                          ? settings.xrefScale
+                                          : settings.footScale),
+                                  color: p.ink,
+                                  height: 1.35,
                                 ),
                               ),
-                            );
-                          }
-                          final items = snap.data!;
-                          if (items.isEmpty) return const SizedBox.shrink();
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final it in items) ...[
-                                Divider(height: 14, color: p.edge),
-                                GestureDetector(
-                                  onTap: () {
-                                    final open = widget.onOpenModule;
-                                    if (open != null) {
-                                      open(it.nav, it.mid);
-                                    } else {
-                                      widget.onRef(it.ref);
-                                    }
-                                  },
-                                  child: Text(
-                                    it.label,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.accent,
-                                    ),
-                                  ),
-                                ),
-                                if (it.text != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 3),
-                                    child: Text(
-                                      it.text!,
-                                      style: TextStyle(
-                                        fontSize:
-                                            14 *
-                                            (note.kind == 'x'
-                                                ? settings.xrefScale
-                                                : settings.footScale),
-                                        color: p.ink,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+                            ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
-              ),
-              if (widget.onShowAll != null)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: widget.onShowAll,
-                    child: Text(tr('Все сноски главы', 'All chapter notes')),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
