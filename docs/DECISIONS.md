@@ -451,8 +451,10 @@ license and attribution, the app shows them. We do not perform a
 detailed legal review.
 Bundled module statuses and per-module requirements are documented
 in `docs/MODULE-LICENSES.md` (2026-10-11): `russyn` — public domain,
-`eng-kjv2006` — public domain outside the UK, `openbible-xrefs` —
-CC-BY; all other modules — user import only.
+`eng-kjv2006` — public domain outside the UK, `xrefs-consensus` /
+`xrefs-consensus-plus` — consensus merge of 18 xref sources, status
+*needs verification* (`openbible-xrefs` — CC-BY — stays bundled only
+as a fallback layer); all other modules — user import only.
 
 ## Data and modules
 A module is our own SQLite format: text, markup, tokens, metadata.
@@ -1776,7 +1778,8 @@ plan, tasks, data inventory and skill specs —
   `text LIKE 'hist%'`), so `entries(Kind::Mark)` returns only user
   bookmarks.
 - **Footnote search includes the shared xref layer**: `search_notes_with_layer`
-  scans the active `openbible-xrefs` layer (converting coordinates from
+  scans the active xref layer (`xrefs-consensus`, falling back to
+  `openbible-xrefs` in old data dirs — converting coordinates from
   `eng` to the module's versification) when the module has no `x` spans
   of its own; heading notes (`verse IS NULL`) report verse `1` so
   tapping a hit opens the top of the chapter.

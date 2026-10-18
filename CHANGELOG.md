@@ -56,6 +56,24 @@ Usability and intuitiveness — fixing visual rough edges.
   second time now closes the side panel.
 - Settings and reading history are saved more reliably and no longer
   slow down when you have many bookmarks and notes.
+- Cross-references: the bundled set is now a consensus merge of 18
+  sources, and links carry relation kinds (quotation, paraphrase,
+  thematic, …) plus an attestation score.
+- "More references": a second tier of cross-references (less-attested
+  and thematic links) opens behind a button in the notes sheet and the
+  verse card.
+- Verse card: the "Parallels" menu item opens a cross-reference card
+  you can navigate from.
+- Strong's card: an "All occurrences" button lists every verse in the
+  current translation tagged with that Strong's number.
+- Read-aloud no longer stops when you swipe to another chapter or jump
+  via verses and search results.
+- Settings: a new "Diagnostics" section — an in-app error log with
+  copy-to-clipboard and clear actions.
+- Reader empty state: a loading spinner and a proper message instead
+  of the prototype placeholder.
+- Second comparison translation: your choice is remembered; the
+  default is the first installed module different from the main one.
 - Various fixes of visual rough edges across the app.
 - Miscellaneous fixes.
 

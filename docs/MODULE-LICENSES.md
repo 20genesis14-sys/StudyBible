@@ -29,7 +29,9 @@ see [ADR 0002](adr/0002-licensing.md) (`MIT OR Apache-2.0`,
 |---|---|---|---|---|---|---|---|
 | `russyn` | Синодальный перевод (1876) | ru | bible | public domain | eBible.org (russyn) | yes | 1876 text, copyright expired; source eBible.org `russyn` |
 | `eng-kjv2006` | King James Version (1769, Strong's) | en | bible | public domain вне Великобритании (в UK — Letters Patent) | eBible.org (eng-kjv2006) | yes, outside UK | KJV is under perpetual Crown copyright in the UK (Letters Patent); public domain elsewhere. Strong's numbers markup per eBible.org source |
-| `openbible-xrefs` | Cross-references | en | layer (xrefs) | CC-BY | OpenBible.info cross-references | yes, with attribution | Source: <https://www.openbible.info/labs/cross-references/>; requires credit — shown in module info |
+| `openbible-xrefs` | Cross-references | en | layer (xrefs) | CC-BY | OpenBible.info cross-references | yes, with attribution | Source: <https://www.openbible.info/labs/cross-references/>; requires credit — shown in module info. Kept bundled only as a fallback for old data dirs (superseded by `xrefs-consensus`, ADR 0023 update 2026-10-16) |
+| `xrefs-consensus` | Consensus cross references | en | layer (xrefs) | needs verification | OpenBible.info cross-references and other study-Bible xref sources | pending | Consensus merge of 18 xref datasets (`work/xrefs` pipeline, ADR 0023). Sources include OpenBible (CC-BY) and TSK-lineage data, but also cross-reference apparatuses of proprietary translations (ESV, NIV, NASU, NJB, CUV, AJH) and Catholic sources — verse-pair edges are treated as factual data; full legal review pending before the claim is upgraded |
+| `xrefs-consensus-plus` | Consensus cross references (extended) | en | layer (xrefs) | needs verification | OpenBible.info cross-references and other study-Bible xref sources | pending | Second (panel) tier of the same consensus merge — weak/single-family edges surfaced via «Ещё ссылки»; same licensing notes as `xrefs-consensus` |
 
 ## Other modules
 
