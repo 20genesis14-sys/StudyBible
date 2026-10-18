@@ -57,6 +57,10 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       _section(p, tr('Оформление', 'Appearance')),
                       _themePicker(p),
+                      // Оттенок бумаги относится только к светлой теме;
+                      // тёмные (в т.ч. ночные) его не показывают.
+                      if (settings.effectiveTheme == AppTheme.light)
+                        _paperToneRow(p),
                       _autoNightRow(context, p),
                       const SizedBox(height: 8),
                       Row(
@@ -927,6 +931,71 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
       ],
+    );
+  }
+
+  /// Оттенок бумаги светлой темы (DECISIONS 18.10.2026): три градации
+  /// фона/плитки/рамки; тушь и киноварь у всех общие. Показывается
+  /// только при действующей светлой теме (условие в build).
+  Widget _paperToneRow(Palette p) {
+    String label(int t) => switch (t) {
+      0 => tr('Классическая', 'Classic'),
+      1 => tr('Светлая', 'Light'),
+      _ => tr('Сепия', 'Sepia'),
+    };
+    return _card(
+      p,
+      _row(
+        p,
+        tr('Оттенок бумаги', 'Paper tone'),
+        SegmentedButton<int>(
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            textStyle: const TextStyle(fontSize: 12),
+          ),
+          segments: [
+            for (var i = 0; i < kPaperTones.length; i++)
+              ButtonSegment(
+                value: i,
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _paperSwatch(i),
+                    const SizedBox(width: 6),
+                    Text(label(i)),
+                  ],
+                ),
+              ),
+          ],
+          selected: {settings.paperTone.clamp(0, kPaperTones.length - 1)},
+          onSelectionChanged: (s) =>
+              settings.update(() => settings.paperTone = s.first),
+        ),
+      ),
+    );
+  }
+
+  /// Мини-образец оттенка: фон «бумаги» с рамкой-краем и плиткой внутри.
+  Widget _paperSwatch(int tone) {
+    final k = kPaperTones[tone];
+    return Container(
+      width: 22,
+      height: 14,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: k.background,
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: k.edge),
+      ),
+      alignment: Alignment.center,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: k.card,
+          borderRadius: BorderRadius.circular(1),
+        ),
+      ),
     );
   }
 

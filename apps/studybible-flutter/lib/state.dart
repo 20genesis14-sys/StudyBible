@@ -195,6 +195,11 @@ class Settings extends ChangeNotifier {
   /// Тема, подставляемая ночью (тёмная или AMOLED).
   AppTheme nightTheme = AppTheme.dark;
 
+  /// Оттенок бумаги светлой темы (DECISIONS 18.10.2026): 0 —
+  /// «Классическая», 1 — «Светлая», 2 — «Сепия» (индекс в таблице
+  /// kPaperTones, theme.dart); тёмными темами игнорируется.
+  int paperTone = 0;
+
   /// Действующая тема с учётом автоночного режима — то, что
   /// показывает MaterialApp; выбор пользователя хранит [theme].
   AppTheme get effectiveTheme {
@@ -384,6 +389,7 @@ class Settings extends ChangeNotifier {
         nightStart = j['nightStart'] as int? ?? 22 * 60;
         nightEnd = j['nightEnd'] as int? ?? 7 * 60;
         nightTheme = AppTheme.values[j['nightTheme'] as int? ?? 1];
+        paperTone = (j['paperTone'] as num? ?? 0).toInt().clamp(0, 2);
         fontScale = (j['fontScale'] as num? ?? 1.0).toDouble();
         fontWeightStep = (j['fontWeightStep'] as num? ?? 0).toInt().clamp(
           0,
@@ -449,6 +455,7 @@ class Settings extends ChangeNotifier {
       'nightStart': nightStart,
       'nightEnd': nightEnd,
       'nightTheme': nightTheme.index,
+      'paperTone': paperTone,
       'fontScale': fontScale,
       'fontWeightStep': fontWeightStep,
       'footScale': footScale,

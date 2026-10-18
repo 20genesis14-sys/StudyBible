@@ -42,7 +42,10 @@ class StudyBibleApp extends StatelessWidget {
         return MaterialApp(
           title: tr('Учебная Библия', 'Study Bible'),
           debugShowCheckedModeBanner: false,
-          theme: buildThemeData(settings.effectiveTheme),
+          theme: buildThemeData(
+            settings.effectiveTheme,
+            paperTone: settings.paperTone,
+          ),
           // Плавная смена темы: все цвета перетекают за ~200 мс
           // (раньше тема переключалась скачком и «дёргалась»).
           // builder оборачивает Navigator — затрагивает и открытые
