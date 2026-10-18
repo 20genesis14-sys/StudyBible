@@ -13,6 +13,9 @@ are written together with the test fixture of their stage.
   published).
 - [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) — open questions.
 - [BUGS.md](BUGS.md) — log of fixed bugs and flaws.
+- [AGENT-HARNESS.md](AGENT-HARNESS.md) — agent-harness improvement
+  loop (propose → probe → compare → compose) and the eval task suite
+  (`evals/`).
 
 ## Sections
 
@@ -67,3 +70,4 @@ are written together with the test fixture of their stage.
 | [0028](adr/0028-rusb-consensus-arbitration.md) | `rusb-strongs` consensus arbitration (Aquifer reseat × russyn) |
 | [0029](adr/0029-alignment-quality-framework.md) | Alignment quality framework: review-queue, verdicts, `extra-ds`/`tr-var`, edition corpus buckets |
 | [0030](adr/0030-chapter-render-cache.md) | Chapter render cache, dynamic-verse exclusion, chrome on notifiers, TTS tick routing |
+| [0031](adr/0031-agent-harness-improvement-loop.md) | Agent harness improvement loop: propose → probe → compare → compose; check-agent-rules in CI, evals task suite |

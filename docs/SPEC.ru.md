@@ -11,6 +11,9 @@
 - [ROADMAP.md](ROADMAP.md) — дорожная карта и ход работ.
 - [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) — открытые вопросы.
 - [BUGS.md](BUGS.md) — журнал исправленных багов и недочётов.
+- [AGENT-HARNESS.ru.md](AGENT-HARNESS.ru.md) — петля улучшения
+  агентской обвязки (предложи → прогони → сравни → скомпонуй) и сьют
+  задач evals (`evals/`).
 
 ## Разделы
 
@@ -65,3 +68,4 @@
 | [0028](adr/0028-rusb-consensus-arbitration.md) | Консенсус-арбитраж `rusb-strongs` (Aquifer reseat × russyn) |
 | [0029](adr/0029-alignment-quality-framework.md) | Каркас качества выравниваний: очередь рецензий, вердикты, `extra-ds`/`tr-var`, корпусные bucket'ы редакций |
 | [0030](adr/0030-chapter-render-cache.ru.md) | Кэш дерева главы, динамическое исключение стихов, хром на нотифаерах, маршрутизация тиков TTS |
+| [0031](adr/0031-agent-harness-improvement-loop.ru.md) | Петля улучшения агентской обвязки: предложи → прогони → сравни → скомпонуй; check-agent-rules в CI, сьют задач evals |

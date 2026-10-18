@@ -1974,3 +1974,32 @@ it work on `.sbz`). No new bridge code; the search scope is the module
 the card was opened from. Wired from the reader (long-press card) and
 from the dictionary-lookup history; hidden inside the search screen
 itself (already there).
+
+## Agent harness improvement loop (2026-10-18, ADR 0031)
+
+The agent harness (AGENTS.md rules, persistent memory, skills, check
+scripts) improves through an explicit loop instead of anecdote
+(owner document: AGENT-HARNESS.md):
+
+1. **Propose** — a BUGS.md entry the agent could have caught gains a
+   `harness-gap:` line; the candidate edit names the symptom, the
+   rule/check/skill, the expected behavior change and the probe.
+2. **Probe** — mechanical candidates run in CI; behavioral ones run
+   on a frozen eval card (`evals/tasks/`) on a clean branch from the
+   card's base commit.
+3. **Compare** — runs are contrasted (CI pass/fail, agent-rule
+   violations, manual corrections); ground truth is not required —
+   the contrast is the signal. Known reference fixes give a weak
+   ground truth where they exist.
+4. **Compose** — adopted edits land in AGENTS.md / memory / skills /
+   checks with a DECISIONS entry; rejected candidates are recorded
+   with the reason — the rejection is the lesson.
+
+Mechanical layer: `scripts/check-agent-rules.ps1` runs as a `ci.ps1`
+step; rule NAV-1 — reading-screen route exits only via
+`_popRoute`/`_stackBack`/`_hierarchyBack`, a `// nav:` line comment
+is an explicit reviewable exemption. The loop adapts the
+Propose–Probe–Compose pattern (Harness², arXiv:2610.14224); the
+in-repo precedent is the Strong's track (ADR 0025). Automation of the
+probe/judge is deliberately out of scope until the manual loop proves
+useful.

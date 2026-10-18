@@ -3,6 +3,9 @@
 **English** | [Русский](BUGS.ru.md)
 
 Format: date, symptom, cause/fix, commit. New entries on top.
+If the agent could have caught or prevented the bug, add a
+`harness-gap:` line naming the missing rule/check/skill — it feeds
+the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
 ## 2026-10-18
 
