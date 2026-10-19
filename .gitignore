@@ -24,3 +24,7 @@ docs/ROADMAP.md
 
 __pycache__/
 apps/studybible-flutter/android/build/
+
+# IDE/agent state — локально, никогда не пушить на GitHub.
+/.zcode/
+/.devin/
