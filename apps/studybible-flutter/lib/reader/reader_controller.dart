@@ -825,13 +825,60 @@ extension _ReaderController on ReaderPaneController {
     workspace.go(loc);
     applyLocation(loc, banner);
   }
+
+  /// Координата стиха (book, chapter, verse) исходной панели [src] в
+  /// версификации модуля этой панели — взаимная синхронизация панелей
+  /// (B10 этап 2). Точечный вызов того же моста convertVerse, на
+  /// котором стоит кэш конверсий сравнения [_convs]; null — модуль
+  /// одной из панелей ещё не загружен.
+  Future<CvPoint?> _convFromPane(
+    ReaderPaneController src,
+    String book,
+    int chapter,
+    int verse,
+  ) async {
+    final from = src._module;
+    final to = _module;
+    if (from == null || to == null) return null;
+    final fv = from.versification;
+    final tv = to.versification;
+    // Версификация неизвестна или та же — тот же номер без моста.
+    if (fv.isEmpty || tv.isEmpty || fv == tv) {
+      return (book: book, chapter: chapter, verse: verse);
+    }
+    final pts = await convertVerse(book, chapter, verse, fv, tv);
+    return pts.firstOrNull;
+  }
+
+  /// Применить позицию, пришедшую от связанной панели (B10 этап 2,
+  /// взаимная синхронизация): стек рабочего места и журнал не
+  /// трогаем — запись делает панель, где пользователь навиговал;
+  /// эта следует за ней. Глава догружается, прокрутка — до стиха
+  /// (jump-механика [_scrollToVerse]).
+  void applySyncedVerse(String moduleId, String book, int chapter, int verse) {
+    _moduleId = moduleId;
+    _code = book;
+    _ch = chapter;
+    _selectedVerse = null;
+    _blockKeys.clear();
+    _bookVerseKeys.clear();
+    rebuild();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _load(moduleId);
+    _loadVerseEntries();
+    for (final m in _mods.values) {
+      _ensureChapter(m, book, chapter);
+    }
+    _scrollToVerse(verse > 0 ? verse : null);
+  }
 }
 
 /// Чтение вслух: TTS-сервис остаётся на экране (STAYS списка B10
 /// этап 1) — очередь, плеер и отложенное возобновление ведутся им;
-/// тексты стихов берутся у контроллера панели.
+/// тексты стихов берутся у панели-владельца очереди (ttsOwnerPane,
+/// B10 этап 2): очередь принадлежит панели, где её запустили.
 extension _ReaderTts on _ReadingScreenState {
-  String get _ttsLang => switch (pane._module?.language) {
+  String get _ttsLang => switch (panes[ttsOwnerPane]._module?.language) {
     'he' || 'hbo' || 'arc' => 'he-IL',
     'grc' || 'el' => 'el-GR',
     'en' => 'en-US',
@@ -845,9 +892,13 @@ extension _ReaderTts on _ReadingScreenState {
       _stopTts();
       return;
     }
-    final ch = pane._module?.chapter(pane._code, pane._ch);
+    // Очередь принадлежит панели, где чтение запущено (B10 этап 2):
+    // дальнейшие смены фокуса её не двигают и не глушат.
+    ttsOwnerPane = activePane;
+    final owner = panes[ttsOwnerPane];
+    final ch = owner._module?.chapter(owner._code, owner._ch);
     if (ch == null) return;
-    final verses = pane._plainVerses(ch);
+    final verses = owner._plainVerses(ch);
     if (verses.isEmpty) return;
     await _ttsService.start(
       language: _ttsLang,
@@ -886,7 +937,7 @@ extension _ReaderTts on _ReadingScreenState {
     _ttsService.stop();
   }
 
-  /// Возобновить чтение вслух после перехода ([_applyLocation]):
+  /// Возобновить чтение вслух после перехода ([_applyLocationFor]):
   /// глава догрузилась — перезапускаем очередь с целевого стиха.
   /// Поле [_ttsResumeChapter] потребляется один раз: кто первым
   /// увидел главу готовой ([_load] или [_ensureChapter]), тот и
@@ -896,10 +947,11 @@ extension _ReaderTts on _ReadingScreenState {
     final r = _ttsResumeChapter;
     if (r == null) return;
     _ttsResumeChapter = null;
-    if (pane._code != r.book || pane._ch != r.chapter) return;
-    final ch = (doc ?? pane._module)?.chapter(r.book, r.chapter);
+    final owner = panes[ttsOwnerPane];
+    if (owner._code != r.book || owner._ch != r.chapter) return;
+    final ch = (doc ?? owner._module)?.chapter(r.book, r.chapter);
     if (ch == null) return;
-    final entries = pane._plainVerses(ch).entries.toList();
+    final entries = owner._plainVerses(ch).entries.toList();
     if (entries.isEmpty) return;
     // Целевого стиха может не быть в очереди (неканонический номер,
     // надписание) — тогда начинаем с первого стиха главы.

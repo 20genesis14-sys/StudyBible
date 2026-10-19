@@ -12,6 +12,7 @@ part of '../screens/reading_screen.dart';
 /// (`applyLocation`, `ttsVerseOf`, `onSelectVerse`…).
 class ReaderPaneController extends ChangeNotifier {
   ReaderPaneController({
+    required this.index,
     required this.isAlive,
     required this.initialVerse,
     required String bookCode,
@@ -26,9 +27,31 @@ class ReaderPaneController extends ChangeNotifier {
     required this.resumeTtsAfterNavigation,
     required this.onSelectVerse,
     required this.onOpenNotes,
+    this.linkGroup = 'main',
+    this.snapshotExtra = _noSnapshotExtra,
   }) : _code = bookCode,
        _ch = chapter,
        _moduleId = moduleId ?? mainModuleId();
+
+  /// Пустая надстройка снимка — значение по умолчанию: снимок остаётся
+  /// прежним в одной панели.
+  static Map<String, Object?> _noSnapshotExtra() => const {};
+
+  /// Индекс панели на экране: 0 — единственная/левая, 1 — правая в
+  /// режиме «две панели» (B10 этап 2). Замыкается фабрикой экрана
+  /// в хуки, чтобы переходы и тапы приходили в свою панель.
+  final int index;
+
+  /// Группа связи панелей (B10 этап 2): 'main' — связанные панели
+  /// ходят за навигацией друг друга (взаимная синхронизация); ''
+  /// — отвязанная панель живёт своей позицией.
+  String linkGroup;
+
+  /// Экранная надстройка снимка панели (B10 этап 2): режим «две
+  /// панели» ('split'), отношение сторон ('ratio') и позиция
+  /// пассивной панели ('other') едут в снимке стека вместе с
+  /// панечными ключами. Пишет экран, контроллер только подмешивает.
+  final Map<String, Object?> Function() snapshotExtra;
 
   /// Проверка «экран жив» вместо `mounted`: контроллер о виджете не
   /// знает, асинхронные продолжения спрашивают хук (экран передаёт
@@ -225,11 +248,13 @@ class ReaderPaneController extends ChangeNotifier {
   ModuleDoc? get _module => _mods[_moduleId];
 
   /// Снимок состояния панели для записи стека (ADR 0019):
-  /// «назад» восстанавливает строчное сравнение и его перевод.
+  /// «назад» восстанавливает строчное сравнение и его перевод;
+  /// поверх — экранная надстройка режима «две панели» (B10 этап 2).
   Map<String, Object?> _paneSnapshot() => {
     'interleaved': _interleaved,
     'cmp': _compareModuleId,
     'cmps': _interleavedOverride ?? settings.interleavedModules,
+    ...snapshotExtra(),
   };
 
   /// Модули строчного сравнения по порядку показа (основной

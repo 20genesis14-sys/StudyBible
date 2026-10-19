@@ -32,6 +32,7 @@ extension _ReaderChrome on _ReadingScreenState {
     Color cc(bool on, Color fixed) => on ? p.accent : (large ? fixed : p.muted);
     const cTranslate = Color(0xFF5C6BC0); // indigo
     const cInterl = Color(0xFFF9A825); // amber
+    const cSplit = Color(0xFF00897B); // teal
     const cTts = Color(0xFF43A047); // green
     const cHistory = Color(0xFF8D6E63); // brown
     const cNotes = Color(0xFF7E57C2); // purple
@@ -95,6 +96,22 @@ extension _ReaderChrome on _ReadingScreenState {
           if (pane._interleaved) pane._initCompareModules();
           workspace.updateSnapshot(pane._paneSnapshot());
         },
+      ),
+      // Режим «две панели» (B10 этап 2): кнопка только на широком
+      // экране (панель управления с ней не рендерится на телефоне).
+      // Долгое нажатие связывает/отвязывает панели: связанные ходят
+      // за навигацией друг друга, отвязанная живёт своей позицией.
+      IconButton(
+        tooltip: tr('Две панели', 'Two panes'),
+        icon: Icon(
+          _split && panes[1].linkGroup.isEmpty
+              ? Icons.view_agenda
+              : Icons.splitscreen,
+          size: sz,
+          color: cc(_split, cSplit),
+        ),
+        onPressed: _toggleSplit,
+        onLongPress: _toggleLink,
       ),
       IconButton(
         tooltip: _ttsPlaying

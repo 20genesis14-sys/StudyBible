@@ -72,18 +72,31 @@ class ReadingScreen extends StatefulWidget {
 }
 
 class _ReadingScreenState extends State<ReadingScreen> {
-  /// Контроллер панели чтения (B10 этап 1, ADR 0014): панечно-волатильное
-  /// состояние — позиция, записи, кэши рендера, скролл — в нём; экран
-  /// владеет только TTS, хромом на нотифаерах и стеком рабочего места.
-  /// Создаётся в initState: хуки замыкаются на состояние экрана.
-  late final ReaderPaneController pane;
+  /// Контроллеры панелей чтения (B10 этап 2): список из одной панели —
+  /// прежнее поведение экрана; две — режим «две панели». Панечно-
+  /// волатильное состояние — в контроллере (B10 этап 1, ADR 0014);
+  /// экран владеет TTS, хромом на нотифаерах и стеком рабочего места.
+  final List<ReaderPaneController> panes = [];
+
+  /// Активная панель: с ней работают хром, клавиши, запись прогресса
+  /// и журнала (B10 этап 2). Тап в панели переводит фокус на неё.
+  int activePane = 0;
+
+  /// Панель — владелец очереди чтения вслух (B10 этап 2): очередь
+  /// принадлежит панели, где её запустили; смена фокуса её не двигает
+  /// и не глушит.
+  int ttsOwnerPane = 0;
+
+  /// Активная панель — цель хрома и клавиатуры: все прежние чтения
+  /// `pane.` в хроме/построении остались осмысленными (B10 этап 2).
+  ReaderPaneController get pane => panes[activePane];
 
   // TTS: чтение главы вслух с подсветкой читаемого стиха.
   late final ReaderTtsService _ttsService;
 
   /// Отложенное возобновление чтения вслух после перехода
-  /// (книга, глава, стих). Ставится в [_applyLocation], когда чтение
-  /// шло; потребляется в [ReaderPaneController._load]/
+  /// (книга, глава, стих). Ставится в [_applyLocationFor], когда
+  /// чтение шло; потребляется в [ReaderPaneController._load]/
   /// [ReaderPaneController._ensureChapter], когда глава догрузилась.
   /// null — возобновления нет.
   ({String book, int chapter, int verse})? _ttsResumeChapter;
@@ -148,26 +161,183 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// более одной на кадр, сколько бы мутаций ни пришло (B8).
   bool _userDataReloadQueued = false;
 
-  /// Извещение шины записей пользователя (B8): перечитать открытую
-  /// главу, когда область мутации совпадает с ней — или область не
-  /// указана. События коалицируются: на кадр не больше одной
-  /// перечитки. Начальные загрузки (initState, _applyLocation) и
-  /// смены контекста (перевод, глава) шину не проходят.
+  /// Идёт взаимная синхронизация панелей (B10 этап 2): применённая
+  /// позиция не порождает ответной синхронизации.
+  bool _syncing = false;
+
+  /// Извещение шины записей пользователя (B8): перечитать главы
+  /// панелей, когда область мутации совпадает с ними — или область
+  /// не указана. Раздача на все панели (B10 этап 2); события
+  /// коалицируются: на кадр не больше одной перечитки. Начальные
+  /// загрузки (initState, _applyLocationFor) и смены контекста
+  /// (перевод, глава) шину не проходят.
   void _onUserDataChanged() {
     final scope = userDataBus.lastScope;
-    if (scope != null &&
-        (scope.module != pane._moduleId ||
-            scope.book != pane._code ||
-            scope.chapter != pane._ch)) {
-      return;
-    }
     if (_userDataReloadQueued) return;
     _userDataReloadQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _userDataReloadQueued = false;
       if (!mounted) return;
-      pane._loadVerseEntries();
+      for (final p in panes) {
+        if (scope == null ||
+            (scope.module == p._moduleId &&
+                scope.book == p._code &&
+                scope.chapter == p._ch)) {
+          p._loadVerseEntries();
+        }
+      }
     });
+  }
+
+  /// Фабрика панелей (B10 этап 2): хуки замыкаются на индекс —
+  /// переходы применяются к своей панели ([_applyLocationFor]), тап
+  /// по стиху фокусирует свою, [onSelectVerse]/[onOpenNotes] ведут
+  /// хром к своей панели. Остальное — экранное (TTS, стек, поиск).
+  ReaderPaneController _makePane({
+    required int index,
+    String? bookCode,
+    int? chapter,
+    String? moduleId,
+    int? verse,
+  }) {
+    return ReaderPaneController(
+      index: index,
+      isAlive: () => mounted,
+      initialVerse: verse,
+      bookCode: bookCode ?? widget.bookCode,
+      chapter: chapter ?? widget.chapter,
+      moduleId: moduleId ?? widget.moduleId,
+      applyLocation: (loc, [banner]) => _applyLocationFor(index, loc, banner),
+      openScreen: _openScreen,
+      // TTS-хуки отвечают только панели-владельцу очереди (B10
+      // этап 2): чужая панель видит «чтения нет» — подсветки и
+      // возобновления в ней не будет.
+      ttsVerseOf: () => ttsOwnerPane == index ? _ttsService.verse : null,
+      ttsWordOf: () => ttsOwnerPane == index ? _ttsService.word : null,
+      ttsWordN: _ttsWordN,
+      cancelTtsResume: () {
+        if (ttsOwnerPane == index) _ttsResumeChapter = null;
+      },
+      resumeTtsAfterNavigation: ([doc]) {
+        if (ttsOwnerPane == index) _ttsResumeAfterNavigation(doc);
+      },
+      onSelectVerse: (v, [chCtx]) {
+        _setActivePane(index);
+        _selectVerse(v, chCtx);
+      },
+      onOpenNotes: () {
+        _setActivePane(index);
+        _openNotes();
+      },
+      snapshotExtra: () => _splitSnapshotExtra(index),
+    );
+  }
+
+  /// Отношение сторон панелей (B10 этап 2): доля ширины левой панели,
+  /// 0.25–0.75; тянется за границей. Едет в снимке позиции ('ratio').
+  double splitRatio = 0.5;
+
+  /// Режим «две панели» — длина списка (B10 этап 2).
+  bool get _split => panes.length > 1;
+
+  /// Экранная часть снимка позиции (B10 этап 2): режим «две панели»,
+  /// отношение сторон и позиция пассивной панели. В одной панели
+  /// надстройка пуста — снимки стека остаются прежними.
+  Map<String, Object?> _splitSnapshotExtra(int index) {
+    if (!_split) return const {};
+    final other = panes[index == 0 ? 1 : 0];
+    return {
+      'split': true,
+      'ratio': splitRatio,
+      'other': {
+        'module': other._moduleId,
+        'book': other._code,
+        'ch': other._ch,
+        'v': other._selectedVerse ?? 0,
+      },
+    };
+  }
+
+  /// Открыть вторую панель: по умолчанию — с позиции первой; из
+  /// снимка позиции стека ([_restoreSplit]) — с восстановленной.
+  void _openSplit({String? bookCode, int? chapter, String? moduleId}) {
+    final p0 = panes[0];
+    final p1 = _makePane(
+      index: 1,
+      bookCode: bookCode ?? p0._code,
+      chapter: chapter ?? p0._ch,
+      moduleId: moduleId ?? p0._moduleId,
+    );
+    panes.add(p1);
+    p1._load(p1._moduleId);
+    p1._loadVerseEntries();
+    // Синхронная прокрутка колонок сравнения — как у первой панели
+    // (см. initState).
+    p1._scroll.addListener(() => p1._syncScroll(p1._scroll, p1._compareScroll));
+    p1._compareScroll.addListener(
+      () => p1._syncScroll(p1._compareScroll, p1._scroll),
+    );
+  }
+
+  /// Закрыть вторую панель: контроллер disposable только после кадра —
+  /// ListenableBuilder снимает подписку при пересборке, removeListener
+  /// у уже закрытого нотифаера уронил бы сборку.
+  void _closeSplit() {
+    final second = panes.removeAt(1);
+    if (activePane > 0) activePane = 0;
+    if (ttsOwnerPane > 0) ttsOwnerPane = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) => second.dispose());
+  }
+
+  /// Кнопка «Две панели»: развернуть/свернуть вторую панель. Вторая
+  /// стартует с позиции первой (или из снимка стека — _restoreSplit).
+  void _toggleSplit() {
+    setState(() {
+      if (_split) {
+        _closeSplit();
+      } else {
+        _openSplit();
+      }
+    });
+  }
+
+  /// Долгое нажатие «Две панели»: связать/отвязать вторую панель
+  /// (B10 этап 2). Связанные (группа 'main') ходят за навигацией
+  /// друг друга; отвязанная живёт своей позицией.
+  void _toggleLink() {
+    if (!_split) return;
+    setState(() {
+      final p1 = panes[1];
+      p1.linkGroup = p1.linkGroup.isEmpty ? 'main' : '';
+    });
+  }
+
+  /// Восстановить режим «две панели» из снимка позиции (B10 этап 2):
+  /// кнопка, отношение сторон и позиция пассивной панели едут в
+  /// снимке. Отсутствие ключа 'split' раскладку не меняет — старые
+  /// записи стека поверх открытого сплита его не закрывают.
+  void _restoreSplit(Location loc) {
+    if (loc.pane['split'] != true || _split) return;
+    var book = panes[0]._code;
+    var ch = panes[0]._ch;
+    var mod = panes[0]._moduleId;
+    final other = loc.pane['other'];
+    if (other is Map) {
+      mod = other['module'] as String? ?? mod;
+      book = other['book'] as String? ?? book;
+      ch = other['ch'] as int? ?? ch;
+    }
+    final ratio = loc.pane['ratio'];
+    if (ratio is num) splitRatio = ratio.toDouble().clamp(0.25, 0.75);
+    _openSplit(bookCode: book, chapter: ch, moduleId: mod);
+  }
+
+  /// Тап в панели переводит фокус на неё (B10 этап 2): хром, клавиши
+  /// и запись прогресса работают с активной панелью. В одной панели —
+  /// нет операции.
+  void _setActivePane(int i) {
+    if (panes.length < 2 || activePane == i) return;
+    setState(() => activePane = i);
   }
 
   @override
@@ -176,24 +346,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // Шина записей пользователя (B8): мутации извещают — экран
     // перечитывает главу сам, без ручных перечиток у мест мутаций.
     userDataBus.addListener(_onUserDataChanged);
-    // Контроллер панели: хуки экранного уровня — TTS-сервис, стек
-    // рабочего места и хром остаются на экране (B10 этап 1).
-    pane = ReaderPaneController(
-      isAlive: () => mounted,
-      initialVerse: widget.verse,
-      bookCode: widget.bookCode,
-      chapter: widget.chapter,
-      moduleId: widget.moduleId,
-      applyLocation: _applyLocation,
-      openScreen: _openScreen,
-      ttsVerseOf: () => _ttsService.verse,
-      ttsWordOf: () => _ttsService.word,
-      ttsWordN: _ttsWordN,
-      cancelTtsResume: () => _ttsResumeChapter = null,
-      resumeTtsAfterNavigation: _ttsResumeAfterNavigation,
-      onSelectVerse: _selectVerse,
-      onOpenNotes: _openNotes,
-    );
+    // Панель 0: хуки экранного уровня — TTS-сервис, стек рабочего
+    // места и хром остаются на экране (B10 этап 1); переходы и тапы
+    // замыкаются на индекс панели (B10 этап 2).
+    panes.add(_makePane(index: 0));
     _ttsService = ReaderTtsService(
       isActive: () => mounted,
       onChanged: () {
@@ -203,13 +359,18 @@ class _ReadingScreenState extends State<ReadingScreen> {
       // (ADR 0030); тик стиха остаётся на экране — с кэшем строк он
       // дёшев (перестраиваются одна-две строки).
       onWordChanged: () => _ttsWordN.value = _ttsService.word,
-      onVerse: pane._scrollToVerse,
+      // Прокрутка читаемого стиха — в панели-владельце очереди
+      // (B10 этап 2), где бы ни был фокус.
+      onVerse: (v) => panes[ttsOwnerPane]._scrollToVerse(v),
       onError: (message) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       },
-      titleOf: () => '${pane._titleOf(pane._code)} ${pane._ch}',
+      titleOf: () {
+        final o = panes[ttsOwnerPane];
+        return '${o._titleOf(o._code)} ${o._ch}';
+      },
     );
     // Грузим только нужные модули: текущий + перевод сравнения.
     // Загрузка всех модулей сразу (а с большими .sb
@@ -260,7 +421,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
     userDataBus.removeListener(_onUserDataChanged);
     // Кэши рендера, распознаватели и скролл-контроллеры —
     // панечно-волатильные, их закрывает контроллер (B10 этап 1).
-    pane.dispose();
+    for (final p in panes) {
+      p.dispose();
+    }
+    panes.clear();
     _barVisN.dispose();
     _searchOpenN.dispose();
     _notesOpenN.dispose();
@@ -273,10 +437,17 @@ class _ReadingScreenState extends State<ReadingScreen> {
     super.dispose();
   }
 
-  /// Применить позицию рабочего места к экрану — единый переход для
-  /// свайпов, ссылок и шагов «назад/вперёд»: перевод, глава, снимок
-  /// панели, прокрутка до стиха, журнал. Новых экранов не создаёт.
-  void _applyLocation(Location loc, [String? banner]) {
+  /// Применить позицию рабочего места к активной панели — единый
+  /// переход для шагов «назад/вперёд» и переходов из встроенных
+  /// экранов (B10 этап 2). Свайпы/ссылки идут напрямую в свою панель.
+  void _applyLocation(Location loc, [String? banner]) =>
+      _applyLocationFor(activePane, loc, banner);
+
+  /// Применить позицию рабочего места к панели [index] — единый
+  /// переход для свайпов, ссылок и шагов «назад/вперёд»: перевод,
+  /// глава, снимок панели, прокрутка до стиха, журнал. Новых экранов
+  /// не создаёт.
+  void _applyLocationFor(int index, Location loc, [String? banner]) {
     // Внешний экран как позиция рабочего места: читалка остаётся
     // под ним, _overlayScreen() в build показывает нужный экран.
     if (loc.kind == 'screen') {
@@ -285,51 +456,70 @@ class _ReadingScreenState extends State<ReadingScreen> {
       setState(() {});
       return;
     }
+    final p = panes[index];
     // Переход на стих не убивает чтение вслух: глушим текущую
     // очередь, но если оно шло — запоминаем стих возобновления;
     // как только новая глава догрузится (_load/_ensureChapter),
-    // очередь перезапустится с этого места.
-    final wasPlaying = _ttsPlaying;
-    _stopTts();
-    if (wasPlaying) {
-      final target = loc.verse > 0
-          ? loc.verse
-          : (progress.lastVerse['${loc.book}:${loc.chapter}'] ?? 1);
-      _ttsResumeChapter = (book: loc.book, chapter: loc.chapter, verse: target);
+    // очередь перезапустится с этого места. Очередь принадлежит
+    // панели-владельцу (ttsOwnerPane, B10 этап 2): навигация в
+    // чужой панели чтение не глушит и не возобновляет.
+    if (ttsOwnerPane == index) {
+      final wasPlaying = _ttsPlaying;
+      _stopTts();
+      if (wasPlaying) {
+        final target = loc.verse > 0
+            ? loc.verse
+            : (progress.lastVerse['${loc.book}:${loc.chapter}'] ?? 1);
+        _ttsResumeChapter = (
+          book: loc.book,
+          chapter: loc.chapter,
+          verse: target,
+        );
+      }
     }
     final cmp = loc.pane['cmp'] as String?;
     // Позиция панели — состояние контроллера (B10 этап 1): мутации
     // напрямую, одна нотификация на переход (бывший setState).
-    pane._moduleId = loc.moduleId;
-    pane._code = loc.book;
-    pane._ch = loc.chapter;
-    pane._selectedVerse = null;
+    p._moduleId = loc.moduleId;
+    p._code = loc.book;
+    p._ch = loc.chapter;
+    p._selectedVerse = null;
     _notesOpen = false;
-    pane._interleaved = loc.pane['interleaved'] as bool? ?? pane._interleaved;
-    if (cmp != null && cmp != pane._moduleId) pane._compareModuleId = cmp;
+    p._interleaved = loc.pane['interleaved'] as bool? ?? p._interleaved;
+    if (cmp != null && cmp != p._moduleId) p._compareModuleId = cmp;
     final cmps = loc.pane['cmps'] as String?;
     // Список сравнения — состояние панели позиции, не настройка:
     // навигация не должна переписывать глобальную (ADR 0030).
-    if (cmps != null) pane._interleavedOverride = cmps;
-    pane._blockKeys.clear();
-    pane._bookVerseKeys.clear();
-    pane.rebuild();
-    if (pane._scroll.hasClients) pane._scroll.jumpTo(0);
-    if (pane._compareScroll.hasClients) pane._compareScroll.jumpTo(0);
-    pane._load(pane._moduleId);
-    pane._loadVerseEntries();
-    progress.markRead(loc.book, loc.chapter);
-    progress.setPosition(loc.book, loc.chapter);
-    history.touch(loc.moduleId, loc.book, loc.chapter, verse: loc.verse);
+    if (cmps != null) p._interleavedOverride = cmps;
+    // Режим «две панели» и позиция пассивной панели едут в снимке
+    // (B10 этап 2); отсутствие ключа раскладку не меняет.
+    _restoreSplit(loc);
+    p._blockKeys.clear();
+    p._bookVerseKeys.clear();
+    p.rebuild();
+    if (p._scroll.hasClients) p._scroll.jumpTo(0);
+    if (p._compareScroll.hasClients) p._compareScroll.jumpTo(0);
+    p._load(p._moduleId);
+    p._loadVerseEntries();
+    // Прогресс и журнал чтения — активной панели (B10 этап 2):
+    // позиция пассивной панели в них не пишется.
+    if (index == activePane) {
+      progress.markRead(loc.book, loc.chapter);
+      progress.setPosition(loc.book, loc.chapter);
+      history.touch(loc.moduleId, loc.book, loc.chapter, verse: loc.verse);
+    }
     // Главы соседних экранов .sb подгружаем по месту.
-    for (final m in pane._mods.values) {
-      pane._ensureChapter(m, loc.book, loc.chapter);
+    for (final m in p._mods.values) {
+      p._ensureChapter(m, loc.book, loc.chapter);
     }
     // Восстановление — до стиха, не до пикселя (ADR 0019).
     final target = loc.verse > 0
         ? loc.verse
         : progress.lastVerse['${loc.book}:${loc.chapter}'];
-    pane._scrollToVerse(target);
+    p._scrollToVerse(target);
+    // Взаимная синхронизация: переход панели ведёт связанные панели
+    // за ней (B10 этап 2).
+    _onPaneNavigated(index, loc.moduleId, loc.book, loc.chapter, loc.verse);
     if (banner != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -339,6 +529,155 @@ class _ReadingScreenState extends State<ReadingScreen> {
         ),
       );
     }
+  }
+
+  /// Взаимная синхронизация связанных панелей (B10 этап 2): переход
+  /// панели с группой [ReaderPaneController.linkGroup] ведёт остальные
+  /// панели группы за ней — книга/глава те же, стих конвертируется
+  /// в версификацию модуля панели-приёмника. Стек не пишется: запись
+  /// делает панель, где был пользователь (applySyncedVerse). Флаг
+  /// [_syncing] страхует от цикла, отвязанная панель не следует.
+  Future<void> _onPaneNavigated(
+    int index,
+    String moduleId,
+    String book,
+    int chapter,
+    int verse,
+  ) async {
+    if (_syncing || !_split) return;
+    final src = panes[index];
+    if (src.linkGroup.isEmpty) return;
+    _syncing = true;
+    try {
+      for (final o in panes) {
+        if (identical(o, src) || o.linkGroup != src.linkGroup) continue;
+        var t = (book: book, chapter: chapter, verse: verse);
+        if (o._moduleId != moduleId) {
+          final conv = await o._convFromPane(src, book, chapter, verse);
+          if (conv == null) continue; // соответствия нет — панель на месте
+          t = conv;
+        }
+        if (!mounted || !_split) return;
+        o.applySyncedVerse(o._moduleId, t.book, t.chapter, t.verse);
+      }
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  /// Лента панелей чтения (B10 этап 2): одна колонка — прежняя
+  /// раскладка; две — с перетаскиваемой границей [splitRatio].
+  Widget _panesRow(Palette p, bool wide) {
+    return LayoutBuilder(
+      builder: (context, cons) => Row(
+        children: [
+          _paneColumn(0, p, wide),
+          if (_split) ...[
+            _splitDivider(p, cons.maxWidth),
+            _paneColumn(1, p, wide),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Доля ширины панели в ленте, промилле (граница 0.25–0.75).
+  int _splitFlex(int index) {
+    if (!_split) return 1;
+    final w = (splitRatio * 1000).round().clamp(250, 750);
+    return index == 0 ? w : 1000 - w;
+  }
+
+  /// Колонка панели: свайп-листание + тело главы + (широкий экран)
+  /// колонка сравнения. Тап в любой точке фокусирует панель; в
+  /// режиме «две панели» активная помечена тонкой акцентной кромкой
+  /// сверху. У каждой колонки свой ReaderPageSwipe и свой скролл.
+  Widget _paneColumn(int index, Palette p, bool wide) {
+    final c = panes[index];
+    final ch = c._module?.chapter(c._code, c._ch);
+    final active = _split && index == activePane;
+    return Expanded(
+      flex: _splitFlex(index),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              width: 2,
+              color: active ? p.accent : Colors.transparent,
+            ),
+          ),
+        ),
+        child: Listener(
+          // Фокус панели: любая касательная (тап, прокрутка, свайп)
+          // делает колонку активной (B10 этап 2).
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _setActivePane(index),
+          child: NotificationListener<ScrollNotification>(
+            // Прокрутка текста прячет панель управления — только
+            // нотифаер хрома, текст главы не перестраивается (ADR 0030).
+            onNotification: (n) {
+              if (n is ScrollUpdateNotification && _barVisN.value) {
+                _barVisN.value = false;
+              }
+              return false;
+            },
+            child: ReaderPageSwipe<(String, int, String?)>(
+              targetFor: c._goTarget,
+              prepareTarget: (t) {
+                final m = c._module;
+                if (m != null) c._ensureChapter(m, t.$1, t.$2);
+              },
+              peekBuilder: (t) => c._peekPage(context, p, wide, t.$1, t.$2),
+              canStart: () =>
+                  c._selectedText == null || c._selectedText!.isEmpty,
+              onTap: () {
+                if (!_barVisible) {
+                  setState(() => _barVisible = true);
+                }
+              },
+              onCommit: c._go,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Directionality(
+                      textDirection: c._isRtl
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      child: c._readingBody(context, ch, p, wide),
+                    ),
+                  ),
+                  if (c._compare && wide && !c._interleaved) c._compareBody(p),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Перетаскиваемая граница панелей (B10 этап 2): ручка 8px, драг
+  /// ведёт [splitRatio] в пределах 0.25–0.75.
+  Widget _splitDivider(Palette p, double rowWidth) {
+    return SizedBox(
+      width: 8,
+      child: GestureDetector(
+        key: const ValueKey('split-divider'),
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) {
+          if (rowWidth <= 0) return;
+          setState(() {
+            splitRatio = ((splitRatio * rowWidth + d.delta.dx) / rowWidth)
+                .clamp(0.25, 0.75)
+                .toDouble();
+          });
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeLeftRight,
+          child: Center(child: Container(width: 1.5, color: p.edge)),
+        ),
+      ),
+    );
   }
 
   @override
@@ -398,11 +737,14 @@ class _ReadingScreenState extends State<ReadingScreen> {
                 _stackForward();
               }
             },
-            // Панечно-волатильное состояние — в контроллере (B10
-            // этап 1): текст главы и хром перестраиваются его
+            // Панечно-волатильное состояние — в контроллерах (B10
+            // этап 1): текст главы и хром перестраиваются их
             // нотификацией; экранное setState остаётся хрому и стеку.
+            // В режиме «две панели» перестройка любой панели (в т.ч.
+            // пассивной — синхронизацией или догрузкой главы) тоже
+            // обновляет экран.
             child: ListenableBuilder(
-              listenable: pane,
+              listenable: Listenable.merge(panes),
               builder: (context, _) {
                 final p = context.palette;
                 final wide = MediaQuery.of(context).size.width >= 700;
@@ -423,65 +765,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
                           Expanded(
                             child: Stack(
                               children: [
-                                NotificationListener<ScrollNotification>(
-                                  // Прокрутка текста прячет панель управления —
-                                  // только нотифаер хрома, текст главы не
-                                  // перестраивается (ADR 0030).
-                                  onNotification: (n) {
-                                    if (n is ScrollUpdateNotification &&
-                                        _barVisN.value) {
-                                      _barVisN.value = false;
-                                    }
-                                    return false;
-                                  },
-                                  child:
-                                      ReaderPageSwipe<(String, int, String?)>(
-                                        targetFor: pane._goTarget,
-                                        prepareTarget: (t) {
-                                          final m = pane._module;
-                                          if (m != null) {
-                                            pane._ensureChapter(m, t.$1, t.$2);
-                                          }
-                                        },
-                                        peekBuilder: (t) => pane._peekPage(
-                                          context,
-                                          p,
-                                          wide,
-                                          t.$1,
-                                          t.$2,
-                                        ),
-                                        canStart: () =>
-                                            pane._selectedText == null ||
-                                            pane._selectedText!.isEmpty,
-                                        onTap: () {
-                                          if (!_barVisible) {
-                                            setState(() => _barVisible = true);
-                                          }
-                                        },
-                                        onCommit: pane._go,
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Directionality(
-                                                textDirection: pane._isRtl
-                                                    ? TextDirection.rtl
-                                                    : TextDirection.ltr,
-                                                child: pane._readingBody(
-                                                  context,
-                                                  ch,
-                                                  p,
-                                                  wide,
-                                                ),
-                                              ),
-                                            ),
-                                            if (pane._compare &&
-                                                wide &&
-                                                !pane._interleaved)
-                                              pane._compareBody(p),
-                                          ],
-                                        ),
-                                      ),
-                                ),
+                                // Лента панелей: одна — прежняя раскладка,
+                                // две — с границей [splitRatio] (B10 этап 2).
+                                _panesRow(p, wide),
                                 // Верхняя панель: назад + «Книга Гл.» + поле поиска.
                                 // На десктопе она же несёт все кнопки управления; на
                                 // телефоне кнопки живут в нижней панели.
