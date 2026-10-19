@@ -35,6 +35,32 @@ pub struct Hit {
     pub snippet: String,
 }
 
+/// Стих из выдачи по номеру Стронга вместе с индексами слов `w1`,
+/// в которых номер найден (те же слова помечены `[` `]` в сниппете,
+/// но в отсортированном и обезнадубленном виде). Нужен вызывающим,
+/// которые сверяют выдачу между реализациями или строят свою разметку.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StrongHit {
+    pub book: BookCode,
+    pub chapter: u16,
+    pub verse: u16,
+    /// Индексы слов стиха (`text::words`, с нуля), по возрастанию.
+    pub words: Vec<u16>,
+    pub snippet: String,
+}
+
+impl StrongHit {
+    /// Отбросить индексы слов — обычный `Hit` для UI.
+    fn into_hit(self) -> Hit {
+        Hit {
+            book: self.book,
+            chapter: self.chapter,
+            verse: self.verse,
+            snippet: self.snippet,
+        }
+    }
+}
+
 /// Лексема запроса после нормализации (операторы 1.1.2).
 enum Term {
     /// Обычное слово — FTS5 `"w"`.
@@ -235,6 +261,19 @@ fn module_norm_version(module: &Module) -> Result<String, ModuleError> {
 }
 
 impl<'m> SearchIndex<'m> {
+    /// Индекс без внешнего кэша `.idx`: запросы идут по живому соединению
+    /// модуля. Нужен тем запросам, которые FTS не используют вовсе, —
+    /// `search_strong` и `scan` читают таблицы модуля напрямую. Без этого
+    /// конструктора такой запрос открывал (и при смене ключа перестраивал)
+    /// кэш `.idx` на десятки мегабайт рядом с модулем — работа, результат
+    /// которой не читается ни одной строкой ниже.
+    pub fn without_cache(module: &'m Module) -> Self {
+        Self {
+            idx: None,
+            module_conn: module.conn(),
+        }
+    }
+
     /// Открыть индекс модуля: у модуля со встроенной таблицей `fts`
     /// (ADR 0016 п. 11) поиск идёт по живому соединению модуля, иначе —
     /// кэш `.idx` по пути `path`; при несовпадении ключа перестроить.
@@ -527,6 +566,24 @@ impl<'m> SearchIndex<'m> {
         layer: Option<&Module>,
         module: &Module,
     ) -> Result<Vec<Hit>, ModuleError> {
+        Ok(self
+            .search_strong_words(code, limit, layer, module)?
+            .into_iter()
+            .map(StrongHit::into_hit)
+            .collect())
+    }
+
+    /// То же, что `search_strong`, но с индексами слов `w1` в каждом
+    /// стихе — для сверки выдачи и для разметки, которую строит
+    /// вызывающий. Семантика (включая фолбэки) одна и та же: `search_strong`
+    /// — тонкая обёртка над этим методом.
+    pub fn search_strong_words(
+        &self,
+        code: &str,
+        limit: usize,
+        layer: Option<&Module>,
+        module: &Module,
+    ) -> Result<Vec<StrongHit>, ModuleError> {
         let keys = strong_keys(code);
         if keys.is_empty() {
             return Ok(vec![]);
@@ -573,7 +630,7 @@ impl<'m> SearchIndex<'m> {
         limit: usize,
         layer: Option<&Module>,
         module: &Module,
-    ) -> Result<Vec<Hit>, ModuleError> {
+    ) -> Result<Vec<StrongHit>, ModuleError> {
         let conn = module.conn();
 
         // Координаты стихов уже идут из запросов в каноническом порядке;
@@ -596,11 +653,7 @@ impl<'m> SearchIndex<'m> {
                     bid2code.insert(bid, code);
                 }
             }
-            let mut st = lm.conn().prepare(
-                "SELECT book_id, chapter, verse, word, strong FROM links
-                 WHERE strong != ''
-                 ORDER BY book_id, chapter, verse, word",
-            )?;
+            let mut st = lm.conn().prepare(STRONG_LAYER_SQL)?;
             let rows = st.query_map([], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
@@ -806,7 +859,8 @@ impl<'m> SearchIndex<'m> {
                 .optional()?
                 .unwrap_or_default();
             let norm = for_search(&collapse_spaces(&text));
-            let snippet = match word_marks.get(&(book.clone(), ch, v)) {
+            let marks = word_marks.get(&(book.clone(), ch, v));
+            let snippet = match marks {
                 Some(idxs) => {
                     let ws = studybible_core::text::words(&norm);
                     let mut s = String::with_capacity(norm.len() + 8);
@@ -826,10 +880,17 @@ impl<'m> SearchIndex<'m> {
                 }
                 None => norm,
             };
-            hits.push(Hit {
+            // Индексы слов — те же, что помечены в сниппете, но
+            // отсортированные и без повторов: сверка выдачи должна
+            // зависеть от множества слов, а не от порядка вставки.
+            let mut words = marks.cloned().unwrap_or_default();
+            words.sort_unstable();
+            words.dedup();
+            hits.push(StrongHit {
                 book: BookCode::new(&book).unwrap_or_else(|| BookCode::new("XXX").expect("код")),
                 chapter: ch,
                 verse: v,
+                words,
                 snippet,
             });
         }
@@ -881,6 +942,13 @@ fn table_filled(conn: &Connection, name: &str) -> bool {
             .unwrap_or(0)
             != 0
 }
+
+/// Выдача слоя по номеру Стронга: один и тот же текст используется
+/// чтением и `EXPLAIN QUERY PLAN` (квитанции, тесты), поэтому живёт
+/// константой, а не строкой внутри запроса.
+pub const STRONG_LAYER_SQL: &str = "SELECT book_id, chapter, verse, word, strong FROM links
+                 WHERE strong != ''
+                 ORDER BY book_id, chapter, verse, word";
 
 /// Номер Стронга как ключ сравнения `(H|G, число, суффикс)`: добивка
 /// нулями и регистр не влияют (`H29` ≡ `H0029`, `h29g` ≡ `H0029G`).

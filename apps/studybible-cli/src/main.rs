@@ -3,10 +3,12 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 mod speech;
 
 use rusqlite::params;
+use sha2::{Digest, Sha256};
 use speech::TtsSpeech;
 use studybible_convert::{biblequote, mybible, osis, tsv, usfm, zefania};
 use studybible_core::speech::Speech;
@@ -1285,6 +1287,9 @@ fn read(args: &[String]) -> Result<(), String> {
 }
 
 fn search(args: &[String]) -> Result<(), String> {
+    if let Some(code) = flag(args, "--strong") {
+        return search_strong(args, &code);
+    }
     let pos = positional(args);
     let file = PathBuf::from(pos.first().ok_or("нужен файл модуля")?);
     let query = pos.get(1..).unwrap_or(&[]).join(" ");
@@ -1311,6 +1316,142 @@ fn search(args: &[String]) -> Result<(), String> {
         println!("{name} {}:{}  {text}", hit.chapter, hit.verse);
     }
     Ok(())
+}
+
+/// `search --strong <код> [--layer <файл>] [--limit N] [--json] [--plan] <модуль>`:
+/// обратный поиск по номеру Стронга без кэша `.idx` (`SearchIndex::without_cache`)
+/// и с дайджестом выдачи — доказательная база для сверки реализаций
+/// (квитанция A2: старый бинарник vs новый) и для замеров.
+///
+/// `--json` печатает одну строку JSON: код, путь фолбэка, число стихов,
+/// дайджест, миллисекунды и сами стихи с индексами слов. `--plan`
+/// печатает `EXPLAIN QUERY PLAN` для `STRONG_LAYER_SQL` — проверка того,
+/// что запрос идёт по индексу, а не сканом.
+fn search_strong(args: &[String], code: &str) -> Result<(), String> {
+    // Булевы флаги (`--json`, `--plan`) не съедают значение, а
+    // `positional` считает любой `--флаг` флагом со значением — поэтому
+    // разбор позиционных идёт по списку без них.
+    let bare: Vec<String> = args
+        .iter()
+        .filter(|a| *a != "--json" && *a != "--plan")
+        .cloned()
+        .collect();
+    let file = module_arg(&bare)?;
+    let layer_file = flag(args, "--layer").map(PathBuf::from);
+    let limit: usize = flag(args, "--limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(usize::MAX);
+    let as_json = args.iter().any(|a| a == "--json");
+    let as_plan = args.iter().any(|a| a == "--plan");
+
+    let opened = open_any(&file)?;
+    let m = &opened.module;
+    let layer_opened = match &layer_file {
+        Some(p) => Some(open_any(p)?),
+        None => None,
+    };
+    let layer = layer_opened.as_ref().map(|o| &o.module);
+
+    if as_plan {
+        let target = layer.unwrap_or(m);
+        let plan = explain(target.conn(), studybible_store::STRONG_LAYER_SQL)?;
+        println!("{}", target.meta().id);
+        for line in plan {
+            println!("  {line}");
+        }
+        return Ok(());
+    }
+
+    let idx = SearchIndex::without_cache(m);
+    let started = Instant::now();
+    let hits = idx
+        .search_strong_words(code, limit, layer, m)
+        .map_err(|e| e.to_string())?;
+    let ms = started.elapsed().as_millis();
+
+    // Дайджест выдачи: канонические строки «КОД глава:стих слова» в
+    // порядке выдачи. Код книги, а не локализованное название — иначе
+    // дайджест зависел бы от языкового профиля модуля. Порядок слов
+    // нормализован (по возрастанию) — он не часть контракта выдачи,
+    // в отличие от состава слов.
+    let prof = profile(m.meta());
+    let catalog = BookCatalog::builtin();
+    let mut hasher = Sha256::new();
+    for h in &hits {
+        hasher.update(
+            format!(
+                "{} {}:{} {}\n",
+                h.book,
+                h.chapter,
+                h.verse,
+                h.words
+                    .iter()
+                    .map(|w| w.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+            .as_bytes(),
+        );
+    }
+    let digest = format!("{:x}", hasher.finalize());
+
+    if as_json {
+        let items: Vec<serde_json::Value> = hits
+            .iter()
+            .map(|h| {
+                serde_json::json!({
+                    "book": h.book.to_string(),
+                    "name": catalog
+                        .by_code(h.book)
+                        .map(|b| b.abbr(prof).to_string())
+                        .unwrap_or_else(|| h.book.to_string()),
+                    "chapter": h.chapter,
+                    "verse": h.verse,
+                    "words": h.words,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "module": m.meta().id,
+                "layer": layer.map(|l| l.meta().id.clone()).unwrap_or_default(),
+                "code": code,
+                "verses": hits.len(),
+                "digest": digest,
+                "ms": ms,
+                "hits": items,
+            })
+        );
+        return Ok(());
+    }
+
+    println!(
+        "{} → {} стихов за {} мс, дайджест {}",
+        code,
+        hits.len(),
+        ms,
+        &digest[..16.min(digest.len())]
+    );
+    for h in hits.iter().take(20) {
+        let name = catalog
+            .by_code(h.book)
+            .map(|b| b.abbr(prof).to_string())
+            .unwrap_or_else(|| h.book.to_string());
+        println!("  {name} {}:{}  слова {:?}", h.chapter, h.verse, h.words);
+    }
+    Ok(())
+}
+
+/// Строки `EXPLAIN QUERY PLAN` для запроса — проверка использования индекса.
+fn explain(conn: &rusqlite::Connection, sql: &str) -> Result<Vec<String>, String> {
+    let mut st = conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map([], |r| r.get::<_, String>(3))
+        .map_err(|e| e.to_string())?;
+    Ok(rows.flatten().collect())
 }
 
 fn user_db(args: &[String]) -> Result<UserData, String> {

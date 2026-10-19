@@ -16,7 +16,7 @@ pub use module::{
     Alignment, Link, Mark, Meta, Module, ModuleError, ModuleWriter, Reading, Token, Variant,
     XrefTarget,
 };
-pub use search::{Hit, SearchIndex};
+pub use search::{Hit, STRONG_LAYER_SQL, SearchIndex, StrongHit};
 pub use userdata::{
     Anchor, Bind, Entry, ImportStats, Kind, RelinkStats, UserData, UserError, canon_range,
 };
