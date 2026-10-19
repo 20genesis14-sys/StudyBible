@@ -2130,6 +2130,17 @@ phone; the "All occurrences" button made that a primary user action.
   239–277 → 1–45 ms; `ru_rob-strongs` 181–207 → 1–27 ms;
   `ru_rlob-strongs` 61–65 → 0–5 ms (an absent number still costs a
   scan — that is the fallback, by design).
+- **`engbsb-strongs` rebound to BSB-2025** (A7b, 2026-10-19): the layer
+  on disk was still bound to the pre-2022 text (`target_hash`
+  `da0c26ad…` against the module's `b727d032…`), so no repack could make
+  it apply. The rebind had in fact been run on 2026-10-15
+  (`tools/strongs/layers/rebind_bsb2025.py`, receipt
+  `receipt-rebind-bsb2025.json`: 661 899 links kept, 61 566 realigned,
+  4 569 dropped over 2 364 changed verses), but its output was never
+  installed. Installed now: 723 465 links, `target_hash` matches
+  `engbsb`, `module check` clean, 18/18 scan-vs-index comparisons
+  identical. The script moved into the repository (it used to live only
+  in the data directory) with the installation step documented.
 - **Device check (Android, arm64, 2026-10-19)**: «All occurrences» works
   on the **old** layer files already on the phone — those have neither the
   index nor `links_extra`, so the verified path was the scan fallback

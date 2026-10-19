@@ -971,15 +971,19 @@ fn reindex(args: &[String]) -> Result<(), String> {
     // Проверка до подмены: читатель должен открыть новый файл.
     let check = open_any(&tmp_sbz).map(|o| o.module.meta().clone());
 
-    let backup = if want_backup {
-        let b = file.with_extension(format!(
+    // Бэкап делается у файла, который будет **заменён** (`out`), а не у
+    // входного: при `--out` это разные файлы, и без этого целевой
+    // затирался бы без копии. Когда `out` совпадает с входом, поведение
+    // прежнее.
+    let backup = if want_backup && out.exists() {
+        let b = out.with_extension(format!(
             "bak-{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(0)
         ));
-        std::fs::copy(&file, &b).map_err(|e| format!("{}: {e}", b.display()))?;
+        std::fs::copy(&out, &b).map_err(|e| format!("{}: {e}", b.display()))?;
         Some(b)
     } else {
         None
