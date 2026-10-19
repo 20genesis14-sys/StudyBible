@@ -295,6 +295,50 @@ fn occurrences_from_idx(
     Ok(out)
 }
 
+/// Стих открытого перевода для eng-координат: конверсия версификации
+/// eng → модуль, текст; None — стиха в переводе нет.
+pub(crate) fn translated_verse(
+    tm: &Module,
+    target_vrs: &str,
+    bcode: BookCode,
+    ch: i64,
+    vs: i64,
+) -> Option<(i64, i64, String)> {
+    let eng = Versification::builtin("eng")?;
+    let key = VerseKey::new(bcode, u16::try_from(ch).ok()?, u16::try_from(vs).ok()?);
+    let keys = if target_vrs == "eng" {
+        vec![key]
+    } else {
+        eng.convert(Versification::builtin(target_vrs)?, key)
+    };
+    let bid = studybible_core::BookCatalog::builtin()
+        .by_code(bcode)
+        .and_then(|b| b.order_list)?;
+    for k in keys {
+        let text: Option<String> = tm
+            .conn()
+            .query_row(
+                "SELECT text FROM verses WHERE book_id=? AND chapter=? AND verse=?",
+                [
+                    i64::from(
+                        studybible_core::BookCatalog::builtin()
+                            .by_code(k.book)
+                            .and_then(|b| b.order_list)
+                            .unwrap_or(bid),
+                    ),
+                    i64::from(k.chapter),
+                    i64::from(k.verse),
+                ],
+                |r| r.get::<_, String>(0),
+            )
+            .ok();
+        if let Some(text) = text {
+            return Some((i64::from(k.chapter), i64::from(k.verse), text));
+        }
+    }
+    None
+}
+
 fn open_idx(module_path: &Path) -> Option<std::sync::Arc<std::sync::Mutex<Module>>> {
     let ip = find_aux_module(module_path, IDX_SUBDIR, IDX_NAME)?;
     let m = open_cached(&ip).ok()?;

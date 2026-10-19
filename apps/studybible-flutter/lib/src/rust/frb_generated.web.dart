@@ -8,6 +8,7 @@
 
 import 'api/module.dart';
 import 'api/orig_idx.dart';
+import 'api/semantic.dart';
 import 'api/userdata.dart';
 import 'api/voice.dart';
 

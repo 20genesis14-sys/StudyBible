@@ -5,6 +5,7 @@
 
 pub mod module;
 pub mod orig_idx;
+pub mod semantic;
 pub mod userdata;
 pub mod voice;
 

@@ -391,7 +391,7 @@ void main() {
     // orig_token: морфемы wid'а — Быт 1:1 слово 3 ('Бог').
     final toks = await bridgeOrigToken(idxPath, 'Gen.1.1#03');
     expect(toks, isNotNull);
-    final tokList = jsonDecode(toks!) as List<dynamic>;
+    final tokList = jsonDecode(toks) as List<dynamic>;
     expect(tokList, isNotEmpty);
     final t0 = tokList.first as Map<String, dynamic>;
     expect(t0['strong'], 'H0430G');

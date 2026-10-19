@@ -5,6 +5,7 @@
 
 import 'api/module.dart';
 import 'api/orig_idx.dart';
+import 'api/semantic.dart';
 import 'api/userdata.dart';
 import 'api/voice.dart';
 
@@ -72,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 813333713;
+  int get rustContentHash => -1959491648;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -278,6 +279,12 @@ abstract class RustLibApi extends BaseApi {
     required String book,
     required PlatformInt64 chapter,
     required PlatformInt64 verse,
+  });
+
+  Future<List<SearchHitInfo>> crateApiSemanticSemanticSearch({
+    required String modulePath,
+    required String query,
+    required PlatformInt64 limit,
   });
 
   Future<String?> crateApiUserdataSettingsLoad({required String path});
@@ -1574,6 +1581,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<SearchHitInfo>> crateApiSemanticSemanticSearch({
+    required String modulePath,
+    required String query,
+    required PlatformInt64 limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(modulePath, serializer);
+          sse_encode_String(query, serializer);
+          sse_encode_i_64(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_search_hit_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSemanticSemanticSearchConstMeta,
+        argValues: [modulePath, query, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSemanticSemanticSearchConstMeta =>
+      const TaskConstMeta(
+        debugName: "semantic_search",
+        argNames: ["modulePath", "query", "limit"],
+      );
+
+  @override
   Future<String?> crateApiUserdataSettingsLoad({required String path}) {
     return handler.executeNormal(
       NormalTask(
@@ -1583,7 +1627,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1615,7 +1659,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1646,7 +1690,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1674,7 +1718,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 41,
             port: port_,
           );
         },

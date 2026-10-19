@@ -24,6 +24,7 @@ import 'refs.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/rust/api/module.dart' as api_module;
 import 'src/rust/api/orig_idx.dart' as api_orig_idx;
+import 'src/rust/api/semantic.dart' as api_semantic;
 import 'src/rust/api/userdata.dart' as api_userdata;
 import 'src/rust/api/voice.dart' as api_voice;
 
@@ -777,6 +778,33 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
       field: field,
       value: value,
       offset: offset,
+      limit: limit,
+    ),
+  );
+  return [
+    for (final h in hits ?? const <api_module.SearchHitInfo>[])
+      SearchHit(
+        book: h.book,
+        chapter: h.chapter.toInt(),
+        verse: h.verse.toInt(),
+        snippet: h.snippet,
+      ),
+  ];
+}
+
+/// Семантический поиск «стихи о X» — модуль semantic-vec (ADR 0032):
+/// словарь запроса → постинги A + соседи C + FTS → реранк D → топ-K.
+/// Без модуля — пустой ответ; ни модели, ни сети на базовом пути.
+Future<List<SearchHit>> bridgeSemanticSearch(
+  String modulePath,
+  String query, {
+  int limit = 20,
+}) async {
+  final hits = await _guard(
+    'semanticSearch',
+    () => api_semantic.semanticSearch(
+      modulePath: modulePath,
+      query: query,
       limit: limit,
     ),
   );

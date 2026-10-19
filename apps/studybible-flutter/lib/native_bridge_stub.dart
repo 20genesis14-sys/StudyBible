@@ -222,3 +222,10 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
   int offset = 0,
   int limit = 50,
 }) async => const [];
+
+/// Семантический поиск semantic-vec в заглушке недоступен.
+Future<List<SearchHit>> bridgeSemanticSearch(
+  String modulePath,
+  String query, {
+  int limit = 20,
+}) async => const [];

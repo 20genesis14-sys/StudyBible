@@ -1,0 +1,401 @@
+//! Рантайм семантического поиска `semantic-vec` (ADR 0032, состав
+//! A+C+D+SIF): нормализация запроса → словарь (фразы, слова точное +
+//! префиксное, шаблоны вопросов со слотом) → кандидаты: постинг-листы
+//! A терминов + постинги соседей C + лексическая база FTS по исходному
+//! запросу → реранк D (SIF-взвешенное среднее int8-векторов терминов,
+//! косинус к векторам стихов) → топ-K. Чистый SQL + арифметика: ни
+//! модели, ни сети на базовом пути.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use anyhow::Result;
+use studybible_core::normalize::for_search;
+use studybible_core::{BookCatalog, BookCode};
+use studybible_store::{Module, SearchIndex};
+
+use super::module::{SearchHitInfo, find_aux_module, lock_module, open_cached};
+use super::orig_idx::translated_verse;
+
+const IDX_NAME: &str = "semantic-vec";
+const IDX_SUBDIR: &str = "semantic";
+const MAX_TERMS: usize = 12;
+const MAX_CANDIDATES: usize = 400;
+const NEIGHBORS_PER_TERM: usize = 12;
+
+/// Нормализованный ключ термина (верх `for_search`: NFD, регистр,
+/// `ё`→`е`; пунктуация в пробел, схлопывание) — как norm() в сборщике.
+fn norm(s: &str) -> String {
+    let s = for_search(s);
+    let mut out = String::with_capacity(s.len());
+    let mut sp = true;
+    for c in s.chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+            sp = false;
+        } else if !sp {
+            out.push(' ');
+            sp = true;
+        }
+    }
+    out.trim().to_string()
+}
+
+/// int8-вектор с per-vector scale (scale f32le + int8[dim]) → f32.
+fn dequant(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
+    if blob.len() < 4 + dim {
+        return None;
+    }
+    let scale = f32::from_le_bytes(blob[..4].try_into().ok()?) / 127.0;
+    Some(
+        blob[4..4 + dim]
+            .iter()
+            .map(|&b| (b as i8) as f32 * scale)
+            .collect(),
+    )
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    // оба вектора L2-нормированы до квантования: косинус ≈ скалярное
+    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+}
+
+/// Занести термин с его SIF-весом (1..256; нет в sif_w — вес по умолчанию).
+fn add_term(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64) -> Result<()> {
+    if seen.contains_key(&vid) || seen.len() >= MAX_TERMS {
+        return Ok(());
+    }
+    let w: Option<i64> = m
+        .conn()
+        .query_row("SELECT w FROM sif_w WHERE term_vid=?1", [vid], |r| r.get(0))
+        .ok();
+    seen.insert(vid, w.unwrap_or(200) as f32 + 1.0);
+    Ok(())
+}
+
+struct Matches {
+    /// (vid, вес SIF 1..256)
+    terms: Vec<(i64, f32)>,
+    /// vid vec_tmpl
+    tmpl: Vec<i64>,
+}
+
+/// Совпадения запроса со словарём: целая фраза, слова (точное, при
+/// промахе — префикс для мягкой деградации опечаток), шаблон
+/// «префикс{X}суффикс» со слотом в словаре.
+fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
+    let conn = m.conn();
+    let mut seen: HashMap<i64, f32> = HashMap::new();
+    let mut st_phrase = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
+    let mut st_exact = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
+    let mut st_pref = conn.prepare("SELECT vid FROM term_norm WHERE norm LIKE ?1 LIMIT 2")?;
+    // целая фраза (многословные термины/фразы)
+    let rows = st_phrase.query_map([nq], |r| r.get::<_, i64>(0))?;
+    for v in rows {
+        add_term(&mut seen, m, v?)?;
+    }
+    // слова
+    for tok in nq.split_whitespace() {
+        if tok.chars().count() < 3 || seen.len() >= MAX_TERMS {
+            continue;
+        }
+        let mut hit = false;
+        let rows = st_exact.query_map([tok], |r| r.get::<_, i64>(0))?;
+        for v in rows {
+            hit = true;
+            add_term(&mut seen, m, v?)?;
+        }
+        if hit {
+            continue;
+        }
+        let rows = st_pref.query_map([format!("{tok}%")], |r| r.get::<_, i64>(0))?;
+        for v in rows {
+            add_term(&mut seen, m, v?)?;
+        }
+    }
+    // шаблоны: префикс/суффикс + слот
+    let mut tm = Vec::new();
+    let mut st_tmpl = conn.prepare("SELECT vid, prefix, suffix FROM tmpl_match")?;
+    let rows = st_tmpl.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (vid, prefix, suffix) = row?;
+        if !prefix.is_empty() && !nq.starts_with(&prefix) {
+            continue;
+        }
+        if !suffix.is_empty() && !nq.ends_with(&suffix) {
+            continue;
+        }
+        let slot = nq
+            .strip_prefix(&prefix)
+            .unwrap_or("")
+            .strip_suffix(&suffix)
+            .unwrap_or("")
+            .trim();
+        if !slot.is_empty()
+            && let Ok(v) = st_exact.query_row([slot], |r| r.get::<_, i64>(0))
+        {
+            add_term(&mut seen, m, v)?;
+        }
+        tm.push(vid);
+    }
+    Ok(Matches {
+        terms: seen.into_iter().collect(),
+        tmpl: tm,
+    })
+}
+
+/// Вектор запроса: SIF-взвешенное среднее векторов терминов, шаблонный
+/// вектор — с весом по умолчанию.
+fn query_vector(m: &Module, dim: usize, matches: &Matches) -> Option<Vec<f32>> {
+    let conn = m.conn();
+    let mut acc = vec![0.0f32; dim];
+    let mut total = 0.0f32;
+    let mut st = conn
+        .prepare("SELECT blob FROM vec_term WHERE vid=?1")
+        .ok()?;
+    for (vid, w) in &matches.terms {
+        let blob: Option<Vec<u8>> = st.query_row([vid], |r| r.get(0)).ok();
+        let Some(v) = blob.and_then(|b| dequant(&b, dim)) else {
+            continue;
+        };
+        for (a, x) in acc.iter_mut().zip(v.iter()) {
+            *a += w * x;
+        }
+        total += w;
+    }
+    let mut stt = conn
+        .prepare("SELECT blob FROM vec_tmpl WHERE vid=?1")
+        .ok()?;
+    for vid in &matches.tmpl {
+        let blob: Option<Vec<u8>> = stt.query_row([vid], |r| r.get(0)).ok();
+        let Some(v) = blob.and_then(|b| dequant(&b, dim)) else {
+            continue;
+        };
+        for (a, x) in acc.iter_mut().zip(v.iter()) {
+            *a += 150.0 * x; // вес шаблона по умолчанию
+        }
+        total += 150.0;
+    }
+    if total <= 0.0 {
+        return None;
+    }
+    for a in &mut acc {
+        *a /= total;
+    }
+    Some(acc)
+}
+
+/// Кандидаты: постинги терминов A + постинги соседей C + лексическая
+/// база FTS по исходному запросу (координаты перевода → eng-verse_no).
+fn candidates(
+    idx: &Module,
+    tm: Option<&Module>,
+    matches: &Matches,
+    query: &str,
+    vno_of_eng: &HashMap<(i64, i64, i64), i64>,
+) -> Result<Vec<i64>> {
+    let conn = idx.conn();
+    let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
+    let mut score: HashMap<i64, f32> = HashMap::new();
+    // соседи C (топ по весу; сами термины уже в наборе — не дублируем)
+    let mut st_nb = conn
+        .prepare("SELECT nb_vid, w FROM expand_sem WHERE term_vid=?1 ORDER BY w DESC LIMIT ?2")?;
+    let mut neighbors: Vec<(i64, f32)> = Vec::new();
+    let own: HashSet<i64> = vids.iter().copied().collect();
+    for (vid, sif) in &matches.terms {
+        let nb_lim = NEIGHBORS_PER_TERM as i64;
+        let rows = st_nb.query_map([*vid, nb_lim], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as f32))
+        })?;
+        for v in rows {
+            let (nv, w) = v?;
+            if !own.contains(&nv) {
+                neighbors.push((nv, w * sif / 255.0));
+            }
+        }
+    }
+    // постинги терминов и соседей (точечные индексные запросы)
+    let mut st_post = conn.prepare("SELECT verse_no, w FROM post_sem WHERE term_vid=?1")?;
+    for (vid, sif) in matches
+        .terms
+        .iter()
+        .map(|(v, w)| (*v, *w))
+        .chain(neighbors.iter().copied())
+    {
+        let rows = st_post.query_map([vid], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as f32))
+        })?;
+        for v in rows {
+            let (vno, w) = v?;
+            *score.entry(vno).or_insert(0.0) += w * sif / 255.0;
+        }
+    }
+    // лексическая база FTS: OOV и точные формы (координаты перевода
+    // конвертируются в eng-verse_no через off_verse-карту)
+    if let Some(t) = tm {
+        let sidx = SearchIndex::without_cache(t);
+        if let Ok(hits) = sidx.search(query, 200) {
+            let target = t.meta().versification.clone();
+            if let (Some(from), Some(eng)) = (
+                studybible_core::Versification::builtin(&target),
+                studybible_core::Versification::builtin("eng"),
+            ) {
+                let cat = BookCatalog::builtin();
+                for h in &hits {
+                    let Some(code) = BookCode::new(&h.book.to_string()) else {
+                        continue;
+                    };
+                    let key = studybible_core::VerseKey::new(code, h.chapter, h.verse);
+                    // перевод → org → eng
+                    let mut vno = None;
+                    for org in from.to_org(key) {
+                        for k in eng.from_org(org) {
+                            let b2 = cat.by_code(k.book).and_then(|b| b.order_list);
+                            if let Some(b2) = b2
+                                && let Some(v) = vno_of_eng.get(&(
+                                    i64::from(b2),
+                                    i64::from(k.chapter),
+                                    i64::from(k.verse),
+                                ))
+                            {
+                                vno = Some(*v);
+                                break;
+                            }
+                        }
+                        if vno.is_some() {
+                            break;
+                        }
+                    }
+                    if let Some(vno) = vno {
+                        // лексический кандидат — слабее семантических
+                        *score.entry(vno).or_insert(0.0) += 40.0;
+                    }
+                }
+            }
+        }
+    }
+    let mut ranked: Vec<(i64, f32)> = score.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    ranked.truncate(MAX_CANDIDATES);
+    Ok(ranked.into_iter().map(|(v, _)| v).collect())
+}
+
+/// Семантический поиск «стихи о X»: топ-K под открытый перевод.
+/// Модуль semantic-vec не найден — пустой ответ (функция самодостаточна).
+pub async fn semantic_search(
+    module_path: String,
+    query: String,
+    limit: i64,
+) -> Result<Vec<SearchHitInfo>> {
+    let mp = Path::new(&module_path);
+    let lim = usize::try_from(limit.clamp(1, 500)).unwrap_or(50);
+    let Some(arc) = (|| {
+        let p = find_aux_module(mp, IDX_SUBDIR, IDX_NAME)?;
+        let m = open_cached(&p).ok()?;
+        if lock_module(&m).is_err() {
+            return None;
+        }
+        Some(m)
+    })() else {
+        return Ok(vec![]);
+    };
+    let idx = lock_module(&arc)?;
+    let t_arc = open_cached(mp).ok();
+    let tm = t_arc.as_ref().and_then(|t| lock_module(t).ok());
+    let nq = norm(&query);
+    if nq.is_empty() {
+        return Ok(vec![]);
+    }
+    let dim: usize = idx
+        .conn()
+        .query_row("SELECT value FROM meta WHERE key='semantic_dim'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(256);
+    let matches = match_terms(&idx, &nq)?;
+    let Some(qv) = query_vector(&idx, dim, &matches) else {
+        return Ok(vec![]);
+    };
+    // off_verse → карта eng-координат в verse_no (31 тыс. коротких строк)
+    let mut vno_of_eng: HashMap<(i64, i64, i64), i64> = HashMap::with_capacity(32_000);
+    let mut st_off = idx
+        .conn()
+        .prepare("SELECT verse_no, book_id, chapter, verse FROM off_verse")?;
+    let rows = st_off.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+        ))
+    })?;
+    for v in rows {
+        let (vno, bid, ch, vs) = v?;
+        vno_of_eng.insert((bid, ch, vs), vno);
+    }
+    let cands = candidates(&idx, tm.as_deref(), &matches, &query, &vno_of_eng)?;
+    // реранк D: косинус запроса к векторам стихов
+    let conn = idx.conn();
+    let mut st =
+        conn.prepare("SELECT book_id, chapter, verse, blob FROM vec_verse WHERE vid=?1")?;
+    let mut scored: Vec<(f32, i64, i64, i64)> = Vec::with_capacity(cands.len());
+    for vno in cands {
+        let row: Option<(i64, i64, i64, Vec<u8>)> = st
+            .query_row([vno], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Vec<u8>>(3)?,
+                ))
+            })
+            .ok();
+        let Some((bid, ch, vs, blob)) = row else {
+            continue;
+        };
+        let Some(v) = dequant(&blob, dim) else {
+            continue;
+        };
+        scored.push((cosine(&qv, &v), bid, ch, vs));
+    }
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // координаты перевода + сниппеты
+    let codes: HashMap<i64, String> = conn
+        .prepare("SELECT book_id, code FROM books")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+        .into_iter()
+        .collect();
+    let target_vrs = tm
+        .as_ref()
+        .map(|t| t.meta().versification.clone())
+        .unwrap_or_else(|| "eng".to_string());
+    let mut out = Vec::with_capacity(lim);
+    for (_score, bid, ch, vs) in scored.into_iter().take(lim) {
+        let code = codes.get(&bid).cloned().unwrap_or_default();
+        let (tch, tvs, snippet) = match BookCode::new(&code) {
+            Some(bc) => match tm.as_deref() {
+                Some(t) => {
+                    translated_verse(t, &target_vrs, bc, ch, vs).unwrap_or((ch, vs, String::new()))
+                }
+                None => (ch, vs, String::new()),
+            },
+            None => (ch, vs, String::new()),
+        };
+        out.push(SearchHitInfo {
+            book: code,
+            chapter: tch,
+            verse: tvs,
+            snippet,
+        });
+    }
+    Ok(out)
+}

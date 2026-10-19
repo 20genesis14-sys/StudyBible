@@ -1378,6 +1378,14 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
   );
 }
 
+/// Семантический поиск на web: модуль semantic-vec не поднимается
+/// в OPFS — пусто (ADR 0032: web-поставку семантики решают отдельно).
+Future<List<SearchHit>> bridgeSemanticSearch(
+  String modulePath,
+  String query, {
+  int limit = 20,
+}) async => const [];
+
 /// Один проход сканирования разметки модуля по ключам Стронга.
 List<SearchHit> _strongScan(CommonDatabase db, Set<String> keys, int limit) {
   final coords = <({String book, int chapter, int verse})>[];
