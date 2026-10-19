@@ -855,6 +855,21 @@ Jer 32:17→Act 4:24, Gen 17:19→Mat 1:2 `valid`; Ezk 43:2→Rev 19:1
 `kg_hint`-first, inline only via `valid`; anchor sampling is the
 recipe if the queue ever resumes.
 
+D — LXX equivalents in the lexicon (2026-10-19):
+`build_lxx_lex.py` injects an additive table `lex_lxx(base TEXT,
+g INTEGER, n INTEGER, src INTEGER)` into `strongs-step.sb` and
+`strongs-step-ru.sb` — "rendered in the LXX as" per H base code.
+src bitmask: 1 = cooc top-3 (dice≥0.12), 2 = CATSS n_direct=1,
+4 = CATSS-verified (n_direct≥2); 14,012 rows over 5,552 H bases,
+cap 15 per base; pure function-word G targets filtered
+(ὁ/καί/αὐτός/οὗτος/ἐκεῖνος/ὅς — cell-context, never a lexical
+equivalent). Reverse reads via index `lex_lxx_g`. Licensing
+(attribution appended to meta.attribution / sources): CATSS ©
+CCAT UPenn — CATSS user agreement, non-commercial only, raw data
+not redistributed; LXX-Rahlfs-1935 tagged text © eliranwong —
+CC BY-NC-SA 4.0. Reader UI for `lex_lxx` deferred — data shipped
+first, .sbz redeployed.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
