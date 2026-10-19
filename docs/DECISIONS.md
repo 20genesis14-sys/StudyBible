@@ -2287,3 +2287,31 @@ phone; the "All occurrences" button made that a primary user action.
   and the builder is deterministic (engbsb evidence), but this is
   unverified. The `.sbz` copies in `apps/studybible-flutter/` were not
   touched by that run.
+
+- **Erratum to the G9xxx entry above (2026-10-19, second check).** The
+  claim «no occurrence in the NT and none in the LXX» was wrong. Findings:
+  (1) TBESG states that G6100–G9979 are extra Greek numbers from the
+  Apostolic Bible Project, mainly for LXX words not found in the NT.
+  (2) Seven NT tokens in `step-orig` carry G9xxx codes (Acts 7:26
+  G9996, Rom 9:27 G9577, 1 Cor 10:11 G9992, 1 Cor 10:28 G9995, Titus 2:5
+  G9994, 1 Pet 3:8 G9402, Acts 24:9 G9315). The earlier figure 854 of 861
+  without occurrences was correct; the claim about the NT was not.
+  (3) `engbsb-strongs` links 12 G9xxx codes at confidence 10 (the same
+  NT verses). (4) 621 of 861 lemmas occur in the LXX text (CATSS
+  `lxx_morph`, matched by lemma with diacritics removed); 240 match
+  neither the NT nor the LXX and may come from other Greek texts
+  (not checked). The Rahlfs CSV uses classic Strong's numbers only, so its
+  zero count reflects its tagging, not the lexicon.
+  **Revised recommendation:** keep the G9xxx entries as normal dictionary
+  entries. Do not mark them «вне текста». Show the TBESG origin in the
+  card (extension for LXX-only and NT words).
+- **H4748 (Isaiah 3:24) — diagnosis.** The word is translated in every
+  checked translation (BSB «styled hair», KJV «well set hair», Synodal
+  «завитых волос»); it was not lost in translation. The Hebrew phrase
+  «מַעֲשֶׂה מִקְשֶׁה» (H4639G + H4748) corresponds to «завитых волос».
+  H4748 has no prior in any of the three Russian corpora
+  (`dstrong_modern_ru`, `dstrong_synodal_ru`, `dstrong_rusb_ru`), so the
+  aligner had no candidate; the Russian word «волос» was then assigned to
+  H7144 («baldness»), and «завитых» to H4639G («work»). Fix options: a
+  manual patch for this verse (H4748 on «завитых волос», H7144 on
+  «плешь» only), or adding the phrase to the corpus priors.
