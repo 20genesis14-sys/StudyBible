@@ -2130,6 +2130,13 @@ phone; the "All occurrences" button made that a primary user action.
   239–277 → 1–45 ms; `ru_rob-strongs` 181–207 → 1–27 ms;
   `ru_rlob-strongs` 61–65 → 0–5 ms (an absent number still costs a
   scan — that is the fallback, by design).
+- **Device check (Android, arm64, 2026-10-19)**: «All occurrences» works
+  on the **old** layer files already on the phone — those have neither the
+  index nor `links_extra`, so the verified path was the scan fallback
+  (A4 on a real device, not a fixture), and «Show more» appears (A3 on
+  the device). The reindexed layers were not copied to the phone yet, so
+  the speed-up is not active there; the layer binding is unchanged, so
+  copying them is enough — no re-import of translations.
 - **Data directory** (2026-10-19): three layers were packed with zlib
   instead of SBZ1 (`russyn-strongs`, `rusb-strongs`, `engbsb-strongs`) —
   the reader could not open them at all; `module reindex` repaired all
