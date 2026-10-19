@@ -2485,9 +2485,54 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
 - **Packed:** `strongs-step.sbz` sha256 `6df45bbd…`,
   `strongs-step-ru.sbz` `f94d7f17…` — identical copies in
   `D:\StudyBible-data\modules\` and `apps/studybible-flutter/web/modules/`.
-- **Still open:** the 12 `code_ambiguous` + 24 `lemma_conflict` +
-  1 `lemma_ambig` meanings need manual review (then promote via
-  `overrides.json`); `out_of_lexicon`=62 need new dStrong keys; RU prose
-  coverage is 512 LLM + ~5,093 door43-tw-ru keys of 22,743 — further
-  batches by decision; dStrong `G0300` gloss «Amos» should be «Amon»
-  (upstream `lex-map` fix, not this scope).
+- **Still open:** the 12 `code_ambiguous` + 26 `lemma_conflict` +
+  1 `lemma_ambig` + 2 `variant_ambig` meanings need manual review
+  (then promote via `overrides.json`); RU prose coverage is 512 LLM +
+  ~5,093 door43-tw-ru keys of 22,771 — further batches by decision.
+
+### Phase 5 — upstream errata + `out_of_lexicon` closure (2025-10-19, SureForge Standard)
+
+- **G0300 gloss «Amos»→«Amon».** The typo lives in the STEPBible source
+  file (`TBESG ... CC BY.txt`: lemma Ἀμών/Amōn, article text «Amon, King
+  of Judah», but short gloss «Amos»; classic G300=Amon, G301=Amos).
+  Fixed durably via `UPSTREAM_ERRATA` in `step02_tbesh.py`
+  (regeneration-safe, documented in a comment), then `lex.gloss`
+  patched in both `.sb`. Side effect: UBS Ἀμών («Amon or Ammon»,
+  Mt 1:10 apparatus) now passes the gloss guard and binds to G0300
+  via `lemma`. The «— Amos» tails in two `lex_def` rows stay: they are
+  the UBS gloss of the Ἀμώς spelling variant, not the key error. A
+  deeper audit of source name glosses remains open (edit-distance scan
+  produced ~1,256 mostly legitimate transliteration conventions — no
+  auto-fixes).
+- **`out_of_lexicon` 62 → 0** without crooked shortcuts, three ways:
+  1. `lemma2keys` now splits composite `lex.lemma` values on `[,;]`
+     («Ἰσκαριώτης, Ἰσκαριώθ» indexes both parts) — resolves
+     Βηθαβαρά→G0962-type misses; `lemma` bound 26→58 total.
+  2. New `variant` binding path: senses whose en def says
+     «alternative form of {L:X}» resolve the target lemma transitively
+     (target may itself be a variant record); bound only on exactly
+     one canonical key — `variant=26` (Σκαριότα→G2469, Βηθζαθά→G0964,
+     Ἰουνία/Ἰουλία→G2456, …), `binding_kind='variant'`, conf=4.
+     Ambiguous chains stay unbound (`variant_ambig=2`: Λευεί→4 Levis,
+     Σαλμάν→2 Salas).
+  3. **Minted project keys** (`mint_ubs_ext.py`): the residual 28
+     lexemes got new keys — `G9997`–`G10023`, `H9050` — marked
+     `source='ubs-ext'`, `flags='ubs-ext'`, conf=4 (explicitly NOT
+     classic Strong's numbers); lemma→key map persisted in
+     `ubs-ext-keys.json` (idempotent re-runs). Includes real lexemes
+     (μήγε «though not» ×8, εὐπερίσπαστος, ψίξ-adjacent τυρβάζομαι,
+     στρατοπέδαρχος, Heb. כְּעֶת «now») and variant forms without an
+     existing target (gloss «variant of X» where derivable).
+     `ubs_bind` writes their senses to `lex_def` — `all_keys` now
+     unions the live `lex` table, not only `lex-core`/`lex-map`.
+  - `unbound` 109 → 51: `code_ambiguous` 12, `lemma_conflict` 26,
+    `placeholder` 10, `lemma_ambig` 1, `variant_ambig` 2 — all in
+    `ubs-unbound.json` with candidates for manual review.
+- **Result:** `lex` = 22,771 keys (22,743 + 28 `ubs-ext`) in both
+  modules; `ubs-*` rows in `lex_def` = 27,833; orphan bindings = 0;
+  `synthesize_step_ru` covers 22,771/22,771; doctrine scan 24,385
+  rows / 0 flags; packed `strongs-step.sbz` `f04e409a…`,
+  `strongs-step-ru.sbz` `c271098c…` deployed to
+  `D:\StudyBible-data\modules\` and `release-1.0/web/modules/`.
+- **Pipeline order** (`build_lexicon_ru.py`): `ubs_bind` →
+  `mint_ubs_ext` → `ubs_bind` (second pass picks up the minted keys).
