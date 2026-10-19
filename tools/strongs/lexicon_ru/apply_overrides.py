@@ -32,6 +32,8 @@ def main() -> None:
             " VALUES(?,?,?,?,?,?,?,?)",
             (k, "ru", v["def"], "override", "CC BY-SA 4.0", 9, "override", "verified"),
         )
+        if "gloss" in v:
+            con.execute("UPDATE lex SET gloss=? WHERE key=? AND lang='ru'", (v["gloss"], k))
     con.commit()
     con.close()
     print(f"apply_overrides: коррекций={len(items)}")

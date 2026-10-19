@@ -2243,3 +2243,47 @@ phone; the "All occurrences" button made that a primary user action.
 - **Pending:** round 1 of the manual sample (`review-round1.md`, 3
   step-ru + 3 llm-en2ru). Rounds 2 and 3 follow after the round-1
   verdicts. Rehash, pack and deploy wait for the sample verdicts.
+
+## russyn Isaiah 3 numbering, G9xxx keys, gloss corrections (2026-10-19)
+
+- **russyn Isaiah 3 — verse numbering fixed.** Source
+  `sources/russyn/24-ISArussyn.usfm` lacked a `\v 20` marker before
+  «увясла и запястья»: verse 19 held both halves, and verses 20–25 were
+  numbered one lower, so chapter 3 had 25 verses against 26 in the
+  Synodal text and in the English modules. Fix: split verse 19 at
+  «опахала,», renumber the old 20–25 to 21–26
+  (`work/strongs/lexicon/fix_isa3_usfm.py`, backup in
+  `work/strongs/backup-2026-10-19/russyn/`). Module rebuilt with the
+  official builder (`russyn`: 31 249 verses); the russyn-strongs layer
+  was remapped (85 link rows; token equality checked for verse 19 =
+  5+12 words and verses 20–25 = 21–26) and rebound to the new
+  `target_hash`. Packed `russyn.sbz` and `russyn-strongs.sbz` are
+  redeployed; the app copy `apps/.../assets/modules/russyn.sbz` and the
+  web copy are updated.
+- **Known gap left open:** the layer has no link for Hebrew H4748
+  (`מִקְשֶׁה`, «well-set hair») in Isaiah 3:24, before or after the fix.
+  This is an alignment miss, not a numbering effect.
+- **G9xxx keys — analysis.** The 861 G9xxx keys come from TBESG
+  (STEPBible extension, CC BY 4.0): lexicon-only entries such as
+  G9430 «forty-five», G9000 «fire-bearer». They have no occurrence in the
+  Greek New Testament (`step-orig`, 0 of 861 coded tokens) and none in the
+  Greek LXX text (Rahlfs CSV, 0 codes), so they are neither an LXX
+  numbering nor an alignment to Hebrew numbers. Decision pending: keep
+  them as lexicon entries marked «вне текста» (recommended), or exclude
+  them from the module.
+- **Gloss corrections (11 keys → 10 corrected).** G9430–G9439 inherited
+  the Russian gloss «мера или бат» of G0943 («bath») through the
+  truncated base number. Corrected in `overrides.json` with `gloss`
+  (applied to `lex.gloss` and to the step-ru row); basis: the TBESG
+  English gloss of each key. G0943 keeps «мера или бат», which is
+  correct for it.
+- **Incident — unintended full rebuild.** A `studybible module build
+  --help` call ran a full build of all modules in `data/modules.json`
+  (it does not print help). Files rewritten: `.sb` and `.sbz` of
+  russyn, ru_rob, eng-kjv2006, engwebp, englsv, engbsb. Verified: the
+  engbsb content hash equals the reference `b727d032…` used by
+  `engbsb-bab`, so its content is unchanged. The other five were not
+  individually checked against prior hashes; their sources are unchanged
+  and the builder is deterministic (engbsb evidence), but this is
+  unverified. The `.sbz` copies in `apps/studybible-flutter/` were not
+  touched by that run.
