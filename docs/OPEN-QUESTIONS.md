@@ -75,3 +75,5 @@
 - UI languages: Russian and English.
 - Web — at the very end; for now only the foundation and a wasm32 compile check.
 - Minimum OS: Windows 10, macOS 12, Ubuntu 22.04, Android 8, iOS 15; memory — up to 150 MB. Windows 7/8 — no.
+
+| 59 | `semantic-vec` module — semantic search layer (composition agreed 2025-10-19 in DECISIONS: A term→[verses] + C expansion→FTS + D bag-of-terms rerank + SIF weights + phrase terms + question templates; ~25–30 MB, no on-device ML). Open: which offline encoder (multilingual-e5/bge-m3 — licence check needed), vocab size, phrase coverage; optional distilled query-encoder student later | Deferred — implementation on explicit command |
