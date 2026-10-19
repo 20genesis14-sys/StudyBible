@@ -23,6 +23,7 @@ import 'native_bridge.dart';
 import 'refs.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/rust/api/module.dart' as api_module;
+import 'src/rust/api/orig_idx.dart' as api_orig_idx;
 import 'src/rust/api/userdata.dart' as api_userdata;
 import 'src/rust/api/voice.dart' as api_voice;
 
@@ -732,6 +733,38 @@ Future<List<SearchHit>> bridgeModuleStrongSearch(
       modulePath: modulePath,
       cachePath: '',
       code: code,
+      offset: offset,
+      limit: limit,
+    ),
+  );
+  return [
+    for (final h in hits ?? const <api_module.SearchHitInfo>[])
+      SearchHit(
+        book: h.book,
+        chapter: h.chapter.toInt(),
+        verse: h.verse.toInt(),
+        snippet: h.snippet,
+      ),
+  ];
+}
+
+/// «Все вхождения» из карточки Стронга — тонкий индекс step-orig-idx
+/// (ADR 0032): постинг-листы оригинала вместо слоя перевода. Без
+/// индекс-модуля ядро само падает на прежний strong-поиск
+/// (слой `{id}-strongs` или собственная разметка перевода).
+Future<List<SearchHit>> bridgeOrigOccurrences(
+  String modulePath, {
+  String field = 'strong',
+  String value = '',
+  int offset = 0,
+  int limit = 50,
+}) async {
+  final hits = await _guard(
+    'origOccurrences',
+    () => api_orig_idx.origOccurrences(
+      modulePath: modulePath,
+      field: field,
+      value: value,
       offset: offset,
       limit: limit,
     ),

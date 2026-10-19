@@ -213,3 +213,12 @@ Future<List<SearchHit>> bridgeModuleStrongSearch(
   int offset = 0,
   int limit = 50,
 }) async => const [];
+
+/// Тонкий индекс step-orig-idx в заглушке недоступен.
+Future<List<SearchHit>> bridgeOrigOccurrences(
+  String modulePath, {
+  String field = 'strong',
+  String value = '',
+  int offset = 0,
+  int limit = 50,
+}) async => const [];

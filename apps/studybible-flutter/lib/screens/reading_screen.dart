@@ -1461,14 +1461,20 @@ class _ReadingScreenState extends State<ReadingScreen> {
         onBack: _stackBack,
         onOpenVerse: openVerse,
         // «Все вхождения» из карточки Стронга: на экран поиска —
-        // автоматический обратный поиск dStrong (18.10.2026).
-        onFindStrongVerses: (s) =>
-            _openScreen('search', {'module': pane._moduleId, 'q': s}),
+        // обратный поиск по тонкому индексу (ADR 0032; 18.10.2026).
+        onFindStrongVerses: (s) => _openScreen('search', {
+          'module': pane._moduleId,
+          'q': s,
+          'origField': 'strong',
+          'origValue': s,
+        }),
       ),
       'search' => SearchScreen(
         moduleId: loc.pane['module'] as String? ?? pane._moduleId,
         initialBook: loc.pane['book'] as String? ?? pane._code,
         initialQuery: loc.pane['q'] as String?,
+        initialOrigField: loc.pane['origField'] as String?,
+        initialOrigValue: loc.pane['origValue'] as String?,
         onBack: _stackBack,
         onOpenVerse: openVerse,
       ),

@@ -1359,6 +1359,25 @@ Future<List<SearchHit>> bridgeModuleStrongSearch(
   }
 }
 
+/// «Все вхождения» из карточки на web: тонкий индекс step-orig-idx
+/// (ADR 0032) не поднимается в OPFS — силь-поиск по собственной
+/// разметке модуля (только `field == "strong"`), как раньше.
+Future<List<SearchHit>> bridgeOrigOccurrences(
+  String modulePath, {
+  String field = 'strong',
+  String value = '',
+  int offset = 0,
+  int limit = 50,
+}) async {
+  if (field != 'strong' || value.isEmpty) return const [];
+  return bridgeModuleStrongSearch(
+    modulePath,
+    value,
+    offset: offset,
+    limit: limit,
+  );
+}
+
 /// Один проход сканирования разметки модуля по ключам Стронга.
 List<SearchHit> _strongScan(CommonDatabase db, Set<String> keys, int limit) {
   final coords = <({String book, int chapter, int verse})>[];

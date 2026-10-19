@@ -536,10 +536,15 @@ extension _ChapterRenderer on ReaderPaneController {
       attrs: attrs,
       modulePath: modulePathOf(_moduleId),
       // «Все вхождения»: шторка закрывается сама, читалка открывает
-      // экран поиска с кодом — там автоматический обратный поиск
-      // dStrong (DECISIONS 18.10.2026). Экран — хук `openScreen`.
-      onFindVerses: (code) =>
-          openScreen('search', {'module': _moduleId, 'q': code}),
+      // экран поиска с кодом — там обратный поиск по тонкому индексу
+      // step-orig-idx (ADR 0032; без индекса ядро падает на слой
+      // `{id}-strongs`, DECISIONS 18.10.2026). Экран — хук `openScreen`.
+      onFindVerses: (code) => openScreen('search', {
+        'module': _moduleId,
+        'q': code,
+        'origField': 'strong',
+        'origValue': code,
+      }),
     );
   }
 

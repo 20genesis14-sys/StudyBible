@@ -27,6 +27,8 @@ class SearchScreen extends StatefulWidget {
     this.moduleId,
     this.initialBook,
     this.initialQuery,
+    this.initialOrigField,
+    this.initialOrigValue,
     this.onBack,
     this.onOpenVerse,
   });
@@ -39,6 +41,12 @@ class SearchScreen extends StatefulWidget {
 
   /// Запрос из истории — подставляется в поле и сразу выполняется.
   final String? initialQuery;
+
+  /// «Все вхождения» из карточки Стронга (ADR 0032): значение
+  /// (`strong`/`morph`/`lemma`/`sns`/`eid`) для тонкого индекса
+  /// step-orig-idx вместо силь-поиска по слоям перевода.
+  final String? initialOrigField;
+  final String? initialOrigValue;
 
   /// Встроенный режим (экран-позиция рабочего места): «назад» и тап
   /// по результату идут через стек читалки, а не через Navigator.
@@ -71,6 +79,12 @@ class _SearchScreenState extends State<SearchScreen> {
   /// ещё: страница пришла полной — значит, возможно продолжение.
   int _strongOffset = 0;
   bool _strongMore = false;
+
+  /// Режим «все вхождения» из карточки (тонкий индекс, ADR 0032):
+  /// поле и значение idx_dict. Сбрасывается при правке запроса —
+  /// дальше экран живёт как обычный поиск.
+  String? _origField;
+  String? _origValue;
 
   /// Текущие результаты — выдача обратного поиска Стронга
   /// (показываются целиком, без общего лимита показа).
@@ -127,8 +141,10 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     final q = widget.initialQuery?.trim() ?? '';
-    if (q.isNotEmpty) {
-      _query.text = q;
+    _origField = widget.initialOrigField;
+    _origValue = widget.initialOrigValue;
+    if (q.isNotEmpty || _origValue != null) {
+      _query.text = q.isNotEmpty ? q : (_origValue ?? '');
       WidgetsBinding.instance.addPostFrameCallback((_) => _run());
     }
   }
@@ -187,11 +203,27 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       return;
     }
+    // «Все вхождения» из карточки живёт на тонком индексе, пока запрос
+    // совпадает с исходным значением; правка текста возвращает экран
+    // в обычный режим поиска.
+    if (_origValue != null && q != _origValue) {
+      _origField = null;
+      _origValue = null;
+    }
     // Номер Стронга — обратный поиск: все стихи с этим номером
-    // (слой `{id}-strongs` или собственная разметка модуля);
+    // (тонкий индекс step-orig-idx из карточки; омнибокс — слой
+    // `{id}-strongs` или собственная разметка модуля);
     // чип «В сносках» на него не влияет — в сносках Стронга нет.
     final strong = _directStrong;
-    final hits = strong != null
+    final origMode = _origValue != null;
+    final hits = origMode
+        ? await bridgeOrigOccurrences(
+            path,
+            field: _origField ?? 'strong',
+            value: _origValue!,
+            limit: _strongPage,
+          )
+        : strong != null
         ? await bridgeModuleStrongSearch(path, q, limit: _strongPage)
         : _notes
         ? await bridgeNotesSearch(path, q, limit: _fetchLimit)
@@ -200,9 +232,9 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() {
       _busy = false;
       _allHits = hits;
-      _strongResults = strong != null;
-      _strongOffset = strong != null ? hits.length : 0;
-      _strongMore = strong != null && hits.length == _strongPage;
+      _strongResults = origMode || strong != null;
+      _strongOffset = origMode || strong != null ? hits.length : 0;
+      _strongMore = (origMode || strong != null) && hits.length == _strongPage;
       _notice = _emptyNotice;
     });
   }
@@ -211,7 +243,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _loadMoreStrong() async {
     final path = modulePathOf(_moduleId);
     final strong = _directStrong;
-    if (path == null || strong == null || _busy) return;
+    final origMode = _origValue != null;
+    if (path == null || (!origMode && strong == null) || _busy) return;
     if (_strongOffset >= _strongFetchLimit) {
       setState(
         () => _notice = tr(
@@ -222,12 +255,20 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     setState(() => _busy = true);
-    final next = await bridgeModuleStrongSearch(
-      path,
-      _query.text.trim(),
-      offset: _strongOffset,
-      limit: _strongPage,
-    );
+    final next = origMode
+        ? await bridgeOrigOccurrences(
+            path,
+            field: _origField ?? 'strong',
+            value: _origValue!,
+            offset: _strongOffset,
+            limit: _strongPage,
+          )
+        : await bridgeModuleStrongSearch(
+            path,
+            _query.text.trim(),
+            offset: _strongOffset,
+            limit: _strongPage,
+          );
     if (!mounted) return;
     setState(() {
       _busy = false;

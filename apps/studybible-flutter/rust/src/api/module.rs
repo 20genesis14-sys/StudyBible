@@ -15,6 +15,8 @@ use studybible_core::text::{Block, BlockKind, Span};
 use studybible_core::{BookCode, VerseKey, Versification};
 use studybible_store::Module;
 
+use super::orig_idx::OrigToken;
+
 /// Модуль .sb, найденный в каталоге данных.
 pub struct ModuleInfo {
     /// `meta.id` модуля — ключ выбора в UI (`russyn`, `engwebp`…).
@@ -529,7 +531,7 @@ pub async fn module_doc(path: String) -> Result<String> {
 /// молча затенял рабочий `.sb` рядом — слой просто не применялся, без
 /// единого следа в журнале. Пропущенные кандидаты запоминаются и
 /// отдаются в «Диагностику» через `@layer_status:<id>`.
-fn find_strongs_layer(module_path: &Path, module_id: &str) -> Option<PathBuf> {
+pub(crate) fn find_strongs_layer(module_path: &Path, module_id: &str) -> Option<PathBuf> {
     let dir = module_path.parent()?;
     let mut candidates = Vec::new();
     for ext in ["sbz", "sb"] {
@@ -618,7 +620,7 @@ fn query_layer_status(module_id: &str) -> Result<Option<String>> {
 
 /// Слой `{id}-strongs` применим к модулю: совпали `target_id`,
 /// `target_hash` и `tokenizer` (w1) из meta слоя (ADR 0025).
-fn strongs_layer_fits(layer: &Module, m: &Module) -> bool {
+pub(crate) fn strongs_layer_fits(layer: &Module, m: &Module) -> bool {
     let x = &layer.meta().extra;
     x.get("target_id").map(String::as_str).unwrap_or("") == m.meta().id
         && x.get("tokenizer").map(String::as_str).unwrap_or("")
@@ -641,7 +643,7 @@ fn strongs_layer_mismatch(layer: &Module, m: &Module) -> bool {
 
 /// Найти вспомогательный модуль (`strongs-step` или `knowledge`) в `modules/`
 /// или `work/strongs/`.
-fn find_aux_module(base_path: &Path, sub: &str, name: &str) -> Option<PathBuf> {
+pub(crate) fn find_aux_module(base_path: &Path, sub: &str, name: &str) -> Option<PathBuf> {
     let mut cur = Some(base_path);
     while let Some(p) = cur {
         for ext in ["sbz", "sb"] {
@@ -1176,15 +1178,14 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
         }
     }
 
-    // Если передан wid (`Gen.1.1#03`), подбираем морфему step-orig.sb, чей strong
-    // совпадает с запрошенным кодом (чтобы не брать морфологию приставки вместо корня
-    // и не привязывать eid имени собственного к предлогу).
+    // Если передан wid (`Gen.1.1#03`), подбираем морфему, чей strong
+    // совпадает с запрошенным кодом (чтобы не брать морфологию приставки
+    // вместо корня и не привязывать eid имени собственного к предлогу).
+    // Источник — тонкий индекс step-orig-idx (ADR 0032); при его
+    // отсутствии — прежний путь через step-orig (dev-десктоп).
     let wids: Vec<&str> = wid_raw.split_whitespace().take(4).collect();
     if !wids.is_empty()
         && (eid_raw.is_empty() || sns_raw.is_empty() || morph_code.is_empty())
-        && let Some(orig_p) = find_aux_module(base_path, "orig", "step-orig")
-        && let Ok(om) = open_cached(&orig_p)
-        && let Ok(om) = lock_module(&om)
     {
         let mut q_codes: Vec<String> = Vec::new();
         for c in strong_raw.split_whitespace() {
@@ -1196,70 +1197,126 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
             }
         }
         let has_lex_q = q_codes.iter().any(|c| !is_service_strong(c));
-        let mut rows_vec: Vec<String> = Vec::new();
-        for w_one in &wids {
-            let pat = format!("%wid=\"{w_one}\"%");
-            let mut part: Vec<String> = if let Some((bid, ch_n)) = parse_wid_book_ch(w_one) {
-                let bid_s = bid.to_string();
-                let ch_s = ch_n.to_string();
-                om.conn()
-                    .prepare("SELECT attrs FROM spans WHERE book_id=CAST(?1 AS INTEGER) AND chapter=CAST(?2 AS INTEGER) AND attrs LIKE ?3 LIMIT 8")
-                    .and_then(|mut st| {
-                        st.query_map([&bid_s, &ch_s, &pat], |r| r.get::<_, String>(0))
-                            .map(|it| it.flatten().collect())
-                    })
-                    .unwrap_or_default()
-            } else {
-                om.conn()
-                    .prepare("SELECT attrs FROM spans WHERE attrs LIKE ?1 LIMIT 8")
-                    .and_then(|mut st| {
-                        st.query_map([&pat], |r| r.get::<_, String>(0))
-                            .map(|it| it.flatten().collect())
-                    })
-                    .unwrap_or_default()
-            };
-            rows_vec.append(&mut part);
-        }
-        for a in &rows_vec {
-            let sp_st = extract_attr(a, "strong").unwrap_or_default();
-            let matches_q = if q_codes.is_empty() {
-                true
-            } else if has_lex_q {
-                q_codes.iter().any(|c| c == &sp_st && !is_service_strong(c))
-            } else {
-                q_codes.iter().any(|c| c == &sp_st)
-            };
-            if !matches_q {
-                continue;
+        let mut filled = false;
+        if let Some(idx_p) = find_aux_module(base_path, "orig", "step-orig-idx")
+            && let Ok(im_arc) = open_cached(&idx_p)
+            && let Ok(im) = lock_module(&im_arc)
+        {
+            let mut toks: Vec<OrigToken> = Vec::new();
+            for w_one in &wids {
+                toks.extend(super::orig_idx::orig_tokens(&im, w_one).unwrap_or_default());
             }
-            if eid_raw.is_empty()
-                && (q_codes.is_empty() || has_lex_q)
-                && let Some(e) = extract_attr(a, "eid")
-            {
-                eid_raw = e;
-            }
-            if sns_raw.is_empty()
-                && (q_codes.is_empty() || has_lex_q)
-                && let Some(s) = extract_attr(a, "sns")
-            {
-                sns_raw = s;
-            }
-            if morph_code.is_empty()
-                && let Some(mc) = extract_attr(a, "morph")
-            {
-                morph_code = mc;
-            }
-        }
-        // Фолбэк для морфологии, если точный dStrong в стихе отличался суффиксом
-        if morph_code.is_empty() {
-            for a in &rows_vec {
-                let sp_st = extract_attr(a, "strong").unwrap_or_default();
-                if has_lex_q && is_service_strong(&sp_st) {
+            for t in &toks {
+                let matches_q = if q_codes.is_empty() {
+                    true
+                } else if has_lex_q {
+                    q_codes.iter().any(|c| c == &t.strong && !is_service_strong(c))
+                } else {
+                    q_codes.iter().any(|c| c == &t.strong)
+                };
+                if !matches_q {
                     continue;
                 }
-                if let Some(mc) = extract_attr(a, "morph") {
+                if eid_raw.is_empty()
+                    && (q_codes.is_empty() || has_lex_q)
+                    && !t.eid.is_empty()
+                {
+                    eid_raw = t.eid.clone();
+                }
+                if sns_raw.is_empty()
+                    && (q_codes.is_empty() || has_lex_q)
+                    && !t.sns.is_empty()
+                {
+                    sns_raw = t.sns.clone();
+                }
+                if morph_code.is_empty() && !t.morph.is_empty() {
+                    morph_code = t.morph.clone();
+                }
+            }
+            // Фолбэк для морфологии, если точный dStrong в стихе отличался суффиксом
+            if morph_code.is_empty() {
+                for t in &toks {
+                    if has_lex_q && is_service_strong(&t.strong) {
+                        continue;
+                    }
+                    if !t.morph.is_empty() {
+                        morph_code = t.morph.clone();
+                        break;
+                    }
+                }
+            }
+            filled = true;
+        }
+        if !filled
+            && let Some(orig_p) = find_aux_module(base_path, "orig", "step-orig")
+            && let Ok(om) = open_cached(&orig_p)
+            && let Ok(om) = lock_module(&om)
+        {
+            let mut rows_vec: Vec<String> = Vec::new();
+            for w_one in &wids {
+                let pat = format!("%wid=\"{w_one}\"%");
+                let mut part: Vec<String> = if let Some((bid, ch_n)) = parse_wid_book_ch(w_one) {
+                    let bid_s = bid.to_string();
+                    let ch_s = ch_n.to_string();
+                    om.conn()
+                        .prepare("SELECT attrs FROM spans WHERE book_id=CAST(?1 AS INTEGER) AND chapter=CAST(?2 AS INTEGER) AND attrs LIKE ?3 LIMIT 8")
+                        .and_then(|mut st| {
+                            st.query_map([&bid_s, &ch_s, &pat], |r| r.get::<_, String>(0))
+                                .map(|it| it.flatten().collect())
+                        })
+                        .unwrap_or_default()
+                } else {
+                    om.conn()
+                        .prepare("SELECT attrs FROM spans WHERE attrs LIKE ?1 LIMIT 8")
+                        .and_then(|mut st| {
+                            st.query_map([&pat], |r| r.get::<_, String>(0))
+                                .map(|it| it.flatten().collect())
+                        })
+                        .unwrap_or_default()
+                };
+                rows_vec.append(&mut part);
+            }
+            for a in &rows_vec {
+                let sp_st = extract_attr(a, "strong").unwrap_or_default();
+                let matches_q = if q_codes.is_empty() {
+                    true
+                } else if has_lex_q {
+                    q_codes.iter().any(|c| c == &sp_st && !is_service_strong(c))
+                } else {
+                    q_codes.iter().any(|c| c == &sp_st)
+                };
+                if !matches_q {
+                    continue;
+                }
+                if eid_raw.is_empty()
+                    && (q_codes.is_empty() || has_lex_q)
+                    && let Some(e) = extract_attr(a, "eid")
+                {
+                    eid_raw = e;
+                }
+                if sns_raw.is_empty()
+                    && (q_codes.is_empty() || has_lex_q)
+                    && let Some(s) = extract_attr(a, "sns")
+                {
+                    sns_raw = s;
+                }
+                if morph_code.is_empty()
+                    && let Some(mc) = extract_attr(a, "morph")
+                {
                     morph_code = mc;
-                    break;
+                }
+            }
+            // Фолбэк для морфологии, если точный dStrong в стихе отличался суффиксом
+            if morph_code.is_empty() {
+                for a in &rows_vec {
+                    let sp_st = extract_attr(a, "strong").unwrap_or_default();
+                    if has_lex_q && is_service_strong(&sp_st) {
+                        continue;
+                    }
+                    if let Some(mc) = extract_attr(a, "morph") {
+                        morph_code = mc;
+                        break;
+                    }
                 }
             }
         }
