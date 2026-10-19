@@ -134,6 +134,7 @@ def bind_ubs_corpus(
     lemma2keys: dict[str, list[str]] | None = None,
     lex_lemma: dict[str, str] | None = None,
     lex_source: dict[str, str] | None = None,
+    overrides: dict[str, str] | None = None,
 ):
     def base_of(k: str) -> str:
         return (lmap.get(k) or {}).get("base") or C.classic(k) or k
@@ -448,6 +449,11 @@ def bind_ubs_corpus(
                                 unb_cands = sorted(vk)
                             else:
                                 unb_reason = "out_of_lexicon"
+                # Ручной аудит: lexid→ключ из ubs-bind-overrides.json
+                # (проверено внешними источниками — см. sureforge-ledger).
+                if not winners and (overrides or {}).get(m.get("LEXID") or ""):
+                    winners.add(overrides[m["LEXID"]])
+                    bind_kind = "manual"
                 if not winners:
                     stats["unbound"] += 1
                     stats[unb_reason or "out_of_lexicon"] += 1
@@ -584,10 +590,20 @@ def main() -> None:
     raw_h = json.loads(UBSH_PATH.read_text(encoding="utf-8"))
     raw_g = json.loads(UBSG_PATH.read_text(encoding="utf-8"))
 
+    ov_path = C.WORK / "ubs-bind-overrides.json"
+    overrides: dict[str, str] = {}
+    if ov_path.exists():
+        overrides = {
+            k: v for k, v in json.loads(ov_path.read_text(encoding="utf-8")).items()
+            if not k.startswith("_")
+        }
+
     bound_h, stats_h, unb_h = bind_ubs_corpus(
-        raw_h, "H", v_mas, mas2eng, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma, lex_source)
+        raw_h, "H", v_mas, mas2eng, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma, lex_source,
+        overrides)
     bound_g, stats_g, unb_g = bind_ubs_corpus(
-        raw_g, "G", v_nt, None, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma, lex_source)
+        raw_g, "G", v_nt, None, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma, lex_source,
+        overrides)
 
     all_bound: dict[str, list[dict]] = {}
     for k, v in bound_h.items():
@@ -600,7 +616,8 @@ def main() -> None:
     # 1. Обновляем strongs-step.sb (EN)
     # lemma-связка эмпирически надёжнее code-фолбэка (см. sureforge-ledger);
     # variant — «alternative form of X», резолвленная к каноническому ключу.
-    KIND_CONF = {"verse_hit": 10, "ambig_only": 8, "fallback": 7, "lemma": 6, "code": 5, "variant": 4}
+    KIND_CONF = {"verse_hit": 10, "ambig_only": 8, "fallback": 7, "lemma": 6, "code": 5,
+                 "manual": 6, "variant": 4}
 
     en_db = sqlite3.connect(EN_SB)
     en_db.execute("DELETE FROM lex_def WHERE def_source IN ('ubs-sdbh', 'ubs-sdgnt')")
@@ -697,8 +714,8 @@ def main() -> None:
     rep_lines = [
         "# Отчёт о точной привязке значений UBS к dStrong (`ubs_bind.py`)",
         "",
-        f"- **SDBH (иврит/арамейский):** `verse_hit={stats_h['verse_hit']}`, `ambig_only={stats_h['ambig_only']}`, `fallback={stats_h['fallback']}`, `code={stats_h['code']}`, `lemma={stats_h['lemma']}`, `variant={stats_h['variant']}`, `unbound={stats_h['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_h).items()))}), ключей с привязкой={len(bound_h)}",
-        f"- **SDGNT (греческий НЗ):** `verse_hit={stats_g['verse_hit']}`, `ambig_only={stats_g['ambig_only']}`, `fallback={stats_g['fallback']}`, `code={stats_g['code']}`, `lemma={stats_g['lemma']}`, `variant={stats_g['variant']}`, `unbound={stats_g['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_g).items()))}), ключей с привязкой={len(bound_g)}",
+        f"- **SDBH (иврит/арамейский):** `verse_hit={stats_h['verse_hit']}`, `ambig_only={stats_h['ambig_only']}`, `fallback={stats_h['fallback']}`, `code={stats_h['code']}`, `lemma={stats_h['lemma']}`, `variant={stats_h['variant']}`, `manual={stats_h['manual']}`, `unbound={stats_h['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_h).items()))}), ключей с привязкой={len(bound_h)}",
+        f"- **SDGNT (греческий НЗ):** `verse_hit={stats_g['verse_hit']}`, `ambig_only={stats_g['ambig_only']}`, `fallback={stats_g['fallback']}`, `code={stats_g['code']}`, `lemma={stats_g['lemma']}`, `variant={stats_g['variant']}`, `manual={stats_g['manual']}`, `unbound={stats_g['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_g).items()))}), ключей с привязкой={len(bound_g)}",
         f"- **Строк `ubs-sdbh`/`ubs-sdgnt` в `lex_def` (под `lex.key`):** {len(en_ubs_rows)}",
         f"- **Пересобрано `entries` в `strongs-step.sb`:** {n_en_entries}",
         f"- **Привязано к ключам вне `lex` (пропущено при вставке):** {sum(len(v) for v in bound_nonlex.values())} значений на {len(bound_nonlex)} ключах",
@@ -738,6 +755,7 @@ def main() -> None:
         f"en_entries={n_en_entries} unbound={stats_h['unbound'] + stats_g['unbound']} "
         f"code={stats_h['code'] + stats_g['code']} lemma={stats_h['lemma'] + stats_g['lemma']} "
         f"variant={stats_h['variant'] + stats_g['variant']} "
+        f"manual={stats_h['manual'] + stats_g['manual']} "
         f"unbound_reasons={dict(collections.Counter(u[4] for u in (unb_h + unb_g)))}"
     )
 

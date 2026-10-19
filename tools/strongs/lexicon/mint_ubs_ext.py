@@ -35,6 +35,11 @@ RU_SB = C.WORK / "strongs-step-ru.sb"
 G_START = 9997
 H_START = 9050
 
+# Лексемы, отчеканенные принудительно (не дожидаясь out_of_lexicon):
+# у них есть кандидат-ключ, но это ДРУГАЯ сущность (нарицательное
+# πόντος «море» vs собственное Πόντος G4195) — нужен собственный ключ.
+FORCE_MINT_LEMMAS = {"πόντος"}
+
 
 def norm_lemma(s: str) -> str:
     s = unicodedata.normalize("NFD", s)
@@ -68,6 +73,9 @@ def clean_gloss(u: dict) -> str:
 def main() -> None:
     unb = json.loads(UNBOUND_JSON.read_text(encoding="utf-8"))
     ool = [u for u in unb if u.get("reason") == "out_of_lexicon"]
+    ool += [u for u in unb
+            if u.get("reason") != "out_of_lexicon"
+            and norm_lemma(u.get("lemma", "")) in {norm_lemma(x) for x in FORCE_MINT_LEMMAS}]
 
     # POS из сырых словарей UBS
     pos_of: dict[tuple[str, str], str] = {}

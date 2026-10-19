@@ -2363,10 +2363,10 @@ SureForge Full mode. Корень обоих дефектов оказался �
 - **Упаковано:** `strongs-step.sbz` sha256 `6df45bbd…`,
   `strongs-step-ru.sbz` `f94d7f17…` — идентичные копии в
   `D:\StudyBible-data\modules\` и `apps/studybible-flutter/web/modules/`.
-- **Всё ещё открыто:** 12 `code_ambiguous` + 26 `lemma_conflict` +
-  1 `lemma_ambig` + 2 `variant_ambig` ждут ручного разбора
-  (продвижение через `overrides.json`); русская проза — 512 LLM +
-  ~5 093 door43-tw-ru ключа из 22 771, дальнейшие батчи по решению.
+- **Всё ещё открыто:** 21 значение — 11 `code_ambiguous` + 10
+  `placeholder` (определения NO DATA) — остаются непривязанными;
+  русская проза — 512 LLM + ~5 093 door43-tw-ru ключа из 22 772,
+  дальнейшие батчи по решению.
 
 ### Фаза 5 — upstream-errata + закрытие `out_of_lexicon` (2025-10-19, SureForge Standard)
 
@@ -2406,14 +2406,26 @@ SureForge Full mode. Корень обоих дефектов оказался �
      где выводимо). `ubs_bind` записывает их значения в `lex_def` —
      `all_keys` теперь объединяет живую таблицу `lex`, а не только
      `lex-core`/`lex-map`.
-  - `unbound` 109 → 51: `code_ambiguous` 12, `lemma_conflict` 26,
-    `placeholder` 10, `lemma_ambig` 1, `variant_ambig` 2 — все в
-    `ubs-unbound.json` с кандидатами для ручного разбора.
-- **Итог:** `lex` = 22 771 ключ (22 743 + 28 `ubs-ext`) в обоих
+  - `unbound` 109 → 21 после внешне-проверенного ручного аудита:
+    `ubs-bind-overrides.json` промоувит 29 значений (`binding_kind=
+    'manual'`, conf=6) — сенсы той же лексемы, где глосса ключа —
+    просто синоним (θρῆνος→G2355, συζήτησις→G4803, ταραχή×2→G5016 и
+    ещё 15 нарицательных), разрешения имён по контексту стиха
+    (Λευεί→G3017I=Матфей в Мк 2:14, Σαλμάν→G4527G=Салмон в Лк 3:32,
+    Ἰωαννᾶς→G2491K=отец Петра в Ин 1:42, Μαγδαλά→G3093 уже в
+    композитной лемме, Γεργεσηνός→G1086H), буквы-порядковые
+    (β→G21478, γ→G21479), вопросительная הֲ→H9008 и два
+    веб-проверенных случая: אלה «to try»→H2974 (ויאל 1Цар 17:39 по
+    WLC/BibleHub) и ὅρος «complete»→G9989 (Freer Logion «предел
+    лет» в Мк 16:14). πόντος «open sea» (вариант в Откр 18:17,
+    нарицательное против собственного Πόντος G4195) получил
+    собственный ключ G10024 через FORCE_MINT. Остаток: 11
+    code_ambiguous + 10 placeholder — в `ubs-unbound.json`.
+- **Итог:** `lex` = 22 772 ключа (22 743 + 29 `ubs-ext`) в обоих
   модулях; строк `ubs-*` в `lex_def` = 27 833; осиротевших привязок
   = 0; `synthesize_step_ru` покрывает 22 771/22 771; доктрин-скан
-  24 385 строк / 0 флагов; упакованы `strongs-step.sbz` `b18c2ce9…`,
-  `strongs-step-ru.sbz` `f016f519…` — задеплоены в
+  24 385 строк / 0 флагов; упакованы `strongs-step.sbz` `78ec67fe…`,
+  `strongs-step-ru.sbz` `4967c954…` — задеплоены в
   `D:\StudyBible-data\modules\` и `release-1.0/web/modules/`.
 - **Порядок пайплайна** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (второй проход подхватывает чеканные

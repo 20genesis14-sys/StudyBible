@@ -2485,10 +2485,9 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
 - **Packed:** `strongs-step.sbz` sha256 `6df45bbd…`,
   `strongs-step-ru.sbz` `f94d7f17…` — identical copies in
   `D:\StudyBible-data\modules\` and `apps/studybible-flutter/web/modules/`.
-- **Still open:** the 12 `code_ambiguous` + 26 `lemma_conflict` +
-  1 `lemma_ambig` + 2 `variant_ambig` meanings need manual review
-  (then promote via `overrides.json`); RU prose coverage is 512 LLM +
-  ~5,093 door43-tw-ru keys of 22,771 — further batches by decision.
+- **Still open:** 21 meanings — 11 `code_ambiguous` + 10 `placeholder`
+  (NO DATA defs) — stay unbound; RU prose coverage is 512 LLM +
+  ~5,093 door43-tw-ru keys of 22,772 — further batches by decision.
 
 ### Phase 5 — upstream errata + `out_of_lexicon` closure (2025-10-19, SureForge Standard)
 
@@ -2525,14 +2524,26 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
      existing target (gloss «variant of X» where derivable).
      `ubs_bind` writes their senses to `lex_def` — `all_keys` now
      unions the live `lex` table, not only `lex-core`/`lex-map`.
-  - `unbound` 109 → 51: `code_ambiguous` 12, `lemma_conflict` 26,
-    `placeholder` 10, `lemma_ambig` 1, `variant_ambig` 2 — all in
-    `ubs-unbound.json` with candidates for manual review.
-- **Result:** `lex` = 22,771 keys (22,743 + 28 `ubs-ext`) in both
+  - `unbound` 109 → 21 after externally-verified manual audit:
+    `ubs-bind-overrides.json` promotes 29 senses (`binding_kind=
+    'manual'`, conf=6) — same-lexeme senses whose key gloss is a mere
+    synonym (θρῆνος→G2355 'lamentation', συζήτησις→G4803, ταραχή×2→
+    G5016, +15 more common-noun keys), name-form resolutions verified
+    by verse context (Λευεί→G3017I=Matthew at Mk 2:14, Σαλμάν→G4527G
+    =Salmon at Lk 3:32, Ἰωαννᾶς→G2491K=Peter's father at Jn 1:42,
+    Μαγδαλά→G3093 already inside its compound lemma, Γεργεσηνός→
+    G1086H), letter ordinals (β→G21478, γ→G21479), interrogative
+    הֲ→H9008, and two web-verified cases: אלה 'to try'→H2974 (1Sam
+    17:39 ויאל per WLC/BibleHub) and ὅρος 'complete'→G9989 (Freer
+    Logion 'the limit of years' at Mk 16:14). πόντος 'open sea'
+    (Rev 18:17 variant, common noun vs proper Πόντος G4195) got its
+    own minted key G10024 via FORCE_MINT. Remaining: 11 code_ambiguous
+    + 10 placeholder, all documented in `ubs-unbound.json`.
+- **Result:** `lex` = 22,772 keys (22,743 + 29 `ubs-ext`) in both
   modules; `ubs-*` rows in `lex_def` = 27,833; orphan bindings = 0;
   `synthesize_step_ru` covers 22,771/22,771; doctrine scan 24,385
-  rows / 0 flags; packed `strongs-step.sbz` `b18c2ce9…`,
-  `strongs-step-ru.sbz` `f016f519…` deployed to
+  rows / 0 flags; packed `strongs-step.sbz` `78ec67fe…`,
+  `strongs-step-ru.sbz` `4967c954…` deployed to
   `D:\StudyBible-data\modules\` and `release-1.0/web/modules/`.
 - **Pipeline order** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (second pass picks up the minted keys).
