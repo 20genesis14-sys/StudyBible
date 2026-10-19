@@ -505,3 +505,148 @@ fn search_strong_native_and_layer() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].verse, 2);
 }
+
+/// Слой разметки с заданными ячейками (`links.strong`) поверх GEN 1.
+fn layer_with(dir: &tempfile::TempDir, name: &str, cells: &[(u16, u16, u16, &str)]) -> Module {
+    let gen_ = studybible_core::BookCode::new("GEN").unwrap();
+    let lp = dir.path().join(name);
+    let mut w = ModuleWriter::create(
+        &lp,
+        &Meta {
+            id: "a-strongs".into(),
+            kind: "layer".into(),
+            ..Meta::default()
+        },
+    )
+    .unwrap();
+    w.add_book(gen_, 1, "Genesis", &Default::default()).unwrap();
+    for (ch, verse, word, strong) in cells {
+        w.add_link(
+            gen_,
+            *ch,
+            &studybible_store::Link {
+                verse: *verse,
+                word: *word,
+                strong: (*strong).into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    w.finish().unwrap();
+    Module::open(&lp).unwrap()
+}
+
+/// Производные объекты слоя (`derive.rs`): быстрый путь по индексу даёт
+/// **ту же** выдачу, что скан, — включая номер, стоящий в ячейке первым
+/// вместе со списком (`H1254A H0776G`), и номер «только вторым»
+/// (`H0776G H1254A`). Именно на первом случае пути расходились до
+/// правки: точное равенство всей ячейки теряло стих `H1254A H0776G`.
+#[test]
+fn strong_fast_path_matches_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = module(&dir, "a.sb", SRC);
+
+    let fast = layer_with(
+        &dir,
+        "fast.sb",
+        &[
+            (1, 1, 0, "H1254A"),
+            (1, 1, 1, "H1254A H0776G"),
+            (1, 2, 0, "H0776G H1254A"),
+            (1, 3, 0, "H0430G"),
+            (2, 1, 0, "H1254"),
+        ],
+    );
+    // Скан-вариант: те же данные без производных объектов.
+    let scan_path = dir.path().join("scan.sb");
+    std::fs::copy(dir.path().join("fast.sb"), &scan_path).unwrap();
+    rusqlite::Connection::open(&scan_path)
+        .unwrap()
+        .execute_batch("DROP INDEX IF EXISTS links_strong; DROP TABLE IF EXISTS links_extra;")
+        .unwrap();
+    let scan = Module::open(&scan_path).unwrap();
+
+    assert!(
+        fast.has_strong_fast_path(),
+        "сборщик обязан создать индекс и links_extra"
+    );
+    assert!(!scan.has_strong_fast_path(), "без объектов — только скан");
+
+    let idx = SearchIndex::without_cache(&m);
+    for code in ["H1254A", "H1254", "H0776G", "H0430", "H9999"] {
+        let a = idx
+            .search_strong_words(code, usize::MAX, Some(&scan), &m)
+            .unwrap();
+        let b = idx
+            .search_strong_words(code, usize::MAX, Some(&fast), &m)
+            .unwrap();
+        assert_eq!(a.len(), b.len(), "код {code}: число стихов");
+        for (x, y) in a.iter().zip(&b) {
+            assert_eq!(
+                (x.book, x.chapter, x.verse, &x.words),
+                (y.book, y.chapter, y.verse, &y.words),
+                "код {code}"
+            );
+            assert_eq!(x.snippet, y.snippet, "код {code}: сниппет");
+        }
+    }
+}
+
+/// Окно выдачи (`offset`/`limit`): страницы совпадают со срезом полной
+/// выдачи — экран поиска догружает вхождения страницами.
+#[test]
+fn strong_window_pages_match_full_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = module(&dir, "a.sb", SRC);
+    let layer = layer_with(
+        &dir,
+        "lay.sb",
+        &[
+            (1, 1, 0, "H1254"),
+            (1, 2, 0, "H1254"),
+            (1, 3, 0, "H1254"),
+            (2, 1, 0, "H1254"),
+        ],
+    );
+
+    let idx = SearchIndex::without_cache(&m);
+    let full = idx
+        .search_strong_window("H1254", 0, usize::MAX, Some(&layer), &m)
+        .unwrap();
+    assert_eq!(full.len(), 4);
+    let mut paged = Vec::new();
+    for off in (0..4).step_by(2) {
+        paged.extend(
+            idx.search_strong_window("H1254", off, 2, Some(&layer), &m)
+                .unwrap(),
+        );
+    }
+    assert_eq!(paged.len(), full.len());
+    for (x, y) in full.iter().zip(&paged) {
+        assert_eq!((x.chapter, x.verse), (y.chapter, y.verse));
+    }
+    // За пределами выдачи окно пустое, ошибки нет.
+    assert!(
+        idx.search_strong_window("H1254", 10, 5, Some(&layer), &m)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// Неканоническая запись номера (`H430` без добивки нулями) индексным
+/// диапазоном не находится — слой обязан вернуть её сканом, а не пустотой.
+#[test]
+fn strong_noncanonical_codes_fall_back_to_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = module(&dir, "a.sb", SRC);
+    let layer = layer_with(&dir, "lay.sb", &[(1, 3, 0, "H430")]);
+    assert!(layer.has_strong_fast_path());
+
+    let idx = SearchIndex::without_cache(&m);
+    let hits = idx
+        .search_strong_words("H430", usize::MAX, Some(&layer), &m)
+        .unwrap();
+    assert_eq!(hits.len(), 1, "скан-фолбэк обязан найти неканонический код");
+    assert_eq!(hits[0].verse, 3);
+}

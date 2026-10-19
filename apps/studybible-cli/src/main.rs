@@ -1,6 +1,6 @@
 //! Консольная оболочка StudyBible: сборка и проверка модулей.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -60,6 +60,7 @@ fn main() -> ExitCode {
             Some("rehash") => run(rehash(&args[2..])),
             Some("index") => run(index(&args[2..])),
             Some("pack") => run(pack(&args[2..])),
+            Some("reindex") => run(reindex(&args[2..])),
             _ => usage(),
         },
         Some("read") => run(read(&args[1..])),
@@ -912,6 +913,276 @@ fn pack_file(src: &Path, codec: &str, out: Option<PathBuf>) -> Result<PathBuf, S
     Ok(out)
 }
 
+/// `module reindex <файл.sb|.sbz> [--out <файл>] [--no-backup]`:
+/// добавить производные объекты (индексы, `links_extra` — `derive.rs`)
+/// в уже собранный модуль и записать его обратно в SBZ1/zstd.
+///
+/// Заодно чинит контейнер: чужой кодек (zlib/gzip) читатель модулей не
+/// открывает вовсе — такой файл молча не работает, а слой разметки
+/// просто не применяется. Починка идёт на копии, оригинал остаётся
+/// рядом бэкапом, замена — атомарная (`rename` поверх).
+///
+/// Квитанция печатает то, что нельзя проверить глазами: контейнер до и
+/// после, число строк `links` и **логический** дайджест их содержимого
+/// (байты после репака и индексов заведомо другие, содержимое — нет),
+/// привязку `target_hash` к переводу и созданные объекты.
+fn reindex(args: &[String]) -> Result<(), String> {
+    let file = module_arg(args)?;
+    let out = flag(args, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| file.clone());
+    let want_backup = !args.iter().any(|a| a == "--no-backup");
+
+    let blob = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let (container, raw) = decode_container(&blob, &file)?;
+
+    let work = out.with_extension("reindex.sb");
+    std::fs::write(&work, &raw).map_err(|e| format!("{}: {e}", work.display()))?;
+    let cleanup = |work: &Path, tmp: &Path| {
+        let _ = std::fs::remove_file(work);
+        let _ = std::fs::remove_file(tmp);
+    };
+
+    let conn = rusqlite::Connection::open(&work).map_err(|e| e.to_string())?;
+    let (rows_before, digest_before) = links_digest(&conn)?;
+    let meta_before = meta_map(&conn)?;
+    let created = studybible_store::ensure_search_indexes(&conn).map_err(|e| e.to_string())?;
+    let _ = conn.execute_batch("PRAGMA optimize;");
+    let (rows_after, digest_after) = links_digest(&conn)?;
+    // Сверка meta по сырым картам: `id`/`version` — поля структуры Meta,
+    // а не `extra`, поэтому сравнение через `Module::meta()` давало бы
+    // ложные «изменения».
+    let meta_after = meta_map(&conn)?;
+    drop(conn);
+
+    // Страховка: содержимое разметки не имеет права измениться.
+    if rows_before != rows_after || digest_before != digest_after {
+        cleanup(&work, &out);
+        return Err(format!(
+            "{}: содержимое links изменилось ({} → {} строк) — правка отменена",
+            file.display(),
+            rows_before,
+            rows_after
+        ));
+    }
+
+    let tmp_sbz = out.with_extension("sbz.tmp");
+    pack_file(&work, "zstd", Some(tmp_sbz.clone()))?;
+    // Проверка до подмены: читатель должен открыть новый файл.
+    let check = open_any(&tmp_sbz).map(|o| o.module.meta().clone());
+
+    let backup = if want_backup {
+        let b = file.with_extension(format!(
+            "bak-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        ));
+        std::fs::copy(&file, &b).map_err(|e| format!("{}: {e}", b.display()))?;
+        Some(b)
+    } else {
+        None
+    };
+    std::fs::rename(&tmp_sbz, &out).map_err(|e| format!("{}: {e}", out.display()))?;
+    cleanup(&work, &tmp_sbz);
+
+    let new_size = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
+    let meta = match &check {
+        Ok(m) => m.clone(),
+        Err(e) => {
+            println!("{}: новый файл не открылся ({e})", out.display());
+            return Err("модуль не проверен — замена не выполнена".into());
+        }
+    };
+    println!("{}", out.display());
+    println!("  контейнер:  {container} → SBZ1/zstd");
+    println!(
+        "  размер:     {} → {} Б (распакованный {})",
+        blob.len(),
+        new_size,
+        raw.len()
+    );
+    println!(
+        "  links:      {} строк, дайджест {} (до {} — {})",
+        rows_after,
+        &digest_after[..16.min(digest_after.len())],
+        &digest_before[..16.min(digest_before.len())],
+        if digest_before == digest_after {
+            "совпадает"
+        } else {
+            "РАСХОДИТСЯ"
+        }
+    );
+    let changed: Vec<String> = meta_before
+        .iter()
+        .filter(|(k, v)| meta_after.get(*k) != Some(*v))
+        .map(|(k, _)| k.clone())
+        .chain(
+            meta_after
+                .keys()
+                .filter(|k| !meta_before.contains_key(*k))
+                .cloned(),
+        )
+        .collect();
+    println!(
+        "  meta:       id={} kind={} target_id={} target_hash={} tokenizer={} (изменённых полей: {})",
+        meta.id,
+        meta.kind,
+        meta.extra.get("target_id").cloned().unwrap_or_default(),
+        meta.extra
+            .get("target_hash")
+            .map(|h| h[..12.min(h.len())].to_string())
+            .unwrap_or_default(),
+        meta.extra.get("tokenizer").cloned().unwrap_or_default(),
+        if changed.is_empty() {
+            "нет".to_string()
+        } else {
+            changed.join(", ")
+        }
+    );
+    if let Some(target) = target_hash_fit(&out, &meta) {
+        println!("  применимость: {target}");
+    }
+    println!(
+        "  создано:    {}",
+        if created.is_empty() {
+            "ничего (объекты уже были)".to_string()
+        } else {
+            created.join("; ")
+        }
+    );
+    println!("  проверка:   модуль в порядке");
+    if let Some(b) = backup {
+        println!("  бэкап:      {}", b.display());
+    }
+    Ok(())
+}
+
+/// Развернуть контейнер модуля в голый `.sb`: SBZ1 (zstd/brotli), сырой
+/// SQLite или чужой кодек (zlib/gzip), который читатель не открывает.
+fn decode_container(blob: &[u8], path: &Path) -> Result<(String, Vec<u8>), String> {
+    if studybible_store::sbz::is_sbz(blob) {
+        let raw =
+            studybible_store::sbz::unpack(blob).map_err(|e| format!("{}: {e}", path.display()))?;
+        let codec = studybible_store::sbz::Codec::from_id(blob[4]);
+        return Ok((format!("SBZ1/{}", codec.name()), raw));
+    }
+    if blob.starts_with(b"SQLite format 3\0") {
+        return Ok(("sb".into(), blob.to_vec()));
+    }
+    let mut raw = Vec::new();
+    if blob.len() > 2 && blob[0] == 0x78 {
+        flate2::read::ZlibDecoder::new(blob)
+            .read_to_end(&mut raw)
+            .map_err(|e| format!("{}: zlib: {e}", path.display()))?;
+        return Ok(("zlib".into(), raw));
+    }
+    if blob.starts_with(&[0x1f, 0x8b]) {
+        flate2::read::GzDecoder::new(blob)
+            .read_to_end(&mut raw)
+            .map_err(|e| format!("{}: gzip: {e}", path.display()))?;
+        return Ok(("gzip".into(), raw));
+    }
+    Err(format!(
+        "{}: неизвестный контейнер (не SBZ1, не SQLite, не zlib/gzip)",
+        path.display()
+    ))
+}
+
+/// Число строк `links` и логический дайджест содержимого: репак и индексы
+/// меняют байты файла, содержимое разметки — не должны.
+fn links_digest(conn: &rusqlite::Connection) -> Result<(i64, String), String> {
+    let has: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='links'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if has == 0 {
+        return Ok((0, String::new()));
+    }
+    let mut st = conn
+        .prepare(
+            "SELECT book_id, chapter, verse, word, ref, strong, conf, flags, source
+             FROM links ORDER BY book_id, chapter, verse, word",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, u16>(1)?,
+                r.get::<_, u16>(2)?,
+                r.get::<_, u16>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, i64>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, String>(8)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut n = 0i64;
+    for row in rows {
+        let (b, c, v, w, rf, s, cf, fl, src) = row.map_err(|e| e.to_string())?;
+        hasher.update(format!("{b}|{c}|{v}|{w}|{rf}|{s}|{cf}|{fl}|{src}\n").as_bytes());
+        n += 1;
+    }
+    Ok((n, format!("{:x}", hasher.finalize())))
+}
+
+/// Пары `meta` для сверки до/после правки.
+fn meta_map(
+    conn: &rusqlite::Connection,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut st = conn
+        .prepare("SELECT key, value FROM meta")
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| e.to_string())?;
+    let mut out = std::collections::BTreeMap::new();
+    for row in rows {
+        let (k, v) = row.map_err(|e| e.to_string())?;
+        out.insert(k, v);
+    }
+    Ok(out)
+}
+
+/// Применимость слоя к переводу: `target_hash` слоя против
+/// `content_hash` модуля-цели, если он лежит рядом.
+fn target_hash_fit(layer: &Path, meta: &Meta) -> Option<String> {
+    let target_id = meta.extra.get("target_id")?;
+    if target_id.is_empty() {
+        return None;
+    }
+    let dir = layer.parent()?;
+    let target = ["sbz", "sb"]
+        .iter()
+        .map(|e| dir.join(format!("{target_id}.{e}")))
+        .find(|p| p.exists())?;
+    let m = open_any(&target).ok()?.module;
+    let hash = m.meta().content_hash.clone();
+    let want = meta.extra.get("target_hash").cloned().unwrap_or_default();
+    Some(format!(
+        "{} {} ({})",
+        if hash == want {
+            "применяется:"
+        } else {
+            "НЕ применяется:"
+        },
+        target_id,
+        if hash == want {
+            "target_hash совпадает"
+        } else {
+            "target_hash не совпадает — нужна перепривязка"
+        }
+    ))
+}
+
 /// `module pack`: `.sb` → `.sbz` (zstd по умолчанию, brotli по флагу).
 /// Пересчёт meta.content_hash по читаемому потоку (spec/05 С-12) —
 /// для модулей, правленых после сборки (inject_xrefs и т. п.).
@@ -1354,10 +1625,31 @@ fn search_strong(args: &[String], code: &str) -> Result<(), String> {
 
     if as_plan {
         let target = layer.unwrap_or(m);
-        let plan = explain(target.conn(), studybible_store::STRONG_LAYER_SQL)?;
         println!("{}", target.meta().id);
-        for line in plan {
-            println!("  {line}");
+        if target.has_strong_fast_path() {
+            // Печатаем план того запроса, который действительно
+            // выполняется, и — рядом — план с литеральным префиксом:
+            // с параметром оптимизатор не видит, что GLOB префиксный,
+            // и выбор диапазона откладывается на выполнение.
+            println!("  быстрый путь (индекс):");
+            for (label, sql) in [
+                ("links, параметр", studybible_store::STRONG_FAST_LINKS_SQL),
+                ("links, литерал", studybible_store::STRONG_FAST_LINKS_SQL),
+                (
+                    "links_extra, литерал",
+                    studybible_store::STRONG_FAST_EXTRA_SQL,
+                ),
+            ] {
+                let literal = label.ends_with("литерал");
+                for line in explain(target.conn(), sql, literal)? {
+                    println!("    {label}: {line}");
+                }
+            }
+        } else {
+            println!("  скан (индекса нет):");
+            for line in explain(target.conn(), studybible_store::STRONG_LAYER_SQL, false)? {
+                println!("    {line}");
+            }
         }
         return Ok(());
     }
@@ -1443,15 +1735,30 @@ fn search_strong(args: &[String], code: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Строки `EXPLAIN QUERY PLAN` для запроса — проверка использования индекса.
-fn explain(conn: &rusqlite::Connection, sql: &str) -> Result<Vec<String>, String> {
+/// Строки `EXPLAIN QUERY PLAN` для запроса — проверка использования
+/// индекса. `literal` подставляет префиксный литерал вместо `?1`:
+/// оптимизатор выбирает диапазон по индексу только для литерала, а для
+/// параметра откладывает выбор на выполнение (проверяется замером).
+fn explain(conn: &rusqlite::Connection, sql: &str, literal: bool) -> Result<Vec<String>, String> {
+    let (sql, bind): (String, Option<&str>) = if literal {
+        (sql.replace("?1", "'H0000*'"), None)
+    } else {
+        (sql.to_string(), Some("H0000*"))
+    };
     let mut st = conn
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .map_err(|e| e.to_string())?;
-    let rows = st
-        .query_map([], |r| r.get::<_, String>(3))
-        .map_err(|e| e.to_string())?;
-    Ok(rows.flatten().collect())
+    let rows = match bind {
+        Some(p) => st
+            .query_map(params![p], |r| r.get::<_, String>(3))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>(),
+        None => st
+            .query_map([], |r| r.get::<_, String>(3))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>(),
+    };
+    rows.map_err(|e| e.to_string())
 }
 
 fn user_db(args: &[String]) -> Result<UserData, String> {

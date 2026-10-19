@@ -229,6 +229,7 @@ abstract class RustLibApi extends BaseApi {
     required String modulePath,
     required String cachePath,
     required String code,
+    required PlatformInt64 offset,
     required PlatformInt64 limit,
   });
 
@@ -1207,6 +1208,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String modulePath,
     required String cachePath,
     required String code,
+    required PlatformInt64 offset,
     required PlatformInt64 limit,
   }) {
     return handler.executeNormal(
@@ -1216,6 +1218,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(modulePath, serializer);
           sse_encode_String(cachePath, serializer);
           sse_encode_String(code, serializer);
+          sse_encode_i_64(offset, serializer);
           sse_encode_i_64(limit, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -1229,7 +1232,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiModuleModuleStrongSearchConstMeta,
-        argValues: [modulePath, cachePath, code, limit],
+        argValues: [modulePath, cachePath, code, offset, limit],
         apiImpl: this,
       ),
     );
@@ -1238,7 +1241,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiModuleModuleStrongSearchConstMeta =>
       const TaskConstMeta(
         debugName: "module_strong_search",
-        argNames: ["modulePath", "cachePath", "code", "limit"],
+        argNames: ["modulePath", "cachePath", "code", "offset", "limit"],
       );
 
   @override

@@ -1031,6 +1031,10 @@ impl ModuleWriter {
             "UPDATE meta SET value = ?1 WHERE key = 'content_hash'",
             params![crate::hash::hex(self.hash.finalize())],
         )?;
+        // Производные объекты (индексы, `links_extra`) — после данных и
+        // до COMMIT: `content_hash` считается по потоку чтения, поэтому
+        // на привязку слоя к переводу они не влияют (derive.rs).
+        crate::derive::ensure_search_indexes(&self.conn)?;
         self.conn.execute_batch("COMMIT; PRAGMA optimize;")?;
         Ok(())
     }
@@ -1059,6 +1063,11 @@ pub struct Module {
     has_marks: bool,
     /// Таблица `links` — слой разметки Стронга (ADR 0025).
     has_links: bool,
+    /// Таблица `links_extra` — «вторые и последующие» номера ячеек
+    /// `links.strong` (derive.rs): без неё быстрый путь неполон.
+    has_links_extra: bool,
+    /// Индекс по `links.strong` — быстрый путь обратного поиска.
+    has_links_strong_index: bool,
     /// Виртуальная таблица `fts` (FTS5) — готовый поисковый индекс.
     has_fts: bool,
     /// Код книги → book_id (таблица `books`).
@@ -1229,6 +1238,15 @@ impl Module {
             [],
             |r| r.get(0),
         )?;
+        // Быстрый путь обратного поиска (derive.rs) возможен только
+        // когда есть и индекс по номеру, и таблица «вторых» номеров:
+        // индекс без неё вернул бы неполную выдачу.
+        let has_links_strong_index = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='index' AND tbl_name='links'
+                 AND name=?1)",
+            params![crate::derive::LINKS_STRONG_INDEX],
+            |r| r.get(0),
+        )?;
         let book_ids = {
             let mut st = conn.prepare("SELECT code, book_id FROM books")?;
             st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
@@ -1250,6 +1268,8 @@ impl Module {
             has_entries: has("entries")?,
             has_marks: has("marks")?,
             has_links: has("links")?,
+            has_links_extra: has("links_extra")?,
+            has_links_strong_index,
             has_fts,
             book_ids,
             conn,
@@ -1392,6 +1412,13 @@ impl Module {
     /// Есть ли таблица `links` (ADR 0025).
     pub fn has_links(&self) -> bool {
         self.has_links
+    }
+
+    /// Возможен ли быстрый путь обратного поиска по номеру: есть индекс
+    /// по `links.strong` **и** таблица `links_extra` с «вторыми» номерами
+    /// (derive.rs). Иначе поиск идёт сканом — как раньше.
+    pub fn has_strong_fast_path(&self) -> bool {
+        self.has_links && self.has_links_extra && self.has_links_strong_index
     }
 
     /// Структурные цели перекрёстных ссылок главы (таблица `xrefs`,

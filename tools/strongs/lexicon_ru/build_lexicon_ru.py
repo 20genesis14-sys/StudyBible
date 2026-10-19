@@ -830,6 +830,10 @@ def main() -> None:
             review TEXT NOT NULL DEFAULT 'auto'
         );
         CREATE INDEX idx_lex_def_key ON lex_def(key);
+        -- Поиск статьи по базовому номеру (`lex.base`) — фолбэк карточки
+        -- в приложении; у английского лексикона такой индекс есть
+        -- (lex_base_idx), у русского его не было — полный скан 22 743 строк.
+        CREATE INDEX IF NOT EXISTS lex_base_idx ON lex(base);
         CREATE TABLE morph(
             code TEXT PRIMARY KEY,
             lang TEXT NOT NULL DEFAULT 'ru',

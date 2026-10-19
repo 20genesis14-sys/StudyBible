@@ -523,26 +523,97 @@ pub async fn module_doc(path: String) -> Result<String> {
 
 /// Найти файл накладного слоя Стронга `{id}-strongs.sb[z]` рядом с модулем
 /// или в `../work/strongs/layers/`.
+///
+/// Кандидат принимается, только если он **читаем**: `.sbz` чужого кодека
+/// (zlib/gzip) читатель модулей не открывает вовсе, и раньше такой файл
+/// молча затенял рабочий `.sb` рядом — слой просто не применялся, без
+/// единого следа в журнале. Пропущенные кандидаты запоминаются и
+/// отдаются в «Диагностику» через `@layer_status:<id>`.
 fn find_strongs_layer(module_path: &Path, module_id: &str) -> Option<PathBuf> {
     let dir = module_path.parent()?;
+    let mut candidates = Vec::new();
     for ext in ["sbz", "sb"] {
-        let p = dir.join(format!("{module_id}-strongs.{ext}"));
-        if p.exists() {
-            return Some(p);
+        candidates.push(dir.join(format!("{module_id}-strongs.{ext}")));
+    }
+    if let Some(parent) = dir.parent() {
+        for ext in ["sbz", "sb"] {
+            candidates.push(
+                parent
+                    .join("work")
+                    .join("strongs")
+                    .join("layers")
+                    .join(format!("{module_id}-strongs.{ext}")),
+            );
         }
     }
-    let parent = dir.parent()?;
-    for ext in ["sbz", "sb"] {
-        let p = parent
-            .join("work")
-            .join("strongs")
-            .join("layers")
-            .join(format!("{module_id}-strongs.{ext}"));
-        if p.exists() {
-            return Some(p);
+    let mut skipped = Vec::new();
+    for path in candidates {
+        if !path.exists() {
+            continue;
+        }
+        match readable_container(&path) {
+            Ok(()) => {
+                remember_layer_status(module_id, &path, skipped);
+                return Some(path);
+            }
+            Err(reason) => skipped.push((path.to_string_lossy().to_string(), reason)),
         }
     }
+    remember_layer_status(module_id, &PathBuf::new(), skipped);
     None
+}
+
+/// Контейнер читаем: `SBZ1` (zstd/brotli) или сырой SQLite. Проверяются
+/// только первые байты — распаковывать 40 МБ ради пробы нельзя, а чужой
+/// кодек виден именно по магии.
+fn readable_container(path: &Path) -> Result<(), String> {
+    use std::io::Read;
+    let mut head = [0u8; 16];
+    let mut f = std::fs::File::open(path).map_err(|e| format!("не читается: {e}"))?;
+    let n = f.read(&mut head).map_err(|e| format!("не читается: {e}"))?;
+    let head = &head[..n];
+    if head.starts_with(b"SBZ1") || head.starts_with(b"SQLite format 3\0") {
+        return Ok(());
+    }
+    if head.starts_with(&[0x78]) {
+        return Err("контейнер zlib вместо SBZ1/zstd — нужен `module reindex`".into());
+    }
+    if head.starts_with(&[0x1f, 0x8b]) {
+        return Err("контейнер gzip вместо SBZ1/zstd — нужен `module reindex`".into());
+    }
+    Err("неизвестный контейнер (не SBZ1 и не SQLite)".into())
+}
+
+/// Последний результат поиска слоя по модулю — для `@layer_status:<id>`.
+fn remember_layer_status(module_id: &str, chosen: &Path, skipped: Vec<(String, String)>) {
+    let entry = serde_json::json!({
+        "module": module_id,
+        "chosen": if chosen.as_os_str().is_empty() {
+            String::new()
+        } else {
+            chosen.to_string_lossy().to_string()
+        },
+        "skipped": skipped
+            .into_iter()
+            .map(|(path, reason)| serde_json::json!({"path": path, "reason": reason}))
+            .collect::<Vec<_>>(),
+    });
+    if let Ok(mut map) = LAYER_STATUS.lock() {
+        map.insert(module_id.to_string(), entry);
+    }
+}
+
+/// Статус разметочных слоёв по модулям (см. `find_strongs_layer`).
+static LAYER_STATUS: LazyLock<Mutex<HashMap<String, serde_json::Value>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Служебный запрос `@layer_status:<id>`: что выбрано слоем и какие
+/// кандидаты пропущены почему. Приложение показывает это в «Диагностике».
+fn query_layer_status(module_id: &str) -> Result<Option<String>> {
+    let map = LAYER_STATUS
+        .lock()
+        .map_err(|_| anyhow!("кэш статуса слоёв отравлен"))?;
+    Ok(map.get(module_id.trim()).cloned().map(|v| v.to_string()))
 }
 
 /// Слой `{id}-strongs` применим к модулю: совпали `target_id`,
@@ -1013,6 +1084,9 @@ fn handle_special_query(base_path: &Path, cmd: &str, chapter: i64) -> Result<Opt
     }
     if let Some(code) = cmd.strip_prefix("visual_aid:") {
         return query_visual_aid(base_path, code.trim());
+    }
+    if let Some(id) = cmd.strip_prefix("layer_status:") {
+        return query_layer_status(id);
     }
     Ok(None)
 }
@@ -2071,20 +2145,25 @@ pub async fn module_strong_search(
     module_path: String,
     cache_path: String,
     code: String,
+    offset: i64,
     limit: i64,
 ) -> Result<Vec<SearchHitInfo>> {
     let m = open_cached(Path::new(&module_path))?;
     let m = lock_module(&m)?;
-    let idx = studybible_store::SearchIndex::open(Path::new(&cache_path), &m)?;
+    // Кэш `.idx` тут не нужен вовсе: поиск по номеру читает таблицы
+    // модуля напрямую, а открытие кэша стоило десятки мегабайт записи.
+    let _ = cache_path;
+    let idx = studybible_store::SearchIndex::without_cache(&m);
+    let off = usize::try_from(offset.max(0)).unwrap_or(0);
     let lim = usize::try_from(limit).unwrap_or(usize::MAX);
     let hits = if let Some(lp) = find_strongs_layer(Path::new(&module_path), &m.meta().id)
         && let Ok(layer_arc) = open_cached(&lp)
         && let Ok(layer) = lock_module(&layer_arc)
         && strongs_layer_fits(&layer, &m)
     {
-        idx.search_strong(&code, lim, Some(&layer), &m)?
+        idx.search_strong_window(&code, off, lim, Some(&layer), &m)?
     } else {
-        idx.search_strong(&code, lim, None, &m)?
+        idx.search_strong_window(&code, off, lim, None, &m)?
     };
     Ok(hits
         .iter()

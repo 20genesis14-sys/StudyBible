@@ -518,5 +518,27 @@ Future<ModuleDoc?> _loadSbModule(String id, String path) async {
   final doc = await bridgeLoadModuleDoc(id, path);
   if (doc == null) return null;
   if (doc.title.isNotEmpty) kModules[id] = doc.title;
+  await _logLayerStatus(id, path);
   return doc;
+}
+
+/// Записать в «Диагностику» судьбу накладного слоя Стронга: какой файл
+/// выбран и какие кандидаты пропущены почему. Без этого битый контейнер
+/// (`*.sbz` чужого кодека) молча затенял рабочий `.sb` рядом — разметка
+/// просто не появлялась, без единого следа в журнале.
+Future<void> _logLayerStatus(String id, String path) async {
+  try {
+    final raw = await bridgeChapterDoc(path, '@layer_status:$id', 1);
+    if (raw == null || raw.isEmpty) return;
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    for (final s in (j['skipped'] as List? ?? const [])) {
+      final m = s as Map<String, dynamic>;
+      errorLog.logError(
+        'layer.resolve',
+        StateError('слой $id: пропущен ${m['path']} — ${m['reason']}'),
+      );
+    }
+  } catch (e, st) {
+    errorLog.logError('layer.status', e, st);
+  }
 }

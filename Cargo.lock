@@ -1957,6 +1957,7 @@ dependencies = [
  "flate2",
  "rusqlite",
  "serde_json",
+ "sha2",
  "studybible-convert",
  "studybible-core",
  "studybible-store",

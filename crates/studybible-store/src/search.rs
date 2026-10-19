@@ -584,11 +584,51 @@ impl<'m> SearchIndex<'m> {
         layer: Option<&Module>,
         module: &Module,
     ) -> Result<Vec<StrongHit>, ModuleError> {
+        self.search_strong_window(code, 0, limit, layer, module)
+    }
+
+    /// Та же выдача, но окном: `offset` стихов пропустить, `limit` —
+    /// сколько отдать. Нужна экрану поиска, чтобы «Все вхождения» не
+    /// тянули через мост сразу все стихи (у `H0853` их 4 485, у
+    /// `H9002` — десятки тысяч): первый экран ждёт только свою страницу.
+    pub fn search_strong_window(
+        &self,
+        code: &str,
+        offset: usize,
+        limit: usize,
+        layer: Option<&Module>,
+        module: &Module,
+    ) -> Result<Vec<StrongHit>, ModuleError> {
+        let want = offset.saturating_add(limit);
+        let hits = self.strong_chain(code, want, layer, module, true)?;
+        if (hits.is_empty() && offset == 0) && layer.is_some_and(|l| l.has_strong_fast_path()) {
+            // Пустой ответ на слое с быстрым путём мог быть следствием
+            // неканонической записи кодов (`H430` вместо `H0430`): индексный
+            // диапазон её не находит. Скан даёт верный ответ ценой скорости;
+            // для канонических слоёв это лишний проход только на запросах,
+            // которых в слое действительно нет, — как и было до оптимизации.
+            let hits = self.strong_chain(code, want, layer, module, false)?;
+            return Ok(hits.into_iter().skip(offset).take(limit).collect());
+        }
+        Ok(hits.into_iter().skip(offset).take(limit).collect())
+    }
+
+    /// Цепочка проходов по ключам запроса с фолбэками (uW-добивка,
+    /// суффиксный ключ → базовый номер). `fast` разрешает индексный путь
+    /// там, где слой к нему готов.
+    fn strong_chain(
+        &self,
+        code: &str,
+        limit: usize,
+        layer: Option<&Module>,
+        module: &Module,
+        fast: bool,
+    ) -> Result<Vec<StrongHit>, ModuleError> {
         let keys = strong_keys(code);
         if keys.is_empty() {
             return Ok(vec![]);
         }
-        let hits = self.strong_scan(&keys, limit, layer, module)?;
+        let hits = self.strong_scan(&keys, limit, layer, module, fast)?;
         if !hits.is_empty() {
             return Ok(hits);
         }
@@ -602,7 +642,7 @@ impl<'m> SearchIndex<'m> {
             .map(|&(p, n, s)| (p, n / 10, s))
             .collect();
         if !alt.is_empty() {
-            let hits = self.strong_scan(&alt, limit, layer, module)?;
+            let hits = self.strong_scan(&alt, limit, layer, module, fast)?;
             if !hits.is_empty() {
                 return Ok(hits);
             }
@@ -618,18 +658,20 @@ impl<'m> SearchIndex<'m> {
         if plain.is_empty() {
             return Ok(hits);
         }
-        self.strong_scan(&plain, limit, layer, module)
+        self.strong_scan(&plain, limit, layer, module, fast)
     }
 
-    /// Один проход сканирования по ключам запроса (см. `search_strong`).
-    /// Таблицы модуля читаются через `module.conn()` — живое соединение
-    /// (у `.sbz` — из памяти, OQ 54).
+    /// Один проход по ключам запроса (см. `search_strong`). Таблицы
+    /// модуля читаются через `module.conn()` — живое соединение
+    /// (у `.sbz` — из памяти, OQ 54). У слоя с производными объектами
+    /// (индекс + `links_extra`) путь индексный, иначе — скан.
     fn strong_scan(
         &self,
         keys: &[(char, u32, char)],
         limit: usize,
         layer: Option<&Module>,
         module: &Module,
+        fast: bool,
     ) -> Result<Vec<StrongHit>, ModuleError> {
         let conn = module.conn();
 
@@ -653,18 +695,25 @@ impl<'m> SearchIndex<'m> {
                     bid2code.insert(bid, code);
                 }
             }
-            let mut st = lm.conn().prepare(STRONG_LAYER_SQL)?;
-            let rows = st.query_map([], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, u16>(1)?,
-                    r.get::<_, u16>(2)?,
-                    r.get::<_, u16>(3)?,
-                    r.get::<_, String>(4)?,
-                ))
-            })?;
-            for row in rows {
-                let (bid, ch, v, w, list) = row?;
+            // Быстрый путь (derive.rs): индекс по `strong` и таблица
+            // «вторых» номеров ячейки. Порядок строк тот же, что у скана
+            // (book_id, chapter, verse, word) — выдача не меняется.
+            let rows: Vec<(i64, u16, u16, u16, String)> = if fast && lm.has_strong_fast_path() {
+                strong_fast_rows(lm.conn(), keys)?
+            } else {
+                let mut st = lm.conn().prepare(STRONG_LAYER_SQL)?;
+                let it = st.query_map([], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, u16>(1)?,
+                        r.get::<_, u16>(2)?,
+                        r.get::<_, u16>(3)?,
+                        r.get::<_, String>(4)?,
+                    ))
+                })?;
+                it.collect::<Result<_, _>>()?
+            };
+            for (bid, ch, v, w, list) in rows {
                 // verse=0 — надписания/заголовки (в verses их нет,
                 // а выдача строится по стихам).
                 let Some(book) = bid2code.get(&bid).filter(|_| v > 0) else {
@@ -949,6 +998,68 @@ fn table_filled(conn: &Connection, name: &str) -> bool {
 pub const STRONG_LAYER_SQL: &str = "SELECT book_id, chapter, verse, word, strong FROM links
                  WHERE strong != ''
                  ORDER BY book_id, chapter, verse, word";
+
+/// Быстрый путь (derive.rs): префиксный GLOB по индексу `links.strong`.
+/// `LIKE` для того же условия уходит в covering scan, поэтому именно
+/// GLOB — и он же проверяется квитанцией через `EXPLAIN QUERY PLAN`.
+pub const STRONG_FAST_LINKS_SQL: &str =
+    "SELECT book_id, chapter, verse, word, strong FROM links WHERE strong GLOB ?1";
+/// Быстрый путь: «вторые и последующие» номера ячейки отдельными
+/// строками — индексного диапазона по `links` для них недостаточно.
+pub const STRONG_FAST_EXTRA_SQL: &str =
+    "SELECT book_id, chapter, verse, word, strong FROM links_extra WHERE strong GLOB ?1";
+
+/// Строка слоя при чтении: `(book_id, глава, стих, слово, ячейка strong)`.
+type LayerRow = (i64, u16, u16, u16, String);
+
+/// Строки слоя, у которых номер найден, — по индексу (`derive.rs`),
+/// а не сканом. На каждый ключ запроса — свои обращения к индексу
+/// (ключей обычно один; список через пробел даёт несколько), затем
+/// слияние в том же порядке, что даёт `ORDER BY book_id, chapter,
+/// verse, word` у скана: от него зависит порядок выдачи.
+///
+/// Условие по номеру — GLOB по префиксу (`H0430*`), а не `LIKE`: SQLite
+/// превращает префиксный GLOB в поиск по индексу, а префиксный `LIKE`
+/// уходит в covering scan. Суффиксному ключу нужны **два** шаблона:
+/// `H1254A` (ячейка из одного номера) и `H1254A *` (номер первый, а за
+/// ним ещё номера — `H1254A H0776G`); точное равенство всей ячейки теряло
+/// такие стихи. Номера, стоящие в ячейке не первыми, приходят из
+/// `links_extra`, где они записаны отдельными строками.
+///
+/// Разметка остаётся канонической (4 знака + буква, ADR 0025).
+fn strong_fast_rows(conn: &Connection, keys: &[(char, u32, char)]) -> Result<Vec<LayerRow>, ModuleError> {
+    const LINKS: &str = STRONG_FAST_LINKS_SQL;
+    const EXTRA: &str = STRONG_FAST_EXTRA_SQL;
+
+    let mut out: Vec<(i64, u16, u16, u16, String)> = Vec::new();
+    for &(prefix, num, suffix) in keys {
+        let patterns: Vec<String> = if suffix == ' ' {
+            vec![format!("{prefix}{num:04}*")]
+        } else {
+            let code = format!("{prefix}{num:04}{suffix}");
+            vec![code.clone(), format!("{code} *")]
+        };
+        for pattern in patterns {
+            for query in [LINKS, EXTRA] {
+                let mut st = conn.prepare(query)?;
+                let it = st.query_map(params![pattern], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, u16>(1)?,
+                        r.get::<_, u16>(2)?,
+                        r.get::<_, u16>(3)?,
+                        r.get::<_, String>(4)?,
+                    ))
+                })?;
+                for row in it {
+                    out.push(row?);
+                }
+            }
+        }
+    }
+    out.sort_by_key(|r| (r.0, r.1, r.2, r.3));
+    Ok(out)
+}
 
 /// Номер Стронга как ключ сравнения `(H|G, число, суффикс)`: добивка
 /// нулями и регистр не влияют (`H29` ≡ `H0029`, `h29g` ≡ `H0029G`).

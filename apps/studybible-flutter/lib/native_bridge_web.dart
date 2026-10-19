@@ -1326,17 +1326,22 @@ Future<List<SearchHit>> bridgeModuleSearch(
 Future<List<SearchHit>> bridgeModuleStrongSearch(
   String modulePath,
   String code, {
+  int offset = 0,
   int limit = 50,
 }) async {
   try {
     final db = await _openDb(modulePath);
     final keys = _strongKeys(code);
     if (keys.isEmpty) return const [];
-    var hits = _strongScan(db, keys, limit);
+    // Окно собирается в мосте: у web нет слоёв `{id}-strongs`, поиск
+    // идёт по собственной разметке модуля, поэтому `offset` применяется
+    // к уже собранной выдаче.
+    final want = offset + limit;
+    var hits = _strongScan(db, keys, want);
     if (hits.isEmpty) {
       // uW-добивка `G15100` → `G1510` — только когда точного ключа нет.
       final alt = _strongUwAltKeys(keys);
-      if (alt.isNotEmpty) hits = _strongScan(db, alt, limit);
+      if (alt.isNotEmpty) hits = _strongScan(db, alt, want);
     }
     if (hits.isEmpty) {
       // Суффиксный запрос без совпадений: разметка могла проставить
@@ -1345,9 +1350,9 @@ Future<List<SearchHit>> bridgeModuleStrongSearch(
         for (final k in keys)
           if (!k.endsWith(' ')) '${k.substring(0, k.length - 1)} ',
       };
-      if (plain.isNotEmpty) hits = _strongScan(db, plain, limit);
+      if (plain.isNotEmpty) hits = _strongScan(db, plain, want);
     }
-    return hits;
+    return offset == 0 ? hits : hits.skip(offset).toList();
   } catch (e) {
     debugPrint('[bridge] strong search $modulePath: $e');
     return const [];

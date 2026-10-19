@@ -723,14 +723,16 @@ Future<List<SearchHit>> bridgeNotesSearch(
 Future<List<SearchHit>> bridgeModuleStrongSearch(
   String modulePath,
   String code, {
+  int offset = 0,
   int limit = 50,
 }) async {
   final hits = await _guard(
     'moduleStrongSearch',
     () => api_module.moduleStrongSearch(
       modulePath: modulePath,
-      cachePath: '$modulePath.idx',
+      cachePath: '',
       code: code,
+      offset: offset,
       limit: limit,
     ),
   );

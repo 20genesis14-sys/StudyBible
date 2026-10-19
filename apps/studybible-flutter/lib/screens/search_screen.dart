@@ -57,11 +57,20 @@ class _SearchScreenState extends State<SearchScreen> {
   static const _searchLimit = 100;
   static const _fetchLimit = 500;
 
-  /// Потолок выборки для номера Стронга: выдача должна быть полной
-  /// (частотный aux вроде `H9003` встречается десятками тысяч раз —
-  /// крышка защищает от патологически больших разметок).
+  /// Страница выдачи по номеру Стронга: экран ждёт только её, а не все
+  /// вхождения сразу (у `H0853` их 4 485, у служебных — десятки тысяч).
+  /// «Показать ещё» догружает следующую страницу тем же мостом.
+  static const _strongPage = 500;
+
+  /// Предохранитель от патологически больших разметок: выше этого
+  /// догрузка останавливается с явным сообщением.
   static const _strongFetchLimit = 30000;
   List<SearchHit> _allHits = const [];
+
+  /// Сколько вхождений уже показано (для следующей страницы) и есть ли
+  /// ещё: страница пришла полной — значит, возможно продолжение.
+  int _strongOffset = 0;
+  bool _strongMore = false;
 
   /// Текущие результаты — выдача обратного поиска Стронга
   /// (показываются целиком, без общего лимита показа).
@@ -103,7 +112,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   bool get _isTruncated => _strongResults
-      ? _allHits.length >= _strongFetchLimit
+      ? _strongMore
       : _allHits.where(_matchesScope).length >= _searchLimit;
 
   Ref? get _directRef => parseQueryRef(_query.text);
@@ -183,7 +192,7 @@ class _SearchScreenState extends State<SearchScreen> {
     // чип «В сносках» на него не влияет — в сносках Стронга нет.
     final strong = _directStrong;
     final hits = strong != null
-        ? await bridgeModuleStrongSearch(path, q, limit: _strongFetchLimit)
+        ? await bridgeModuleStrongSearch(path, q, limit: _strongPage)
         : _notes
         ? await bridgeNotesSearch(path, q, limit: _fetchLimit)
         : await bridgeModuleSearch(path, q, limit: _fetchLimit);
@@ -192,6 +201,39 @@ class _SearchScreenState extends State<SearchScreen> {
       _busy = false;
       _allHits = hits;
       _strongResults = strong != null;
+      _strongOffset = strong != null ? hits.length : 0;
+      _strongMore = strong != null && hits.length == _strongPage;
+      _notice = _emptyNotice;
+    });
+  }
+
+  /// Догрузить следующую страницу вхождений по номеру Стронга.
+  Future<void> _loadMoreStrong() async {
+    final path = modulePathOf(_moduleId);
+    final strong = _directStrong;
+    if (path == null || strong == null || _busy) return;
+    if (_strongOffset >= _strongFetchLimit) {
+      setState(
+        () => _notice = tr(
+          'Показаны первые $_strongFetchLimit вхождений.',
+          'First $_strongFetchLimit occurrences shown.',
+        ),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    final next = await bridgeModuleStrongSearch(
+      path,
+      _query.text.trim(),
+      offset: _strongOffset,
+      limit: _strongPage,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _allHits = [..._allHits, ...next];
+      _strongOffset += next.length;
+      _strongMore = next.length == _strongPage;
       _notice = _emptyNotice;
     });
   }
@@ -427,16 +469,21 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
-                  _isTruncated
-                      ? _strongResults
-                          ? tr(
-                              'Найдено: ${_allHits.length}+ (показаны первые)',
-                              'Found: ${_allHits.length}+ (first shown)',
-                            )
-                          : tr(
-                              'Найдено: $_searchLimit+ (показаны первые)',
-                              'Found: $_searchLimit+ (first shown)',
-                            )
+                  _strongResults
+                      ? _strongMore
+                            ? tr(
+                                'Показано: ${_hits.length} (есть ещё)',
+                                'Shown: ${_hits.length} (more available)',
+                              )
+                            : tr(
+                                'Найдено: ${_hits.length}',
+                                'Found: ${_hits.length}',
+                              )
+                      : _isTruncated
+                      ? tr(
+                          'Найдено: $_searchLimit+ (показаны первые)',
+                          'Found: $_searchLimit+ (first shown)',
+                        )
                       : tr(
                           'Найдено: ${_hits.length}',
                           'Found: ${_hits.length}',
@@ -454,8 +501,20 @@ class _SearchScreenState extends State<SearchScreen> {
             child: _view == SearchResultsView.books
                 ? _booksView(p)
                 : ListView.builder(
-                    itemCount: _hits.length,
-                    itemBuilder: (context, i) => _hitTile(p, _hits[i]),
+                    itemCount: _hits.length + (_strongMore ? 1 : 0),
+                    itemBuilder: (context, i) => i < _hits.length
+                        ? _hitTile(p, _hits[i])
+                        : Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: OutlinedButton.icon(
+                              onPressed: _busy ? null : _loadMoreStrong,
+                              icon: const Icon(Icons.expand_more, size: 18),
+                              label: Text(
+                                tr('Показать ещё', 'Show more'),
+                                style: TextStyle(color: p.ink),
+                              ),
+                            ),
+                          ),
                   ),
           ),
         ],
@@ -575,6 +634,21 @@ class _SearchScreenState extends State<SearchScreen> {
                   child: _hitTile(p, h),
                 ),
             ],
+          ),
+        // Догрузка работает и в «По книгам»: следующая страница
+        // перерисует группы целиком, раскрытые книги сохраняются
+        // (PageStorageKey + _expanded).
+        if (_strongMore)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _loadMoreStrong,
+              icon: const Icon(Icons.expand_more, size: 18),
+              label: Text(
+                tr('Показать ещё', 'Show more'),
+                style: TextStyle(color: p.ink),
+              ),
+            ),
           ),
       ],
     );

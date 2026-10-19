@@ -1115,6 +1115,7 @@ fn wire__crate__api__module__module_strong_search_impl(
             let api_module_path = <String>::sse_decode(&mut deserializer);
             let api_cache_path = <String>::sse_decode(&mut deserializer);
             let api_code = <String>::sse_decode(&mut deserializer);
+            let api_offset = <i64>::sse_decode(&mut deserializer);
             let api_limit = <i64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
@@ -1124,6 +1125,7 @@ fn wire__crate__api__module__module_strong_search_impl(
                             api_module_path,
                             api_cache_path,
                             api_code,
+                            api_offset,
                             api_limit,
                         )
                         .await?;

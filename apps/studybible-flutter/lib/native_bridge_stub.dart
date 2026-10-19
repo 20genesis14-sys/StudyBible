@@ -210,5 +210,6 @@ Future<List<SearchHit>> bridgeNotesSearch(
 Future<List<SearchHit>> bridgeModuleStrongSearch(
   String modulePath,
   String code, {
+  int offset = 0,
   int limit = 50,
 }) async => const [];
