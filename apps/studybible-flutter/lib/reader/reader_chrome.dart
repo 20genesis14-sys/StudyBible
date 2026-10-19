@@ -99,19 +99,23 @@ extension _ReaderChrome on _ReadingScreenState {
       ),
       // Режим «две панели» (B10 этап 2): кнопка только на широком
       // экране (панель управления с ней не рендерится на телефоне).
-      // Долгое нажатие связывает/отвязывает панели: связанные ходят
-      // за навигацией друг друга, отвязанная живёт своей позицией.
+      // Связь панелей — кнопка в шапке колонки (Icons.link/Icons.link_off),
+      // не здесь.
       IconButton(
         tooltip: tr('Две панели', 'Two panes'),
-        icon: Icon(
-          _split && panes[1].linkGroup.isEmpty
-              ? Icons.view_agenda
-              : Icons.splitscreen,
-          size: sz,
-          color: cc(_split, cSplit),
-        ),
+        icon: Icon(Icons.splitscreen, size: sz, color: cc(_split, cSplit)),
         onPressed: _toggleSplit,
-        onLongPress: _toggleLink,
+      ),
+      // Выбор раскладки — пресеты рабочего места (B10 этап 2);
+      // на узком экране пункт живёт в листе «Слои».
+      IconButton(
+        tooltip: tr('Раскладка', 'Layout'),
+        icon: Icon(
+          Icons.dashboard_customize,
+          size: sz,
+          color: cc(false, cSplit),
+        ),
+        onPressed: _presetSheet,
       ),
       IconButton(
         tooltip: _ttsPlaying
@@ -696,6 +700,25 @@ extension _ReaderChrome on _ReadingScreenState {
                     style: TextStyle(fontSize: 12, color: p.muted),
                   ),
                 ),
+                const Divider(),
+                // Раскладка рабочего места (B10 этап 2): на узком
+                // экране кнопки в верхней панели нет — пункт здесь.
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.dashboard_customize,
+                    size: 20,
+                    color: p.muted,
+                  ),
+                  title: Text(
+                    tr('Раскладка', 'Layout'),
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _presetSheet();
+                  },
+                ),
               ],
             ),
           );
@@ -787,6 +810,62 @@ extension _ReaderChrome on _ReadingScreenState {
       ),
     );
   }
+
+  /// Лист «Раскладка» (B10 этап 2): пресеты рабочего места «Чтение/
+  /// Сравнение/Места» с одной строкой описания; выбор применяет
+  /// пресет ([_applyPreset]). Открывается кнопкой верхней панели
+  /// (десктоп) и пунктом листа «Слои» (узкий экран).
+  void _presetSheet() {
+    final p = context.palette;
+    showModalBottomSheet(
+      context: context,
+      builder: (_) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(
+                tr('Раскладка', 'Layout'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+            ),
+            for (final preset in kWorkspacePresets)
+              ListTile(
+                dense: true,
+                leading: _activePresetId == preset.id
+                    ? Icon(Icons.check, size: 18, color: p.accent)
+                    : const SizedBox(width: 18),
+                title: Text(tr(preset.nameRu, preset.nameEn)),
+                subtitle: Text(
+                  _presetHint(preset.id),
+                  style: TextStyle(fontSize: 12, color: p.muted),
+                ),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  _applyPreset(preset.id);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Одна строка описания пресета раскладки.
+  String _presetHint(String id) => switch (id) {
+    'reading' => tr('Одна панель во всю ширину', 'One full-width pane'),
+    'comparing' => tr(
+      'Две панели рядом, листаются вместе',
+      'Two panes side by side, in sync',
+    ),
+    'places' => tr('Две независимые панели', 'Two independent panes'),
+    _ => '',
+  };
 
   /// Выбор вёрстки главы — из меню «Ещё».
   void _layoutSheet() {
