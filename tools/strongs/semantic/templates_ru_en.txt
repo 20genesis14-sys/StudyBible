@@ -1,0 +1,85 @@
+# Шаблоны вопросов словаря semantic-vec (ADR 0032, состав A+C+D+SIF).
+# Паттерн с одним слотом {X}; лексическое сопоставление в рантайме.
+# Формат: один шаблон на строку, # — комментарий.
+who is {X}
+who was {X}
+what is {X}
+what are {X}
+what does the Bible say about {X}
+where is {X} in the Bible
+verses about {X}
+scripture about {X}
+stories about {X}
+prayers about {X}
+promises about {X}
+prophecies about {X}
+parables of {X}
+miracles of {X}
+how to pray about {X}
+how to deal with {X}
+how to overcome {X}
+how to be free from {X}
+how to find peace in {X}
+how to love {X}
+why did {X} happen
+why does God allow {X}
+when did {X} happen
+commandments about {X}
+laws about {X}
+wisdom about {X}
+comfort in {X}
+hope in {X}
+strength in {X}
+deliverance from {X}
+protection from {X}
+repentance for {X}
+forgiveness for {X}
+blessings of {X}
+curses of {X}
+meaning of {X}
+symbolism of {X}
+teachings on {X}
+instructions about {X}
+examples of {X}
+кто такой {X}
+кто такая {X}
+кто такие {X}
+кто был {X}
+кто была {X}
+что такое {X}
+что Библия говорит о {X}
+что говорит Библия о {X}
+где в Библии {X}
+стихи о {X}
+стихи про {X}
+писание о {X}
+истории о {X}
+молитвы о {X}
+обетования о {X}
+пророчества о {X}
+притчи о {X}
+чудеса {X}
+как молиться о {X}
+как справиться с {X}
+как преодолеть {X}
+как избавиться от {X}
+как обрести мир в {X}
+как любить {X}
+почему случилось {X}
+почему Бог допускает {X}
+когда случилось {X}
+заповеди о {X}
+законы о {X}
+мудрость о {X}
+утешение в {X}
+надежда в {X}
+сила в {X}
+избавление от {X}
+защита от {X}
+покаяние за {X}
+прощение за {X}
+благословения {X}
+значение {X}
+символика {X}
+наставления о {X}
+примеры {X}

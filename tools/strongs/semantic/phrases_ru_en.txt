@@ -1,0 +1,170 @@
+# Фразовые термины словаря semantic-vec (ADR 0032, состав A+C+D+SIF).
+# Многословные тематические фразы поверх имён knowledge.sb и UBS-доменов.
+# Формат: одна фраза на строку, # — комментарий. EN и RU вперемешку.
+son of man
+Son of Man
+last supper
+Last Supper
+holy spirit
+Holy Spirit
+kingdom of heaven
+kingdom of God
+day of the Lord
+good news
+greatest commandment
+golden rule
+Lord's prayer
+sermon on the mount
+ten commandments
+burning bush
+parting of the Red Sea
+ten plagues
+promised land
+tree of life
+tree of knowledge
+fall of man
+original sin
+Noah's flood
+Noah's ark
+tower of Babel
+circumcision
+passover lamb
+day of atonement
+Year of Jubilee
+Sabbath rest
+cowardice and fear
+forgiveness of sins
+repentance and confession
+faith and works
+grace and truth
+mercy and justice
+love your neighbor
+love your enemies
+do not judge
+beatitudes
+transfiguration
+triumphal entry
+agonizing in the garden
+crucifixion and death
+resurrection of Jesus
+ascension
+pentecost
+fruits of the spirit
+armor of God
+shepherd and sheep
+vine and branches
+living water
+bread of life
+light of the world
+born again
+eternal life
+final judgment
+second coming
+new heaven and new earth
+New Jerusalem
+book of life
+lake of fire
+angelic host
+fallen angels
+demonic possession
+spiritual warfare
+prayer and fasting
+almsgiving
+tithes and offerings
+widows and orphans
+care for the poor
+hospitality to strangers
+healing of the sick
+raising the dead
+walking on water
+feeding the five thousand
+marriage and divorce
+raising children
+honesty and truthfulness
+humility and pride
+patience and perseverance
+contentment and greed
+idolatry and false gods
+ witchcraft and sorcery
+сын человеческий
+Сын Человеческий
+тайная вечеря
+последняя вечеря
+Святой Дух
+Царство Небесное
+Царство Божье
+день Господень
+благая весть
+наибольшая заповедь
+золотое правило
+молитва Господня
+Нагорная проповедь
+десять заповедей
+неопалимая купина
+разделение Красного моря
+десять казней
+земля обетованная
+древо жизни
+древо познания
+грехопадение
+первородный грех
+всемирный потоп
+Ноев ковчег
+Вавилонская башня
+обрезание
+пасхальный агнец
+день искупления
+юбилейный год
+субботний покой
+прощение грехов
+покаяние и исповедание
+вера и дела
+благодать и истина
+возлюби ближнего
+любите врагов
+не судите
+заповеди блаженства
+преображение
+торжественный вход
+моление о чаше
+распятие и смерть
+воскресение Христово
+вознесение
+день Пятидесятницы
+плоды духа
+вооружение Божье
+пастырь и овцы
+виноградная лоза
+живая вода
+хлеб жизни
+свет мира
+рождение свыше
+вечная жизнь
+Страшный суд
+второе пришествие
+новое небо и новая земля
+Новый Иерусалим
+книга жизни
+озеро огненное
+ангельское воинство
+падшие ангелы
+беснование
+духовная брань
+молитва и пост
+милостыня
+десятина и приношения
+вдовы и сироты
+забота о бедных
+гостеприимство к странникам
+исцеление больных
+воскрешение мёртвых
+хождение по водам
+насыщение пятью хлебами
+брак и развод
+воспитание детей
+честность и правдивость
+смирение и гордыня
+терпение и стойкость
+довольство и алчность
+идолопоклонство и ложные боги
+колдовство и волхвование
