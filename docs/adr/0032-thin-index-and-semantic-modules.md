@@ -1,0 +1,92 @@
+# 0032. Thin functional index (`step-orig-idx`) and semantic search (`semantic-vec`) modules
+
+**English** | [Русский](0032-thin-index-and-semantic-modules.ru.md)
+
+Status: accepted (2026-10-19). Implementation started the same day by
+owner command; executable plan —
+[docs/strongs/PLAN-future-modules.md](../strongs/PLAN-future-modules.md).
+
+## Context
+
+`step-orig.sb` (~188 MB unpacked, ~34 MB `.sbz`) is the only source of
+the Strong's card morphology/entity data, but the runtime reads a tiny
+slice of it (`query_lex_and_entity`, one LIKE scan per tap) and the
+whole module deserializes into RAM on open. Shipping it to devices is
+unacceptable against the 150 MB app budget (OQ 56). A prototype thin
+index (~27 MB raw / ~5 MB packed, 0.1–2.6 ms lookups) proved the slice
+is servable from a small derived module.
+
+Independently, semantic search ("verses about X") over the whole Bible
+was scoped (OQ 59) as an offline-encoded, precomputed module with zero
+on-device ML.
+
+The owner approved both modules on 2026-10-19 and fixed the delivery
+boundaries: `semantic-vec` steps 1–7 only (no distillation, no runtime
+models, no UI), teacher encoder `intfloat/multilingual-e5-large`.
+
+## Decision
+
+1. **Two derived modules, both `kind='layer'`.** No new `kind` enum
+   value: `step-orig-idx` carries `features='x-orig-idx'`,
+   `semantic-vec` carries `features='x-semantic'` (C-9 `x-` reserved
+   prefix). `layer` modules are already hidden from translation lists
+   by the reader. Both create the mandatory base tables
+   (`meta/books/book_headers/blocks/spans/verses`) empty; both declare
+   `license`, `attribution`, `source` in `meta`. `meta.required` stays
+   empty (packed blobs are varint, not zstd).
+2. **Coordinates.** `step-orig-idx` keys rows by `(book_id, chapter,
+   verse)` and keeps the STEP word-number string verbatim, so `wid`
+   (`Gen.1.1#03`) round-trips exactly as today. Posting lists reference
+   dense token ordinals (read order) resolved through a verse-offset
+   table inside the module. `semantic-vec` numbers verses densely
+   (`verse_no`) with an internal `verse_no → (book, chapter, verse)`
+   mapping — per ADR 0018 addendum, local numeric ids never leave the
+   module; the public coordinate stays `(book code, chapter, verse[,
+   segment])`.
+3. **Delivery format: `.sbz` everywhere** (owner decision — uniform
+   with other modules). Consequence accepted: `.sbz` opens by full
+   deserialization, so the RAM-on-open criterion for `step-orig-idx`
+   is ≤ ~30 MB (≈ unpacked module size), replacing the plan's original
+   ≤ ~10 MB lazy-read figure. `step-orig` itself stays build-time
+   only; the "do not import `step-orig` on Android" guard stays until
+   the thin index ships to devices.
+4. **Reader API.** New bridge file
+   `apps/studybible-flutter/rust/src/api/orig_idx.rs`:
+   `orig_token(wid)`, `orig_occurrences(field, value)`,
+   `entity_mentions(eid)`. The Strong's card uses `orig_token` and
+   falls back to `step-orig` when the index module is absent (desktop
+   dev convenience); with neither present the card degrades exactly as
+   on Android today. "All occurrences" from the card goes through
+   `orig_occurrences`; the per-translation Strong's search over
+   `*-strongs` layers is unchanged.
+5. **`semantic-vec` composition** (agreed 2026-10-19): A term→top-N
+   verses postings + C top-50 term expansion → ordinary FTS + D rerank
+   (SIF-weighted mean of term vectors, cosine against stored verse
+   vectors) + phrase terms + question templates in the vocabulary.
+   Teacher encoder: `intfloat/multilingual-e5-large` (MIT, verified
+   2026-10-19; `BAAI/bge-m3` is the fallback), offline at build time
+   only, never shipped. Vectors stored int8 with per-vector scale after
+   PCA to a reduced dimension (final dimension set by the ~30 MB
+   budget and the eval gate). Runtime `semantic_search(query)` is pure
+   SQL + arithmetic over the module plus the open translation's FTS —
+   no on-device model, no network on the base path.
+6. **Eval gate.** recall@50 ≥ 0.6 against Nave's Topical Bible +
+   Torrey's New Topical Textbook (public domain; Thompson Chain
+   dropped — no public-domain machine-readable source), plus the
+   project's own `xrefs` as a sanity set; report in
+   `work/strongs/semantic/report-semantic-vec.md`.
+
+## Consequences
+
+- The Strong's card, "all occurrences" from the card, and the
+  knowledge-graph `links.ref → step-orig.eid → entity` path stop
+  depending on `step-orig` at runtime; a ~12–19 MB packed module
+  replaces a 188 MB in-memory one.
+- Two new indices must be rebuilt whenever `step-orig` or the corpus
+  changes; builders are plain scripts in `tools/strongs/` with
+  self-checks against source counts.
+- Distilled query-encoder upgrades (linear or transformer student)
+  remain possible later as a separate decision (plan step 8, excluded
+  this round).
+- The semantic-search UI surface is explicitly out of scope this
+  round; the bridge function and tests define the contract for it.

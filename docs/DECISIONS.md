@@ -2407,7 +2407,7 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
 - **`synthesize_step_ru.py`** rewritten for multi-sense articles: keys
   with ≥ 2 bound senses get numbered lines `1) [domain] gloss …`.
   22 743 articles, 4 498 numbered after the phase-4 differentiator fix
-  (see 2025-10-19 entry below — colliding lines are now split by
+  (see 2026-10-19 entry below — colliding lines are now split by
   «— стихи: …» / EN-fragment instead of collapsing).
 - **Bridge.** `api/module.rs` `LEX_DEF_QUERY`: exact key always,
   base key only for `('bdb-full','bdb-hebrew-aq','bdb-aramaic',
@@ -2436,7 +2436,7 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   report; G1063 «по»↔γὰρ alignment at Mt 1:18; G9xxx origin display in
   the card UI.
 
-### 2025-10-19 — Multi-sense RU articles, unbound-sense handling, LLM batch t3 (phase 4)
+### 2026-10-19 — Multi-sense RU articles, unbound-sense handling, LLM batch t3 (phase 4)
 
 - **P1 — distinct UBS senses no longer collapse in Russian articles.**
   `compose_multi` merges only true duplicates (identical `doms_ru` +
@@ -2489,7 +2489,7 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   (NO DATA defs) — stay unbound; RU prose coverage is 512 LLM +
   ~5,093 door43-tw-ru keys of 22,772 — further batches by decision.
 
-### Phase 5 — upstream errata + `out_of_lexicon` closure (2025-10-19, SureForge Standard)
+### Phase 5 — upstream errata + `out_of_lexicon` closure (2026-10-19, SureForge Standard)
 
 - **G0300 gloss «Amos»→«Amon».** The typo lives in the STEPBible source
   file (`TBESG ... CC BY.txt`: lemma Ἀμών/Amōn, article text «Amon, King
@@ -2548,55 +2548,85 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
 - **Pipeline order** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (second pass picks up the minted keys).
 
-## Лицензионные и процессные решения владельца (2025-10-19)
+## Licence and process decisions by the owner (2026-10-19)
 
-- **TFLSJ — отказ полностью.** Модуль `lsj` не планируется; вопрос
-  лицензии Middle Liddell для TFLSJ снят. TBESG используется под
-  STEPBible CC BY 4.0 (атрибуция + список изменений), проблем нет.
-- **Рецензия фаз 5b/5c — waiver владельца.** Независимый рецензент
-  для manual-аудита (29+20 промоушенов, placeholder-путь в
-  `ubs_bind.py`) отменён решением пользователя: результаты приняты
-  без внешней проверки. Зафиксировано как осознанный waiver — не
-  как пройденная рецензия; при необходимости проверка возможна
-  задним числом (артефакты: `ubs-bind-overrides.json`,
-  `ubs-senses-bound.json`, `ubs-unbound.json`, отчёты).
+- **TFLSJ — dropped entirely.** No `lsj` module is planned; the
+  Middle Liddell licence question for TFLSJ is moot. TBESG is used
+  under STEPBible CC BY 4.0 (attribution + change list) — no issues.
+- **Phase 5b/5c review — owner waiver.** The independent reviewer for
+  the manual audit (29+20 promotions, the placeholder path in
+  `ubs_bind.py`) is cancelled by user decision: the results are
+  accepted without external verification. Recorded as a deliberate
+  waiver — not as a passed review; retroactive verification remains
+  possible if needed (artifacts: `ubs-bind-overrides.json`,
+  `ubs-senses-bound.json`, `ubs-unbound.json`, reports).
 
-## step-orig — функциональный тонкий модуль (решение 2025-10-19)
+## step-orig — functional thin module (decision 2026-10-19)
 
-- **Строим «функциональный модуль» step-orig** (утверждено владельцем,
-  реализация — по отдельной команде). Состав: forward-индекс
-  `wid → morph/gloss/lemma/strong/eid/sns` + постинг-листы
-  `lemma/morph/strong/sns → [wid]` + `eid → [wid]` упоминания для
-  knowledge.sb — ~12–19 МБ упаковано вместо 188 МБ распакованного .sb.
-  Поверхностный текст оригинала — опционально (+15–25 МБ).
-- `step-orig` остаётся сборочным артефактом (build-time only): в
-  рантайме карточка/«все вхождения»/связь с графом идут через тонкий
-  индекс + слои переводов; полный модуль на устройства не шипится.
-- Отдельной опцией зафиксирован `semantic-vec` модуль (семантический
-  поиск A+C+D, ~25–30 МБ, без on-device ML) — к реализации не
-  принят, анализ в треде.
+- **We build the "functional module" step-orig** (approved by the
+  owner; implementation on a separate command). Composition: forward
+  index `wid → morph/gloss/lemma/strong/eid/sns` + posting lists
+  `lemma/morph/strong/sns → [wid]` + `eid → [wid]` mentions for
+  knowledge.sb — ~12–19 MB packed instead of the 188 MB unpacked
+  .sb. The original's surface text — optional (+15–25 MB).
+- `step-orig` stays a build artifact (build-time only): at runtime
+  the card / "all occurrences" / the knowledge-graph link go through
+  the thin index + translation layers; the full module is not
+  shipped to devices.
+- Separately recorded as an option: the `semantic-vec` module
+  (semantic search A+C+D, ~25–30 MB, no on-device ML) — not accepted
+  for implementation yet, analysis in the thread.
 
-## semantic-vec — семантический поиск: согласованный состав (2025-10-19)
+## semantic-vec — semantic search: agreed composition (2026-10-19)
 
-Владельцем утверждён состав слоя семантического поиска (реализация —
-по отдельной команде; модуль `semantic-vec`, ~25–30 МБ, без on-device
-ML на базовом пути):
+The owner approved the composition of the semantic search layer
+(implementation on a separate command; the `semantic-vec` module,
+~25–30 MB, no on-device ML on the base path):
 
-- **A — терминовый инверт-индекс:** офлайн-энкодер по словарю
-  терминов и по всем стихам → `термин → [(стих, вес)]` — настоящие
-  семантические хиты без лексического пересечения.
-- **C — расширение запроса:** `термин → ~50 соседей` по эмбеддингу,
-  затем обычный FTS (покрывает OOV и редкие формы).
-- **D — реранк:** bag-of-terms вектор запроса = среднее эмбеддингов
-  входящих терминов → косинус к сохранённым векторам стихов.
-- **+ SIF-веса:** smooth inverse frequency по терминам (взвешенное
-  среднее вместо простого) + фразовые термины в словаре («сын
-  человеческий», «последняя вечеря»…) — иначе теряется фразовая
-  семантика.
-- **+ шаблоны вопросов:** словарь расширяется естественными
-  шаблонами («как просить {X}», «кто такой {Y}»…×подстановки) —
-  NL-запросы мапятся в шаблон лексически, качество от офлайн-
-  энкодера.
-- **Опция-апгрейд (позже, отдельное решение):** дистиллированный
-  студент-энкодер запроса (~15–20 МБ + рантайм) — докупает точность
-  на длинных вопросах. Анализ ресурсов — в треде 2025-10-19.
+- **A — term inverted index:** an offline encoder over the term
+  vocabulary AND all verses → `term → [(verse, weight)]` — true
+  semantic hits without lexical overlap.
+- **C — query expansion:** `term → ~50 neighbours` by embedding,
+  then ordinary FTS (covers OOV and rare forms).
+- **D — rerank:** the query vector = mean of the embeddings of its
+  terms → cosine against the stored verse vectors.
+- **+ SIF weights:** smooth inverse frequency per term (weighted
+  mean instead of plain) + phrase terms in the vocabulary ("son of
+  man", "last supper"…) — otherwise phrase semantics is lost.
+- **+ question templates:** the vocabulary is extended with natural
+  templates ("how to ask for {X}", "who is {Y}"… × substitutions) —
+  NL queries map lexically into a pre-encoded template; quality
+  comes from the offline encoder.
+- **Optional upgrade (later, separate decision):** a distilled
+  student query encoder (~15–20 MB + runtime) — buys accuracy on
+  long questions. Resource analysis — in the 2026-10-19 thread.
+
+## PLAN-future-modules implementation started (2026-10-19)
+
+Owner command: implement `docs/strongs/PLAN-future-modules.md` —
+both modules. Delivery boundaries fixed by the owner on 2026-10-19:
+
+- **`step-orig-idx`** — full scope (forward index + posting lists +
+  eid mentions; the card / "all occurrences" / the graph link go
+  through the thin index; `step-orig` stays build-time only; the
+  fallback to `step-orig` remains for dev desktop when the index is
+  absent).
+- **`semantic-vec`** — steps 1–7 (encoder → A/C/D/SIF + phrases +
+  templates → module → runtime `semantic_search` → eval gate).
+  Distillation (step 8) is **excluded**; no local models at runtime.
+  **No semantic-search UI** — bridge + tests + eval report; a
+  separate screen is a separate future decision.
+- **Teacher encoder: `intfloat/multilingual-e5-large`** (MIT —
+  verified against the HuggingFace model card 2026-10-19). Offline
+  build-time only, never shipped. Fallback if the eval fails for
+  encoder reasons — `BAAI/bge-m3` (MIT).
+- **`step-orig-idx` ships as `.sbz` everywhere** (owner decision —
+  uniform with other modules). RAM criterion amended: `.sbz` is read
+  by full deserialization, so "RAM on open ≤ ~10 MB (lazy reads)" is
+  replaced by "RAM on open ≤ ~30 MB (≈ unpacked module size)".
+- "All occurrences" from the Strong's card is served by
+  `orig_occurrences` over the thin index; the existing Strong's
+  search over per-translation layers is unchanged.
+- Eval gold: Nave's Topical Bible + Torrey's New Topical Textbook
+  (public domain, machine-readable) + the project's own xrefs;
+  Thompson Chain dropped — no public machine-readable source exists.

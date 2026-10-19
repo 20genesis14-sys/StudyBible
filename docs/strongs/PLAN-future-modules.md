@@ -1,7 +1,10 @@
 # Plan: `step-orig-idx` and `semantic-vec` modules
 
-Status: **approved by owner 2025-10-19; implementation on explicit command only.**
-Decisions: `docs/DECISIONS.md` (sections dated 2025-10-19). Open questions:
+Status: **implementation started 2026-10-19 (owner command).**
+Approved by owner 2026-10-19; delivery boundaries fixed the same day
+(DECISIONS 2026-10-19, «PLAN-future-modules implementation started»):
+both modules, `semantic-vec` steps 1–7 only — no distillation, no
+runtime models, no semantic-search UI. Open questions:
 OQ 56 (step-orig index), OQ 59 (semantic-vec).
 
 Both modules remove runtime dependencies instead of shipping bulk data:
@@ -32,7 +35,13 @@ the 188 MB in-memory module.
 
 ### Format
 
-- `.sb` module (`kind='layer'` or new `kind='index'`), packable to `.sbz`.
+- `.sb` module, packed to `.sbz`. Decision 2026-10-19: ship `.sbz`
+  everywhere (uniform with other modules); no new `kind` value —
+  `kind='layer'` + `features='x-orig-idx'` (unknown-kind soft-read,
+  hidden from translation lists; ADR 0032).
+  RAM-on-open criterion amended accordingly: `.sbz` is fully
+  deserialized at open, so the budget is ≤ ~30 MB (≈ unpacked size),
+  not the original ≤ ~10 MB lazy-read figure.
 - Suggested layout: `idx_fwd(book_id, chapter, verse, blob)` — per-verse
   varint-encoded token rows; `idx_post(field TEXT, value TEXT, blob)` —
   Elias-Fano lists; `idx_dict(field, id, text)` — dictionaries.
@@ -55,8 +64,9 @@ the 188 MB in-memory module.
 
 ### Acceptance criteria
 
-- Packed `.sbz` ≤ ~20 MB; RAM on open ≤ ~10 MB (mmap/parquet-like lazy
-  reads, no full unpack).
+- Packed `.sbz` ≤ ~20 MB; RAM on open ≤ ~30 MB (.sbz full-deserialize
+  model; owner decision 2026-10-19 replaces the original ≤ ~10 MB
+  lazy-read figure).
 - Card fields for a sample verse (e.g. Gen 1:1, John 1:1) match
   `step-orig.sb` row-for-row (surface excluded).
 - Posting-list counts equal `COUNT(*)` groupings in `step-orig.sb`.
@@ -89,17 +99,25 @@ Data to ship: term vectors (int8), verse vectors (int8), A postings
 
 ### Build inputs and resources
 
-- **Teacher encoder** (offline only, never shipped): multilingual embedding
-  model — candidates `intfloat/multilingual-e5-*` or `BAAI/bge-m3`.
-  **Licence check required** before adoption (Apache-2.0/MIT preferred).
+- **Teacher encoder** (offline only, never shipped): decided
+  2026-10-19 — `intfloat/multilingual-e5-large` (licence **MIT**,
+  verified on the model card and via the HuggingFace API 2026-10-19);
+  fallback `BAAI/bge-m3` (MIT, verified).
 - **Corpus**: 31,219 verses (EN BSB + RU, both), lex entries, knowledge
   articles — all already local.
 - **Vocabulary**: dStrong lemmas (EN+RU), glosses, UBS domain labels,
-  `knowledge.sb` names (51,527), phrase terms, question templates.
+  `knowledge.sb` names (68,119 rows / 38,546 distinct in v0.4.0 —
+  recount from the DB at build; the earlier 51,527 figure was v0.2.0),
+  phrase terms, question templates.
   Est. 20–50k terms → term vectors ~8–19 MB int8.
 - **Gold data for training/eval**: public-domain topical indexes
-  (Nave's Topical Bible, Thompson Chain, Torrey) = human-curated
-  "topic → verses" pairs; also the project's own `xrefs`.
+  (Nave's Topical Bible, Torrey's New Topical Textbook) =
+  human-curated "topic → verses" pairs; also the project's own
+  `xrefs`. Thompson Chain dropped (owner decision 2026-10-19): no
+  public-domain machine-readable source. The ROADMAP note about a
+  ready local `bsb_topical_index.xlsx` could not be confirmed — the
+  file is not on disk; gold comes from freshly fetched Nave/Torrey
+  copies recorded in `MODULE-LICENSES.md`.
 - Optional: LLM-generated question paraphrases per verse as synthetic
   queries.
 
@@ -126,6 +144,8 @@ Data to ship: term vectors (int8), verse vectors (int8), A postings
    no NN runtime); if long NL queries still lag, a 2–4-layer transformer
    student (~15–20 MB + `tract` runtime, already vendored for accents).
    Synthetic query corpus: templates + LLM verse-paraphrase questions.
+   **Excluded from this implementation round** (owner decision
+   2026-10-19): steps 1–7 only, no runtime models.
 
 ### Acceptance criteria
 

@@ -72,6 +72,11 @@ current is part of adding or updating any bundled module.
 
 - RUAccent dictionaries (`assets/voice/ru/*.tsv`) and model —
   `LICENSE-ruaccent.txt` in the repo root.
+- Teacher encoder `intfloat/multilingual-e5-large` (`semantic-vec`
+  build, ADR 0032) — **MIT** (verified on the HuggingFace model card
+  and API 2026-10-19). Runs offline at build time only; the model is
+  never bundled or shipped — the module carries only derived numeric
+  vectors computed from already-licensed corpus texts.
 - Fonts, engine dependencies — `deny.toml` / `cargo deny`, and the
   licenses of vendored web decoders (`web/zstd/`, BSD-3 @bokuweb).
 
@@ -89,3 +94,10 @@ current is part of adding or updating any bundled module.
   originals/variants/literal-translation/cross-reference marks and
   plural markers for the `engbsb-bab.sbz` layer (DECISIONS
   2026-10-15).
+- **Nave's Topical Bible** (O. J. Nave, 1896) and **Torrey's New
+  Topical Textbook** (R. A. Torrey, 1897) — **public domain**
+  (pre-1929 publications; verified by publication date, source
+  copies recorded under `sources/` at fetch time). Used as eval gold
+  for `semantic-vec` (ADR 0032) — build-time only, never shipped.
+  Thompson Chain-Reference — dropped (no public-domain
+  machine-readable source).
