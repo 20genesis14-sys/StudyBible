@@ -1038,15 +1038,22 @@ def main() -> None:
 
     apply_llm_defs_main()
 
-    # Синтез step-ru на все ключи lex (план-ru-lexicon.md, шаг A) и доктринальный скан (шаг C)
+    # Привязка значений UBS к dStrong, многозначный синтез step-ru, коррекции и доктринальный скан
+    sys.path.insert(0, str(REPO / "tools" / "strongs" / "lexicon"))
+    from ubs_bind import main as ubs_bind_main
     from synthesize_step_ru import main as synthesize_step_ru_main
+    from apply_overrides import main as apply_overrides_main
     from doctrine_scan import main as doctrine_scan_main
 
+    ubs_bind_main()
     synthesize_step_ru_main()
-    from apply_overrides import main as apply_overrides_main
-
     apply_overrides_main()
     doctrine_scan_main()
+
+    # Инжекция таблицы lex_lxx (LXX-эквиваленты, F-05)
+    lxx_script = DATA / "work" / "xrefs" / "build_lxx_lex.py"
+    if lxx_script.exists():
+        subprocess.run([sys.executable, "-X", "utf8", str(lxx_script)], check=True)
 
     cli = REPO / "target" / "debug" / "studybible.exe"
     subprocess.run([str(cli), "module", "check", str(out_sb)], check=True)
