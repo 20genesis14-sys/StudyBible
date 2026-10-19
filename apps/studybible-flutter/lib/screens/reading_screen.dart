@@ -280,6 +280,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
     return {
       'split': true,
       'ratio': splitRatio,
+      // Владелец записи: «назад/вперёд» применяют запись своей
+      // панели, а не фокусной (ревью B10-2, находка 1).
+      'paneIdx': index,
       'preset': ?preset,
       'other': {
         'module': other._moduleId,
@@ -320,9 +323,12 @@ class _ReadingScreenState extends State<ReadingScreen> {
 
   /// Закрыть вторую панель: контроллер disposable только после кадра —
   /// ListenableBuilder снимает подписку при пересборке, removeListener
-  /// у уже закрытого нотифаера уронил бы сборку.
+  /// у уже закрытого нотифаера уронил бы сборку. Очередь чтения вслух
+  /// закрытой панели гасим: перенацелка владельца врала бы заголовком
+  /// и подсветкой стиха (ревью B10-2, находка 5).
   void _closeSplit() {
     final second = panes.removeAt(1);
+    if (ttsOwnerPane > 0) _stopTts();
     if (activePane > 0) activePane = 0;
     if (ttsOwnerPane > 0) ttsOwnerPane = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) => second.dispose());
@@ -357,22 +363,50 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // экране не открывают split — подсказка, раскладка не меняется.
     final wide = MediaQuery.of(context).size.width >= 700;
     if (!wide && id != 'reading') {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr(
-          'Две панели — на широком экране',
-          'Two panes need a wide screen',
-        )),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Две панели — на широком экране',
+              'Two panes need a wide screen',
+            ),
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    // «Сравнение» без второго перевода — подсказка вместо пустой
+    // панели (ревью B10-2, находка 9): фолбэк — любой установленный
+    // перевод кроме основного.
+    final p0 = panes[0];
+    final second = id == 'comparing'
+        ? (p0._compareModuleIdOrNull ??
+              installedModules.keys.firstWhere(
+                (id2) => id2 != p0._moduleId,
+                orElse: () => '',
+              ))
+        : '';
+    if (id == 'comparing' && second.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Нет второго перевода для сравнения',
+              'No second translation to compare',
+            ),
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       return;
     }
     setState(() {
       _activePresetId = id;
       switch (id) {
         case 'comparing':
-          final p0 = panes[0];
-          final second = p0._compareModuleIdOrNull ?? 'russyn';
           if (_split) {
             panes[0].linkGroup = 'main';
             panes[1].linkGroup = 'main';
@@ -510,9 +544,14 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // настроек. Битый снимок или неустановленный перевод панели 0 —
     // прежнее поведение (одна панель от аргументов виджета).
     final saved = decodeWorkspace(settings.workspaceJson);
+    // Проверяем только то, что восстановление реально потребляет
+    // (ревью B10-2, находка 6): позиция панели 0 не используется
+    // (аргументы перехода), а вот перевод второй панели обязан быть
+    // установлен.
     if (saved != null &&
         saved.panes.isNotEmpty &&
-        installedModules.containsKey(saved.panes.first.source)) {
+        (saved.panes.length < 2 ||
+            installedModules.containsKey(saved.panes[1].source))) {
       _savedWs = saved;
     }
     final ws0 = _savedWs?.panes.first;
@@ -657,11 +696,18 @@ class _ReadingScreenState extends State<ReadingScreen> {
     super.dispose();
   }
 
-  /// Применить позицию рабочего места к активной панели — единый
-  /// переход для шагов «назад/вперёд» и переходов из встроенных
-  /// экранов (B10 этап 2). Свайпы/ссылки идут напрямую в свою панель.
-  void _applyLocation(Location loc, [String? banner]) =>
-      _applyLocationFor(activePane, loc, banner);
+  /// Применить позицию рабочего места — единый переход для шагов
+  /// «назад/вперёд» и переходов из встроенных экранов (B10 этап 2).
+  /// Записи стека в split помечены панелью-владельцем ('paneIdx'):
+  /// шаг применяется своей панели и возвращает ей фокус (ревью
+  /// B10-2, находка 1); записи без метки — активной панели.
+  /// Свайпы/ссылки идут напрямую в свою панель.
+  void _applyLocation(Location loc, [String? banner]) {
+    final owner = loc.pane['paneIdx'] as int?;
+    final index = (owner != null && owner < panes.length) ? owner : activePane;
+    if (owner != null) activePane = index;
+    _applyLocationFor(index, loc, banner);
+  }
 
   /// Применить позицию рабочего места к панели [index] — единый
   /// переход для свайпов, ссылок и шагов «назад/вперёд»: перевод,
@@ -718,6 +764,22 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // Режим «две панели» и позиция пассивной панели едут в снимке
     // (B10 этап 2); отсутствие ключа раскладку не меняет.
     _restoreSplit(loc);
+    // Пассивная панель восстанавливается из снимка «other» — своя
+    // позиция у каждой панели (ревью B10-2, находка 1). Связанные
+    // панели дальше доведёт взаимная синхронизация; отвязанная
+    // остаётся на своём месте.
+    if (_split) {
+      final other = loc.pane['other'];
+      if (other is Map && panes.length > 1) {
+        final o = panes[index == 0 ? 1 : 0];
+        o.applySyncedVerse(
+          other['module'] as String? ?? o._moduleId,
+          other['book'] as String? ?? o._code,
+          (other['ch'] as num?)?.toInt() ?? o._ch,
+          (other['v'] as num?)?.toInt() ?? 0,
+        );
+      }
+    }
     p._blockKeys.clear();
     p._bookVerseKeys.clear();
     p.rebuild();
@@ -773,11 +835,17 @@ class _ReadingScreenState extends State<ReadingScreen> {
     if (src.linkGroup.isEmpty) return;
     _syncing = true;
     try {
-      for (final o in panes) {
+      // Копия списка: закрытие split посреди конверсии меняет panes
+      // (ревью B10-2, находка 3).
+      for (final o in [...panes]) {
         if (identical(o, src) || o.linkGroup != src.linkGroup) continue;
         var t = (book: book, chapter: chapter, verse: verse);
         if (o._moduleId != moduleId) {
           final conv = await o._convFromPane(src, book, chapter, verse);
+          // Лидер ушёл дальше, пока шла конверсия, — устаревшее не
+          // применяем: следующий переход проведёт синхронизацию заново
+          // (ревью B10-2, находка 2).
+          if (src._code != book || src._ch != chapter) return;
           if (conv == null) continue; // соответствия нет — панель на месте
           t = conv;
         }

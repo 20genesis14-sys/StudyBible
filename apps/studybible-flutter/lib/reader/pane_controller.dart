@@ -57,7 +57,12 @@ class ReaderPaneController extends ChangeNotifier {
   /// знает, асинхронные продолжения спрашивают хук (экран передаёт
   /// `() => mounted`).
   final bool Function() isAlive;
-  bool get _alive => isAlive();
+
+  /// Панель удалена (закрытие split): экран жив, а контроллеру
+  /// уведомлять больше нельзя — находка 4 ревью B10-2.
+  bool _disposed = false;
+
+  bool get _alive => isAlive() && !_disposed;
 
   /// Стартовый стих ссылки (`widget.verse`): вторая прокрутка в [_load],
   /// когда глава основного модуля догрузится.
@@ -295,6 +300,7 @@ class ReaderPaneController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     for (final r in _tapRecognizers) {
       r.dispose();
     }
