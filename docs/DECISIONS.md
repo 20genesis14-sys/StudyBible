@@ -843,6 +843,18 @@ Ps 89:26→John 20:17 `valid`; Lev 20:10→Rom 7:3, Amo 4:10→Rev 6:8
 `reject`. Totals after 25 echo edges: ~14 valid / 4 graph /
 2 unsure / 5 reject.
 
+Batches `echo7`/`echo8` (2026-10-19): sorting the queue by `lxc`
+alone was exhausted (echo7 — five rejects, incl. the textbook
+Dan 12:7→Rev 10:6 allusion: "an attested allusion" ≠ "display
+useful"). Switching to anchor-verse sampling — echo edges whose
+OT source already has a cataloged NT target — sharply improved
+yield: Deu 17:6→Mat 18:16 `valid`+`k:quote` (a verbatim formula
+the catalogs missed), Dan 12:1→Rev 20:12 `valid`+`k:thematic`,
+Jer 32:17→Act 4:24, Gen 17:19→Mat 1:2 `valid`; Ezk 43:2→Rev 19:1
+`reject`. Step 3 closed at 35 reviewed edges: echo channel stays
+`kg_hint`-first, inline only via `valid`; anchor sampling is the
+recipe if the queue ever resumes.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
