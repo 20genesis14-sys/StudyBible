@@ -163,6 +163,17 @@ def main():
              m.get('u', ''), 'stepbible', conf,
              ','.join(flags), ' | '.join(review)))
 
+    # Собственные расширенные ключи (ubs-ext): живут отдельно от
+    # lex-core/lex-map, чтобы пересборка step07 их не теряла.
+    ext_path = C.WORK / 'ubs-ext-keys.json'
+    if ext_path.exists():
+        for rec in C.read_json(ext_path.name).values():
+            db.execute(
+                'INSERT OR REPLACE INTO lex VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (rec['key'], '', rec['key'], 'en', rec['lemma'], '',
+                 rec.get('pos', ''), rec.get('gloss', ''), '', '',
+                 '', '', '', 'ubs-ext', 4, 'ubs-ext', ''))
+
     # ---------- lex_base ----------
     for k in keys:
         b = (lmap.get(k) or {}).get('base') or C.classic(k)
@@ -170,6 +181,10 @@ def main():
             db.execute('INSERT INTO lex_base VALUES(?,?)', (b, k))
         else:
             db.execute('INSERT INTO lex_base VALUES(?,?)', (k, k))
+    if ext_path.exists():
+        for rec in C.read_json(ext_path.name).values():
+            db.execute('INSERT OR REPLACE INTO lex_base VALUES(?,?)',
+                       (rec['key'], rec['key']))
 
     # ---------- lex_def ----------
     n_def = 0

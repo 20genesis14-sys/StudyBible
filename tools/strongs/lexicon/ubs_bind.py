@@ -721,7 +721,7 @@ def main() -> None:
         + ", ".join(f"`{r}`={n}" for r, n in sorted(reason_counts.items()))
     )
     rep_lines.append("")
-    for lem, scs, gls, lid, reason, dfs, nrefs, cands in (unb_h + unb_g)[:40]:
+    for lem, scs, gls, lid, reason, dfs, nrefs, cands in (unb_h + unb_g):
         rep_lines.append(f"- `{lem}` (`{scs}`, {reason}): `{gls}`")
     if bound_nonlex:
         rep_lines += [

@@ -2531,8 +2531,8 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
 - **Result:** `lex` = 22,771 keys (22,743 + 28 `ubs-ext`) in both
   modules; `ubs-*` rows in `lex_def` = 27,833; orphan bindings = 0;
   `synthesize_step_ru` covers 22,771/22,771; doctrine scan 24,385
-  rows / 0 flags; packed `strongs-step.sbz` `f04e409a…`,
-  `strongs-step-ru.sbz` `c271098c…` deployed to
+  rows / 0 flags; packed `strongs-step.sbz` `b18c2ce9…`,
+  `strongs-step-ru.sbz` `f016f519…` deployed to
   `D:\StudyBible-data\modules\` and `release-1.0/web/modules/`.
 - **Pipeline order** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (second pass picks up the minted keys).

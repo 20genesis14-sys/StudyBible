@@ -27,6 +27,7 @@ import common as C  # noqa: E402
 UBSH_PATH = C.SRC / "ubs-dictionaries" / "dictionaries" / "hebrew" / "JSON" / "UBSHebrewDic-v0.9.3-en.JSON"
 UBSG_PATH = C.SRC / "ubs-dictionaries" / "dictionaries" / "greek" / "JSON" / "UBSGreekNTDic-v1.1-en.JSON"
 UNBOUND_JSON = C.WORK / "ubs-unbound.json"
+BOUND_JSON = C.WORK / "ubs-senses-bound.json"
 EXT_KEYS_JSON = C.WORK / "ubs-ext-keys.json"
 EN_SB = C.WORK / "strongs-step.sb"
 RU_SB = C.WORK / "strongs-step-ru.sb"
@@ -42,6 +43,7 @@ def norm_lemma(s: str) -> str:
 
 
 def clean_gloss(u: dict) -> str:
+    """u: {'glosses': [...], 'defs': [...]} (из unbound или bound дампа)."""
     """Короткая глосса для карточки: первая не-плейсхолдерная gloss или
     первая фраза определения."""
     for g in u.get("glosses") or []:
@@ -78,6 +80,16 @@ def main() -> None:
             pos_of[(lang, norm_lemma(e.get("Lemma", "")))] = pos
 
     ext = json.loads(EXT_KEYS_JSON.read_text(encoding="utf-8")) if EXT_KEYS_JSON.exists() else {}
+
+    # Источник текстов для глосс: unbound-дамп (до привязки) либо
+    # bound-дамп (после привязки unbound уже пуст) — индекс по ключу.
+    texts_by_key: dict[str, dict] = {}
+    if BOUND_JSON.exists():
+        for key, senses in json.loads(BOUND_JSON.read_text(encoding="utf-8")).items():
+            texts_by_key[key] = {
+                "glosses": [g for s in senses or [] for g in s.get("glosses_en", [])],
+                "defs": [d for s in senses or [] for d in s.get("defs_en", [])]}
+
     dbs = [sqlite3.connect(p) for p in (EN_SB, RU_SB)]
     used = set()
     for db in dbs:
@@ -91,30 +103,41 @@ def main() -> None:
         used.add(k)
         return k
 
-    minted = []
+    # 1) Чеканка новых ключей для свежих out_of_lexicon записей
     for u in sorted(ool, key=lambda x: (x["lang"], norm_lemma(x["lemma"]))):
-        lang = u["lang"]
-        nl = norm_lemma(u["lemma"])
-        mk = f"{lang}:{nl}"
-        if mk in ext:
-            key = ext[mk]["key"]
-            ext[mk]["gloss"] = clean_gloss(u)
-        else:
-            key = alloc(lang, G_START if lang == "G" else H_START)
-            ext[mk] = {"key": key, "lemma": u["lemma"], "lang": lang,
-                       "gloss": clean_gloss(u), "pos": pos_of.get((lang, nl), ""),
+        mk = f'{u["lang"]}:{norm_lemma(u["lemma"])}'
+        if mk not in ext:
+            ext[mk] = {"key": alloc(u["lang"], G_START if u["lang"] == "G" else H_START),
+                       "lemma": u["lemma"], "lang": u["lang"],
+                       "gloss": "", "pos": pos_of.get((u["lang"], norm_lemma(u["lemma"])), ""),
                        "source": "ubs-ext", "lexid": u.get("lexid", "")}
-        rec = ext[mk]
-        row = (key, "", key, "grc" if lang == "G" else "hbo", u["lemma"], "",
-               rec.get("pos", ""), rec.get("gloss", "") or clean_gloss(u),
+
+    # 2) Upsert ВСЕХ ext-записей (идемпотентно): глосса пересчитывается
+    # каждый раз — из unbound-записи, а если та уже привязана и исчезла
+    # из дампа — из bound-записей под её ключом.
+    minted = []
+    for mk, rec in sorted(ext.items(), key=lambda kv: kv[1]["key"]):
+        lang = rec["lang"]
+        key = rec["key"]
+        src_u = next((u for u in ool
+                      if u["lang"] == lang and norm_lemma(u["lemma"]) == mk.split(":", 1)[1]),
+                     None) or texts_by_key.get(key, {})
+        g = clean_gloss(src_u)
+        if g:
+            rec["gloss"] = g
+        # lang — язык лексикона ('en' в EN-базе, 'ru' в RU-базе),
+        # язык лексемы виден по префиксу ключа.
+        row = (key, "", key, None, rec["lemma"], "",
+               rec.get("pos", ""), rec.get("gloss", ""),
                "", "", "", "", "", "ubs-ext", 4, "ubs-ext", "")
-        for db in dbs:
+        for db, dlang in zip(dbs, ("en", "ru")):
+            r = row[:3] + (dlang,) + row[4:]
             db.execute(
                 "INSERT OR REPLACE INTO lex (key, estrong, base, lang, lemma, xlit,"
                 " pos, gloss, sense_label, sense_domain, relation, related,"
                 " ustrong, source, conf, flags, review)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", row)
-        minted.append((key, u["lemma"], rec.get("gloss") or clean_gloss(u)))
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", r)
+        minted.append((key, rec["lemma"], rec.get("gloss", "")))
 
     EXT_KEYS_JSON.write_text(
         json.dumps(ext, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
