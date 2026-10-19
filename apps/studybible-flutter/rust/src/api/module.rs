@@ -1140,6 +1140,10 @@ fn is_service_strong(code: &str) -> bool {
     code.starts_with("H9") || code.starts_with("G9") || code == "H0853" || code == "G3588"
 }
 
+const LEX_DEF_QUERY: &str = "SELECT def_source, def_license, def FROM lex_def \
+    WHERE key=?1 \
+       OR (key=?2 AND def_source IN ('bdb-full','bdb-hebrew-aq','bdb-aramaic','abbott-smith'))";
+
 fn find_lex_module(base_path: &Path, lang: &str) -> Option<PathBuf> {
     if lang != "en"
         && let Some(p) = find_aux_module(base_path, "lexicon", "strongs-step-ru")
@@ -1379,15 +1383,15 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
             )) = row_opt
             {
                 let mut defs = Vec::new();
-                if let Ok(mut st) = conn.prepare(
-                    "SELECT def_source, def_license, def FROM lex_def WHERE key=?1 OR key=?2",
-                ) && let Ok(rows) = st.query_map([&k, &base], |r| {
-                    Ok((
-                        r.get::<_, String>(0).unwrap_or_default(),
-                        r.get::<_, String>(1).unwrap_or_default(),
-                        r.get::<_, String>(2).unwrap_or_default(),
-                    ))
-                }) {
+                if let Ok(mut st) = conn.prepare(LEX_DEF_QUERY)
+                    && let Ok(rows) = st.query_map([&k, &base], |r| {
+                        Ok((
+                            r.get::<_, String>(0).unwrap_or_default(),
+                            r.get::<_, String>(1).unwrap_or_default(),
+                            r.get::<_, String>(2).unwrap_or_default(),
+                        ))
+                    })
+                {
                     for (src, lic, d) in rows.flatten() {
                         defs.push(json!({"src": src, "lic": lic, "def": d}));
                     }
@@ -2316,5 +2320,57 @@ mod tests {
         let mut ch = chapter("\\id GEN\n\\c 1\n\\p\n\\v 3 Только третий.\n");
         inject_layer_xrefs(&mut ch, &layer, BookCode::new("GEN").unwrap(), 1, "rsc").unwrap();
         assert_eq!(ch.blocks[0].spans.len(), 2);
+    }
+
+    #[test]
+    fn lex_def_query_blocks_base_leakage() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("lex_test.sb");
+        let w = ModuleWriter::create(
+            &db_path,
+            &Meta {
+                id: "strongs-step-ru".into(),
+                versification: "eng".into(),
+                kind: "dictionary".into(),
+                ..Meta::default()
+            },
+        )
+        .unwrap();
+        w.finish().unwrap();
+        let m = Module::open(&db_path).unwrap();
+        let conn = m.conn();
+        conn.execute_batch(
+            "PRAGMA query_only = OFF;
+             CREATE TEMP TABLE lex_def(key TEXT, lang TEXT, def TEXT, def_source TEXT, def_license TEXT);
+             INSERT INTO temp.lex_def VALUES
+               ('H0411', 'ru', 'эти, сии', 'step-ru', 'CC BY 4.0'),
+               ('H0411', 'en', '[Указатели] these; those', 'ubs-sdbh', 'CC BY-SA 4.0'),
+               ('H411',  'en', '[Бог] leak from base', 'ubs-sdbh', 'CC BY-SA 4.0'),
+               ('H411',  'en', 'H411. el I. pronoun = these', 'bdb-full', 'public domain'),
+               ('H1247', 'ru', 'базовый ключ H1247', 'step-ru', 'CC BY 4.0'),
+               ('H1247', 'en', 'H1247 BDB article', 'bdb-full', 'public domain'),
+               ('H1247G','ru', 'подключ H1247G', 'step-ru', 'CC BY 4.0');",
+        )
+        .unwrap();
+
+        let mut st = conn.prepare(LEX_DEF_QUERY).unwrap();
+        let rows_411: Vec<(String, String)> = st
+            .query_map(["H0411", "H411"], |r| Ok((r.get(0)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(rows_411.len(), 3);
+        assert!(rows_411.iter().all(|(_, d)| !d.contains("leak from base")));
+        assert!(rows_411.iter().any(|(s, _)| s == "bdb-full"));
+
+        let rows_1247g: Vec<(String, String)> = st
+            .query_map(["H1247G", "H1247"], |r| Ok((r.get(0)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(rows_1247g.len(), 2);
+        assert!(rows_1247g.iter().any(|(_, d)| d == "подключ H1247G"));
+        assert!(rows_1247g.iter().any(|(s, _)| s == "bdb-full"));
+        assert!(rows_1247g.iter().all(|(_, d)| d != "базовый ключ H1247"));
     }
 }
