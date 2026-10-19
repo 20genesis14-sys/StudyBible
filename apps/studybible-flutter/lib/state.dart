@@ -338,6 +338,13 @@ class Settings extends ChangeNotifier {
   /// Основной перевод — модуль, открываемый по умолчанию.
   String defaultModule = 'russyn';
 
+  /// Рабочее место (B10, этап 2 — DECISIONS 18.10.2026): рабочее
+  /// место едет в блобе настроек под ключом 'workspace'. Поле —
+  /// прозрачный канал: Settings не понимает содержимое и никогда
+  /// его не разбирает; мутаторы пишут готовую строку
+  /// (`settings.update(() => settings.workspaceJson = ...)`).
+  String? workspaceJson;
+
   /// id голосового пакета для двухбуквенного языка ('ru','en'); '' — нет.
   String voiceFor(String lang) {
     for (final e in neuralVoices.split(',')) {
@@ -436,6 +443,7 @@ class Settings extends ChangeNotifier {
         systemEngine = j['systemEngine'] as String? ?? '';
         systemVoice = j['systemVoice'] as String? ?? '';
         defaultModule = j['defaultModule'] as String? ?? 'russyn';
+        workspaceJson = j['workspace'] as String?;
       }
     } catch (e, st) {
       // Битый JSON/ошибка моста — работаем на значениях по умолчанию,
@@ -487,6 +495,7 @@ class Settings extends ChangeNotifier {
       'systemEngine': systemEngine,
       'systemVoice': systemVoice,
       'defaultModule': defaultModule,
+      'workspace': workspaceJson,
     });
     try {
       await bridgeSettingsSave(j);
