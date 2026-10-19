@@ -21,6 +21,11 @@ LEX = C.STEP / 'Lexicons'
 DSTR = re.compile(r'([HG]\d{4,5}[A-Za-z]?)')
 REL = re.compile(r'=\s*(.*)$')
 
+# Опечатки апстрима TBESH/TBESG: глосса противоречит собственной лемме/
+# транслитерации и полной статье. G0300: лемма Ἀμών, xlit Amōn, статья
+# «Amon, King of Judah» (класс. G300=Amon, G301=Amos) — глосса «Amos» неверна.
+UPSTREAM_ERRATA = {"G0300": "Amon"}
+
 
 def up(code):
     return code[:-1].upper() + code[-1] if code and code[-1].islower() else code
@@ -44,10 +49,11 @@ def parse(fname):
             related = [up(x) for x in re.findall(r'[HG]\d{4,5}[A-Za-z]?', us)
                        if up(x) != d]
             u = '' if rel else up(us.split(',')[0].strip())
+            gloss = UPSTREAM_ERRATA.get(d, c[6].strip())
             rows[d] = dict(
                 e=e, u=u, base=C.classic(d), rel=rel, related=related,
                 lemma=c[3].strip(), xlit=c[4].strip(), pos=c[5].strip(),
-                gloss=c[6].strip())
+                gloss=gloss)
             if rel:
                 n_rel[rel] = n_rel.get(rel, 0) + 1
     return rows, n_rel

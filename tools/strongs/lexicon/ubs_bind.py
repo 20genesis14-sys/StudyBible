@@ -133,6 +133,7 @@ def bind_ubs_corpus(
     core: dict,
     lemma2keys: dict[str, list[str]] | None = None,
     lex_lemma: dict[str, str] | None = None,
+    lex_source: dict[str, str] | None = None,
 ):
     def base_of(k: str) -> str:
         return (lmap.get(k) or {}).get("base") or C.classic(k) or k
@@ -148,6 +149,38 @@ def bind_ubs_corpus(
     bound_by_key: dict[str, list[dict]] = collections.defaultdict(list)
     stats = collections.Counter()
     unbound_examples: list[tuple[str, list[str], list[str]]] = []
+
+    # Пред-проход: для безкодовых статей вида «alternative form of {L:X}»
+    # строим карту норм.лемма -> леммы-цели (для variant-разрешения ниже;
+    # транзитивно: цель может быть такой же вариантной записью).
+    alt_targets: dict[str, list[str]] = collections.defaultdict(list)
+    for e0 in raw_entries:
+        if e0.get("StrongCodes"):
+            continue
+        for bf0 in e0.get("BaseForms") or []:
+            for m0 in bf0.get("LEXMeanings") or []:
+                for s0 in m0.get("LEXSenses") or []:
+                    if s0.get("LanguageCode") != "en":
+                        continue
+                    d0 = s0.get("DefinitionShort") or s0.get("DefinitionLong") or ""
+                    if "alternative form" not in d0.lower():
+                        continue
+                    for t in re.findall(r"\{L:([^}<]+?)(?:<[^>]*>)?\}", d0):
+                        alt_targets[norm_lemma(e0.get("Lemma", ""))].append(t)
+
+    def resolve_variant(nlem: str, seen: set[str]) -> set[str]:
+        """норм.лемма -> lex-ключи: прямо по lemma2keys или транзитивно
+        через цепочку 'alternative form of'."""
+        ks = {k for k in (lemma2keys or {}).get(nlem, []) if k.startswith(pref)}
+        if ks:
+            return ks
+        out: set[str] = set()
+        for t in alt_targets.get(nlem, []):
+            nt = norm_lemma(t)
+            if nt and nt not in seen:
+                seen.add(nt)
+                out |= resolve_variant(nt, seen)
+        return out
 
     for e in raw_entries:
         aram_bases: set[str] = set()
@@ -376,6 +409,9 @@ def bind_ubs_corpus(
                     else:
                         # StrongCodes пусты: привязка по лемме к lex.lemma
                         # (расширенные ключи G9xxx и пр.), со стражем глосс.
+                        # При коллизии с композитными леммами приоритет у
+                        # собственных ubs-ext ключей (отчеканенных ровно под
+                        # эту лексему).
                         cand = [
                             k for k in (lemma2keys or {}).get(norm_lemma(e.get("Lemma", "")), [])
                             if k.startswith(pref)
@@ -385,6 +421,9 @@ def bind_ubs_corpus(
                             if not m_gtoks or not gloss_tokens(k_gloss(k))
                             or gloss_tokens(k_gloss(k)) & m_gtoks
                         ]
+                        ext = [k for k in ok_c if (lex_source or {}).get(k) == "ubs-ext"]
+                        if len(ext) == 1:
+                            ok_c = ext
                         if len(ok_c) == 1:
                             winners.add(ok_c[0])
                             bind_kind = "lemma"
@@ -395,7 +434,20 @@ def bind_ubs_corpus(
                             unb_reason = "lemma_conflict"
                             unb_cands = cand
                         else:
-                            unb_reason = "out_of_lexicon"
+                            # variant: «alternative form of {L:X}» — цель
+                            # резолвится транзитивно; привязка только при
+                            # единственном каноническом ключе.
+                            vk = resolve_variant(
+                                norm_lemma(e.get("Lemma", "")), {norm_lemma(e.get("Lemma", ""))}
+                            )
+                            if len(vk) == 1:
+                                winners |= vk
+                                bind_kind = "variant"
+                            elif vk:
+                                unb_reason = "variant_ambig"
+                                unb_cands = sorted(vk)
+                            else:
+                                unb_reason = "out_of_lexicon"
                 if not winners:
                     stats["unbound"] += 1
                     stats[unb_reason or "out_of_lexicon"] += 1
@@ -513,21 +565,29 @@ def main() -> None:
 
     lemma2keys: dict[str, list[str]] = collections.defaultdict(list)
     lex_lemma: dict[str, str] = {}
+    lex_source: dict[str, str] = {}
     en_lex = sqlite3.connect(EN_SB)
-    for k, l in en_lex.execute("SELECT key, lemma FROM lex"):
+    for k, l, s_ in en_lex.execute("SELECT key, lemma, source FROM lex"):
         lex_lemma[k] = l or ""
-        nl = norm_lemma(l)
-        if nl:
-            lemma2keys[nl].append(k)
+        lex_source[k] = s_ or ""
+        # lex.lemma бывает составным ('Ἰσκαριώτης, Ἰσκαριώθ') — индексируем
+        # каждую часть, иначе члены списка невидимы для леммного поиска.
+        for part in re.split(r"[,;]", l or ""):
+            nl = norm_lemma(part)
+            if nl:
+                lemma2keys[nl].append(k)
+    # Собственные ключи ubs-ext живут только в lex (не в lex-core/lex-map),
+    # но их привязанные значения тоже надо записывать в lex_def.
+    all_keys = sorted(set(all_keys) | set(lex_source))
     en_lex.close()
 
     raw_h = json.loads(UBSH_PATH.read_text(encoding="utf-8"))
     raw_g = json.loads(UBSG_PATH.read_text(encoding="utf-8"))
 
     bound_h, stats_h, unb_h = bind_ubs_corpus(
-        raw_h, "H", v_mas, mas2eng, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma)
+        raw_h, "H", v_mas, mas2eng, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma, lex_source)
     bound_g, stats_g, unb_g = bind_ubs_corpus(
-        raw_g, "G", v_nt, None, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma)
+        raw_g, "G", v_nt, None, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma, lex_source)
 
     all_bound: dict[str, list[dict]] = {}
     for k, v in bound_h.items():
@@ -538,8 +598,9 @@ def main() -> None:
     BOUND_JSON.write_text(json.dumps(all_bound, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # 1. Обновляем strongs-step.sb (EN)
-    # lemma-связка эмпирически надёжнее code-фолбэка (см. sureforge-ledger).
-    KIND_CONF = {"verse_hit": 10, "ambig_only": 8, "fallback": 7, "lemma": 6, "code": 5}
+    # lemma-связка эмпирически надёжнее code-фолбэка (см. sureforge-ledger);
+    # variant — «alternative form of X», резолвленная к каноническому ключу.
+    KIND_CONF = {"verse_hit": 10, "ambig_only": 8, "fallback": 7, "lemma": 6, "code": 5, "variant": 4}
 
     en_db = sqlite3.connect(EN_SB)
     en_db.execute("DELETE FROM lex_def WHERE def_source IN ('ubs-sdbh', 'ubs-sdgnt')")
@@ -636,8 +697,8 @@ def main() -> None:
     rep_lines = [
         "# Отчёт о точной привязке значений UBS к dStrong (`ubs_bind.py`)",
         "",
-        f"- **SDBH (иврит/арамейский):** `verse_hit={stats_h['verse_hit']}`, `ambig_only={stats_h['ambig_only']}`, `fallback={stats_h['fallback']}`, `code={stats_h['code']}`, `lemma={stats_h['lemma']}`, `unbound={stats_h['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_h).items()))}), ключей с привязкой={len(bound_h)}",
-        f"- **SDGNT (греческий НЗ):** `verse_hit={stats_g['verse_hit']}`, `ambig_only={stats_g['ambig_only']}`, `fallback={stats_g['fallback']}`, `code={stats_g['code']}`, `lemma={stats_g['lemma']}`, `unbound={stats_g['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_g).items()))}), ключей с привязкой={len(bound_g)}",
+        f"- **SDBH (иврит/арамейский):** `verse_hit={stats_h['verse_hit']}`, `ambig_only={stats_h['ambig_only']}`, `fallback={stats_h['fallback']}`, `code={stats_h['code']}`, `lemma={stats_h['lemma']}`, `variant={stats_h['variant']}`, `unbound={stats_h['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_h).items()))}), ключей с привязкой={len(bound_h)}",
+        f"- **SDGNT (греческий НЗ):** `verse_hit={stats_g['verse_hit']}`, `ambig_only={stats_g['ambig_only']}`, `fallback={stats_g['fallback']}`, `code={stats_g['code']}`, `lemma={stats_g['lemma']}`, `variant={stats_g['variant']}`, `unbound={stats_g['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_g).items()))}), ключей с привязкой={len(bound_g)}",
         f"- **Строк `ubs-sdbh`/`ubs-sdgnt` в `lex_def` (под `lex.key`):** {len(en_ubs_rows)}",
         f"- **Пересобрано `entries` в `strongs-step.sb`:** {n_en_entries}",
         f"- **Привязано к ключам вне `lex` (пропущено при вставке):** {sum(len(v) for v in bound_nonlex.values())} значений на {len(bound_nonlex)} ключах",
@@ -676,8 +737,8 @@ def main() -> None:
         f"ubs_bind: H_keys={len(bound_h)} G_keys={len(bound_g)} ubs_rows={len(en_ubs_rows)} "
         f"en_entries={n_en_entries} unbound={stats_h['unbound'] + stats_g['unbound']} "
         f"code={stats_h['code'] + stats_g['code']} lemma={stats_h['lemma'] + stats_g['lemma']} "
-        f"lemma_conflict={stats_h['lemma_conflict'] + stats_g['lemma_conflict']} "
-        f"lemma_ambig={stats_h['lemma_ambig'] + stats_g['lemma_ambig']}"
+        f"variant={stats_h['variant'] + stats_g['variant']} "
+        f"unbound_reasons={dict(collections.Counter(u[4] for u in (unb_h + unb_g)))}"
     )
 
 

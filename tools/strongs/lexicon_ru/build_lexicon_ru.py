@@ -1046,6 +1046,12 @@ def main() -> None:
     from doctrine_scan import main as doctrine_scan_main
 
     ubs_bind_main()
+    # Чеканка собственных ubs-ext ключей для лексем вне словаря
+    # (reason=out_of_lexicon) + повторный прогон bind, подхватывающий их.
+    from mint_ubs_ext import main as mint_ubs_ext_main
+
+    mint_ubs_ext_main()
+    ubs_bind_main()
     synthesize_step_ru_main()
     apply_overrides_main()
     doctrine_scan_main()
