@@ -676,10 +676,17 @@ def main() -> None:
     )
     cli = REPO / "target" / "debug" / "studybible.exe"
     import shutil
+    # `module reindex` заменяет собой и check, и pack и ещё добавляет
+    # производные объекты (`links_strong`, `links_extra`), которые сборщики
+    # не создают — без них обратный поиск Стронга идёт сканом по слою.
+    # `--out` обязателен: на .sb reindex пакует результат в тот же путь.
     for lay_p in (rlob_out, russyn_out, rob_out):
-        subprocess.run([str(cli), "module", "check", str(lay_p)], check=True)
-        subprocess.run([str(cli), "module", "pack", str(lay_p)], check=True)
-        shutil.copy2(lay_p.with_suffix(".sbz"), DATA / "modules" / f"{lay_p.stem}.sbz")
+        lay_sbz = lay_p.with_suffix(".sbz")
+        subprocess.run(
+            [str(cli), "module", "reindex", str(lay_p), "--out", str(lay_sbz)],
+            check=True,
+        )
+        shutil.copy2(lay_sbz, DATA / "modules" / f"{lay_p.stem}.sbz")
 
 
 if __name__ == "__main__":

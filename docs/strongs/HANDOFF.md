@@ -470,6 +470,12 @@ Implemented in `tools/strongs/pipeline/` (`priors.py`, `contour1.py`,
   writes chapter receipts `runs/<target>/<BOOK>.<ch>.json` with
   `--resume`, and builds `.sb` layers (`eng-kjv2006-strongs.sb`:
   790,715 links, 100 % `w1` coverage, `module check` clean).
+- `build_layer.py` and `build_ru_layers.py` end with a mandatory
+  `module reindex` post-step (since 2026-10-19): the writers do not
+  create `links_strong`/`links_extra`, and without them Strong's
+  reverse search falls back to a full-layer scan. `reindex` packs the
+  `.sb` into an indexed `.sbz` next to it and prints a receipt —
+  replacing the former `module check` + `module pack` pair.
 
 | Step | Action | Model |
 |---|---|---|

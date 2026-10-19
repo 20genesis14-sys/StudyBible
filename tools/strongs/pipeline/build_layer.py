@@ -277,6 +277,25 @@ def run_pipeline(
         mode=mode,
         rows=db_rows,
     )
+    # Пост-шаг обязателен: `write_layer_sb` не создаёт `links_strong` и
+    # `links_extra` — без них обратный поиск Стронга идёт сканом по всему
+    # слою. `module reindex` добавляет производные объекты и пакует в
+    # SBZ1/zstd. `--out` обязателен: без него reindex пакует результат в
+    # тот же путь и стирал бы исходный .sb.
+    cli = REPO / "target" / "release" / "studybible.exe"
+    if not cli.exists():
+        cli = REPO / "target" / "debug" / "studybible.exe"
+    if cli.exists():
+        subprocess.run(
+            [str(cli), "module", "reindex", str(out_sb),
+             "--out", str(out_sb.with_suffix(".sbz"))],
+            check=True,
+        )
+    else:
+        print(
+            "note: studybible.exe не найден — слой собран без индексов; "
+            "прогоните `module reindex` после сборки CLI"
+        )
     elapsed = time.time() - t0
     summary = {
         "target_id": target_id,
