@@ -2064,3 +2064,67 @@ split → link_group → presets + persistence. Stage 1 decisions:
 - Stage 2 (same track): horizontal split of two pane controllers on
   wide screens with a draggable divider; link_group sync by verse via
   `Versification::convert`; link toggle per pane header; preset picker.
+
+## Reverse Strong's search — index, derived objects, paging (2026-10-19)
+
+The Strong's-number search was the only reader path that scanned a whole
+table: `links` of a layer (570–790 k rows) was read row by row and
+filtered in Rust, 0.2–0.3 s per query on a desktop and seconds on a
+phone; the "All occurrences" button made that a primary user action.
+
+- **Derived objects of a module** (`crates/studybible-store/src/derive.rs`,
+  one rule for `ModuleWriter::finish` and `studybible module reindex`):
+  index `links_strong(links.strong)`; optional table
+  `links_extra(strong, book_id, chapter, verse, word)` holding the
+  **second and later** numbers of a cell; indexes `lex.base`,
+  `lex_base.base`, `lex_def.key`. They never change the meaning of the
+  data: `content_hash` is computed from the reading stream
+  (spec/05 С-12), so a layer keeps its `target_id`/`target_hash`/
+  `tokenizer` binding after reindexing.
+- **Why `links_extra`**: an index over `links.strong` covers only the
+  **first** number of a cell, while cells with several numbers are
+  normal in layers (1.1 % in `russyn-strongs`, 2.8 % in `ru_rob-strongs`)
+  and the second numbers are ordinary words (`H3967`, `H6240`, `G3580`,
+  `G1161`, `G1510`) — searching them must not lose verses.
+- **Query**: prefix `GLOB` (`H0430*`), not prefix `LIKE` — SQLite turns
+  a prefix GLOB into an index range seek, while prefix `LIKE` degrades
+  to a covering scan. A suffixed key needs **two** patterns (`H1254A`
+  and `H1254A *`): equality over the whole cell lost the verse
+  `H1254A H0776G`. Rows are merged in the same order as the scan
+  (`book_id, chapter, verse, word`) so the output order is unchanged.
+- **Fallback**: a layer with non-canonical codes (`H430` without zero
+  padding) is not found by an index range; when the indexed pass returns
+  nothing the layer is re-queried by scan, so results stay correct and
+  only speed is lost. Canonical padding (4 digits + letter, ADR 0025) is
+  the documented precondition of the fast path.
+- **Window**: `SearchIndex::search_strong_window(code, offset, limit)`
+  and `module_strong_search(..., offset, ...)` (FRB regenerated); the
+  search screen shows a 500-verse page plus "Show more" instead of
+  pulling all occurrences at once (4 485 for `H0853`).
+- **No `.idx` cache for this path**: `SearchIndex::without_cache` —
+  number search never used the FTS cache, yet opening it wrote tens of
+  megabytes next to the module (and rebuilt it on a hash change).
+- **Layer resolution takes a readable container**: `find_strongs_layer`
+  probes the magic of each candidate and remembers the skipped ones;
+  `@layer_status:<id>` hands them to the app's «Diagnostics». Before
+  this a `.sbz` in a foreign codec (zlib/gzip) silently shadowed a
+  working `.sb` next to it and the layer simply did not apply.
+- **`studybible module reindex <file>`** adds the derived objects to an
+  already built module and writes it back as SBZ1/zstd; it also repairs
+  a foreign container (zlib/gzip) on a copy, with a backup next to the
+  file and an atomic rename. The receipt prints the container before and
+  after, the `links` row count and a **logical** digest of their content
+  (bytes differ after repacking, content must not), the changed `meta`
+  fields, `target_hash` applicability and the created objects.
+- **Measured** (release, real layers, identical output verified by
+  digest): `russyn-strongs` 323 → 30 ms; `eng-kjv2006-strongs`
+  239–277 → 1–45 ms; `ru_rob-strongs` 181–207 → 1–27 ms;
+  `ru_rlob-strongs` 61–65 → 0–5 ms (an absent number still costs a
+  scan — that is the fallback, by design).
+- **Data directory** (2026-10-19): three layers were packed with zlib
+  instead of SBZ1 (`russyn-strongs`, `rusb-strongs`, `engbsb-strongs`) —
+  the reader could not open them at all; `module reindex` repaired all
+  three (content digests unchanged) and the other three layers plus the
+  Russian lexicon gained the indexes. `engbsb-strongs` still does **not**
+  apply to `engbsb`: its `target_hash` refers to the pre-2025 BSB text,
+  so it needs a rebind, not just a repack.

@@ -1027,7 +1027,10 @@ type LayerRow = (i64, u16, u16, u16, String);
 /// `links_extra`, где они записаны отдельными строками.
 ///
 /// Разметка остаётся канонической (4 знака + буква, ADR 0025).
-fn strong_fast_rows(conn: &Connection, keys: &[(char, u32, char)]) -> Result<Vec<LayerRow>, ModuleError> {
+fn strong_fast_rows(
+    conn: &Connection,
+    keys: &[(char, u32, char)],
+) -> Result<Vec<LayerRow>, ModuleError> {
     const LINKS: &str = STRONG_FAST_LINKS_SQL;
     const EXTRA: &str = STRONG_FAST_EXTRA_SQL;
 

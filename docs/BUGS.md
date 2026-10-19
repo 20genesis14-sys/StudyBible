@@ -7,6 +7,46 @@ If the agent could have caught or prevented the bug, add a
 `harness-gap:` line naming the missing rule/check/skill — it feeds
 the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
+## 2026-10-19
+
+- **Three Strong's layers were packed in a foreign container and were
+  silently dead** — `russyn-strongs.sbz`, `rusb-strongs.sbz`,
+  `engbsb-strongs.sbz` (in `STUDYBIBLE_DATA/modules` and
+  `work/strongs/layers`) began with zlib magic `78 DA` instead of `SBZ1`.
+  `sbz::is_sbz` requires `SBZ1`, so `Module::open` failed with "file is
+  not a database" — and `find_strongs_layer` returned the first *existing*
+  path, so the broken `.sbz` shadowed a working `.sb` sibling: the
+  layer simply did not apply, without a single trace in the log. The
+  flagship Russian layer (`russyn-strongs`, 570 792 links) was affected.
+  Fixed: `find_strongs_layer` accepts only a readable container and
+  reports skipped candidates through `@layer_status:<id>` into
+  «Diagnostics»; `studybible module reindex` repairs the container on a
+  copy (backup + atomic rename) and prints a receipt with the logical
+  digest of `links` before and after. All three repaired, digests
+  unchanged; no non-SBZ1 container is left in the data directory.
+  `harness-gap:` the harness had no check that a produced artifact is
+  *readable by our own reader* — a `module check` run over every artifact
+  in the data directory would have caught it the day it appeared.
+- **The indexed pass lost verses of a multi-number cell** — the first
+  version of the fast path compared the whole `links.strong` cell with
+  the queried code, so the verse `JOS 17:15` (`H1254A H0776G`) was
+  missing from the output of `H1254A` (43 verses instead of 44). Caught
+  by the old-vs-new differential run before acceptance, not by the user.
+  Fixed: a suffixed key uses two patterns (`H1254A`, `H1254A *`), and the
+  `links_extra` table supplies numbers standing in a cell not first.
+  Regression tests: `strong_fast_path_matches_scan` (both cell shapes,
+  scan vs index), `strong_window_pages_match_full_list`,
+  `strong_noncanonical_codes_fall_back_to_scan`.
+  `harness-gap:` a behaviour-preserving optimisation needs a differential
+  oracle (old path vs new path over real data) as an acceptance
+  condition; the plan carried one, which is why the defect was found.
+- **Reverse Strong's search wrote a tens-of-megabytes `.idx` cache it
+  never read** — `module_strong_search` opened `SearchIndex` with
+  `'$modulePath.idx'`, which for a `.sbz` is a fresh cache file next to
+  the module (and a rebuild on any hash change); `search_strong` reads
+  the module tables directly and never touches that cache. Fixed:
+  `SearchIndex::without_cache` on the bridge path and in the CLI.
+
 ## 2026-10-18
 
 - **Desktop notes panel lost scroll position on every rebuild** —

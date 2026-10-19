@@ -327,3 +327,17 @@ length-prefixed UTF-8; varint entry count; then entries. A reader
 merges `span_pack` entries with `spans` rows (`f`/`x`/`v`) by `seq`
 inside each block. The row tables keep their schema (created empty);
 `verses`, `entries`, `variants`, `marks` are never packed.
+
+### Derived objects (not part of the format contract)
+
+A reader may create or expect **derived objects** that speed up search
+and never change the meaning of the data: indexes (`links_strong` on
+`links.strong`, `lex.base`, `lex_base.base`, `lex_def.key`) and the
+auxiliary table `links_extra(strong, book_id, chapter, verse, word)`
+holding the second and later Strong's numbers of a `links` cell — an
+index over `links.strong` covers only the first number of a cell. They
+are written by `ModuleWriter::finish` and can be added to an already
+built module by `studybible module reindex`; `content_hash` is computed
+from the reading stream (С-12), so they do not affect `target_hash`
+binding. A reader that finds no such objects falls back to a full scan,
+which is slower but yields the same results.
