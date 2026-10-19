@@ -166,6 +166,12 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// позиция не порождает ответной синхронизации.
   bool _syncing = false;
 
+  /// Проводка скролла между связанными панелями (B10 этап 2):
+  /// прокрутка одной панели пропорционально ведёт вторую — как
+  /// колонка сравнения. [_crossSyncing] гасит обратную волну и
+  /// программные прыжки (applySyncedVerse).
+  bool _crossSyncing = false;
+
   // ---------- рабочее место между запусками (B10 этап 2) ----------
 
   /// Восстановленный снимок рабочего места (decodeWorkspace от
@@ -311,6 +317,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
       verse: verse,
     );
     panes.add(p1);
+    // Скролл второй панели ведёт первую (обратное направление пары).
+    p1._scroll.addListener(() => _crossScrollSync(1, 0));
     p1._load(p1._moduleId);
     p1._loadVerseEntries();
     // Синхронная прокрутка колонок сравнения — как у первой панели
@@ -407,6 +415,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
       _activePresetId = id;
       switch (id) {
         case 'comparing':
+          _crossSyncing = true;
           if (_split) {
             panes[0].linkGroup = 'main';
             panes[1].linkGroup = 'main';
@@ -416,12 +425,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
             panes[0].linkGroup = 'main';
             panes[1].linkGroup = 'main';
           }
+          _crossSyncing = false;
         case 'places':
           final p0 = panes[0];
+          _crossSyncing = true;
           if (!_split) _openSplit();
           panes[0].linkGroup = '';
           panes[1].linkGroup = '';
           panes[1].applySyncedVerse(p0._moduleId, p0._code, 1, 1);
+          _crossSyncing = false;
         default:
           // «Чтение» и любой неизвестный пресет — одна панель.
           if (_split) _closeSplit();
@@ -577,6 +589,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
         splitRatio = _savedWs!.layout.ratio.clamp(0.25, 0.75).toDouble();
       }
     }
+    // Проводка скролла панели 0 ко второй (работает только при
+    // открытом split и связи «main» — проверяет сам обработчик).
+    panes[0]._scroll.addListener(() => _crossScrollSync(0, 1));
     // Запись рабочего места: шаги стека и переходы коалицируются
     // в отложенную запись настроек (B10 этап 2).
     workspace.addListener(_onWorkspaceChanged);
@@ -772,12 +787,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
       final other = loc.pane['other'];
       if (other is Map && panes.length > 1) {
         final o = panes[index == 0 ? 1 : 0];
+        // Программный прыжок: проводку скролла глушим.
+        _crossSyncing = true;
         o.applySyncedVerse(
           other['module'] as String? ?? o._moduleId,
           other['book'] as String? ?? o._code,
           (other['ch'] as num?)?.toInt() ?? o._ch,
           (other['v'] as num?)?.toInt() ?? 0,
         );
+        _crossSyncing = false;
       }
     }
     p._blockKeys.clear();
@@ -834,6 +852,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final src = panes[index];
     if (src.linkGroup.isEmpty) return;
     _syncing = true;
+    // Программные прыжки ведомой панели не порождают проводку скролла.
+    _crossSyncing = true;
     try {
       // Копия списка: закрытие split посреди конверсии меняет panes
       // (ревью B10-2, находка 3).
@@ -854,9 +874,41 @@ class _ReadingScreenState extends State<ReadingScreen> {
       }
     } finally {
       _syncing = false;
+      _crossSyncing = false;
     }
     // Связанная панель ушла за ведущей — рабочее место изменилось.
     if (mounted) _scheduleWorkspaceSave();
+  }
+
+  /// Проводка скролла между связанными панелями (B10 этап 2): прокрутка
+  /// панели [from] пропорционально ведёт панель [to] — как колонка
+  /// сравнения, но между панелями. Работает при открытом split и связи
+  /// «main»; программные прыжки (applySyncedVerse) гасятся флагом
+  /// [_crossSyncing].
+  void _crossScrollSync(int from, int to) {
+    if (!_split || _crossSyncing || panes.length < 2) return;
+    if (panes[from].linkGroup.isEmpty ||
+        panes[from].linkGroup != panes[to].linkGroup) {
+      return;
+    }
+    final leader = panes[from]._scroll;
+    final follower = panes[to]._scroll;
+    if (!leader.hasClients || !follower.hasClients) return;
+    if (leader.positions.length != 1 || follower.positions.length != 1) {
+      return;
+    }
+    if (leader.position.maxScrollExtent <= 0 ||
+        follower.position.maxScrollExtent <= 0) {
+      return;
+    }
+    _crossSyncing = true;
+    follower.jumpTo(
+      (leader.offset /
+              leader.position.maxScrollExtent *
+              follower.position.maxScrollExtent)
+          .clamp(0.0, follower.position.maxScrollExtent),
+    );
+    _crossSyncing = false;
   }
 
   /// Лента панелей чтения (B10 этап 2): одна колонка — прежняя
