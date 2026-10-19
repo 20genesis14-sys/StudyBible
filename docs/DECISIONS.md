@@ -2547,3 +2547,16 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   `D:\StudyBible-data\modules\` and `release-1.0/web/modules/`.
 - **Pipeline order** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (second pass picks up the minted keys).
+
+## Лицензионные и процессные решения владельца (2025-10-19)
+
+- **TFLSJ — отказ полностью.** Модуль `lsj` не планируется; вопрос
+  лицензии Middle Liddell для TFLSJ снят. TBESG используется под
+  STEPBible CC BY 4.0 (атрибуция + список изменений), проблем нет.
+- **Рецензия фаз 5b/5c — waiver владельца.** Независимый рецензент
+  для manual-аудита (29+20 промоушенов, placeholder-путь в
+  `ubs_bind.py`) отменён решением пользователя: результаты приняты
+  без внешней проверки. Зафиксировано как осознанный waiver — не
+  как пройденная рецензия; при необходимости проверка возможна
+  задним числом (артефакты: `ubs-bind-overrides.json`,
+  `ubs-senses-bound.json`, `ubs-unbound.json`, отчёты).
