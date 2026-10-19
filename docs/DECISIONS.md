@@ -2406,12 +2406,9 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   shrank 19 555 → 18 610 (rows no longer duplicated under wrong bases).
 - **`synthesize_step_ru.py`** rewritten for multi-sense articles: keys
   with ≥ 2 bound senses get numbered lines `1) [domain] gloss …`.
-  22 743 articles, 3 989 numbered. **Known limitation:** 552 keys whose
-  bound senses collapse to identical/empty Russian renderings stay
-  single-line (e.g. two different men named Alexander under `G0223J` keep
-  one gloss «Александр»; the referent distinction remains in the EN
-  `ubs-sdgnt` defs on the same card). Return to if referent-level
-  Russian splitting is wanted.
+  22 743 articles, 4 498 numbered after the phase-4 differentiator fix
+  (see 2025-10-19 entry below — colliding lines are now split by
+  «— стихи: …» / EN-fragment instead of collapsing).
 - **Bridge.** `api/module.rs` `LEX_DEF_QUERY`: exact key always,
   base key only for `('bdb-full','bdb-hebrew-aq','bdb-aramaic',
   'abbott-smith')` — the four classic shared-base dictionaries.
@@ -2438,3 +2435,59 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   `unbound` senses are visible in `ubs-senses-bound.json` and the bind
   report; G1063 «по»↔γὰρ alignment at Mt 1:18; G9xxx origin display in
   the card UI.
+
+### 2025-10-19 — Multi-sense RU articles, unbound-sense handling, LLM batch t3 (phase 4)
+
+- **P1 — distinct UBS senses no longer collapse in Russian articles.**
+  `compose_multi` merges only true duplicates (identical `doms_ru` +
+  identical `defs_en` — one sense reaching a key via two paths). Senses
+  producing identical Russian lines are differentiated on **all** members
+  of the colliding group by three escalating levels: `— стихи: …` (verse
+  refs in Synodal book abbreviations) → `— ⟨EN def snippet⟩`
+  (`en_def_snippet`, first ~48 chars with markup stripped) →
+  `— вариант N`. No line is silently dropped. Result: 4,498 numbered
+  articles; residual gap = 9 override keys + 42 identical-def merges;
+  **0 distinct-def keys still collapsed**. `G0223J` shows two
+  differentiated Alexanders («— стихи: 1 Тим 1:20» / «— стихи:
+  2 Тим 4:14»); homonymous proper names sharing a verse (Gazez,
+  Azariah, Nicolaus) split via the EN fragment.
+- **P2 — controlled handling of UBS senses without verse evidence.**
+  - `placeholder` (`NO DATA` in defs): never bound — recorded in
+    `ubs-unbound.json` (10 meanings).
+  - `code` fallback: head keys of the entry's `StrongCodes` filtered by
+    **lemma guard** (`norm_lemma(entry.Lemma) == norm_lemma(lex.lemma)`)
+    then the gloss-token guard; binds only on a single surviving
+    candidate — otherwise `code_ambiguous` with `candidates` recorded
+    for manual review → promotion via `overrides.json`. Actual result:
+    `code=0`, `code_ambiguous=12` — all 12 were demonstrably wrong
+    targets (proper-name keys receiving common-noun senses, dStrong
+    renumbering mismatches like H3319), so rejection is correct.
+  - `lemma` fallback for `StrongCodes=[]` meanings: normalized-lemma
+    match into `lex.lemma` + gloss guard → `lemma=26` bound (α→G0001H,
+    ὀκτωκαίδεκα→G6014, etc.); rejects → `lemma_conflict` (24),
+    `lemma_ambig` (1), `out_of_lexicon` (62 — genuinely absent lexemes;
+    new dStrong keys are a separate scope).
+  - `[Glosses - en]` placeholder glosses are excluded from guard tokens
+    (rescued real-def entries) and from def bodies (no more
+    `— [Glosses - en]` tails).
+  - Confidence scale: `verse_hit=10, ambig_only=8, fallback=7,
+    lemma=6, code=5` (lemma empirically safer than code).
+  - Full machine-readable dump: `ubs-unbound.json` (109 rows with
+    reason + candidates). Known quirk: LEXID namespaces collide between
+    SDBH and SDGNT — always analyze per-corpus.
+- **P3 — third LLM translation batch.** 300 frequency-ranked keys
+  (min corpus freq 175) translated by parallel subagents from the
+  en-def inventory; merged into `llm-batch-ru-out.json` (212→512 keys,
+  1,640 `llm-en2ru` rows). Translators dropped junk/dup source defs
+  (`NO DATA YET`, bdb-hebrew-aq≈bdb-full duplicates, off-lemma
+  articles) and capped at ~5 representative defs for hyper-polysemous
+  keys (≤48 en defs).
+- **Packed:** `strongs-step.sbz` sha256 `6df45bbd…`,
+  `strongs-step-ru.sbz` `f94d7f17…` — identical copies in
+  `D:\StudyBible-data\modules\` and `apps/studybible-flutter/web/modules/`.
+- **Still open:** the 12 `code_ambiguous` + 24 `lemma_conflict` +
+  1 `lemma_ambig` meanings need manual review (then promote via
+  `overrides.json`); `out_of_lexicon`=62 need new dStrong keys; RU prose
+  coverage is 512 LLM + ~5,093 door43-tw-ru keys of 22,743 — further
+  batches by decision; dStrong `G0300` gloss «Amos» should be «Amon»
+  (upstream `lex-map` fix, not this scope).
