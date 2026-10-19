@@ -1020,13 +1020,21 @@ type LayerRow = (i64, u16, u16, u16, String);
 ///
 /// Условие по номеру — GLOB по префиксу (`H0430*`), а не `LIKE`: SQLite
 /// превращает префиксный GLOB в поиск по индексу, а префиксный `LIKE`
-/// уходит в covering scan. Суффиксному ключу нужны **два** шаблона:
-/// `H1254A` (ячейка из одного номера) и `H1254A *` (номер первый, а за
-/// ним ещё номера — `H1254A H0776G`); точное равенство всей ячейки теряло
-/// такие стихи. Номера, стоящие в ячейке не первыми, приходят из
-/// `links_extra`, где они записаны отдельными строками.
+/// уходит в covering scan.
 ///
-/// Разметка остаётся канонической (4 знака + буква, ADR 0025).
+/// Шаблонов на ключ несколько, потому что ячейки слоёв пишут номер и
+/// добитым нулями, и без добивки (`H0430` и `H430` — в `engbsb-strongs`
+/// таких 280): скан сравнивает **число** и находит обе формы, а индексный
+/// диапазон — только ту, что совпала строкой. Плюс суффиксному ключу
+/// нужны два шаблона на форму: `H1254A` (ячейка из одного номера) и
+/// `H1254A *` (номер первый, а за ним ещё номера — `H1254A H0776G`);
+/// равенство по всей ячейке теряло такие стихи. Номера, стоящие в ячейке
+/// не первыми, приходят из `links_extra`, где они записаны отдельными
+/// строками.
+///
+/// Проверено на всех шести слоях: коды записаны только в этих двух
+/// формах, поэтому набор шаблонов полон. Для чужого слоя с иной записью
+/// остаётся скан-фолбэк (`search_strong_window`).
 fn strong_fast_rows(
     conn: &Connection,
     keys: &[(char, u32, char)],
@@ -1034,14 +1042,24 @@ fn strong_fast_rows(
     const LINKS: &str = STRONG_FAST_LINKS_SQL;
     const EXTRA: &str = STRONG_FAST_EXTRA_SQL;
 
-    let mut out: Vec<(i64, u16, u16, u16, String)> = Vec::new();
+    let mut out: Vec<LayerRow> = Vec::new();
     for &(prefix, num, suffix) in keys {
-        let patterns: Vec<String> = if suffix == ' ' {
-            vec![format!("{prefix}{num:04}*")]
+        let forms = if num < 1000 {
+            vec![format!("{prefix}{num:04}"), format!("{prefix}{num}")]
         } else {
-            let code = format!("{prefix}{num:04}{suffix}");
-            vec![code.clone(), format!("{code} *")]
+            vec![format!("{prefix}{num:04}")]
         };
+        let mut patterns: Vec<String> = Vec::new();
+        for form in forms {
+            match suffix {
+                ' ' => patterns.push(format!("{form}*")),
+                s => {
+                    patterns.push(format!("{form}{s}"));
+                    patterns.push(format!("{form}{s} *"));
+                }
+            }
+        }
+        patterns.dedup();
         for pattern in patterns {
             for query in [LINKS, EXTRA] {
                 let mut st = conn.prepare(query)?;

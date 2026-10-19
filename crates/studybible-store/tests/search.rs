@@ -650,3 +650,38 @@ fn strong_noncanonical_codes_fall_back_to_scan() {
     assert_eq!(hits.len(), 1, "скан-фолбэк обязан найти неканонический код");
     assert_eq!(hits[0].verse, 3);
 }
+
+/// Ячейка записана **без добивки нулями** (`H430`), а спрашивают добитую
+/// форму (`H0430`) — и наоборот. Скан сравнивает число и находит обе;
+/// индексный диапазон обязан покрывать обе формы шаблонами, иначе выдача
+/// молча теряет стихи (`engbsb-strongs`: 280 таких ячеек, терялись
+/// ECC 3:13 и EZR 3:9 при запросе `H0430`).
+#[test]
+fn strong_unpadded_cells_found_by_both_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = module(&dir, "a.sb", SRC);
+
+    let fast = layer_with(&dir, "fast.sb", &[(1, 1, 0, "H430"), (1, 2, 0, "G25")]);
+    let scan_path = dir.path().join("scan.sb");
+    std::fs::copy(dir.path().join("fast.sb"), &scan_path).unwrap();
+    rusqlite::Connection::open(&scan_path)
+        .unwrap()
+        .execute_batch("DROP INDEX IF EXISTS links_strong; DROP TABLE IF EXISTS links_extra;")
+        .unwrap();
+    let scan = Module::open(&scan_path).unwrap();
+
+    let idx = SearchIndex::without_cache(&m);
+    for code in ["H0430", "H430", "G0025", "G25"] {
+        let a = idx
+            .search_strong_words(code, usize::MAX, Some(&scan), &m)
+            .unwrap();
+        let b = idx
+            .search_strong_words(code, usize::MAX, Some(&fast), &m)
+            .unwrap();
+        assert!(!a.is_empty(), "скан обязан найти {code}");
+        assert_eq!(a.len(), b.len(), "код {code}: индексный путь потерял стихи");
+        for (x, y) in a.iter().zip(&b) {
+            assert_eq!((x.chapter, x.verse), (y.chapter, y.verse), "код {code}");
+        }
+    }
+}
