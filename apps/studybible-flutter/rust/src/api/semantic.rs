@@ -308,7 +308,49 @@ pub async fn semantic_search(
     let idx = lock_module(&arc)?;
     let t_arc = open_cached(mp).ok();
     let tm = t_arc.as_ref().and_then(|t| lock_module(t).ok());
-    let nq = norm(&query);
+    let scored = search_ranked(&idx, tm.as_deref(), &query)?;
+    // координаты перевода + сниппеты
+    let conn = idx.conn();
+    let codes: HashMap<i64, String> = conn
+        .prepare("SELECT book_id, code FROM books")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+        .into_iter()
+        .collect();
+    let target_vrs = tm
+        .as_ref()
+        .map(|t| t.meta().versification.clone())
+        .unwrap_or_else(|| "eng".to_string());
+    let mut out = Vec::with_capacity(lim);
+    for (_score, _vno, bid, ch, vs) in scored.into_iter().take(lim) {
+        let code = codes.get(&bid).cloned().unwrap_or_default();
+        let (tch, tvs, snippet) = match BookCode::new(&code) {
+            Some(bc) => match tm.as_deref() {
+                Some(t) => {
+                    translated_verse(t, &target_vrs, bc, ch, vs).unwrap_or((ch, vs, String::new()))
+                }
+                None => (ch, vs, String::new()),
+            },
+            None => (ch, vs, String::new()),
+        };
+        out.push(SearchHitInfo {
+            book: code,
+            chapter: tch,
+            verse: tvs,
+            snippet,
+        });
+    }
+    Ok(out)
+}
+
+/// Полный путь до реранка без сниппетов: `(score, verse_no, book_id,
+/// глава, стих)` по убыванию score. Общий код API и eval-теста.
+pub(crate) fn search_ranked(
+    idx: &Module,
+    tm: Option<&Module>,
+    query: &str,
+) -> Result<Vec<(f32, i64, i64, i64, i64)>> {
+    let nq = norm(query);
     if nq.is_empty() {
         return Ok(vec![]);
     }
@@ -320,8 +362,8 @@ pub async fn semantic_search(
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(256);
-    let matches = match_terms(&idx, &nq)?;
-    let Some(qv) = query_vector(&idx, dim, &matches) else {
+    let matches = match_terms(idx, &nq)?;
+    let Some(qv) = query_vector(idx, dim, &matches) else {
         return Ok(vec![]);
     };
     // off_verse → карта eng-координат в verse_no (31 тыс. коротких строк)
@@ -341,12 +383,12 @@ pub async fn semantic_search(
         let (vno, bid, ch, vs) = v?;
         vno_of_eng.insert((bid, ch, vs), vno);
     }
-    let cands = candidates(&idx, tm.as_deref(), &matches, &query, &vno_of_eng)?;
+    let cands = candidates(idx, tm, &matches, query, &vno_of_eng)?;
     // реранк D: косинус запроса к векторам стихов
     let conn = idx.conn();
     let mut st =
         conn.prepare("SELECT book_id, chapter, verse, blob FROM vec_verse WHERE vid=?1")?;
-    let mut scored: Vec<(f32, i64, i64, i64)> = Vec::with_capacity(cands.len());
+    let mut scored: Vec<(f32, i64, i64, i64, i64)> = Vec::with_capacity(cands.len());
     for vno in cands {
         let row: Option<(i64, i64, i64, Vec<u8>)> = st
             .query_row([vno], |r| {
@@ -364,38 +406,151 @@ pub async fn semantic_search(
         let Some(v) = dequant(&blob, dim) else {
             continue;
         };
-        scored.push((cosine(&qv, &v), bid, ch, vs));
+        scored.push((cosine(&qv, &v), vno, bid, ch, vs));
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-    // координаты перевода + сниппеты
-    let codes: HashMap<i64, String> = conn
-        .prepare("SELECT book_id, code FROM books")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<std::result::Result<Vec<_>, _>>()?
-        .into_iter()
-        .collect();
-    let target_vrs = tm
-        .as_ref()
-        .map(|t| t.meta().versification.clone())
-        .unwrap_or_else(|| "eng".to_string());
-    let mut out = Vec::with_capacity(lim);
-    for (_score, bid, ch, vs) in scored.into_iter().take(lim) {
-        let code = codes.get(&bid).cloned().unwrap_or_default();
-        let (tch, tvs, snippet) = match BookCode::new(&code) {
-            Some(bc) => match tm.as_deref() {
-                Some(t) => {
-                    translated_verse(t, &target_vrs, bc, ch, vs).unwrap_or((ch, vs, String::new()))
-                }
-                None => (ch, vs, String::new()),
-            },
-            None => (ch, vs, String::new()),
-        };
-        out.push(SearchHitInfo {
-            book: code,
-            chapter: tch,
-            verse: tvs,
-            snippet,
-        });
+    Ok(scored)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn data_dir() -> std::path::PathBuf {
+        std::env::var_os("STUDYBIBLE_DATA")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(2)
+                    .map(|p| p.join("StudyBible-data"))
+                    .unwrap()
+            })
     }
-    Ok(out)
+
+    fn idx_path(data: &Path) -> std::path::PathBuf {
+        data.join("work")
+            .join("strongs")
+            .join("semantic")
+            .join("semantic-vec.sb")
+    }
+
+    fn open_pair(
+        data: &Path,
+    ) -> Option<(
+        std::sync::Arc<std::sync::Mutex<Module>>,
+        std::sync::Arc<std::sync::Mutex<Module>>,
+    )> {
+        let ip = idx_path(data);
+        if !ip.exists() {
+            return None;
+        }
+        let idx = open_cached(&ip).ok()?;
+        let tm = open_cached(&data.join("modules").join("engbsb.sb")).ok()?;
+        Some((idx, tm))
+    }
+
+    /// Смоук на реальном модуле: латентность, двуязычность, непустота.
+    #[test]
+    fn real_semantic_smoke() {
+        let data = data_dir();
+        let Some((idx_arc, tm_arc)) = open_pair(&data) else {
+            eprintln!("SKIPPED: нет semantic-vec.sb — собери step02/step03");
+            return;
+        };
+        let idx = lock_module(&idx_arc).expect("idx");
+        let tm = lock_module(&tm_arc).expect("tm");
+        let t0 = std::time::Instant::now();
+        let hits =
+            search_ranked(&idx, Some(&tm), "verses about forgiveness of sins").expect("search");
+        let dt = t0.elapsed();
+        assert!(!hits.is_empty(), "пустой ответ на осмысленном запросе");
+        println!(
+            "smoke 'forgiveness of sins': {} кандидатов за {dt:?}",
+            hits.len()
+        );
+        for (s, _vno, bid, ch, vs) in hits.iter().take(5) {
+            println!("  score={s:.3} vno={_vno} {bid} {ch}:{vs}");
+        }
+        assert!(
+            dt < std::time::Duration::from_millis(500),
+            "латентность {dt:?} > 500 мс"
+        );
+        // русский запрос: словарь двуязычный
+        let ru = search_ranked(&idx, Some(&tm), "кто такой сатана").expect("ru");
+        assert!(!ru.is_empty(), "пустой ответ на русском запросе");
+    }
+
+    /// Eval-ворота (ADR 0032, этап 7): recall@50 против золота Nave
+    /// (темы 5 ≤ |gold| ≤ 50; recall = |top50 ∩ gold| / |gold|;
+    /// порог ≥ 0.6). Отчёт: work/strongs/semantic/report-recall.json.
+    #[test]
+    fn real_semantic_recall_nave() {
+        let data = data_dir();
+        let gold_p = data
+            .join("work")
+            .join("strongs")
+            .join("semantic")
+            .join("eval_topics.tsv");
+        let Some((idx_arc, tm_arc)) = open_pair(&data) else {
+            eprintln!("SKIPPED: нет semantic-vec.sb");
+            return;
+        };
+        if !gold_p.exists() {
+            eprintln!("SKIPPED: нет eval_topics.tsv — собери step04_gold.py");
+            return;
+        }
+        let idx = lock_module(&idx_arc).expect("idx");
+        let tm = lock_module(&tm_arc).expect("tm");
+        let gold = std::fs::read_to_string(&gold_p).expect("gold");
+        let mut recalls: Vec<(String, usize, f64)> = Vec::new();
+        for line in gold.lines() {
+            let mut parts = line.split('\t');
+            let (Some(title), Some(nstr), Some(list)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let ngold: usize = nstr.parse().unwrap_or(0);
+            if !(5..=50).contains(&ngold) || recalls.len() >= 1500 {
+                continue;
+            }
+            let gold_set: HashSet<i64> = list.split(',').filter_map(|s| s.parse().ok()).collect();
+            let hits = search_ranked(&idx, Some(&tm), title).expect("search");
+            let hit = hits
+                .iter()
+                .take(50)
+                .filter(|(_, vno, _, _, _)| gold_set.contains(vno))
+                .count();
+            let rec = hit as f64 / gold_set.len() as f64;
+            recalls.push((title.to_string(), ngold, rec));
+        }
+        assert!(!recalls.is_empty(), "нет валидных топиков золота");
+        let mean: f64 = recalls.iter().map(|r| r.2).sum::<f64>() / recalls.len() as f64;
+        let pass = mean >= 0.6;
+        let report = serde_json::json!({
+            "gate": "recall@50 >= 0.6 (ADR 0032, шаг 7)",
+            "gold": "Nave's Topical Bible (public domain, basokant/nave parsed-nave.json)",
+            "topics": recalls.len(),
+            "mean_recall_at_50": (mean * 1000.0).round() / 1000.0,
+            "pass": pass,
+        });
+        let out = data
+            .join("work")
+            .join("strongs")
+            .join("semantic")
+            .join("report-recall.json");
+        std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()).expect("report");
+        println!(
+            "recall@50 (Nave, {} тем): {:.3} — порог 0.6, {}",
+            recalls.len(),
+            mean,
+            if pass {
+                "ПРОЙДЕН"
+            } else {
+                "НЕ ПРОЙДЕН"
+            }
+        );
+        assert!(pass, "recall@50 = {mean:.3} < 0.6 — гейт не пройден");
+    }
 }
