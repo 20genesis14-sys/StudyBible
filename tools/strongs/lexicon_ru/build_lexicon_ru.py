@@ -1038,6 +1038,16 @@ def main() -> None:
 
     apply_llm_defs_main()
 
+    # Синтез step-ru на все ключи lex (план-ru-lexicon.md, шаг A) и доктринальный скан (шаг C)
+    from synthesize_step_ru import main as synthesize_step_ru_main
+    from doctrine_scan import main as doctrine_scan_main
+
+    synthesize_step_ru_main()
+    from apply_overrides import main as apply_overrides_main
+
+    apply_overrides_main()
+    doctrine_scan_main()
+
     cli = REPO / "target" / "debug" / "studybible.exe"
     subprocess.run([str(cli), "module", "check", str(out_sb)], check=True)
     subprocess.run([str(cli), "module", "pack", str(out_sb)], check=True)
