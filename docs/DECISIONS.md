@@ -2315,3 +2315,44 @@ phone; the "All occurrences" button made that a primary user action.
   H7144 («baldness»), and «завитых» to H4639G («work»). Fix options: a
   manual patch for this verse (H4748 on «завитых волос», H7144 on
   «плешь» only), or adding the phrase to the corpus priors.
+
+## Russian dStrong — round-1 review, H4748 patch, G9xxx flag, open issues (2026-10-19)
+
+- **Round 1 of the manual sample:** G1532 OK, G3434 OK, H3205 OK,
+  G1895 OK, H2500 OK; H3524 needs a correction (the «older in days»
+  sense of Job 15:10 is missing — see the one-sense issue below).
+- **Manual alignment patch for Isaiah 3:24 (H4748).** The Hebrew phrase
+  «מַעֲשֶׂה מִקְשֶׁה» (H4639G + H4748) is rendered «завитых волос» in the
+  Synodal text. H4748 has no prior in the three Russian corpora, so the
+  aligner had no candidate and assigned «волос» to H7144 and «завитых» to
+  H4639G. Patch (`tools/strongs/lexicon_ru/patches_russyn.json`, applied by
+  `apply_russyn_patches.py`): «завитых» (word 12) and «волос» (word 13) →
+  H4748 with `flags='head,manual'` / `'aux,manual'`, `source='manual-patch'`;
+  H4639G removed from word 12; H7144 removed from word 13 and kept on
+  «плешь» (word 14). The script is idempotent.
+- **Layer content hash.** `studybible module rehash` returns the SHA-256 of
+  empty input for layers (it is not meaningful for them). For
+  `russyn-strongs` the content hash is now the SHA-256 over the ordered
+  `links` rows; `target_hash` remains the module content hash.
+- **G9xxx keys.** TBESG states that G6100–G9979 are extra Greek numbers
+  from the Apostolic Bible Project, mainly for LXX words not in the NT.
+  Checks: 7 NT tokens carry G9xxx codes (Acts 7:26, Rom 9:27, 1 Cor 10:11,
+  1 Cor 10:28, Titus 2:5, 1 Pet 3:8, Acts 24:9); 621 of 861 lemmas occur
+  in the LXX text (CATSS `lxx_morph`); 235 match neither, and the TBESG
+  descriptions of those cite classical authors (Herodotus, Euripides,
+  Xenophon, Plato, Thucydides, Aristophanes, Homer, Aeschylus, Sophocles,
+  Demosthenes) — classical Greek vocabulary outside our texts. Decision:
+  keep all 861 as ordinary dictionary entries; add the flag `tbesg-ext`
+  next to the existing `not-in-text` flag (set by `step07_build.py` for the
+  LXX reserve of TBESH/G). The card should show the TBESG origin.
+- **Open — one sense per key.** 5 264 keys have two or more UBS senses; the
+  Russian statement carries one gloss (for example H3524 has four UBS
+  senses, one in the statement). A full fix means translating the extra
+  senses.
+- **Open — stale LLM source texts.** 21 keys of the first LLM batch
+  (`llm-src-mismatch.json`) have English source text that differs in substance
+  from the current dictionary. H0411 was translated as «Бог» (God); in the
+  dictionary H0411 is the preposition «to» (see the entry). These
+  translations need regeneration.
+- **Open — doctrine marker.** «предопределять» (G4309) is not caught by the
+  pattern «предопределен»; the marker list must be widened.
