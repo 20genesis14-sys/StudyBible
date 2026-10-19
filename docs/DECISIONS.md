@@ -825,6 +825,24 @@ with clean content-only hits, ~half of catalog-less echo edges are
 displayable — `lxc` measures lexical density, not referential
 intent; the echo channel needs the review queue, not auto-inline.
 
+Kind overrides (2026-10-19): `review_state.tsv` gains an optional
+5th column `k:<kind>[,<kind>...]` — `apply_verdicts` unions them
+into `pairs.kinds` (or removes with `k:-<kind>`). Kinds are
+recomputed by `classify_edges` on every run, so human kind
+annotations live only in the TSV and re-apply after each
+reclassification — the pipeline order is `classify_edges →
+apply_verdicts → build_consensus`. Backfilled all kind annotations
+from the echo review: thematic on Isa 11:12→Rev 20:8,
+Lev 21:14→Eph 5:27 (also `typology`), Job 1:11→John 8:44,
+Jer 5:22→Rev 15:4, Ezk 18:24→1Jn 5:16, Exo 16:4→John 6:32,
+Num 8:2→Rev 1:20, Prov 30:4→John 3:13; `prophecy` on
+Ps 89:26→John 20:17 (messianic address fulfilled by Jesus' words);
+`para` on Exo 24:8→Heb 9:19 (event retold; the literal quote is in
+v. 20). Batch `echo6`: Exo 24:8→Heb 9:19, Prov 30:4→John 3:13,
+Ps 89:26→John 20:17 `valid`; Lev 20:10→Rom 7:3, Amo 4:10→Rev 6:8
+`reject`. Totals after 25 echo edges: ~14 valid / 4 graph /
+2 unsure / 5 reject.
+
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
 `eng → module vrs` (Ps 33:6 → Ps 32:6 under rsc) at read time, book
