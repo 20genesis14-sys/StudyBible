@@ -2424,8 +2424,8 @@ SureForge Full mode. Корень обоих дефектов оказался �
 - **Итог:** `lex` = 22 772 ключа (22 743 + 29 `ubs-ext`) в обоих
   модулях; строк `ubs-*` в `lex_def` = 27 833; осиротевших привязок
   = 0; `synthesize_step_ru` покрывает 22 771/22 771; доктрин-скан
-  24 385 строк / 0 флагов; упакованы `strongs-step.sbz` `78ec67fe…`,
-  `strongs-step-ru.sbz` `4967c954…` — задеплоены в
+  24 385 строк / 0 флагов; упакованы `strongs-step.sbz` `1245af5f…`,
+  `strongs-step-ru.sbz` `d8b0ffe9…` — задеплоены в
   `D:\StudyBible-data\modules\` и `release-1.0/web/modules/`.
 - **Порядок пайплайна** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (второй проход подхватывает чеканные

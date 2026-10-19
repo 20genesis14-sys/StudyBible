@@ -239,16 +239,22 @@ def bind_ubs_corpus(
                     continue
 
                 # Заглушечные определения ("NO DATA YET" и т.п.) не привязываем
-                # никуда: текст-заполнитель не должен попадать в lex_def.
+                # автоматически: текст-заполнитель не должен попадать в lex_def.
+                # Исключение — ручной вердикт из ubs-bind-overrides.json:
+                # он замещает все автоматические стражи, а фрагменты заглушки
+                # вырезаются из def при записи.
+                ph_override = ""
                 if "NO DATA" in " ".join(m_defs).upper():
-                    stats["unbound"] += 1
-                    stats["placeholder"] += 1
-                    unbound_examples.append(
-                        (e.get("Lemma", ""), list(e.get("StrongCodes") or []),
-                         m_glosses[:3], m.get("LEXID", ""), "placeholder",
-                         m_defs[:2], len(m.get("LEXReferences") or []), [])
-                    )
-                    continue
+                    ph_override = (overrides or {}).get(m.get("LEXID") or "")
+                    if not ph_override:
+                        stats["unbound"] += 1
+                        stats["placeholder"] += 1
+                        unbound_examples.append(
+                            (e.get("Lemma", ""), list(e.get("StrongCodes") or []),
+                             m_glosses[:3], m.get("LEXID", ""), "placeholder",
+                             m_defs[:2], len(m.get("LEXReferences") or []), [])
+                        )
+                        continue
 
                 # Глоссы-заглушки вида "[Glosses - en]" не несут сигнала для стражей.
                 m_gtoks = gloss_tokens(
@@ -451,7 +457,11 @@ def bind_ubs_corpus(
                                 unb_reason = "out_of_lexicon"
                 # Ручной аудит: lexid→ключ из ubs-bind-overrides.json
                 # (проверено внешними источниками — см. sureforge-ledger).
-                if not winners and (overrides or {}).get(m.get("LEXID") or ""):
+                # Ручной вердикт для placeholder'а замещает любой авто-вывод.
+                if ph_override:
+                    winners = {ph_override}
+                    bind_kind = "manual"
+                elif not winners and (overrides or {}).get(m.get("LEXID") or ""):
                     winners.add(overrides[m["LEXID"]])
                     bind_kind = "manual"
                 if not winners:
@@ -473,14 +483,37 @@ def bind_ubs_corpus(
                             "lexid": lexid,
                             "doms_en": m_doms,
                             "doms_ru": m_doms_ru,
-                            "glosses_en": m_glosses,
-                            "defs_en": m_defs,
+                            "glosses_en": [
+                                g for g in m_glosses
+                                if g.strip().upper() != "NO DATA YET"
+                            ],
+                            "defs_en": clean_no_data_defs(m_defs),
                             "refs_eng": [list(x) for x in refs_list],
                             "binding_kind": bind_kind,
                         }
                     )
 
     return bound_by_key, stats, unbound_examples
+
+
+def clean_no_data_defs(defs: list[str]) -> list[str]:
+    """Вырезает фрагменты-заглушки 'NO DATA YET' из def-строк.
+
+    Нужна для ручных привязок записей-заглушек (placeholder): смысловой
+    остаток сохраняется, полностью пустая строка опускается — в lex_def
+    текст-заполнитель не попадает.
+    """
+    out = []
+    for d in defs:
+        d = re.sub(r"\s*—\s*NO DATA YET", "", d)
+        d = re.sub(r"NO DATA YET\s*—\s*", "", d)
+        d = re.sub(r"\bNO DATA YET\b", "", d)
+        d = re.sub(r";?\s*possibly:\s*$", "", d)
+        d = re.sub(r"\]\s+—\s+", "] ", d)
+        d = re.sub(r"\s{2,}", " ", d).strip(" —;")
+        if d and d.upper() != "NO DATA YET":
+            out.append(d)
+    return out
 
 
 def norm_search(s: str) -> str:
