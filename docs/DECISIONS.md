@@ -2384,3 +2384,57 @@ phone; the "All occurrences" button made that a primary user action.
 - **Pipeline:** `apply_llm_defs` (225 rows) → `synthesize_step_ru`
   (22 743 rows, one per key) → `apply_overrides` (26 corrections). Gates
   passed: one row per key; no duplicates; no LLM row for H0411.
+
+## Phase 3 — UBS exact-key binding, multi-sense RU entries, bridge fix (2026-10-19)
+
+SureForge Full mode. Root cause of the two reported defects turned out to
+be shared: `lex_def` rows for `ubs-sdbh`/`ubs-sdgnt` were stored under the
+un-padded base key for **every** code in the article's `StrongCodes`, and
+the bridge query `WHERE key=?1 OR key=?2` pulled the whole base set into
+the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
+
+- **`tools/strongs/lexicon/ubs_bind.py`** (new). Binds each UBS `LEXMeaning`
+  to the exact padded `lex.key` using `LEXReferences` → eng coordinates →
+  `step-orig.sb` tokens; Hebrew and Aramaic candidates are scored
+  separately so valid Aramaic cognates are not suppressed. `binding_kind`:
+  `verse_hit` (SDBH 16 326 / SDGNT 8 846), `ambig_only` (66 / 3),
+  `fallback` (166 / 218), `unbound` (15 / 111 — reported, not silently
+  assigned). Intermediate: `ubs-senses-bound.json`.
+  Both `strongs-step.sb` and `strongs-step-ru.sb` now carry UBS rows only
+  under `lex.key` values; `ubs-sdgnt` grew from 9 031 to 9 143 rows
+  (multi-code articles distributed to their real keys), `ubs-sdbh`
+  shrank 19 555 → 18 610 (rows no longer duplicated under wrong bases).
+- **`synthesize_step_ru.py`** rewritten for multi-sense articles: keys
+  with ≥ 2 bound senses get numbered lines `1) [domain] gloss …`.
+  22 743 articles, 3 989 numbered. **Known limitation:** 552 keys whose
+  bound senses collapse to identical/empty Russian renderings stay
+  single-line (e.g. two different men named Alexander under `G0223J` keep
+  one gloss «Александр»; the referent distinction remains in the EN
+  `ubs-sdgnt` defs on the same card). Return to if referent-level
+  Russian splitting is wanted.
+- **Bridge.** `api/module.rs` `LEX_DEF_QUERY`: exact key always,
+  base key only for `('bdb-full','bdb-hebrew-aq','bdb-aramaic',
+  'abbott-smith')` — the four classic shared-base dictionaries.
+  Unit test `lex_def_query_blocks_base_leakage` covers both directions
+  (`H0411`/`H411`, `H1247`/`H1247G`); 6/6 tests pass.
+- **Russian corpus restriction.** Step-ru corpus phrases are now scoped to
+  each sense's `refs_eng` verses (rsc→eng versification conversion inside
+  `load_verse_ru_index`; `rusb` refs treated as `rsc`, never trusted as
+  eng coordinates).
+- **Pipeline order** (`build_lexicon_ru.py`): base lexicon → corpus →
+  llm post-steps → `ubs_bind` → `synthesize_step_ru` → `apply_overrides`
+  → doctrine scan → `build_lxx_lex` (lex_lxx = 14 012 rows re-injected
+  into both modules, asserted) → entries rebuild → check/pack.
+- **Cards now.** `H0411` shows only "these/those" UBS senses + BDB rows
+  via allowed base fallback; `H3524` shows all four UBS senses in EN and
+  numbered «сильный; бурный; старый, пожилой; многочисленный» in RU.
+- **Reviewer finding fixed:** the dStrong suffix regexes in `ubs_bind.py`
+  matched `[A-Z]` only; TAHOT also carries lowercase-variant codes
+  (`H2148v–z`, `H4918y`, `H5838w–z` — 10 lex keys), whose senses bound to
+  a non-lex base and were silently dropped. Regexes now `[A-Za-z]?`; the
+  report counts and lists bindings to non-lex keys (`bound_nonlex=0`).
+  All 10 keys now carry their distinct person senses.
+- **Still open (recorded, not regressions):** `ambig_only`/`fallback`/
+  `unbound` senses are visible in `ubs-senses-bound.json` and the bind
+  report; G1063 «по»↔γὰρ alignment at Mt 1:18; G9xxx origin display in
+  the card UI.
