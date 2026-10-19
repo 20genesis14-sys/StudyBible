@@ -403,3 +403,20 @@ ru_rob). Возможный эксперимент на потом: перепр
     имён (`step02_ru_names.py`). Подключён `strongs-step-ru.sbz` в
     Rust-Flutter мосту для русского словарного подстрочника и карточек;
     `bridge_test.dart`, `flutter analyze` и `scripts/ci.ps1` зелёные.
+- 2026-10-19 — **step-orig-idx фаза 1 (сборщик) готова** (ADR 0032,
+  команда владельца; план `PLAN-future-modules.md`):
+  `build_orig_idx.py` читает `step-orig.sb` (build-time only) и
+  пишет тонкий `kind='layer'`-индекс (`features='x-orig-idx'`):
+  постиховые varint-строки токенов `[wnum, lemma, strong, morph,
+  gloss, eid, sns]` + дельта-varint постинг-листы
+  (strong/morph/lemma/sns/eid) + мапа токен→стих `idx_off`.
+  **16.6 МБ raw** (критерий RAM при открытии ≤ ~30 МБ).
+  Самопроверки все OK: 679 505 токенов / 31 219 стихов; счётчики
+  постингов = `COUNT(*)`/`DISTINCT` источника (strong 679 489/17 040;
+  morph 611 390/2 110; lemma 667 382/13 504; eid-упоминания
+  45 181/4 360; sns 80 361/674); 0 расхождений strong/morph/количеств
+  против `spans.attrs` на всех строках. Round-trip сверён на Быт 1:1
+  и Ин 1:1 (все 7 полей), постинг `H0430G` = COUNT. Отчёт:
+  `work/strongs/orig/report-orig-idx.md`. Далее: мост
+  (`orig_token`/`orig_occurrences`/`entity_mentions`), затем
+  rehash → pack → деплой.

@@ -388,3 +388,19 @@ can be attached to base-layer words deterministically.
     Rust-Flutter bridge for Russian dictionary interlinear & lexicon
     cards; `bridge_test.dart`, `flutter analyze`, and `scripts/ci.ps1`
     all green.
+- 2026-10-19 — **step-orig-idx phase 1 (builder) done** (ADR 0032,
+  owner command; plan `PLAN-future-modules.md`):
+  `build_orig_idx.py` reads `step-orig.sb` (build-time only) and emits
+  the thin `kind='layer'` index (`features='x-orig-idx'`): per-verse
+  varint token rows `[wnum, lemma, strong, morph, gloss, eid, sns]` +
+  delta-varint posting lists (strong/morph/lemma/sns/eid) + `idx_off`
+  token→verse map. **16.6 MB raw** (RAM-on-open criterion ≤ ~30 MB).
+  Self-checks all OK: 679,505 tokens / 31,219 verses; posting counts
+  equal source `COUNT(*)`/`DISTINCT` (strong 679,489/17,040; morph
+  611,390/2,110; lemma 667,382/13,504; eid mentions 45,181/4,360; sns
+  80,361/674); 0 strong/morph/count mismatches against `spans.attrs`
+  on all rows. Round-trip verified on Gen 1:1 and John 1:1 (all 7
+  fields), `H0430G` posting = COUNT. Report:
+  `work/strongs/orig/report-orig-idx.md`. Next: bridge
+  (`orig_token`/`orig_occurrences`/`entity_mentions`), then
+  rehash → pack → deploy.
