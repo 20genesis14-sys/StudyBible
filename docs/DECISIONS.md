@@ -2086,17 +2086,26 @@ phone; the "All occurrences" button made that a primary user action.
   normal in layers (1.1 % in `russyn-strongs`, 2.8 % in `ru_rob-strongs`)
   and the second numbers are ordinary words (`H3967`, `H6240`, `G3580`,
   `G1161`, `G1510`) — searching them must not lose verses.
-- **Query**: prefix `GLOB` (`H0430*`), not prefix `LIKE` — SQLite turns
-  a prefix GLOB into an index range seek, while prefix `LIKE` degrades
-  to a covering scan. A suffixed key needs **two** patterns (`H1254A`
-  and `H1254A *`): equality over the whole cell lost the verse
-  `H1254A H0776G`. Rows are merged in the same order as the scan
-  (`book_id, chapter, verse, word`) so the output order is unchanged.
-- **Fallback**: a layer with non-canonical codes (`H430` without zero
-  padding) is not found by an index range; when the indexed pass returns
-  nothing the layer is re-queried by scan, so results stay correct and
-  only speed is lost. Canonical padding (4 digits + letter, ADR 0025) is
-  the documented precondition of the fast path.
+- **Query**: prefix `GLOB`, not prefix `LIKE` — SQLite turns a prefix
+  GLOB into an index range seek, while prefix `LIKE` degrades to a
+  covering scan. A key builds **several patterns**, because the scan
+  compares the *number* while an index range compares the *string*:
+  - both spellings of the number — zero-padded (`H0430*`) and unpadded
+    (`H430*`); `engbsb-strongs` has 280 cells of the second kind, and
+    without this pattern the verses ECC 3:13 and EZR 3:9 silently
+    disappeared from the answer to `H0430`;
+  - a suffixed key needs two patterns per spelling (`H1254A` and
+    `H1254A *`): equality over the whole cell lost the verse
+    `H1254A H0776G`.
+
+  A measurement over all six layers showed the cells use only these two
+  spellings (plus lowercase `v..z` aliases, covered by the same prefix),
+  so the pattern set is complete for them. Rows are merged in the same
+  order as the scan (`book_id, chapter, verse, word`), so the output
+  order is unchanged.
+- **Fallback**: a foreign layer with some other spelling is not found by
+  an index range; when the indexed pass returns nothing the layer is
+  re-queried by scan, so results stay correct and only speed is lost.
 - **Window**: `SearchIndex::search_strong_window(code, offset, limit)`
   and `module_strong_search(..., offset, ...)` (FRB regenerated); the
   search screen shows a 500-verse page plus "Show more" instead of

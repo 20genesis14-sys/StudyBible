@@ -40,6 +40,23 @@ the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
   `harness-gap:` a behaviour-preserving optimisation needs a differential
   oracle (old path vs new path over real data) as an acceptance
   condition; the plan carried one, which is why the defect was found.
+- **The indexed pass found only the zero-padded spelling of a number** —
+  the fast path built its prefix pattern from the canonical form
+  (`H0430*`), while 280 cells in `engbsb-strongs` are written without
+  padding (`H430`); the scan compares the *number* and finds both. The
+  verses ECC 3:13 and EZR 3:9 silently disappeared from the answer to
+  `H0430` (2227 instead of 2229), and the empty-result rescan did not
+  fire because the answer was not empty. Found by widening the
+  differential run from 5 codes on one layer to 18 codes on all six
+  layers — the first, narrower run had missed it. Fixed: a key now
+  builds patterns for both spellings (deduplicated); a measurement over
+  all six layers confirmed the cells use only these two forms, so the
+  set is complete. Regression test
+  `strong_unpadded_cells_found_by_both_paths` (both spellings, both
+  directions, against the scan).
+  `harness-gap:` a differential oracle must cover **every** artifact and
+  a code set that includes the awkward spellings (unpadded, 5-digit uW,
+  lowercase aliases), not the first few codes on one layer.
 - **Reverse Strong's search wrote a tens-of-megabytes `.idx` cache it
   never read** — `module_strong_search` opened `SearchIndex` with
   `'$modulePath.idx'`, which for a `.sbz` is a fresh cache file next to
