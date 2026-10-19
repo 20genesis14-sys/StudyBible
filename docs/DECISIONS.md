@@ -2356,3 +2356,31 @@ phone; the "All occurrences" button made that a primary user action.
   translations need regeneration.
 - **Open — doctrine marker.** «предопределять» (G4309) is not caught by the
   pattern «предопределен»; the marker list must be widened.
+
+## Russian dStrong — third review round and corrections (2026-10-19)
+
+- **H3524 — second sense added** through a correction in `overrides.json`
+  (basis: UBS SDBH sense label [Old], «literally: strong in days; hence:
+  advanced in age»; Job 15:10). The statement now reads «сильный, мощный;
+  бурный; старый, пожилой». **Open:** the systemic one-sense-per-key
+  problem (5 264 keys with two or more UBS senses) is not solved and must
+  be returned to.
+- **G4309 — word form removed** (the statement no longer contains
+  «предопределил»); the correction is recorded in `overrides.json`.
+- **Doctrine marker — decision.** «предопределять» / «предопределение» are
+  not flagged or removed. The Bible itself says that God determines future
+  events, especially those that concern the fulfilment of his purpose.
+- **G1601, H1319, G2222 — OK.** **G1063 — OK**, with an open alignment
+  issue: in Matthew 1:18 the Russian «по» is aligned to γὰρ.
+- **H0411 — rejected from the LLM batch.** The base entry H411 mixes
+  senses: the UBS entry under H411 includes «God» (which belongs to H410)
+  and «power of the hand» (another word). The key's own gloss («these») is
+  correct in the statement. **Open:** base-level senses leak into the card
+  for keys that share a base; this needs a fix in the bridge or in the
+  base mapping.
+- **21 keys of the first LLM batch — not stale.** The first check compared
+  only exact keys. Lookup by key or base shows that all 158 sources match
+  the dictionary, so no regeneration was needed.
+- **Pipeline:** `apply_llm_defs` (225 rows) → `synthesize_step_ru`
+  (22 743 rows, one per key) → `apply_overrides` (26 corrections). Gates
+  passed: one row per key; no duplicates; no LLM row for H0411.
