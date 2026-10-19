@@ -748,6 +748,17 @@ Future<List<SearchHit>> bridgeModuleStrongSearch(
   ];
 }
 
+/// Морфемы оригинала для wid из тонкого индекса step-orig-idx
+/// (ADR 0032) — JSON-массив `[{strong, morph, lemma, gloss, eid, sns}]`.
+/// Тесты/отладка; карточка берёт те же данные внутри `@lex:`-запроса.
+Future<String> bridgeOrigToken(String modulePath, String wid) async {
+  final raw = await _guard(
+    'origToken',
+    () => api_orig_idx.origToken(modulePath: modulePath, wid: wid),
+  );
+  return raw ?? '[]';
+}
+
 /// «Все вхождения» из карточки Стронга — тонкий индекс step-orig-idx
 /// (ADR 0032): постинг-листы оригинала вместо слоя перевода. Без
 /// индекс-модуля ядро само падает на прежний strong-поиск

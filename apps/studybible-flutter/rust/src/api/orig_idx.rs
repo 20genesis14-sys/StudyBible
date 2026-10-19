@@ -57,7 +57,9 @@ fn parse_wid(wid: &str) -> Option<(u16, i64, i64, String)> {
     let ch = it.next()?.parse::<i64>().ok()?;
     let vs = it.next()?.parse::<i64>().ok()?;
     let code = BookCode::new(&bk.to_ascii_uppercase())?;
-    let bid = studybible_core::BookCatalog::builtin().by_code(code)?.order_list?;
+    let bid = studybible_core::BookCatalog::builtin()
+        .by_code(code)?
+        .order_list?;
     Some((bid, ch, vs, wnum.to_string()))
 }
 
@@ -134,42 +136,42 @@ fn decode_post(blob: &[u8]) -> Vec<u64> {
     out
 }
 
+/// Строка `idx_off`: диапазон ordиналов токенов одного стиха.
+struct VerseOff {
+    bid: u16,
+    ch: i64,
+    vs: i64,
+    first: i64,
+    n: i64,
+}
+
 /// Строки `idx_off`, упорядоченные по `first` (читаются одним запросом —
 /// ~31 тыс. коротких строк; повторное чтение дешевле кэша на вариант).
-fn verse_offsets(
-    m: &Module,
-) -> Result<Vec<(u16, i64, i64, i64, i64)>> {
+fn verse_offsets(m: &Module) -> Result<Vec<VerseOff>> {
     let mut st = m
         .conn()
         .prepare("SELECT book_id, chapter, verse, first, n FROM idx_off ORDER BY first")?;
     let rows = st.query_map([], |r| {
-        Ok((
-            r.get::<_, i64>(0)? as u16,
-            r.get::<_, i64>(1)?,
-            r.get::<_, i64>(2)?,
-            r.get::<_, i64>(3)?,
-            r.get::<_, i64>(4)?,
-        ))
+        Ok(VerseOff {
+            bid: r.get::<_, i64>(0)? as u16,
+            ch: r.get::<_, i64>(1)?,
+            vs: r.get::<_, i64>(2)?,
+            first: r.get::<_, i64>(3)?,
+            n: r.get::<_, i64>(4)?,
+        })
     })?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
 /// Стих (book_id, глава, стих в eng-координатах) для ordинала токена.
-fn verse_of_token(
-    offs: &[(u16, i64, i64, i64, i64)],
-    t: u64,
-) -> Option<(u16, i64, i64)> {
+fn verse_of_token(offs: &[VerseOff], t: u64) -> Option<(u16, i64, i64)> {
     let t = t as i64;
-    let idx = offs.partition_point(|(_, _, _, first, _)| *first <= t);
+    let idx = offs.partition_point(|o| o.first <= t);
     if idx == 0 {
         return None;
     }
-    let (bid, ch, vs, first, n) = offs[idx - 1];
-    if t < first + n {
-        Some((bid, ch, vs))
-    } else {
-        None
-    }
+    let o = &offs[idx - 1];
+    (t < o.first + o.n).then_some((o.bid, o.ch, o.vs))
 }
 
 /// Стихи-вхождения по полю индекса, со сниппетами открытого перевода
@@ -228,11 +230,7 @@ fn occurrences_from_idx(
             verses.push(v);
         }
     }
-    let win: Vec<(u16, i64, i64)> = verses
-        .into_iter()
-        .skip(off)
-        .take(lim)
-        .collect();
+    let win: Vec<(u16, i64, i64)> = verses.into_iter().skip(off).take(lim).collect();
 
     // версификация перевода и текст стихов
     let (target_vrs, tconn): (String, Option<&Module>) = match snippets {
@@ -268,10 +266,12 @@ fn occurrences_from_idx(
                     .query_row(
                         "SELECT text FROM verses WHERE book_id=? AND chapter=? AND verse=?",
                         [
-                            i64::from(studybible_core::BookCatalog::builtin()
-                                .by_code(k.book)
-                                .and_then(|b| b.order_list)
-                                .unwrap_or(bid)),
+                            i64::from(
+                                studybible_core::BookCatalog::builtin()
+                                    .by_code(k.book)
+                                    .and_then(|b| b.order_list)
+                                    .unwrap_or(bid),
+                            ),
                             i64::from(k.chapter),
                             i64::from(k.verse),
                         ],
@@ -307,13 +307,11 @@ fn open_idx(module_path: &Path) -> Option<std::sync::Arc<std::sync::Mutex<Module
 /// Морфемы оригинала для wid (`Gen.1.1#03`) — JSON-массив:
 /// `[{strong, morph, lemma, gloss, eid, sns}]`.
 pub async fn orig_token(module_path: String, wid: String) -> Result<String> {
-    let m = open_idx(Path::new(&module_path))
-        .ok_or_else(|| anyhow!("{IDX_NAME} не найден"))?;
+    let m = open_idx(Path::new(&module_path)).ok_or_else(|| anyhow!("{IDX_NAME} не найден"))?;
     let m = lock_module(&m)?;
     let toks = orig_tokens(&m, &wid)?;
     Ok(json!(
-        toks
-            .iter()
+        toks.iter()
             .map(|t| json!({
                 "strong": t.strong,
                 "morph": t.morph,
@@ -459,24 +457,36 @@ mod tests {
         // Постинг strong → стихи; первый — Быт 1:1.
         let hits = occurrences_from_idx(&m, "strong", "H0430G", 0, 10, None).expect("post");
         assert!(!hits.is_empty());
-        assert_eq!((hits[0].book.as_str(), hits[0].chapter, hits[0].verse), ("GEN", 1, 1));
+        assert_eq!(
+            (hits[0].book.as_str(), hits[0].chapter, hits[0].verse),
+            ("GEN", 1, 1)
+        );
 
         // Окно с оффсетом сдвигается.
-        let hits_full = occurrences_from_idx(&m, "strong", "H0430G", 0, 100_000, None)
-            .expect("post full");
-        let hits_off = occurrences_from_idx(&m, "strong", "H0430G", 3, 100_000, None)
-            .expect("post off");
+        let hits_full =
+            occurrences_from_idx(&m, "strong", "H0430G", 0, 100_000, None).expect("post full");
+        let hits_off =
+            occurrences_from_idx(&m, "strong", "H0430G", 3, 100_000, None).expect("post off");
         assert!(hits_full.len() > hits_off.len());
         assert_eq!(hits_off[0].book, hits_full[3].book);
 
         // Неизвестное значение — пусто, а не ошибка.
-        assert!(occurrences_from_idx(&m, "strong", "H0000X", 0, 10, None)
-            .expect("empty")
-            .is_empty());
+        assert!(
+            occurrences_from_idx(&m, "strong", "H0000X", 0, 10, None)
+                .expect("empty")
+                .is_empty()
+        );
 
         // eid-упоминания (граф знаний): LORD@Gen.1.1-Heb начинается в Быт 1:1.
-        let eid_hits = occurrences_from_idx(&m, "eid", "LORD@Gen.1.1-Heb", 0, 10, None)
-            .expect("eid");
-        assert_eq!((eid_hits[0].book.as_str(), eid_hits[0].chapter, eid_hits[0].verse), ("GEN", 1, 1));
+        let eid_hits =
+            occurrences_from_idx(&m, "eid", "LORD@Gen.1.1-Heb", 0, 10, None).expect("eid");
+        assert_eq!(
+            (
+                eid_hits[0].book.as_str(),
+                eid_hits[0].chapter,
+                eid_hits[0].verse
+            ),
+            ("GEN", 1, 1)
+        );
     }
 }

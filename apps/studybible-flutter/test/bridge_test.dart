@@ -375,4 +375,69 @@ void main() {
     expect(synWords[1].text, 'начале');
     expect(synWords[1].strong, 'H7225G');
   }, skip: hasSb ? false : 'нет .sb');
+
+  test('ADR 0032: тонкий индекс step-orig-idx — вхождения и eid', () async {
+    final dir = Platform.environment['STUDYBIBLE_DATA'];
+    if (dir == null) return;
+    final sep = Platform.pathSeparator;
+    final idxPath =
+        '$dir${sep}work${sep}strongs${sep}orig${sep}step-orig-idx.sb';
+    if (!File(idxPath).existsSync()) return;
+    // База поиска aux-модуля — путь перевода: find_aux_module поднимается
+    // вверх и находит work/strongs/orig/step-orig-idx.s b[z].
+    final bsbPath = modulePathOf('engbsb');
+    if (bsbPath == null) return;
+
+    // orig_token: морфемы wid'а — Быт 1:1 слово 3 ('Бог').
+    final toks = await bridgeOrigToken(idxPath, 'Gen.1.1#03');
+    expect(toks, isNotNull);
+    final tokList = jsonDecode(toks!) as List<dynamic>;
+    expect(tokList, isNotEmpty);
+    final t0 = tokList.first as Map<String, dynamic>;
+    expect(t0['strong'], 'H0430G');
+    expect(t0['morph'], 'HNcmpa');
+    expect(t0['eid'], 'LORD@Gen.1.1-Heb');
+
+    // «Все вхождения» из карточки: H0430G начинается в Быт 1:1,
+    // сниппет — текст перевода (BSB).
+    final hits = await bridgeOrigOccurrences(
+      bsbPath,
+      value: 'H0430G',
+      limit: 10,
+    );
+    expect(hits, isNotEmpty);
+    expect(hits.first.book, 'GEN');
+    expect(hits.first.chapter, 1);
+    expect(hits.first.verse, 1);
+    expect(hits.first.snippet, isNotEmpty);
+
+    // eid-упоминания: LORD@Gen.1.1-Heb → стихи, начинающиеся с Быт 1:1.
+    final eidHits = await bridgeOrigOccurrences(
+      bsbPath,
+      field: 'eid',
+      value: 'LORD@Gen.1.1-Heb',
+      limit: 5,
+    );
+    expect(eidHits, isNotEmpty);
+    expect(eidHits.first.book, 'GEN');
+    expect(eidHits.first.chapter, 1);
+    expect(eidHits.first.verse, 1);
+
+    // Карточка на тонком индексе: @lex с ref — карточка по-прежнему
+    // собирается (idx найден, step-orig не нужен).
+    final card = await bridgeChapterDoc(
+      bsbPath,
+      '@lex:H0430G|ref=Gen.1.1#03',
+      1,
+    );
+    expect(card, isNotNull);
+    final cardJson = jsonDecode(card!) as Map<String, dynamic>;
+    expect((cardJson['entries'] as List), isNotEmpty);
+    expect(cardJson['entity'], isNotNull);
+
+    // Многоморфемный выбор на idx: H7225G на Gen.1.1#01 → Ncfsa.
+    final beg = await bridgeChapterDoc(bsbPath, '@lex:H7225G|ref=Gen.1.1#01', 1);
+    expect(beg, isNotNull);
+    expect(jsonDecode(beg!) as Map<String, dynamic>, isNotEmpty);
+  }, skip: hasSb ? false : 'нет .sb');
 }
