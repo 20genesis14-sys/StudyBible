@@ -115,6 +115,13 @@ def load_orig_indices():
     return mas2eng, v_mas, v_nt, ds_total
 
 
+def norm_lemma(s: str) -> str:
+    """NFD + снятие диакритики (евр. огласовки и греч. акценты) + casefold."""
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", s or "") if not unicodedata.combining(ch)
+    ).casefold().strip()
+
+
 def bind_ubs_corpus(
     raw_entries: list[dict],
     pref: str,
@@ -124,6 +131,8 @@ def bind_ubs_corpus(
     all_keys: list[str],
     lmap: dict,
     core: dict,
+    lemma2keys: dict[str, list[str]] | None = None,
+    lex_lemma: dict[str, str] | None = None,
 ):
     def base_of(k: str) -> str:
         return (lmap.get(k) or {}).get("base") or C.classic(k) or k
@@ -177,7 +186,11 @@ def bind_ubs_corpus(
                 m_glosses: list[str] = []
                 for s in senses:
                     d = s.get("DefinitionShort") or s.get("DefinitionLong") or ""
-                    gls = [g.strip() for g in (s.get("Glosses") or []) if g and g.strip()]
+                    gls = [
+                        g.strip()
+                        for g in (s.get("Glosses") or [])
+                        if g and g.strip() and not g.strip().startswith("[")
+                    ]
                     for g in gls:
                         if g not in m_glosses:
                             m_glosses.append(g)
@@ -191,7 +204,22 @@ def bind_ubs_corpus(
                 if not m_defs:
                     continue
 
-                m_gtoks = gloss_tokens(" ".join(m_glosses))
+                # Заглушечные определения ("NO DATA YET" и т.п.) не привязываем
+                # никуда: текст-заполнитель не должен попадать в lex_def.
+                if "NO DATA" in " ".join(m_defs).upper():
+                    stats["unbound"] += 1
+                    stats["placeholder"] += 1
+                    unbound_examples.append(
+                        (e.get("Lemma", ""), list(e.get("StrongCodes") or []),
+                         m_glosses[:3], m.get("LEXID", ""), "placeholder",
+                         m_defs[:2], len(m.get("LEXReferences") or []), [])
+                    )
+                    continue
+
+                # Глоссы-заглушки вида "[Glosses - en]" не несут сигнала для стражей.
+                m_gtoks = gloss_tokens(
+                    " ".join(g for g in m_glosses if not g.strip().startswith("["))
+                )
                 refs = m.get("LEXReferences") or []
 
                 unamb: collections.Counter[str] = collections.Counter()
@@ -304,8 +332,78 @@ def bind_ubs_corpus(
                                 bind_kind = "fallback"
 
                 if not winners:
+                    unb_reason = ""
+                    unb_cands: list[str] = []
+                    if ebases:
+                        # code_only: UBS приписывает значение этим кодам, но нет
+                        # стишковых свидетельств. Привязываем только если кандидат
+                        # проходит леммный страж (та же лексема) и страж глосс;
+                        # иначе значение уходит в code_ambiguous на ручной разбор.
+                        head_keys: list[str] = []
+                        for b in sorted(ebases):
+                            ks = kids_of.get(b, [])
+                            if not ks:
+                                continue
+                            head = next(
+                                (k for k in ks
+                                 if re.fullmatch(r"[HG]\d{4,5}", k) and C.classic(k) == b),
+                                None,
+                            )
+                            head_keys.append(head or ks[0])
+                        if not head_keys:
+                            unb_reason = "codes_no_lex"
+                        else:
+                            en_lem = norm_lemma(e.get("Lemma", ""))
+                            if en_lem:
+                                pool = [
+                                    k for k in head_keys
+                                    if norm_lemma((lex_lemma or {}).get(k, "")) == en_lem
+                                ]
+                            else:
+                                pool = head_keys
+                            ok_c = [
+                                k for k in pool
+                                if not m_gtoks
+                                or not gloss_tokens(k_gloss(k))
+                                or gloss_tokens(k_gloss(k)) & m_gtoks
+                            ]
+                            if len(ok_c) == 1:
+                                winners.add(ok_c[0])
+                                bind_kind = "code"
+                            else:
+                                unb_reason = "code_ambiguous"
+                                unb_cands = ok_c or pool or head_keys
+                    else:
+                        # StrongCodes пусты: привязка по лемме к lex.lemma
+                        # (расширенные ключи G9xxx и пр.), со стражем глосс.
+                        cand = [
+                            k for k in (lemma2keys or {}).get(norm_lemma(e.get("Lemma", "")), [])
+                            if k.startswith(pref)
+                        ]
+                        ok_c = [
+                            k for k in cand
+                            if not m_gtoks or not gloss_tokens(k_gloss(k))
+                            or gloss_tokens(k_gloss(k)) & m_gtoks
+                        ]
+                        if len(ok_c) == 1:
+                            winners.add(ok_c[0])
+                            bind_kind = "lemma"
+                        elif len(ok_c) > 1:
+                            unb_reason = "lemma_ambig"
+                            unb_cands = ok_c
+                        elif cand:
+                            unb_reason = "lemma_conflict"
+                            unb_cands = cand
+                        else:
+                            unb_reason = "out_of_lexicon"
+                if not winners:
                     stats["unbound"] += 1
-                    unbound_examples.append((e.get("Lemma", ""), list(e.get("StrongCodes") or []), m_glosses[:3]))
+                    stats[unb_reason or "out_of_lexicon"] += 1
+                    unbound_examples.append(
+                        (e.get("Lemma", ""), list(e.get("StrongCodes") or []),
+                         m_glosses[:3], m.get("LEXID", ""), unb_reason or "out_of_lexicon",
+                         m_defs[:2], len(refs), unb_cands)
+                    )
                     continue
 
                 stats[bind_kind] += 1
@@ -413,11 +511,23 @@ def main() -> None:
 
     mas2eng, v_mas, v_nt, ds_total = load_orig_indices()
 
+    lemma2keys: dict[str, list[str]] = collections.defaultdict(list)
+    lex_lemma: dict[str, str] = {}
+    en_lex = sqlite3.connect(EN_SB)
+    for k, l in en_lex.execute("SELECT key, lemma FROM lex"):
+        lex_lemma[k] = l or ""
+        nl = norm_lemma(l)
+        if nl:
+            lemma2keys[nl].append(k)
+    en_lex.close()
+
     raw_h = json.loads(UBSH_PATH.read_text(encoding="utf-8"))
     raw_g = json.loads(UBSG_PATH.read_text(encoding="utf-8"))
 
-    bound_h, stats_h, unb_h = bind_ubs_corpus(raw_h, "H", v_mas, mas2eng, ds_total, all_keys, lmap, core)
-    bound_g, stats_g, unb_g = bind_ubs_corpus(raw_g, "G", v_nt, None, ds_total, all_keys, lmap, core)
+    bound_h, stats_h, unb_h = bind_ubs_corpus(
+        raw_h, "H", v_mas, mas2eng, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma)
+    bound_g, stats_g, unb_g = bind_ubs_corpus(
+        raw_g, "G", v_nt, None, ds_total, all_keys, lmap, core, lemma2keys, lex_lemma)
 
     all_bound: dict[str, list[dict]] = {}
     for k, v in bound_h.items():
@@ -428,6 +538,9 @@ def main() -> None:
     BOUND_JSON.write_text(json.dumps(all_bound, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # 1. Обновляем strongs-step.sb (EN)
+    # lemma-связка эмпирически надёжнее code-фолбэка (см. sureforge-ledger).
+    KIND_CONF = {"verse_hit": 10, "ambig_only": 8, "fallback": 7, "lemma": 6, "code": 5}
+
     en_db = sqlite3.connect(EN_SB)
     en_db.execute("DELETE FROM lex_def WHERE def_source IN ('ubs-sdbh', 'ubs-sdgnt')")
     en_ubs_rows = []
@@ -438,16 +551,19 @@ def main() -> None:
             continue
         src = "ubs-sdbh" if k.startswith("H") else "ubs-sdgnt"
         seen_defs: list[str] = []
+        def_conf: dict[str, int] = {}
         seen_doms: list[str] = []
         for s in senses:
+            sc = KIND_CONF.get(s.get("binding_kind", ""), 7)
             for d in s["defs_en"]:
                 if d not in seen_defs:
                     seen_defs.append(d)
+                def_conf[d] = min(def_conf.get(d, 10), sc)
             for dm in s["doms_en"]:
                 if dm not in seen_doms:
                     seen_doms.append(dm)
         for d in seen_defs:
-            en_ubs_rows.append((k, "en", d, src, "CC BY-SA 4.0", 10, "", ""))
+            en_ubs_rows.append((k, "en", d, src, "CC BY-SA 4.0", def_conf.get(d, 7), "", ""))
         if seen_doms:
             en_dom_updates.append(("; ".join(seen_doms), k))
 
@@ -487,8 +603,10 @@ def main() -> None:
                 continue
             src = "ubs-sdbh" if k.startswith("H") else "ubs-sdgnt"
             seen_defs_ru: list[str] = []
+            def_conf_ru: dict[str, int] = {}
             seen_doms_ru: list[str] = []
             for s in senses:
+                sc = KIND_CONF.get(s.get("binding_kind", ""), 7)
                 for d in s["defs_en"]:
                     d_ru = d
                     if d.startswith("[") and "]" in d:
@@ -498,11 +616,12 @@ def main() -> None:
                             d_ru = f"[{hdr_ru}]{d[ebr + 1:]}"
                     if d_ru not in seen_defs_ru:
                         seen_defs_ru.append(d_ru)
+                    def_conf_ru[d_ru] = min(def_conf_ru.get(d_ru, 10), sc)
                 for dm in s["doms_ru"]:
                     if dm and dm not in seen_doms_ru:
                         seen_doms_ru.append(dm)
             for d_ru in seen_defs_ru:
-                ru_ubs_rows.append((k, "en", d_ru, src, "CC BY-SA 4.0", 10, "", ""))
+                ru_ubs_rows.append((k, "en", d_ru, src, "CC BY-SA 4.0", def_conf_ru.get(d_ru, 7), "", ""))
             if seen_doms_ru:
                 ru_dom_updates.append(("; ".join(seen_doms_ru), k))
 
@@ -517,8 +636,8 @@ def main() -> None:
     rep_lines = [
         "# Отчёт о точной привязке значений UBS к dStrong (`ubs_bind.py`)",
         "",
-        f"- **SDBH (иврит/арамейский):** `verse_hit={stats_h['verse_hit']}`, `ambig_only={stats_h['ambig_only']}`, `fallback={stats_h['fallback']}`, `unbound={stats_h['unbound']}`, ключей с привязкой={len(bound_h)}",
-        f"- **SDGNT (греческий НЗ):** `verse_hit={stats_g['verse_hit']}`, `ambig_only={stats_g['ambig_only']}`, `fallback={stats_g['fallback']}`, `unbound={stats_g['unbound']}`, ключей с привязкой={len(bound_g)}",
+        f"- **SDBH (иврит/арамейский):** `verse_hit={stats_h['verse_hit']}`, `ambig_only={stats_h['ambig_only']}`, `fallback={stats_h['fallback']}`, `code={stats_h['code']}`, `lemma={stats_h['lemma']}`, `unbound={stats_h['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_h).items()))}), ключей с привязкой={len(bound_h)}",
+        f"- **SDGNT (греческий НЗ):** `verse_hit={stats_g['verse_hit']}`, `ambig_only={stats_g['ambig_only']}`, `fallback={stats_g['fallback']}`, `code={stats_g['code']}`, `lemma={stats_g['lemma']}`, `unbound={stats_g['unbound']}` ({', '.join(f'{r}={n}' for r, n in sorted(collections.Counter(u[4] for u in unb_g).items()))}), ключей с привязкой={len(bound_g)}",
         f"- **Строк `ubs-sdbh`/`ubs-sdgnt` в `lex_def` (под `lex.key`):** {len(en_ubs_rows)}",
         f"- **Пересобрано `entries` в `strongs-step.sb`:** {n_en_entries}",
         f"- **Привязано к ключам вне `lex` (пропущено при вставке):** {sum(len(v) for v in bound_nonlex.values())} значений на {len(bound_nonlex)} ключах",
@@ -526,8 +645,23 @@ def main() -> None:
         "## Непривязанные значения (`unbound`, не записаны под `base` во избежание утечки)",
         "",
     ]
-    for lem, scs, gls in (unb_h + unb_g)[:25]:
-        rep_lines.append(f"- `{lem}` (`{scs}`): `{gls}`")
+    unbound_dump = [
+        {"lang": lang, "lemma": lem, "strongs": scs, "glosses": gls,
+         "lexid": lid, "reason": reason, "defs": dfs, "n_refs": nrefs,
+         "candidates": cands}
+        for lang, items in (("H", unb_h), ("G", unb_g))
+        for lem, scs, gls, lid, reason, dfs, nrefs, cands in items
+    ]
+    (C.WORK / "ubs-unbound.json").write_text(
+        json.dumps(unbound_dump, ensure_ascii=False, indent=1), encoding="utf-8")
+    reason_counts = collections.Counter(u["reason"] for u in unbound_dump)
+    rep_lines.append(
+        "- **Причины unbound:** "
+        + ", ".join(f"`{r}`={n}" for r, n in sorted(reason_counts.items()))
+    )
+    rep_lines.append("")
+    for lem, scs, gls, lid, reason, dfs, nrefs, cands in (unb_h + unb_g)[:40]:
+        rep_lines.append(f"- `{lem}` (`{scs}`, {reason}): `{gls}`")
     if bound_nonlex:
         rep_lines += [
             "",
@@ -540,7 +674,10 @@ def main() -> None:
     REPORT_MD.write_text("\n".join(rep_lines) + "\n", encoding="utf-8")
     print(
         f"ubs_bind: H_keys={len(bound_h)} G_keys={len(bound_g)} ubs_rows={len(en_ubs_rows)} "
-        f"en_entries={n_en_entries} unbound={stats_h['unbound'] + stats_g['unbound']}"
+        f"en_entries={n_en_entries} unbound={stats_h['unbound'] + stats_g['unbound']} "
+        f"code={stats_h['code'] + stats_g['code']} lemma={stats_h['lemma'] + stats_g['lemma']} "
+        f"lemma_conflict={stats_h['lemma_conflict'] + stats_g['lemma_conflict']} "
+        f"lemma_ambig={stats_h['lemma_ambig'] + stats_g['lemma_ambig']}"
     )
 
 

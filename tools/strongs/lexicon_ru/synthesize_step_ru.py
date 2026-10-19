@@ -40,6 +40,45 @@ from build_ru_layers import AUX_RU_WORDS, build_rsc_to_eng, norm_ru, tokenize_mo
 
 ROW_CONF = 8
 
+# Краткие русские имена книг (Синодальный) для дифференциатора «— стихи: …»
+RU_BOOK = {
+    1: "Быт", 2: "Исх", 3: "Лев", 4: "Чис", 5: "Втор", 6: "Нав", 7: "Суд",
+    8: "Руфь", 9: "1 Цар", 10: "2 Цар", 11: "3 Цар", 12: "4 Цар",
+    13: "1 Пар", 14: "2 Пар", 15: "Езд", 16: "Неем", 17: "Эсф", 18: "Иов",
+    19: "Пс", 20: "Притч", 21: "Еккл", 22: "Песн", 23: "Ис", 24: "Иер",
+    25: "Плач", 26: "Иез", 27: "Дан", 28: "Ос", 29: "Иоил", 30: "Амос",
+    31: "Авд", 32: "Иона", 33: "Мих", 34: "Наум", 35: "Авв", 36: "Соф",
+    37: "Агг", 38: "Зах", 39: "Мал", 40: "Мф", 41: "Мк", 42: "Лк",
+    43: "Ин", 44: "Деян", 45: "Рим", 46: "1 Кор", 47: "2 Кор", 48: "Гал",
+    49: "Еф", 50: "Флп", 51: "Кол", 52: "1 Фес", 53: "2 Фес", 54: "1 Тим",
+    55: "2 Тим", 56: "Тит", 57: "Флм", 58: "Евр", 59: "Иак", 60: "1 Пет",
+    61: "2 Пет", 62: "1 Ин", 63: "2 Ин", 64: "3 Ин", 65: "Иуд", 66: "Откр",
+}
+
+
+def fmt_refs_ru(refs: list, limit: int = 3) -> str:
+    """refs_eng [(b,c,v),...] -> 'Иов 15:10; Иов 31:25' (RU-сокращения книг)."""
+    out = []
+    for r in refs[:limit]:
+        try:
+            b, c, v = int(r[0]), int(r[1]), int(r[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        nm = RU_BOOK.get(b, f"кн{b}")
+        out.append(f"{nm} {c}:{v}" if v else f"{nm} {c} (вступ.)")
+    return "; ".join(out)
+
+
+def en_def_snippet(defs_en: list, limit: int = 48) -> str:
+    """Короткий читаемый фрагмент первого EN-определения — последний
+    дифференциатор строк, когда совпали домен, глоссы и стихи."""
+    d = (defs_en or [""])[0] if defs_en else ""
+    d = re.sub(r"^\[[^\]]*\]\s*", "", d)
+    d = re.sub(r"\{[A-Za-z]:(.*?)(?:<[^>]*>)?\}", r"\1", d)
+    d = re.sub(r"[◄►=]", " ", d)
+    d = re.sub(r"\s+", " ", d).strip(" -—;,.")
+    return d[:limit].rstrip()
+
 
 def ru_part(sense_label: str) -> str:
     """'love → любовь; любви' -> 'любовь; любви' (русская часть метки)."""
@@ -193,7 +232,8 @@ def compose_multi(
     }
     self_eg_parts.add(re.sub(r"\([^)]*\)", "", en_gloss_self or "").strip().lower())
 
-    grouped: list[tuple[str, list[str], collections.Counter[str]]] = []
+    # (dom_tag, defs_en-key, ru_gls, corp_ctr, refs_eng)
+    grouped: list[tuple[str, tuple, list[str], collections.Counter[str], list]] = []
 
     for s in senses:
         doms_ru = [d for d in (s.get("doms_ru") or []) if d]
@@ -229,20 +269,23 @@ def compose_multi(
             elif single_kid_base and (int(b), int(c), int(v), single_kid_base) in verse_ru:
                 corp_ctr.update(verse_ru[(int(b), int(c), int(v), single_kid_base)])
 
+        # Сливаем только истинные дубликаты: одинаковый домен + идентичные
+        # англ. определения (одно значение дошло до ключа разными путями).
+        defs_t = tuple(s.get("defs_en") or [])
         merged = False
-        for prev_dom, prev_gls, prev_ctr in grouped:
-            if prev_dom == dom_tag and (prev_gls == ru_gls[:3] or not ru_gls or not prev_gls):
+        for prev_dom, prev_defs, prev_gls, prev_ctr, prev_refs in grouped:
+            if prev_dom == dom_tag and prev_defs == defs_t:
                 if not prev_gls and ru_gls:
                     prev_gls.extend(ru_gls[:3])
                 prev_ctr.update(corp_ctr)
+                prev_refs += s.get("refs_eng") or []
                 merged = True
                 break
         if not merged:
-            grouped.append((dom_tag, ru_gls[:3], corp_ctr))
+            grouped.append((dom_tag, defs_t, ru_gls[:3], corp_ctr, list(s.get("refs_eng") or [])))
 
-    items: list[str] = []
-    seen_norm: set[str] = set()
-    for dom_tag, ru_gls, corp_ctr in grouped:
+    rows: list[list] = []  # [line, refs_eng, defs_en]
+    for dom_tag, defs_t, ru_gls, corp_ctr, refs_eng in grouped:
         top_corp = [
             w
             for w, _ in corp_ctr.most_common(4)
@@ -263,10 +306,40 @@ def compose_multi(
 
         body = " ".join(body_parts).strip()
         line = f"[{dom_tag}] {body}" if dom_tag else body
-        norm_key = line.lower()
-        if norm_key not in seen_norm:
-            seen_norm.add(norm_key)
-            items.append(line)
+        rows.append([line, list(refs_eng), list(defs_t)])
+
+    # Дифференциация одинаковых строк: ВСЕ члены коллидирующей группы
+    # получают различитель. Уровни: стихи -> фрагмент EN-определения ->
+    # «вариант N». Строки не отбрасываются молча.
+    by_norm: dict[str, list[int]] = collections.defaultdict(list)
+    for i, r in enumerate(rows):
+        by_norm[r[0].lower()].append(i)
+    for idxs in by_norm.values():
+        if len(idxs) < 2:
+            continue
+        for i in idxs:
+            rs = fmt_refs_ru(rows[i][1])
+            if rs:
+                rows[i][0] += " — стихи: " + rs
+        sub: dict[str, list[int]] = collections.defaultdict(list)
+        for i in idxs:
+            sub[rows[i][0].lower()].append(i)
+        for jidxs in sub.values():
+            if len(jidxs) < 2:
+                continue
+            for j in jidxs:
+                frag = en_def_snippet(rows[j][2])
+                if frag:
+                    rows[j][0] += " — ⟨" + frag + "⟩"
+            sub2: dict[str, list[int]] = collections.defaultdict(list)
+            for j in jidxs:
+                sub2[rows[j][0].lower()].append(j)
+            for kidxs in sub2.values():
+                if len(kidxs) > 1:
+                    for n, k in enumerate(kidxs, 1):
+                        rows[k][0] += f" — вариант {n}"
+
+    items = [r[0] for r in rows]
 
     if len(items) < 2:
         return compose_single(gloss, sense_label, domain)
