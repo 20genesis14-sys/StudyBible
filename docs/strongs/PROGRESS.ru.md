@@ -420,3 +420,20 @@ ru_rob). Возможный эксперимент на потом: перепр
   `work/strongs/orig/report-orig-idx.md`. Далее: мост
   (`orig_token`/`orig_occurrences`/`entity_mentions`), затем
   rehash → pack → деплой.
+- 2026-10-19 — **step-orig-idx фазы 2–4 (мост, деплой, приёмка) готовы**:
+  `api/orig_idx.rs` (`orig_token`/`orig_occurrences`/`entity_mentions`)
+  + карточка переведена на тонкий индекс с фолбэком step-orig;
+  «все вхождения» из карточки → `bridgeOrigOccurrences` (режим
+  orig в search_screen); омнибокс-поиск по слоям не тронут.
+  `module pack` → **5,6 МиБ .sbz** (35 % от raw 16,6 МБ), деплой в
+  `data\modules`, `release-1.0\web\modules`, источник в
+  `work\strongs\orig`. Приёмка зелёная: карточка = step-orig построчно
+  (Быт 1:1 / Ин 1:1 через round-trip + Rust-гейт + bridge-тесты 10/10 —
+  карточка «Фазы 4» теперь идёт через индекс), счётчики постингов =
+  COUNT(*)/DISTINCT источника, eid vs `links.ref` engbsb-strongs =
+  83,7 % точных / 710 шире у idx / 0 шире у слоя (зависит от покрытия
+  перевода, противоречий нет), lookup ≪5 мс на десктопе. CI зелёный
+  (fmt/clippy/wasm/deny/agent-rules, flutter analyze); вне объёма:
+  2 предсуществующих падения `studybible-convert` stage0_fixtures
+  (russyn Исаия 3, пересборка 19.10 до этой работы) — отмечено
+  владельцу. Отчёт: `work/strongs/orig/report-orig-idx.md`.

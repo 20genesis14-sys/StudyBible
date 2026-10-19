@@ -404,3 +404,20 @@ can be attached to base-layer words deterministically.
   `work/strongs/orig/report-orig-idx.md`. Next: bridge
   (`orig_token`/`orig_occurrences`/`entity_mentions`), then
   rehash → pack → deploy.
+- 2026-10-19 — **step-orig-idx phases 2–4 (bridge, deploy, acceptance) done**:
+  `api/orig_idx.rs` (`orig_token`/`orig_occurrences`/`entity_mentions`)
+  + card rewired to the thin index with step-orig fallback; card
+  "all occurrences" → `bridgeOrigOccurrences` (search_screen orig
+  mode); omnibox layer search untouched. `module pack` → **5.6 MiB
+  .sbz** (35 % of raw 16.6 MB), deployed to `data\modules`,
+  `release-1.0\web\modules`, kept in `work\strongs\orig`. Acceptance
+  all green: card = step-orig row-for-row (Gen 1:1 / John 1:1 via
+  round-trip + Rust gate + bridge tests 10/10 — Phase 4 card now
+  served by the index), posting counts = source COUNT(*)/DISTINCT,
+  eid vs engbsb-strongs `links.ref` = 83.7 % exact / 710 idx-wider /
+  0 layer-wider (translation-coverage-dependent, no contradictions),
+  lookups ≪5 ms desktop. CI green (fmt/clippy/wasm/deny/agent-rules,
+  flutter analyze); out of scope: 2 pre-existing `studybible-convert`
+  stage0_fixtures failures (russyn ISA 3, rebuilt 19.10 before this
+  work) — flagged to the owner. Report:
+  `work/strongs/orig/report-orig-idx.md`.
