@@ -2200,3 +2200,46 @@ phone; the "All occurrences" button made that a primary user action.
   Russian lexicon gained the indexes. `engbsb-strongs` still does **not**
   apply to `engbsb`: its `target_hash` refers to the pre-2025 BSB text,
   so it needs a rebind, not just a repack.
+
+## Russian dStrong — step-ru synthesis, LLM tranche, overrides (2026-10-19)
+
+- **`step-ru` on every key.** `synthesize_step_ru.py` writes one
+  `lex_def` row per `lex` key (`def_source='step-ru'`, CC BY 4.0,
+  conf 8): gloss, sense label (Russian part only when it differs from
+  the gloss) and the semantic domain. Gate: 22 743 keys, one row each,
+  no orphans.
+- **LLM en→ru tranche, top 100 (deviation from the approved top 500).**
+  The top 500 would be 1.42 M characters of English prose, which
+  cannot be translated by hand with acceptable quality in one session.
+  The tranche takes the 100 most frequent keys (corpus-ru count), one
+  preferred source per key, input capped at 700 characters. Result:
+  85 translated, 15 withheld (see overrides). Gate: every translated
+  key is present, no orphans, withheld keys are not written. The
+  remaining 400 keys of `llm-batch-ru-t500.json` are queued for later
+  tranches.
+- **Doctrinal marker scan** (`doctrine_scan.py`): markers for the
+  Trinity, hypostasis, homoousios, immortal soul, eternal torment,
+  predestination, purgatory, immaculate conception. Scanned 22 979
+  new rows, 0 flagged; a broader control pattern confirmed the scanner
+  matches real text. The scan cannot catch implicit doctrinal framing,
+  so a manual sample is still required before shipping.
+- **Corrections of upstream defects** (`overrides.json`,
+  `apply_overrides.py`). Fifteen keys have a lemma that does not match
+  the source description (for example H7969 שָׁלֹשׁ «three» described as
+  «thirty»; G4172 πόλις «city» described as «stade»). Fourteen are
+  corrected in the derived module with `def_source='override'`,
+  `flags='override'`, `review='verified'`, and each carries its basis
+  (the lemma itself). The corrected step-ru row is removed for these
+  keys. Upstream STEP data is not changed. One key, H8337 (six /
+  fine linen — a homograph), is not overridden and stays open.
+- **TBESH Meaning column — not used.** The Meaning column of TBESH
+  (abridged BDB, Online Bible, permission not granted) is not present
+  in the derived lexicon: 0 of 60 random Meaning passages were found in
+  either lexicon database, while positive controls on the same tables
+  matched. Structural TBESH data (keys, numbers, gloss) remains under
+  the STEPBible CC BY 4.0 licence, which the permission covers. The
+  attribution in both lexicon modules now says the Meaning column is
+  excluded.
+- **Pending:** round 1 of the manual sample (`review-round1.md`, 3
+  step-ru + 3 llm-en2ru). Rounds 2 and 3 follow after the round-1
+  verdicts. Rehash, pack and deploy wait for the sample verdicts.
