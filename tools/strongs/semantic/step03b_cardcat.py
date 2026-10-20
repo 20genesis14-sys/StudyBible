@@ -37,8 +37,10 @@ KNOW = DATA / "modules" / "knowledge.sb"
 IDX = DATA / "work" / "strongs" / "orig" / "step-orig-idx.sb"
 LEX = DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"
 LEX_RU = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
+UBS_BOUND = DATA / "work" / "strongs" / "lexicon" / "ubs-senses-bound.json"
 EDGES = DATA / "work" / "xrefs" / "edges.sqlite"
 EN = DATA / "modules" / "engbsb.sb"
+USFM_DIR = DATA / "sources" / "engbsb"
 
 TOP_N_TOPIC = 60       # постингов на термин (src='text')
 TOP_N_CORE = 120       # постингов на термин ядра (name/gloss/ubs/phrase)
@@ -168,16 +170,34 @@ def main() -> int:
     # --- knowledge: имена сущностей + strongs + verse_mentions ---
     print("knowledge …", flush=True)
     kn = sqlite3.connect(f"file:{KNOW}?mode=ro", uri=True)
-    names_of_entity = defaultdict(list)
+    # омонимы: 'Aaron' → person:Aaron (canonical) и place:Arnon (alias);
+    # canonical имена идут первыми, alias — только своей сущности (5.2/6.2)
     eid_of_name = defaultdict(list)  # term_norm → entity_ids
-    for entity_id, name, lang in kn.execute("SELECT entity_id, name, lang FROM entity_names"):
+    for entity_id, name, lang, kind in kn.execute(
+        "SELECT entity_id, name, lang, kind FROM entity_names"
+    ):
         n = norm(name)
         if n:
-            eid_of_name[n].append(entity_id)
+            eid_of_name[n].append((kind != "alias", entity_id))
+    for n_, lst in eid_of_name.items():
+        lst.sort(key=lambda p: -int(p[0]))
+        eid_of_name[n_] = [e for _, e in lst]
     strongs_of_entity = {}
-    for eid_, typ, strongs in kn.execute("SELECT id, type, strongs FROM entities"):
+    desc_of_entity = {}  # шаг 6.2: eid → "en ru" описание (лицензия: build-only)
+    for eid_, typ, strongs, sdesc, md in kn.execute(
+        "SELECT id, type, strongs, short_description, metadata FROM entities"
+    ):
         if strongs:
             strongs_of_entity[eid_] = (typ, strongs.split())
+        parts = [sdesc or ""]
+        try:
+            m = json.loads(md) if md else {}
+            parts.append(m.get("short_description_ru") or "")
+        except (json.JSONDecodeError, TypeError):
+            pass
+        d = " ".join(p for p in parts if p).strip()
+        if d:
+            desc_of_entity[eid_] = d
     vm = defaultdict(list)  # entity_id → [vno…]
     n_vm = 0
     for book, ch, vs, eid_ in kn.execute(
@@ -353,6 +373,130 @@ def main() -> int:
                 continue
             for vno in vs:
                 put(vid, vno, min(240, int(sw * 0.6) + cent(vno)))
+    # --- шаг 6.1: ubs-senses-bound — refs_eng + glosses_en → post_topic ---
+    # refs_eng: [[book_id, chapter, verse]] в eng-координатах — явные
+    # стихи конкретного лексического смысла (самый точный сигнал).
+    print("ubs-senses-bound …", flush=True)
+    n_ubrefs = 0
+    if UBS_BOUND.exists():
+        bound = json.loads(UBS_BOUND.read_text(encoding="utf-8"))
+        for key, senses in bound.items():
+            estr = estr_of_key.get(key) or ""
+            svs = strong_verses(estr) if estr else []
+            sw = strong_weight(len(svs))
+            for sense in senses if isinstance(senses, list) else ():
+                vids = set()
+                for g in sense.get("glosses_en") or ():
+                    ng = norm(g)
+                    if ng in vid_of_norm:
+                        vids.add(vid_of_norm[ng])
+                    for w in ng.split():
+                        if len(w) >= 3 and w not in STOP and w in vid_of_norm:
+                            vids.add(vid_of_norm[w])
+                if not vids:
+                    continue
+                for b, c, v in sense.get("refs_eng") or ():
+                    vno = vno_of.get((int(b), int(c), int(v) or 1))
+                    if vno is None:
+                        continue
+                    for vid in vids:
+                        put(vid, vno, min(240, 220 + cent(vno)))
+                    n_ubrefs += 1
+                if sw:
+                    for vno in svs:
+                        for vid in vids:
+                            put(vid, vno, min(240, sw + cent(vno)))
+        print(f"  refs_eng постингов: {n_ubrefs}", flush=True)
+
+    # --- шаг 6.2: инверт-индекс описаний сущностей (build-only!) ---
+    # Текст short_description читается только на сборке; в модуль идут
+    # числа (term_vid, vno, weight). Слова-дескрипторы сущности несут её
+    # топ-стихи: 'calf'/'priest' в описании Аарона → стихи Аарона.
+    print("entity descriptions …", flush=True)
+    df: dict[str, int] = defaultdict(int)
+    desc_words: dict[str, set[str]] = {}
+    for e, d in desc_of_entity.items():
+        ws = {w for w in norm(d).split() if len(w) >= 3 and w not in STOP}
+        desc_words[e] = ws
+        for w in ws:
+            df[w] += 1
+    n_desc = max(1, len(desc_words))
+    n_dpost = 0
+    for e, ws in desc_words.items():
+        for w in ws:
+            if df[w] > 150:
+                continue
+            vid = vid_of_norm.get(w)
+            if vid is None:
+                continue
+            wgt = min(200, int(30 + 140 * math.log((n_desc + 1) / (df[w] + 1)) / math.log(n_desc + 1)))
+            for vno in vm.get(e, ())[:25]:
+                put(vid, vno, min(240, wgt + cent(vno)))
+                n_dpost += 1
+    print(f"  desc-постингов: {n_dpost}", flush=True)
+
+    # --- шаг 6.3: заголовки секций BSB из USFM-источника ---
+    # В engbsb.sb блок хранит только маркер — текст берём из .usfm:
+    # строки '\s1 The Creation'. Диапазон: от первого \v после маркера
+    # до следующего s1/s2/ms/d в той же главе.
+    print("USFM section headings …", flush=True)
+    headings = []  # (book_id, chapter, text, v_start, v_end)
+    ch_verses: dict[tuple[int, int], int] = {}  # (b,c) → max verse
+    if USFM_DIR.exists():
+        for fp in sorted(USFM_DIR.glob("*engbsb.usfm")):
+            mcode = re.match(r"\d+-([A-Z0-9]+)engbsb", fp.name)
+            if not mcode:
+                continue
+            bid = bid_of_code.get(mcode.group(1))
+            if bid is None:
+                continue
+            cur_ch = cur_v = None
+            pend = None  # индекс heading, ждущего первый стих (сброс на файл)
+            for ln in fp.open(encoding="utf-8", errors="replace"):
+                ln = ln.strip()
+                if ln.startswith("\\c "):
+                    cur_ch = int(ln.split()[1].split(".")[0])
+                    cur_v = None
+                elif ln.startswith("\\v "):
+                    cur_v = int(ln.split()[1].split("-")[0].split(".")[0])
+                    ch_verses[(bid, cur_ch)] = max(ch_verses.get((bid, cur_ch), 0), cur_v)
+                    if pend is not None and headings[pend][3] == 0:
+                        headings[pend] = headings[pend][:3] + (cur_v, 0)
+                        pend = None
+                elif re.match(r"\\(s1|s2|ms)\b", ln):
+                    txt = re.sub(r"\\[a-z0-9]+\*?\s*", "", ln[3:]).strip()
+                    if txt:
+                        headings.append((bid, cur_ch or 0, txt, 0, 0))
+                        pend = len(headings) - 1
+                elif ln.startswith("\\d"):
+                    pend = None
+        # v_end: до первого стиха следующего заголовка той же главы
+        by_ch: dict[tuple[int, int], list[int]] = defaultdict(list)
+        for i, (b, c, _, vs, _) in enumerate(headings):
+            by_ch[(b, c)].append(i)
+        for idxs in by_ch.values():
+            for j, i in enumerate(idxs):
+                b, c, txt, vs, _ = headings[i]
+                nxt = headings[idxs[j + 1]][3] if j + 1 < len(idxs) else 0
+                ve = (nxt - 1) if nxt > vs else ch_verses.get((b, c), vs)
+                headings[i] = (b, c, txt, vs, max(vs, ve))
+    n_hpost = 0
+    for b, c, txt, vs, ve in headings:
+        if vs == 0:
+            continue
+        for w in set(norm(txt).split()):
+            if len(w) < 3 or w in STOP:
+                continue
+            vid = vid_of_norm.get(w)
+            if vid is None:
+                continue
+            for v in range(vs, ve + 1):
+                vno = vno_of.get((b, c, v))
+                if vno is not None:
+                    put(vid, vno, min(240, 160 + cent(vno)))
+                    n_hpost += 1
+    print(f"  headings: {len(headings)}, постингов: {n_hpost}", flush=True)
+
     # xref: один шаг от топ-XREF_SRC_TOP стихов — ОТДЕЛЬНЫЙ поток
     # (post_xref), чтобы абляция могла выключать xref-канал независимо
     # от картотеки. Затухание XREF_DECAY от веса стиха-источника.

@@ -139,17 +139,21 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     for v in rows {
         add_term(&mut seen, m, v?)?;
     }
-    // слова: двухуровневый матчинг — точное → стем (вес ×0.6, кэп 8) →
-    // префикс. Стем не вытесняет точное совпадение (ранний continue).
-    for tok in nq.split_whitespace() {
+    // слова: двухуровневый матчинг — точное → стем (вес ×0.6, кэп 4 по
+    // prio) → префикс. Стем не вытесняет точное совпадение (ранний
+    // continue). Декомпозиция составных заголовков (шаг 6.4):
+    // «ABSTINENCE, TOTAL» / «ACCUSATION, FALSE» — первое слово
+    // (headword) полный вес 1.0, модификаторы ×0.75.
+    for (ti, tok) in nq.split_whitespace().enumerate() {
         if tok.chars().count() < 3 || seen.len() >= MAX_TERMS {
             continue;
         }
+        let pos_w = if ti == 0 { 1.0 } else { 0.75 };
         let mut hit = false;
         let rows = st_exact.query_map([tok], |r| r.get::<_, i64>(0))?;
         for v in rows {
             hit = true;
-            add_term(&mut seen, m, v?)?;
+            add_term_f(&mut seen, m, v?, pos_w)?;
         }
         if hit {
             continue;
@@ -159,14 +163,14 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         let rows = st_stem.query_map([stem.as_ref()], |r| r.get::<_, i64>(0))?;
         for v in rows {
             hit = true;
-            add_term_f(&mut seen, m, v?, 0.6)?;
+            add_term_f(&mut seen, m, v?, 0.6 * pos_w)?;
         }
         if hit {
             continue;
         }
         let rows = st_pref.query_map([format!("{tok}%")], |r| r.get::<_, i64>(0))?;
         for v in rows {
-            add_term(&mut seen, m, v?)?;
+            add_term_f(&mut seen, m, v?, pos_w)?;
         }
     }
     // шаблоны: префикс/суффикс + слот
@@ -267,7 +271,7 @@ fn fused_candidates(
     matches: &Matches,
     query: &str,
     vno_of_eng: &HashMap<(i64, i64, i64), i64>,
-) -> Result<Vec<(i64, f32, f32, f32, f32)>> {
+) -> Result<Vec<CandHit>> {
     let conn = idx.conn();
     let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
     // A: сырое срабатывание постингов (термины + соседи C)
@@ -321,6 +325,15 @@ fn fused_candidates(
             if let Some(b) = xb {
                 add_postings(&mut xref_score, &b, *sif);
             }
+        }
+    }
+    // топ-3 семантических соседа (expand_sem) подтягивают post_topic
+    // слабо (×0.3): «lamb» помогает «sheep», но не заливает каталог (6.4)
+    neighbors.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (nv, nw) in neighbors.iter().take(3) {
+        let blob: Option<Vec<u8>> = st_topic.query_row([nv], |r| r.get(0)).ok();
+        if let Some(b) = blob {
+            add_postings(&mut topic_score, &b, *nw * 0.3);
         }
     }
     let t_max = topic_score.values().copied().fold(0.0f32, f32::max);
@@ -408,7 +421,7 @@ fn fused_candidates(
     for (vno, x) in xref_score {
         pool.entry(vno).or_insert((0.0, 0.0, 0.0, 0.0)).3 = x / x_max.max(1e-9);
     }
-    let mut ranked: Vec<(i64, f32, f32, f32, f32)> = pool
+    let mut ranked: Vec<CandHit> = pool
         .into_iter()
         .map(|(v, (a, f, t, x))| (v, a, f, t, x))
         .collect();
@@ -480,6 +493,8 @@ pub async fn semantic_search(
 /// `(score, verse_no, book_id, глава, стих)` — строка выдачи до
 /// сниппетов.
 pub(crate) type RankedHit = (f32, i64, i64, i64, i64);
+/// Кандидат из fused_candidates: (vno, a_norm, fts, topic, xref).
+type CandHit = (i64, f32, f32, f32, f32);
 
 /// Полный путь до реранка без сниппетов: `RankedHit` по убыванию
 /// score. Общий код API и eval-теста.
