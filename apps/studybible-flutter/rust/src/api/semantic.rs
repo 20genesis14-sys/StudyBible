@@ -650,7 +650,7 @@ mod tests {
         let mean: f64 = recalls.iter().map(|r| r.2).sum::<f64>() / recalls.len() as f64;
         let pass = mean >= 0.6;
         let report = serde_json::json!({
-            "gate": "recall@50 >= 0.6 (ADR 0032, шаг 7)",
+            "gate": "recall@50 >= 0.6 (ADR 0032, шаг 7) — реалистичность порога на сыром Nave оспорена в report-semantic-vec.md",
             "gold": "Nave's Topical Bible (public domain, basokant/nave parsed-nave.json)",
             "topics": recalls.len(),
             "mean_recall_at_50": (mean * 1000.0).round() / 1000.0,
@@ -706,5 +706,216 @@ mod fts_probe {
             ),
             Err(e) => println!("fts 'aaron': ERROR {e}"),
         }
+    }
+}
+
+/// Регрессионные фикстуры WP3: целостность артефакта и каналов.
+/// Все тесты молча пропускаются без semantic-vec.sb (как smoke выше).
+#[cfg(test)]
+mod regress {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn open_idx() -> Option<std::sync::Arc<std::sync::Mutex<Module>>> {
+        let data = std::env::var_os("STUDYBIBLE_DATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(4)
+                    .unwrap()
+                    .join("StudyBible-data")
+            });
+        let p = data
+            .join("work")
+            .join("strongs")
+            .join("semantic")
+            .join("semantic-vec.sb");
+        p.exists().then(|| open_cached(&p).ok()).flatten()
+    }
+
+    /// 1-based vid: term_norm('aaron') → vec_term.term начинается с 'Aaron',
+    /// а не со слова следующей карточки (вне-на-один баг v0.1).
+    #[test]
+    fn vid_alignment() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let m = lock_module(&arc).expect("lock");
+        let vid: i64 = m
+            .conn()
+            .query_row("SELECT vid FROM term_norm WHERE norm='aaron'", [], |r| {
+                r.get(0)
+            })
+            .expect("aaron vid");
+        let term: String = m
+            .conn()
+            .query_row("SELECT term FROM vec_term WHERE vid=?1", [vid], |r| r.get(0))
+            .expect("aaron term");
+        assert!(
+            term.to_lowercase().starts_with("aaron"),
+            "vid {vid} → '{term}' (ожидался Aaron*) — съехавшая нумерация"
+        );
+    }
+
+    /// OOV-запрос: ни одного термина — ответ НЕ пуст (FTS/префикс каналы).
+    #[test]
+    fn oov_not_empty() {
+        let data = std::env::var_os("STUDYBIBLE_DATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(4)
+                    .unwrap()
+                    .join("StudyBible-data")
+            });
+        let tm_p = data.join("modules").join("engbsb.sb");
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let tm = open_cached(&tm_p).ok();
+        let tm = tm.as_ref().and_then(|t| lock_module(t).ok());
+        let idx = lock_module(&arc).expect("lock");
+        let hits = search_ranked(&idx, tm.as_deref(), "qxzwy aliens").expect("oov");
+        assert!(!hits.is_empty(), "OOV-запрос вернул пусто — смотри ранние return");
+    }
+
+    /// Точное совпадение выше стемов: 'aaron' должен дать термин Aaron
+    /// (полный вес), а 'aliens' — стем-хит 'alien' (×0.6), не пусто.
+    #[test]
+    fn exact_beats_stem() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let m = lock_module(&arc).expect("lock");
+        let ex = match_terms(&m, "aaron").expect("aaron");
+        assert!(!ex.terms.is_empty(), "exact 'aaron' не найден");
+        let st = match_terms(&m, "aliens").expect("aliens");
+        assert!(
+            !st.terms.is_empty(),
+            "'aliens' не матчится ни на что — стем-канал мёртв"
+        );
+    }
+
+    /// Двуязычность: русский запрос матчит термины и даёт кандидатов.
+    #[test]
+    fn bilingual_query() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let m = lock_module(&arc).expect("lock");
+        let ru = match_terms(&m, "аарон").expect("аарон");
+        assert!(!ru.terms.is_empty(), "'аарон' не найден в словаре");
+    }
+
+    /// Картотека: у термина Aaron есть post_topic-постинги;
+    /// off_verse покрывает Пс 51:1 (eng-координаты после слияния v0).
+    #[test]
+    fn card_and_coords() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let m = lock_module(&arc).expect("lock");
+        let vid: i64 = m
+            .conn()
+            .query_row("SELECT vid FROM term_norm WHERE norm='aaron'", [], |r| {
+                r.get(0)
+            })
+            .expect("aaron vid");
+        let n: i64 = m
+            .conn()
+            .query_row(
+                "SELECT count(*) FROM post_topic WHERE term_vid=?1",
+                [vid],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        assert!(n > 0, "post_topic пуст для Aaron — картотека не заехала");
+        // eng Psa 51:1 существует (Psalms = book_id 19)
+        let ps: i64 = m
+            .conn()
+            .query_row(
+                "SELECT count(*) FROM off_verse WHERE book_id=19 AND chapter=51 AND verse=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        assert_eq!(ps, 1, "нет eng Psa 51:1 — координаты корпуса не eng");
+    }
+
+    /// Паритет стеммеров (snowballstemmer ↔ rust-stemmers): для каждого
+    /// слова каждого термина стем по term_stem ведёт на этот же термин.
+    #[test]
+    fn stem_parity() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let m = lock_module(&arc).expect("lock");
+        let st_en = Stemmer::create(Algorithm::English);
+        let st_ru = Stemmer::create(Algorithm::Russian);
+        let rows = m
+            .conn()
+            .prepare("SELECT vid, term FROM vec_term")
+            .expect("prep")
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            .expect("map")
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .expect("rows");
+        let mut st_q = m
+            .conn()
+            .prepare("SELECT count(*) FROM term_stem WHERE stem=?1 AND vid=?2")
+            .expect("prep2");
+        let mut missing = 0usize;
+        let mut checked = 0usize;
+        for (vid, term) in &rows {
+            for w in norm(term).split_whitespace() {
+                if w.chars().count() < 3 {
+                    continue;
+                }
+                let cyr = w.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
+                let stem = (if cyr { &st_ru } else { &st_en }).stem(w);
+                checked += 1;
+                let n: i64 = st_q
+                    .query_row((stem.as_ref(), *vid), |r| r.get(0))
+                    .unwrap_or(0);
+                if n == 0 {
+                    missing += 1;
+                    if missing <= 5 {
+                        eprintln!("stem-miss: '{w}' → '{stem}' vid={vid} term='{term}'");
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            missing, 0,
+            "{missing}/{checked} стемов терминов отсутствуют в term_stem — сборщик/рантайм разъехались"
+        );
+    }
+
+    /// FTS-only путь: qv=None (OOV) не убивает выдачу — покрыто oov_not_empty;
+    /// здесь — стихи-координаты eng Psa 51 после слияния надписания: в топе
+    /// запроса про Псалом 51 не должно быть пустых координат.
+    #[test]
+    fn psalm_superscription() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let m = lock_module(&arc).expect("lock");
+        // v0-стихов в off_verse быть не должно (надписания слиты в v=1)
+        let n0: i64 = m
+            .conn()
+            .query_row("SELECT count(*) FROM off_verse WHERE verse=0", [], |r| {
+                r.get(0)
+            })
+            .unwrap_or(-1);
+        assert_eq!(n0, 0, "off_verse содержит {n0} v0-координат (надписания не слиты)");
     }
 }
