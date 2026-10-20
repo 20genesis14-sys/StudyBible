@@ -328,54 +328,55 @@ fn fused_candidates(
                 studybible_core::Versification::builtin(&target),
                 studybible_core::Versification::builtin("eng"),
             ) {
-            let cat = BookCatalog::builtin();
-            let nq_loc = norm(query);
-            let mut words: Vec<String> = nq_loc.split_whitespace().map(str::to_string).collect();
-            words.truncate(6);
-            let mut queries: Vec<(String, f32)> = vec![(query.to_string(), 1.0)];
-            for w in &words {
-                queries.push((w.clone(), 0.8));
-                // префиксный вариант слова — дешёвая морфология для OOV
-                // («aliens» → «alien*»); FTS5 умеет «w*» без надбавки веса.
-                if w.chars().count() >= 4 {
-                    queries.push((format!("{w}*"), 0.5));
+                let cat = BookCatalog::builtin();
+                let nq_loc = norm(query);
+                let mut words: Vec<String> =
+                    nq_loc.split_whitespace().map(str::to_string).collect();
+                words.truncate(6);
+                let mut queries: Vec<(String, f32)> = vec![(query.to_string(), 1.0)];
+                for w in &words {
+                    queries.push((w.clone(), 0.8));
+                    // префиксный вариант слова — дешёвая морфология для OOV
+                    // («aliens» → «alien*»); FTS5 умеет «w*» без надбавки веса.
+                    if w.chars().count() >= 4 {
+                        queries.push((format!("{w}*"), 0.5));
+                    }
                 }
-            }
-            for (fq, wq) in &queries {
-                let Ok(hits) = sidx.search(fq, 150) else {
-                    continue;
-                };
-                for (rank, h) in hits.iter().enumerate() {
-                    let Some(code) = BookCode::new(&h.book.to_string()) else {
+                for (fq, wq) in &queries {
+                    let Ok(hits) = sidx.search(fq, 150) else {
                         continue;
                     };
-                    let key = studybible_core::VerseKey::new(code, h.chapter, h.verse);
-                    // перевод → org → eng
-                    let mut vno = None;
-                    for org in from.to_org(key) {
-                        for k in eng.from_org(org) {
-                            let b2 = cat.by_code(k.book).and_then(|b| b.order_list);
-                            if let Some(b2) = b2
-                                && let Some(v) = vno_of_eng.get(&(
-                                    i64::from(b2),
-                                    i64::from(k.chapter),
-                                    i64::from(k.verse),
-                                ))
-                            {
-                                vno = Some(*v);
+                    for (rank, h) in hits.iter().enumerate() {
+                        let Some(code) = BookCode::new(&h.book.to_string()) else {
+                            continue;
+                        };
+                        let key = studybible_core::VerseKey::new(code, h.chapter, h.verse);
+                        // перевод → org → eng
+                        let mut vno = None;
+                        for org in from.to_org(key) {
+                            for k in eng.from_org(org) {
+                                let b2 = cat.by_code(k.book).and_then(|b| b.order_list);
+                                if let Some(b2) = b2
+                                    && let Some(v) = vno_of_eng.get(&(
+                                        i64::from(b2),
+                                        i64::from(k.chapter),
+                                        i64::from(k.verse),
+                                    ))
+                                {
+                                    vno = Some(*v);
+                                    break;
+                                }
+                            }
+                            if vno.is_some() {
                                 break;
                             }
                         }
-                        if vno.is_some() {
-                            break;
+                        if let Some(vno) = vno {
+                            let rr = fts_rr.entry(vno).or_insert(0.0);
+                            *rr += wq / (60.0 + rank as f32);
                         }
                     }
-                    if let Some(vno) = vno {
-                        let rr = fts_rr.entry(vno).or_insert(0.0);
-                        *rr += wq / (60.0 + rank as f32);
-                    }
                 }
-            }
             }
         }
     }
@@ -459,13 +460,17 @@ pub async fn semantic_search(
     Ok(out)
 }
 
-/// Полный путь до реранка без сниппетов: `(score, verse_no, book_id,
-/// глава, стих)` по убыванию score. Общий код API и eval-теста.
+/// `(score, verse_no, book_id, глава, стих)` — строка выдачи до
+/// сниппетов.
+pub(crate) type RankedHit = (f32, i64, i64, i64, i64);
+
+/// Полный путь до реранка без сниппетов: `RankedHit` по убыванию
+/// score. Общий код API и eval-теста.
 pub(crate) fn search_ranked(
     idx: &Module,
     tm: Option<&Module>,
     query: &str,
-) -> Result<Vec<(f32, i64, i64, i64, i64)>> {
+) -> Result<Vec<RankedHit>> {
     let nq = norm(query);
     if nq.is_empty() {
         return Ok(vec![]);
@@ -557,12 +562,9 @@ mod tests {
             .join("semantic-vec.sb")
     }
 
-    fn open_pair(
-        data: &Path,
-    ) -> Option<(
-        std::sync::Arc<std::sync::Mutex<Module>>,
-        std::sync::Arc<std::sync::Mutex<Module>>,
-    )> {
+    type SharedModule = std::sync::Arc<std::sync::Mutex<Module>>;
+
+    fn open_pair(data: &Path) -> Option<(SharedModule, SharedModule)> {
         let ip = idx_path(data);
         if !ip.exists() {
             return None;
@@ -751,7 +753,9 @@ mod regress {
             .expect("aaron vid");
         let term: String = m
             .conn()
-            .query_row("SELECT term FROM vec_term WHERE vid=?1", [vid], |r| r.get(0))
+            .query_row("SELECT term FROM vec_term WHERE vid=?1", [vid], |r| {
+                r.get(0)
+            })
             .expect("aaron term");
         assert!(
             term.to_lowercase().starts_with("aaron"),
@@ -780,7 +784,10 @@ mod regress {
         let tm = tm.as_ref().and_then(|t| lock_module(t).ok());
         let idx = lock_module(&arc).expect("lock");
         let hits = search_ranked(&idx, tm.as_deref(), "qxzwy aliens").expect("oov");
-        assert!(!hits.is_empty(), "OOV-запрос вернул пусто — смотри ранние return");
+        assert!(
+            !hits.is_empty(),
+            "OOV-запрос вернул пусто — смотри ранние return"
+        );
     }
 
     /// Точное совпадение выше стемов: 'aaron' должен дать термин Aaron
@@ -916,6 +923,9 @@ mod regress {
                 r.get(0)
             })
             .unwrap_or(-1);
-        assert_eq!(n0, 0, "off_verse содержит {n0} v0-координат (надписания не слиты)");
+        assert_eq!(
+            n0, 0,
+            "off_verse содержит {n0} v0-координат (надписания не слиты)"
+        );
     }
 }
