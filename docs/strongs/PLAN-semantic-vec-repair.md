@@ -422,3 +422,24 @@ gate is still honestly FAILED; candidate-pool coverage ≈ 0.53
 remains the limiter. Module 58.6 MB raw / 40.5 MB .sbz (< 60).
 10/10 tests, stem_parity=0, CI OK. Aaron: Psalms/Hebrews
 restored (120 postings, books 2–58).
+
+---
+
+## STATUS v0.4 (done 2026-10-21) — Step 10
+
+Gate **honestly PASSED**: recall@50 = **0.613** (Nave 1,499,
+clean-eval, `report-recall.json` `"pass": true`). Pool coverage
+0.530 → 0.625.
+
+Step 10 (c9fd628): four new channels from local sources —
+Dictionary of Bible Themes (2,530 themes), Tyndale OBD + Biblica
+key terms (EN+RU), `knowledge.sb` key_references, translation
+concordance from lex_def (BSB/KJV/Synodal/ROB), KJV USFM lexicon.
+`post_topic` 1.60M → 2.37M pairs; vocab 70,350 → 85,059 terms;
+14,709 vectors synthesized as mean(pv[vnos]) without the encoder.
+Runtime: live stem after exact hit, stop list, 2-letter nouns,
+weights 0.15D+0.10A+0.25F+0.45T+0.05X. Module 46.6 MB .sbz.
+
+Open: OQ 61 (licensing of derived indexes from non-free
+dictionaries), OQ 62 (3,643 Tyndale OBD concept/realia articles
+never reached knowledge.sb).
