@@ -443,3 +443,35 @@ weights 0.15D+0.10A+0.25F+0.45T+0.05X. Module 46.6 MB .sbz.
 Open: OQ 61 (licensing of derived indexes from non-free
 dictionaries), OQ 62 (3,643 Tyndale OBD concept/realia articles
 never reached knowledge.sb).
+
+## Step 11 (v0.5, 2026-10-22) — xref graph upgrade, ASV, curated priority
+
+Approved plan (SureForge Standard, owner-reviewed). Implemented:
+
+- **11.1** xref graph: OpenBible `cross_references.txt` (44,316 pairs,
+  votes>=5) replaces consensus `edges.sqlite` (fallback kept);
+  2-hop expansion added to `post_xref` with `XREF_DECAY²` decay
+  (2.54M → 4.08M pairs, 63,006 terms).
+- **11.2** `ParallelPassages.xml`: 2,193 groups → 16,724 directed
+  edges (score 50) merged into `adj`.
+- **11.3** curated-source priority: dict-themes 242, OBD 236,
+  key_references 245, refs_eng 238; mass Strong's keys (n>80)
+  capped at 195 so TOP_N_CORE no longer evicts curated refs.
+- **11.4** vocabulary: KJV words at freq >=1 (hapaxes like
+  `backbiting`/`apothecary`), ASV-1901 `usx-english-only`
+  (455,924 postings — Nave's US spelling), UK↔US orthographic
+  aliases (`axe`/`ax`, `-our`/`-or`, `shew`/`show`…) — variant
+  terms get their own vid and inherit base postings (89,024 alias
+  postings). vocab 85,059 → 87,705; 17,355 synthesized vectors.
+- **11.5** fusion recalibration: 4 weight sets evaluated on the
+  full Nave gate — plateau 0.612–0.615; original
+  `0.15D+0.10A+0.25F+0.45T+0.05X` kept.
+
+**Result: recall@50 0.613 → 0.615** (clean-eval, gate PASS),
+10/10 tests, CI OK, module 75.6 MB raw / 48.7 MB .sbz (<60 MB).
+
+Honest finding: coverage levers enlarged the candidate pool but
+added gold below rank 50 — recall is gated by the conceptual tail
+(226 title-only topics with no lexical bridge). Next quality lever:
+build-time LLM pericope tagging or the WP4 paraphrase bank —
+owner decision pending.

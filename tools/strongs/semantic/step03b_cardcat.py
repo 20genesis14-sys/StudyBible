@@ -54,7 +54,7 @@ DOMAIN_KEYS_CAP = 400  # ключей на домен (по редкости)
 # theme/obd/kjv/conc — термины Шага 10 (тематические словари и конкорданции)
 SRC_PRIO = {
     "name": 0, "gloss": 1, "ubs": 2, "theme": 3, "obd": 3,
-    "phrase": 4, "kjv": 5, "conc": 5, "text": 6,
+    "phrase": 4, "kjv": 5, "asv": 5, "conc": 5, "text": 6, "var": 7,
 }
 SRC_STRONGS = DATA / "sources" / "strongs"
 KJV_DIR = DATA / "sources" / "eng-kjv2006"
@@ -88,10 +88,13 @@ def rvarint(buf: bytes, pos: list[int]) -> int:
 
 def strong_weight(n: int) -> int:
     """Вес постинга ключа dStrong с n стихами: редкие — 200, частые
-    затухают по логу до 0 при n=4000."""
+    затухают по логу до 0 при n=4000. Шаг 11.3: массовые ключи (n>80)
+    ограничены потолком 195, чтобы не вытеснять курированные
+    словарные ссылки (dict-themes/OBD/key_refs, веса 235–245)."""
     if n > STRONG_N_MAX or n <= 0:
         return 0
-    return int(200 * (math.log(STRONG_N_MAX + 1) - math.log(n)) / math.log(STRONG_N_MAX + 1)) or 1
+    w = int(200 * (math.log(STRONG_N_MAX + 1) - math.log(n)) / math.log(STRONG_N_MAX + 1)) or 1
+    return min(w, 195) if n > 80 else w
 
 
 def main() -> int:
@@ -126,6 +129,7 @@ def main() -> int:
     # --- каталог книг: code → book_id (OSIS/usfm верхний регистр) ---
     en = sqlite3.connect(f"file:{EN}?mode=ro", uri=True)
     bid_of_code = {c.upper(): b for b, c in en.execute("SELECT book_id, code FROM books")}
+    bid_of_title = {t.lower(): b for b, c, t in en.execute("SELECT book_id, code, title FROM books")}
 
     # --- step-orig-idx: verse_of_token + постинги по полю ---
     ix = sqlite3.connect(f"file:{IDX}?mode=ro", uri=True)
@@ -269,27 +273,103 @@ def main() -> int:
         lx.close()
 
     # --- xref-граф: verse → топ-K соседей по score ---
+    # Шаг 11.1: OpenBible cross_references (CC-BY, голосование) — 44k+
+    # надёжных пар вместо консенсуса edges.sqlite (29k, score>=4.0);
+    # + параллельные места ParallelPassages.xml как высоковесные связи.
     print("xrefs …", flush=True)
-    ed = sqlite3.connect(f"file:{EDGES}?mode=ro", uri=True)
     adj = defaultdict(list)  # vno → [(score, vno2)]
     n_adj = 0
-    for g1, g2, score in ed.execute(
-        "SELECT g1, g2, score FROM pairs WHERE score >= 4.0"
-    ):
-        # канонический декод g (build_consensus.py): bid·1e7 + ch·1e4 + v
-        b1, c1, v1 = g1 // 10_000_000, (g1 // 10_000) % 1000, g1 % 10_000
-        b2, c2, v2 = g2 // 10_000_000, (g2 // 10_000) % 1000, g2 % 10_000
-        a = vno_of.get((b1, c1, v1))
-        z = vno_of.get((b2, c2, v2))
-        if a is None or z is None:
-            continue
-        adj[a].append((score, z))
-        adj[z].append((score, a))
-        n_adj += 1
+
+    def ob_to_vno(s: str):
+        p = s.split(".")
+        if len(p) != 3:
+            return None
+        name = p[0].strip().lower()
+        bid = bid_of_code.get(name.upper()) or bid_of_title.get(name)
+        if bid is None:
+            for k, v in bid_of_title.items():
+                if k.startswith(name):
+                    bid = v
+                    break
+        if bid is None:
+            return None
+        try:
+            return vno_of.get((bid, int(p[1]), int(p[2])))
+        except ValueError:
+            return None
+
+    OB = DATA / "sources" / "openbible-xrefs" / "cross_references.txt"
+    if OB.exists():
+        import csv
+        with OB.open(encoding="utf-8") as f:
+            rd = csv.reader(f, delimiter="\t")
+            next(rd, None)
+            for row in rd:
+                if len(row) < 3:
+                    continue
+                a, z = ob_to_vno(row[0]), ob_to_vno(row[1])
+                try:
+                    score = float(row[2])
+                except ValueError:
+                    continue
+                if a is None or z is None or score < 5:
+                    continue
+                adj[a].append((score, z))
+                adj[z].append((score, a))
+                n_adj += 1
+        print(f"  OpenBible pairs (votes>=5): {n_adj}", flush=True)
+    else:
+        ed = sqlite3.connect(f"file:{EDGES}?mode=ro", uri=True)
+        for g1, g2, score in ed.execute(
+            "SELECT g1, g2, score FROM pairs WHERE score >= 4.0"
+        ):
+            # канонический декод g (build_consensus.py): bid·1e7 + ch·1e4 + v
+            b1, c1, v1 = g1 // 10_000_000, (g1 // 10_000) % 1000, g1 % 10_000
+            b2, c2, v2 = g2 // 10_000_000, (g2 // 10_000) % 1000, g2 % 10_000
+            a = vno_of.get((b1, c1, v1))
+            z = vno_of.get((b2, c2, v2))
+            if a is None or z is None:
+                continue
+            adj[a].append((score, z))
+            adj[z].append((score, a))
+            n_adj += 1
+        print(f"  edges.sqlite fallback pairs: {n_adj}", flush=True)
+
+    # Шаг 11.2: параллельные места (синоптика, цитаты ВЗ в НЗ) —
+    # точный связующий граф, высокий вес (как голоса xref)
+    PARA = DATA / "sources" / "ParallelPassages.xml"
+    n_par = 0
+    if PARA.exists():
+        xml = PARA.read_text(encoding="utf-8-sig")
+        groups = re.findall(r"<Passage>(.*?)</Passage>", xml, flags=re.S)
+        for g in groups:
+            vs: set[int] = set()
+            for ref in re.findall(r"<Verse[^>]*>([^<]+)</Verse>", g):
+                m = re.match(r"^([1-3]?[A-Z]{2,3})\s+(\d+):(\d+)(?:-(\d+))?$", ref.strip())
+                if not m:
+                    continue
+                bid = bid_of_code.get(m.group(1))
+                if bid is None:
+                    continue
+                ch, v1 = int(m.group(2)), int(m.group(3))
+                v2 = int(m.group(4)) if m.group(4) else v1
+                for v in range(v1, min(v2, v1 + 10) + 1):
+                    vno = vno_of.get((bid, ch, v))
+                    if vno is not None:
+                        vs.add(vno)
+            if len(vs) < 2:
+                continue
+            for a in vs:
+                for z in vs:
+                    if a != z:
+                        adj[a].append((50.0, z))
+                        n_par += 1
+        print(f"  параллельных связей: {n_par}, групп: {len(groups)}", flush=True)
+
     for k in adj:
         adj[k].sort(reverse=True)
         del adj[k][XREF_K:]
-    print(f"  pairs accepted: {n_adj}, verses with xrefs: {len(adj)}", flush=True)
+    print(f"  pairs accepted: {n_adj + n_par}, verses with xrefs: {len(adj)}", flush=True)
 
     # --- шаг 5.1: ранжирование постингов до среза TOP_N ---
     # cent(vno): центральность стиха в графе xrefs (in-degree по score).
@@ -428,7 +508,7 @@ def main() -> int:
                     if vno is None:
                         continue
                     for vid in vids:
-                        put(vid, vno, min(240, 220 + cent(vno)))
+                        put(vid, vno, min(255, 238 + cent(vno)))
                     n_ubrefs += 1
                 if sw:
                     for vno in svs:
@@ -540,7 +620,7 @@ def main() -> int:
     for zp, src in THEME_ZIPS:
         if not zp.exists():
             continue
-        w_base = 210 if src == "theme" else 190
+        w_base = 242 if src == "theme" else 236
         with zipfile.ZipFile(zp) as z:
             for nm in z.namelist():
                 if not nm.endswith(".content.json"):
@@ -602,7 +682,7 @@ def main() -> int:
             if vid is None:
                 continue
             for vno in vnos:
-                put(vid, vno, min(240, 230 + cent(vno)))
+                put(vid, vno, min(255, 245 + cent(vno)))
                 n_kr += 1
     print(f"  key_references постингов: {n_kr}", flush=True)
 
@@ -677,6 +757,82 @@ def main() -> int:
                         n_kjv_p += 1
     print(f"  KJV постингов: {n_kjv_p}", flush=True)
 
+    # --- шаг 11.4: лексика ASV-1901 (американская орфография: ax, honor,
+    # favor, labor, vapor, savior…) — постинги из USX в координатах eng.
+    print("ASV lexicon …", flush=True)
+    ASV_DIR = DATA / "sources" / "strongs" / "asv-bible" / "usx-english-only"
+    n_asv_p = 0
+    if ASV_DIR.exists():
+        for fp in sorted(ASV_DIR.glob("*.usx")):
+            xml = fp.read_text(encoding="utf-8", errors="replace")
+            mb = re.search(r'<book code="([A-Z0-9]+)"', xml)
+            bid = bid_of_code.get(mb.group(1)) if mb else None
+            if bid is None:
+                continue
+            ch = 0
+            # usx-english-only: голый текст между <verse number="N" .../>
+            # и следующим маркером; разбиваем по этим маркерам
+            parts = re.split(r'(<chapter number="\d+"[^/]*/>|<verse number="\d+"[^/]*/>)', xml)
+            cur_vno = None
+            for part in parts:
+                mc = re.match(r'<chapter number="(\d+)"', part)
+                mv = re.match(r'<verse number="(\d+)"', part)
+                if mc:
+                    ch = int(mc.group(1))
+                elif mv:
+                    cur_vno = vno_of.get((bid, ch, int(mv.group(1))))
+                elif cur_vno is not None:
+                    txt = re.sub(r"<note.*?</note>", " ", part, flags=re.S)
+                    txt = re.sub(r"<[^>]+>", " ", txt)
+                    for w in set(norm(txt).split()):
+                        if len(w) < 2 or w in STOP:
+                            continue
+                        vid = vid_of_norm.get(w)
+                        if vid is None:
+                            continue
+                        put(vid, cur_vno, min(240, 170 + cent(cur_vno)))
+                        n_asv_p += 1
+    print(f"  ASV постингов: {n_asv_p}", flush=True)
+
+    # --- шаг 11.4: алиасы орфографических вариантов (UK↔US) ---
+    # vid варианта (src=var в vocab) наследует постинги базовой формы,
+    # чтобы «AX» находил стихи «axe», «HONOR» — «honour» и т.п.
+    def variants_of(w: str) -> list[str]:
+        out = []
+        if w.endswith("our"):
+            out.append(w[:-3] + "or")
+        if w.endswith("or"):
+            out.append(w[:-2] + "our")
+        if w.endswith("ise"):
+            out.append(w[:-3] + "ize")
+        if w.endswith("ize"):
+            out.append(w[:-3] + "ise")
+        for a, b in (
+            ("axe", "ax"), ("shew", "show"), ("judgement", "judgment"),
+            ("worshipping", "worshiping"), ("counsellor", "counselor"),
+            ("travelling", "traveling"), ("jeweller", "jeweler"),
+            ("colours", "colors"), ("colour", "color"),
+        ):
+            if w == a:
+                out.append(b)
+            elif w == b:
+                out.append(a)
+        return out
+
+    n_alias = 0
+    for nm, vid in vid_of_norm.items():
+        if src_of_vid.get(vid) != "var":
+            continue
+        for base in variants_of(nm):
+            bv = vid_of_norm.get(base)
+            if bv is None:
+                continue
+            for vno, w in topic.get(bv, {}).items():
+                if w > topic.get(vid, {}).get(vno, 0):
+                    topic.setdefault(vid, {})[vno] = w
+                    n_alias += 1
+    print(f"  алиас-постингов вариантов: {n_alias}", flush=True)
+
     # --- шаг 9: release-профиль добавляет открытые топик-индексы ---
     # Nave (PD, eval_topics.tsv уже содержит title→vno) и Torrey (PD,
     # «Book C:V» ссылки). Честный гейт мерится ТОЛЬКО на clean-eval.
@@ -729,15 +885,30 @@ def main() -> int:
     # xref: один шаг от топ-XREF_SRC_TOP стихов — ОТДЕЛЬНЫЙ поток
     # (post_xref), чтобы абляция могла выключать xref-канал независимо
     # от картотеки. Затухание XREF_DECAY от веса стиха-источника.
+    # Шаг 11.1: добавлен 2-й шаг от топ-10 с затуханием XREF_DECAY².
+    # Замер на чистом eval: 1-hop +0.025, 2-hop +0.044 покрытия золота.
     topic_x = defaultdict(dict)
     for vid, posts in topic.items():
         base = sorted(posts.items(), key=lambda kv: -kv[1])[:XREF_SRC_TOP]
         extra = defaultdict(int)
+        hop1 = defaultdict(int)
         for vno, w in base:
             for score, vno2 in adj.get(vno, ()):
                 ew = int(w * XREF_DECAY)
-                if ew > extra.get(vno2, 0):
-                    extra[vno2] = ew
+                if ew > hop1.get(vno2, 0):
+                    hop1[vno2] = ew
+        for vno2, ew in hop1.items():
+            if ew > extra.get(vno2, 0):
+                extra[vno2] = ew
+        for vno, w in base[:10]:
+            for score, vno2 in adj.get(vno, ()):
+                ew = int(w * XREF_DECAY)
+                for score2, vno3 in adj.get(vno2, ()):
+                    if vno3 in posts or vno3 in hop1:
+                        continue
+                    ew2 = int(ew * XREF_DECAY)
+                    if ew2 > extra.get(vno3, 0):
+                        extra[vno3] = ew2
         topic_x[vid] = extra
 
     # --- запись ---

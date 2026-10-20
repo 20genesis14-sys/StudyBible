@@ -13,7 +13,7 @@ post_topic — БЕЗ перекодирования трансформером.
 - sources/strongs/dict-themes/*.zip        — Dictionary of Bible Themes
 - sources/strongs/aquifer-obd/*.zip        — Tyndale OBD (EN + RU)
 - sources/strongs/biblica-keyterms/*.zip   — Biblica key terms (EN + RU)
-- sources/eng-kjv2006/*.usfm               — лексика KJV (≥2 стихов)
+- sources/eng-kjv2006/*.usfm               — лексика KJV (>=2 стихов)
 - lexicon/strongs-step.sb / -ru.sb, lex_def corpus-en/corpus-ru —
   конкорданция переводов по ключам Стронга
 
@@ -33,6 +33,7 @@ DATA = Path(r"D:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 SRC_STRONGS = DATA / "sources" / "strongs"
 KJV_DIR = DATA / "sources" / "eng-kjv2006"
+ASV_DIR = DATA / "sources" / "strongs" / "asv-bible" / "usx-english-only"
 LEX = DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"
 LEX_RU = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 EN = DATA / "modules" / "engbsb.sb"
@@ -75,7 +76,7 @@ def titles_from_zip(zpath: Path) -> list[str]:
 
 
 def kjv_words() -> dict[str, int]:
-    """Слово → число стихов KJV (лексика 1611 вне BSB)."""
+    """Слово -> число стихов KJV (лексика 1611 вне BSB)."""
     en = sqlite3.connect(f"file:{EN}?mode=ro", uri=True)
     bid_of_code = {c.upper(): b for b, c in en.execute("SELECT book_id, code FROM books")}
     en.close()
@@ -101,7 +102,7 @@ def kjv_words() -> dict[str, int]:
 
 
 def concordance_words(path: Path, src: str, min_n: int = 2) -> dict[str, int]:
-    """Слова конкорданции переводов: «word (n)» → n (сумма по ключам)."""
+    """Слова конкорданции переводов: «word (n)» -> n (сумма по ключам)."""
     out: dict[str, int] = {}
     if not path.exists():
         return out
@@ -161,14 +162,32 @@ def main() -> int:
         n_obd += len(ts)
     print(f"  aquifer/biblica заголовков: {n_obd}", flush=True)
 
-    # 3. лексика KJV (≥2 стихов — отсекаем опечатки и гапаксы)
+    # 3. лексика KJV (>=1 стих — шаг 11.4: гапаксы вроде backbiting/
+    # backbiters/apothecary встречаются ровно раз и несут темы Nave)
     kw = kjv_words()
     n_kjv = 0
     for w, c in kw.items():
-        if c >= 2:
+        if c >= 1:
             add(w, "kjv", c)
             n_kjv += 1
-    print(f"  KJV слов (≥2 стихов): {n_kjv}, уникальных: {len(kw)}", flush=True)
+    print(f"  KJV слов (>=1 стих): {n_kjv}, уникальных: {len(kw)}", flush=True)
+
+    # 3b. лексика ASV-1901 (американская орфография Nave: ax, armor,
+    # favor, honor, labor, neighbor, savor, vapor — в KJV они -our/axe)
+    n_asv = 0
+    if ASV_DIR.exists():
+        aw: dict[str, int] = {}
+        for fp in sorted(ASV_DIR.glob("*.usx")):
+            txt = fp.read_text(encoding="utf-8", errors="replace")
+            txt = re.sub(r"<[^>]+>", " ", txt)
+            for w in set(norm(txt).split()):
+                if len(w) >= 2 and w not in STOP:
+                    aw[w] = aw.get(w, 0) + 1
+        for w, c in aw.items():
+            if c >= 2:
+                add(w, "asv", c)
+                n_asv += 1
+        print(f"  ASV слов (>=2): {n_asv}, уникальных: {len(aw)}", flush=True)
 
     # 4. конкорданция переводов по ключам Стронга
     ce = concordance_words(LEX, "corpus-en")
@@ -179,6 +198,40 @@ def main() -> int:
         add(w, "conc", c)
     print(f"  corpus-en слов: {len(ce)}, corpus-ru слов: {len(cru)}", flush=True)
 
+    # 5. орфографические варианты UK↔US (шаг 11.4): Nave пишет по-американски
+    # (ax, honor, favor, labor, vapor, savior), KJV/BSB — по-британски
+    # (axe, honour, favour, labour, vapour, saviour). Вариант получает
+    # свой vid, а постинги подтягиваются алиасом на сборке (step03b).
+    def variants(w: str) -> list[str]:
+        out = []
+        if w.endswith("our"):
+            out.append(w[:-3] + "or")          # favour->favor, saviour->savior
+        if w.endswith("or"):
+            out.append(w[:-2] + "our")          # favor->favour
+        if w.endswith("ise"):
+            out.append(w[:-3] + "ize")
+        if w.endswith("ize"):
+            out.append(w[:-3] + "ise")
+        for a, b in (
+            ("axe", "ax"), ("shew", "show"), ("judgement", "judgment"),
+            ("worshipping", "worshiping"), ("counsellor", "counselor"),
+            ("travelling", "traveling"), ("jeweller", "jeweler"),
+            ("colours", "colors"), ("colour", "color"),
+        ):
+            if w == a:
+                out.append(b)
+            elif w == b:
+                out.append(a)
+        return out
+
+    n_var = 0
+    for w in list(have | set(cands)):
+        for v in variants(w):
+            if v not in have and v not in cands:
+                cands[v] = ("var", 1)
+                n_var += 1
+    print(f"  орфографических вариантов: {n_var}", flush=True)
+
     # запись: vid продолжает нумерацию, lang по письменности
     added = 0
     with (SEM / "vocab.tsv").open("a", encoding="utf-8", newline="\n") as f:
@@ -187,7 +240,7 @@ def main() -> int:
             lang = "ru" if cyr(n) else "en"
             f.write(f"{vid}\t{n}\t{lang}\t{src}\t{freq}\n")
             added += 1
-    print(f"добавлено: {added} → vocab {base + added}", flush=True)
+    print(f"добавлено: {added} -> vocab {base + added}", flush=True)
     return 0
 
 
