@@ -211,8 +211,8 @@ def main() -> int:
         """
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE books(book_id INTEGER PRIMARY KEY, code TEXT, ord INTEGER, title TEXT);
-        CREATE TABLE book_headers(book_id INTEGER, content TEXT);
-        CREATE TABLE blocks(book_id INTEGER, block INTEGER, kind TEXT);
+        CREATE TABLE book_headers(book_id INTEGER, marker TEXT, text TEXT);
+        CREATE TABLE blocks(book_id INTEGER, chapter INTEGER, seq INTEGER, marker TEXT);
         CREATE TABLE spans(book_id INTEGER, chapter INTEGER, block INTEGER, seq INTEGER,
             kind TEXT, num INTEGER, verse INTEGER, start INTEGER, len INTEGER,
             style TEXT, attrs TEXT, caller TEXT, text TEXT);

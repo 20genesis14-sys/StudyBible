@@ -1184,9 +1184,7 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
     // Источник — тонкий индекс step-orig-idx (ADR 0032); при его
     // отсутствии — прежний путь через step-orig (dev-десктоп).
     let wids: Vec<&str> = wid_raw.split_whitespace().take(4).collect();
-    if !wids.is_empty()
-        && (eid_raw.is_empty() || sns_raw.is_empty() || morph_code.is_empty())
-    {
+    if !wids.is_empty() && (eid_raw.is_empty() || sns_raw.is_empty() || morph_code.is_empty()) {
         let mut q_codes: Vec<String> = Vec::new();
         for c in strong_raw.split_whitespace() {
             q_codes.push(c.to_string());
@@ -1210,23 +1208,19 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
                 let matches_q = if q_codes.is_empty() {
                     true
                 } else if has_lex_q {
-                    q_codes.iter().any(|c| c == &t.strong && !is_service_strong(c))
+                    q_codes
+                        .iter()
+                        .any(|c| c == &t.strong && !is_service_strong(c))
                 } else {
                     q_codes.iter().any(|c| c == &t.strong)
                 };
                 if !matches_q {
                     continue;
                 }
-                if eid_raw.is_empty()
-                    && (q_codes.is_empty() || has_lex_q)
-                    && !t.eid.is_empty()
-                {
+                if eid_raw.is_empty() && (q_codes.is_empty() || has_lex_q) && !t.eid.is_empty() {
                     eid_raw = t.eid.clone();
                 }
-                if sns_raw.is_empty()
-                    && (q_codes.is_empty() || has_lex_q)
-                    && !t.sns.is_empty()
-                {
+                if sns_raw.is_empty() && (q_codes.is_empty() || has_lex_q) && !t.sns.is_empty() {
                     sns_raw = t.sns.clone();
                 }
                 if morph_code.is_empty() && !t.morph.is_empty() {

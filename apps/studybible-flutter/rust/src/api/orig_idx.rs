@@ -475,7 +475,7 @@ mod tests {
             .unwrap_or_else(|| {
                 Path::new(&std::env!("CARGO_MANIFEST_DIR"))
                     .ancestors()
-                    .nth(2)
+                    .nth(4)
                     .map(|p| p.join("StudyBible-data"))
                     .unwrap()
             });
