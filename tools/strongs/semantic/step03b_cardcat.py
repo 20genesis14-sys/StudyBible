@@ -50,8 +50,22 @@ XREF_SRC_TOP = 20      # стихов-источников xref на терми�
 STRONG_N_MAX = 4000    # ключи чаще — не несут сигнала темы
 DOMAIN_KEYS_CAP = 400  # ключей на домен (по редкости)
 
-# приоритет источника при выборе vid для нормализованного слова (шаг 5.2)
-SRC_PRIO = {"name": 0, "gloss": 1, "ubs": 2, "phrase": 3, "text": 4}
+# приоритет источника при выборе vid для нормализованного слова (шаг 5.2);
+# theme/obd/kjv/conc — термины Шага 10 (тематические словари и конкорданции)
+SRC_PRIO = {
+    "name": 0, "gloss": 1, "ubs": 2, "theme": 3, "obd": 3,
+    "phrase": 4, "kjv": 5, "conc": 5, "text": 6,
+}
+SRC_STRONGS = DATA / "sources" / "strongs"
+KJV_DIR = DATA / "sources" / "eng-kjv2006"
+THEME_ZIPS = [
+    (SRC_STRONGS / "dict-themes" / "English-json.zip", "theme"),
+    (SRC_STRONGS / "aquifer-obd" / "English-json.zip", "obd"),
+    (SRC_STRONGS / "aquifer-obd" / "Russian-json.zip", "obd"),
+    (SRC_STRONGS / "biblica-keyterms" / "English-json.zip", "obd"),
+    (SRC_STRONGS / "biblica-keyterms" / "Russian-json.zip", "obd"),
+]
+import zipfile  # noqa: E402  (локально: нужен только новым каналам)
 
 sys.path.insert(0, str(Path(__file__).parent))
 from step01_corpus import norm  # единая нормализация со словарём
@@ -296,7 +310,11 @@ def main() -> int:
     del V
     svec_cache: dict[int, np.ndarray] = {}
 
+    n_T = len(T)  # новые термины Шага 10 ещё не имеют вектора (step03 синтезирует)
+
     def sem_bonus(vid: int, vno: int) -> int:
+        if vid > n_T:
+            return 0
         sv = svec_cache.get(vid)
         if sv is None:
             tv = np.array(T[vid - 1], dtype=np.float32)
@@ -506,6 +524,158 @@ def main() -> int:
                     put(vid, vno, min(240, 160 + cent(vno)))
                     n_hpost += 1
     print(f"  headings: {len(headings)}, постингов: {n_hpost}", flush=True)
+
+    # --- шаг 10.1: тематические словари (Dictionary of Bible Themes,
+    # Tyndale OBD, Biblica key terms) — заголовок статьи → её bible-ref
+    # маркеры. Независимые от Nave/Torrey источники: чистое покрытие.
+    print("theme dictionaries …", flush=True)
+
+    def parse_bbcccvvv(s: str) -> int | None:
+        if not s or len(s) != 8 or not s.isdigit():
+            return None
+        b, c, v = int(s[:2]), int(s[2:5]), int(s[5:8])
+        return vno_of.get((b, c, v if v > 0 else 1))
+
+    n_art = n_art_p = 0
+    for zp, src in THEME_ZIPS:
+        if not zp.exists():
+            continue
+        w_base = 210 if src == "theme" else 190
+        with zipfile.ZipFile(zp) as z:
+            for nm in z.namelist():
+                if not nm.endswith(".content.json"):
+                    continue
+                try:
+                    items = json.loads(z.read(nm).decode("utf-8"))
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    continue
+                for it in items:
+                    title = re.sub(r"^\d+:\s*", "", it.get("title") or "")
+                    title = re.sub(r"\s*\(.*?\)\s*$", "", title).strip()
+                    if not title:
+                        continue
+                    vnos: set[int] = set()
+                    for m in re.finditer(
+                        r'data-start-ref="(\d{8})"\s+data-end-ref="(\d{8})"',
+                        it.get("content") or "",
+                    ):
+                        v1, v2 = parse_bbcccvvv(m.group(1)), parse_bbcccvvv(m.group(2))
+                        if v1 is None:
+                            continue
+                        if v2 is not None and 0 <= v2 - v1 <= 25:
+                            vnos.update(range(v1, v2 + 1))
+                        else:
+                            vnos.add(v1)
+                    if not vnos:
+                        continue
+                    n_art += 1
+                    nt = norm(title)
+                    tids = [vid_of_norm[nt]] if nt in vid_of_norm else []
+                    for w in nt.split():
+                        if len(w) >= 3 and w not in STOP and w in vid_of_norm:
+                            tids.append(vid_of_norm[w])
+                    for vid in dict.fromkeys(tids):
+                        for vno in vnos:
+                            put(vid, vno, min(240, w_base + cent(vno)))
+                            n_art_p += 1
+    print(f"  статей с refs: {n_art}, постингов: {n_art_p}", flush=True)
+
+    # --- шаг 10.1b: курированные key_references сущностей knowledge.sb ---
+    print("entity key_references …", flush=True)
+    n_kr = 0
+    for eid_, md in kn.execute(
+        "SELECT id, metadata FROM entities WHERE metadata IS NOT NULL"
+    ):
+        try:
+            m = json.loads(md)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        refs = m.get("key_references") or []
+        if not refs:
+            continue
+        vnos = {v for v in (parse_bbcccvvv(str(r)) for r in refs) if v is not None}
+        if not vnos:
+            continue
+        names = [n_ for n_, eids in eid_of_name.items() if eid_ in eids]
+        for n_ in names:
+            vid = vid_of_norm.get(n_)
+            if vid is None:
+                continue
+            for vno in vnos:
+                put(vid, vno, min(240, 230 + cent(vno)))
+                n_kr += 1
+    print(f"  key_references постингов: {n_kr}", flush=True)
+
+    # --- шаг 10.2: конкорданция переводов (BSB/KJV/Синодальный/РОБ) ---
+    # lex_def corpus-en/corpus-ru: «word (n)» — какие ключи Стронга
+    # переводят этим словом → их стихи. Мост KJV-лексики Nave в BSB.
+    print("translation concordance …", flush=True)
+    conc_words: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for lex_path, dsrc in ((LEX, "corpus-en"), (LEX_RU, "corpus-ru")):
+        if not lex_path.exists():
+            continue
+        lx = sqlite3.connect(f"file:{lex_path}?mode=ro", uri=True)
+        for key, d in lx.execute(
+            "SELECT key, def FROM lex_def WHERE def_source=?", (dsrc,)
+        ):
+            if not d:
+                continue
+            for m in re.finditer(r"([^\W\d_][^\W\d_'\- ]*)\s*\((\d+)\)", d):
+                w = norm(m.group(1))
+                if len(w) >= 2 and w not in STOP:
+                    conc_words[w][key] += int(m.group(2))
+        lx.close()
+    n_conc_p = 0
+    for w, keys in conc_words.items():
+        vid = vid_of_norm.get(w)
+        if vid is None:
+            continue
+        for k in keys:
+            estr = estr_of_key.get(k)
+            if not estr:
+                continue
+            vs = strong_verses(estr)
+            if not vs or len(vs) > STRONG_N_MAX:
+                continue
+            for vno in vs:
+                put(vid, vno, min(240, 180 + cent(vno)))
+                n_conc_p += 1
+    print(f"  слов конкорданции: {len(conc_words)}, постингов: {n_conc_p}", flush=True)
+
+    # --- шаг 10.2b: лексика KJV (1611) прямо из USFM ---
+    # Архаизмы вне BSB (adder, apothecary, bishop, kine, unicorn…) ищутся
+    # по фактическим стихам KJV; координаты eng → vno_of, промахи — skip.
+    print("KJV lexicon …", flush=True)
+    n_kjv_p = 0
+    if KJV_DIR.exists():
+        for fp in sorted(KJV_DIR.glob("*.usfm")):
+            mcode = re.match(r"\d+-([A-Z0-9]+)eng-kjv", fp.name)
+            bid = bid_of_code.get(mcode.group(1)) if mcode else None
+            if bid is None:
+                continue
+            ch = 0
+            for ln in fp.open(encoding="utf-8", errors="replace"):
+                if ln.startswith("\\c "):
+                    ch = int(ln.split()[1].split(".")[0])
+                elif ln.startswith("\\v "):
+                    parts = ln.split(None, 2)
+                    if len(parts) < 3 or not parts[1].isdigit():
+                        continue
+                    vno = vno_of.get((bid, ch, int(parts[1])))
+                    if vno is None:
+                        continue
+                    txt = re.sub(r"\\f.*?\\f\*", " ", parts[2])
+                    txt = re.sub(r"\\[a-z0-9]+\*?", " ", txt)
+                    txt = re.sub(r'\|strong="[^"]*"', " ", txt)
+                    for w in set(norm(txt).split()):
+                        if len(w) < 2 or w in STOP:
+                            continue
+                        vid = vid_of_norm.get(w)
+                        if vid is None:
+                            continue
+                        put(vid, vno, min(240, 170 + cent(vno)))
+                        n_kjv_p += 1
+    print(f"  KJV постингов: {n_kjv_p}", flush=True)
 
     # --- шаг 9: release-профиль добавляет открытые топик-индексы ---
     # Nave (PD, eval_topics.tsv уже содержит title→vno) и Torrey (PD,

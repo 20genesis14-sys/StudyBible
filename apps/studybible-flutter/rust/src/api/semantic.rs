@@ -129,9 +129,8 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let mut seen: HashMap<i64, f32> = HashMap::new();
     let mut st_phrase = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_exact = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
-    let mut st_stem = conn.prepare(
-        "SELECT vid FROM term_stem WHERE stem=?1 ORDER BY prio ASC, vid ASC LIMIT 4",
-    )?;
+    let mut st_stem =
+        conn.prepare("SELECT vid FROM term_stem WHERE stem=?1 ORDER BY prio ASC, vid ASC LIMIT 4")?;
     let mut st_pref = conn.prepare("SELECT vid FROM term_norm WHERE norm LIKE ?1 LIMIT 2")?;
     let st_en = Stemmer::create(Algorithm::English);
     let st_ru = Stemmer::create(Algorithm::Russian);
@@ -145,8 +144,21 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     // continue). Декомпозиция составных заголовков (шаг 6.4):
     // «ABSTINENCE, TOTAL» / «ACCUSATION, FALSE» — первое слово
     // (headword) полный вес 1.0, модификаторы ×0.75.
+    // Шаг 10.5: стоп-слова не термины — «AMUSEMENTS AND WORLDLY
+    // PLEASURES» не должно подмешивать 120 стихов с союзом «and».
+    const STOP: &[&str] = &[
+        "a", "an", "and", "any", "as", "at", "be", "but", "by", "for", "from", "her", "his", "in",
+        "into", "is", "it", "not", "of", "on", "or", "that", "the", "their", "this", "to", "unto",
+        "upon", "who", "whom", "with",
+    ];
     for (ti, tok) in nq.split_whitespace().enumerate() {
-        if tok.chars().count() < 3 || seen.len() >= MAX_TERMS {
+        if STOP.contains(&tok) {
+            continue;
+        }
+        let nchar = tok.chars().count();
+        // 2-буквенные существительные — валидные термины (ax, ox);
+        // стем/префикс для них не имеет смысла.
+        if nchar < 2 || seen.len() >= MAX_TERMS {
             continue;
         }
         let pos_w = if ti == 0 { 1.0 } else { 0.75 };
@@ -157,21 +169,35 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
             add_term_f(&mut seen, m, v?, pos_w)?;
         }
         if hit {
+            // Шаг 10.4: точное совпадение во второстепенной словоформе
+            // не блокирует живой однокоренной термин (afflicted →
+            // affliction). term_stem отсортирован prio ASC — первыми
+            // идут термины с постингами, «мёртвые» (prio+100) — в конце.
+            if nchar >= 3 {
+                let cyr = tok.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
+                let stem = (if cyr { &st_ru } else { &st_en }).stem(tok);
+                let rows = st_stem.query_map([stem.as_ref()], |r| r.get::<_, i64>(0))?;
+                for v in rows.take(2) {
+                    add_term_f(&mut seen, m, v?, 0.5 * pos_w)?;
+                }
+            }
             continue;
         }
-        let cyr = tok.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
-        let stem = (if cyr { &st_ru } else { &st_en }).stem(tok);
-        let rows = st_stem.query_map([stem.as_ref()], |r| r.get::<_, i64>(0))?;
-        for v in rows {
-            hit = true;
-            add_term_f(&mut seen, m, v?, 0.6 * pos_w)?;
-        }
-        if hit {
-            continue;
-        }
-        let rows = st_pref.query_map([format!("{tok}%")], |r| r.get::<_, i64>(0))?;
-        for v in rows {
-            add_term_f(&mut seen, m, v?, pos_w)?;
+        if nchar >= 3 {
+            let cyr = tok.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
+            let stem = (if cyr { &st_ru } else { &st_en }).stem(tok);
+            let rows = st_stem.query_map([stem.as_ref()], |r| r.get::<_, i64>(0))?;
+            for v in rows {
+                hit = true;
+                add_term_f(&mut seen, m, v?, 0.6 * pos_w)?;
+            }
+            if hit {
+                continue;
+            }
+            let rows = st_pref.query_map([format!("{tok}%")], |r| r.get::<_, i64>(0))?;
+            for v in rows {
+                add_term_f(&mut seen, m, v?, pos_w)?;
+            }
         }
     }
     // шаблоны: префикс/суффикс + слот
@@ -565,8 +591,10 @@ pub(crate) fn search_ranked(
         let d = qv.as_ref().map(|q| cosine(q, &v)).unwrap_or(0.0);
         // 0.25·D + 0.15·A + 0.30·FTS + 0.25·T(картотека) + 0.05·X(1-hop xrefs);
         // веса — калибровка на 70%-сплите (шаг 9), финал проверяется на 30%.
-        let fused =
-            0.25 * (d * 0.5 + 0.5) + 0.15 * a + 0.30 * f + 0.25 * t + 0.05 * x;
+        // 0.15·D + 0.10·A + 0.25·FTS + 0.45·T(картотека) + 0.05·X(1-hop xrefs);
+        // калибровка на tune-сплите (шаг 10): картотека (темы/домены/
+        // словари) покрывает больше золота, чем любой другой канал.
+        let fused = 0.15 * (d * 0.5 + 0.5) + 0.10 * a + 0.25 * f + 0.45 * t + 0.05 * x;
         scored.push((fused, vno, bid, ch, vs));
     }
     // Кластерное сглаживание перикоп (шаг 9): золото идёт блоками —
@@ -575,8 +603,7 @@ pub(crate) fn search_ranked(
     // стихи получают +0.04. Одиночные хиты не сглаживаются.
     {
         let top150: HashSet<i64> = scored.iter().take(150).map(|s| s.1).collect();
-        let ch_of: HashMap<i64, (i64, i64)> =
-            scored.iter().map(|s| (s.1, (s.2, s.3))).collect();
+        let ch_of: HashMap<i64, (i64, i64)> = scored.iter().map(|s| (s.1, (s.2, s.3))).collect();
         for s in scored.iter_mut() {
             let (bid, ch) = ch_of[&s.1];
             let mut nbr = 0usize;

@@ -28,6 +28,7 @@ import sqlite3
 import struct
 import unicodedata
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -83,7 +84,15 @@ def main() -> int:
     V = np.load(SEM / "verse_emb.npy")
     T = np.load(SEM / "term_emb.npy")
     P = np.load(SEM / "tmpl_emb.npy")
-    assert len(V) == len(corpus) and len(T) == len(vocab) and len(P) == len(tmpl)
+    # Термины Шага 10 (тематические словари/конкорданции, step02c) не
+    # кодировались трансформером: T короче vocab. Их векторы синтезируются
+    # ниже как mean(pv[vnos]) из собственных post_topic — без GPU.
+    n_old = len(T)
+    assert len(V) == len(corpus) and n_old <= len(vocab) and len(P) == len(tmpl), (
+        f"V={len(V)} corpus={len(corpus)} T={n_old} vocab={len(vocab)} "
+        f"P={len(P)} tmpl={len(tmpl)}"
+    )
+    print(f"  vocab {len(vocab)} = энкодер {n_old} + синтез {len(vocab) - n_old}")
 
     # --- PCA на векторах стихов (обучена на корпусе, применена ко всем);
     # топ-DROPD главных компонент отбрасываются (all-but-the-top):
@@ -111,6 +120,8 @@ def main() -> int:
         for ln in pt_path.open(encoding="utf-8"):
             vid_s, posts_s = ln.rstrip("\n").split("\t")
             vid = int(vid_s)
+            if vid > n_old:  # синтезируемые термины не участвуют в Ridge
+                continue
             for p in posts_s.split(","):
                 vno_s, w_s = p.split(":")
                 if int(w_s) >= 200:
@@ -139,6 +150,38 @@ def main() -> int:
     pt = pt_raw / np.clip(np.linalg.norm(pt_raw, axis=1, keepdims=True), 1e-9, None)
     pp_raw = 0.7 * ((P - mean_t) @ Wt) + 0.3 * ((P - mean_t) @ Wv)
     pp = pp_raw / np.clip(np.linalg.norm(pp_raw, axis=1, keepdims=True), 1e-9, None)
+
+    # --- шаг 10.3: синтез векторов терминов без строки в term_emb ---
+    # vid > n_old: вектор = L2-нормированное среднее pv[vnos] постингов
+    # термина (weight ≥200; если таких нет — все). Семантически это
+    # «центроид стихов термина» — согласован с пространством стихов,
+    # поэтому D-косинус и post_sem для них работают как для обычных.
+    if len(vocab) > n_old:
+        vnos_of: dict[int, list[int]] = defaultdict(list)
+        vnos_hi: dict[int, list[int]] = defaultdict(list)
+        for ln in (SEM / "post_topic.tsv").open(encoding="utf-8"):
+            vid_s, posts_s = ln.rstrip("\n").split("\t")
+            vid = int(vid_s)
+            if vid <= n_old:
+                continue
+            for p in posts_s.split(","):
+                vno_s, w_s = p.split(":")
+                vnos_of[vid].append(int(vno_s))
+                if int(w_s) >= 200:
+                    vnos_hi[vid].append(int(vno_s))
+        synth = np.zeros((len(vocab) - n_old, dim), dtype=np.float32)
+        n_empty = 0
+        for vid in range(n_old + 1, len(vocab) + 1):
+            vs = vnos_hi.get(vid) or vnos_of.get(vid) or []
+            if not vs:
+                n_empty += 1
+                continue
+            m = pv[vs].mean(axis=0)
+            n = float(np.linalg.norm(m))
+            if n > 0:
+                synth[vid - n_old - 1] = m / n
+        pt = np.vstack([pt, synth])
+        print(f"  синтез векторов: {len(synth)} (пустых: {n_empty})")
 
     # SIF-вычитание первой компоненты не требуется: доминирующие
     # направления уже отброшены на шаге PCA (DROPD).
@@ -381,12 +424,23 @@ def main() -> int:
         return st_en.stemWord(w) if st_en else w
 
     if rust_map or st_en:
+        # Шаг 10.4: «мёртвые» термины (нет ни одного постинга — например,
+        # 5 703 ключа Септуагинты с flags='not-in-text') уходят в конец
+        # сортировки term_stem, чтобы не вытеснять живые однокоренные.
+        live = set()
+        for ln in (SEM / "post_topic.tsv").open(encoding="utf-8"):
+            live.add(int(ln.split("\t", 1)[0]))
         stem_rows = set()
+        n_dead = 0
         for i, r in enumerate(vocab):
             prio = len(norm(r[0]).split())
+            if (i + 1) not in live:
+                prio += 100
+                n_dead += 1
             for w in norm(r[0]).split():
                 if len(w) >= 3:
                     stem_rows.add((stem(w), prio, i + 1))
+        print(f"  term_stem: мёртвых терминов (prio+100): {n_dead}")
         db.executemany("INSERT OR IGNORE INTO term_stem VALUES (?,?,?)", sorted(stem_rows))
         print(f"  term_stem: {len(stem_rows)} пар (source: "
               f"{'rust-stemmers' if rust_map else 'snowballstemmer'})")
