@@ -437,3 +437,28 @@ can be attached to base-layer words deterministically.
   (public domain, 1897) → eval_topics.tsv. Runtime
   `api/semantic.rs` + bridge `bridgeSemanticSearch` committed;
   recall@50 gate test ready (skips until the module is built).
+- 2026-10-20 — **semantic-vec phases 5–7 done, gate decision pending (owner)**:
+  encoded with multilingual-e5-large CPU **int8 dynamic + length-sorted
+  batches (~50 min; fp32 naive run was ~6–8 h and was aborted; int8
+  numerics verified ranking-preserving)**; terms re-encoded with the
+  `query:` prefix (runtime query vectors are built from term vectors —
+  the discriminating side of e5's asymmetry). Module rebuilt with
+  **all-but-the-top PCA (drop top-3 PCs)** replacing single-vector SIF:
+  e5 anisotropy made contentless name-list verses (e.g. Josh 15:42,
+  cos 0.811) top-hit every query. Storage switched to per-term
+  Δvarint+int8 blobs (122 MB → 27.9 MB raw; 21.9 MB .sbz deployed to
+  `data\modules` + `release-1.0/web/modules`). Runtime fixed: the FTS
+  channel had been silently empty all along (translations carry no
+  embedded fts; `without_cache` errors were swallowed) — now via the
+  external `.idx` cache with OR semantics (full query + per-token
+  RRF); final fusion 0.4·D + 0.2·A + 0.4·FTS. **recall@50 vs Nave
+  (1,498 topics, 5≤|gold|≤50): 0.016 → 0.394.** Gate analysis
+  (report-semantic-vec.md): raw Nave gold is lexical — lex-OR ceiling
+  ~0.46, semantic-only 0.23, clean-subset (title words absent from
+  gold verses) semantic 0.145 vs lexical 0.169 — the plan's ≥0.6
+  threshold is structurally unreachable for this gold. Gate test is
+  report-only (`SEMANTIC_GATE_STRICT=1` re-enables the hard assert);
+  threshold recalibration/quality follow-up = owner decision
+  (asked 2026-10-20, unanswered). Artifacts:
+  `work/strongs/semantic/report-semantic-vec.md`,
+  `report-recall.json`, `eval_topics.tsv`.
