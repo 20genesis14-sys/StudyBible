@@ -1495,6 +1495,16 @@ was implemented and locally verified end-to-end:
   the GitHub `v1.1.1` release so the `binary:` URLs resolve on the
   real buildserver.
 
+### NDK declared via `ndk: r28c` (2026-10-20)
+
+A GitLab reviewer asked for the NDK to be declared through the standard
+recipe field. Each of the three build blocks now has `ndk: r28c` (NDK
+28.2.13676358, the same revision as `NDK_VERSION` in `release.yml`); the
+manual `sdkmanager "ndk;28.2.13676358"` prebuild line and the
+`export ANDROID_NDK_HOME=…` build line were removed — fdroidserver
+installs the NDK and exports `ANDROID_NDK_HOME` itself. Commit
+`30137c0` on the fdroiddata fork branch `add-dev-studybible`; not pushed.
+
 ## Extended Strong's lexicon, interlinears and tagging layers (2026-10-13, ADR 0025)
 
 Approved by the user as a whole plan; implementation not started. Full
