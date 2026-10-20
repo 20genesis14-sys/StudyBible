@@ -11,10 +11,10 @@
     int8-вектор + fp32 scale (первый байт-блок: scale f32le + int8 dims)
 - vec_term(vid, term, lang, source, blob)   — то же
 - vec_tmpl(vid, pattern, lang, blob)
-- post_sem(term_vid, verse_no INTEGER, w INTEGER)  — A: term → топ-N
-    стихов с int-весом 0..255 (дедуп по стиху)
-- expand_sem(term_vid, nb_vid, w INTEGER)          — C: топ-K соседей
-- sif_w(term_vid, w INTEGER)                       — SIF-веса a/(a+p)
+- post_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB) — A:
+    термин → топ-N стихов; blob = n × (varint Δverse_no, int8 вес 0..255)
+- expand_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB) — C:
+    топ-K соседей (по возрастанию vid); blob = n × (varint Δvid, int8 вес)
 - off_verse(verse_no INTEGER PRIMARY KEY, book_id, chapter, verse)
 - meta: encoder id/dim, версия, лицензии
 
@@ -23,6 +23,7 @@ int8 с per-vector scale.
 """
 
 import argparse
+import re
 import sqlite3
 import struct
 import sys
@@ -30,13 +31,17 @@ from pathlib import Path
 
 import numpy as np
 
+_RE_PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
+_RE_WS = re.compile(r"\s+")
+
 SEM = Path(r"D:\StudyBible-data\work\strongs\semantic")
 OUT = SEM / "semantic-vec.sb"
 
 TOP_N = 20          # A: стихов на термин
-W_MIN = 0.30        # A: порог веса (доля от максимума терма)
-TOP_K = 50          # C: соседей на термин
+W_MIN = 0.30        # A: порог веса (косинус)
+NB_MIN = 0.60       # C: порог веса соседа
 SIF_A = 3e-4        # SIF: a в a/(a+p)
+DROPD = 3           # PCA: отбросить топ-D главных компонент (all-but-the-top)
 
 
 def quantize(mat: np.ndarray) -> list[bytes]:
@@ -52,8 +57,10 @@ def quantize(mat: np.ndarray) -> list[bytes]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dim", type=int, default=256)
+    ap.add_argument("--drop-d", type=int, default=3)
     args = ap.parse_args()
     dim = args.dim
+    dropd = args.drop_d
 
     corpus = [l.rstrip("\n").split("\t") for l in (SEM / "corpus.tsv").open(encoding="utf-8")]
     vocab = [l.rstrip("\n").split("\t") for l in (SEM / "vocab.tsv").open(encoding="utf-8")]
@@ -63,22 +70,21 @@ def main() -> int:
     P = np.load(SEM / "tmpl_emb.npy")
     assert len(V) == len(corpus) and len(T) == len(vocab) and len(P) == len(tmpl)
 
-    # --- PCA на векторах стихов (обучена на корпусе, применена ко всем) ---
+    # --- PCA на векторах стихов (обучена на корпусе, применена ко всем);
+    # топ-DROPD главных компонент отбрасываются (all-but-the-top):
+    # в них живёт анизотропия e5 — «пустые» стихи-списки имён без
+    # удаления этих направлений забивают выдачу любой темы. ---
     mean = V.mean(axis=0)
     X = V - mean
     cov = (X.T @ X) / max(len(X) - 1, 1)
     evals, evecs = np.linalg.eigh(cov)
-    W = evecs[:, -dim:].astype(np.float32)  # топ-dim компонент
+    W = evecs[:, -(dim + dropd) : -dropd if dropd else None].astype(np.float32)
     pv = (V - mean) @ W
     pt = (T - mean) @ W
     pp = (P - mean) @ W
 
-    # SIF: вычесть доминантную компоненту (первый сингулярный вектор)
-    # по объединённой матрице — стандарт для SIF-представлений.
-    Z = pv - pv.mean(axis=0)
-    _, _, vt = np.linalg.svd(Z, full_matrices=False)
-    u1 = vt[0]
-    pv = pv - np.outer(Z @ u1, u1)
+    # SIF-вычитание первой компоненты не требуется: доминирующие
+    # направления уже отброшены на шаге PCA (DROPD).
 
     # нормировка перед квантованием (косинус не меняется)
     pv /= np.clip(np.linalg.norm(pv, axis=1, keepdims=True), 1e-9, None)
@@ -107,12 +113,13 @@ def main() -> int:
         CREATE TABLE vec_term(vid INTEGER PRIMARY KEY, term TEXT, lang TEXT, source TEXT,
             blob BLOB);
         CREATE TABLE vec_tmpl(vid INTEGER PRIMARY KEY, pattern TEXT, lang TEXT, blob BLOB);
-        CREATE TABLE post_sem(term_vid INTEGER, verse_no INTEGER, w INTEGER,
-            PRIMARY KEY(term_vid, verse_no));
-        CREATE TABLE expand_sem(term_vid INTEGER, nb_vid INTEGER, w INTEGER,
-            PRIMARY KEY(term_vid, nb_vid));
+        CREATE TABLE post_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
+        CREATE TABLE expand_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE sif_w(term_vid INTEGER PRIMARY KEY, w INTEGER);
-        CREATE INDEX post_verse ON post_sem(verse_no);
+        CREATE TABLE term_norm(norm TEXT, vid INTEGER,
+            PRIMARY KEY(norm, vid));
+        CREATE TABLE tmpl_match(vid INTEGER PRIMARY KEY, prefix TEXT, suffix TEXT,
+            lang TEXT);
         """
     )
 
@@ -151,13 +158,23 @@ def main() -> int:
         [(i, r[1], r[2], qp[i]) for i, r in enumerate(tmpl)],
     )
 
-    # --- A: term → топ-N стихов ---
+    # --- A: term → топ-N стихов (блоб: Δverse_no varint + int8 вес) ---
     print("building A postings ...")
     TT = pt / np.clip(np.linalg.norm(pt, axis=1, keepdims=True), 1e-9, None)
     VV = pv / np.clip(np.linalg.norm(pv, axis=1, keepdims=True), 1e-9, None)
+
+    def wv(buf: bytearray, n: int) -> None:
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            if n:
+                buf.append(b | 0x80)
+            else:
+                buf.append(b)
+                return
+
     posts = []
-    # чанками, чтобы не держать 40k×31k float32 (4.8 ГБ)
-    CH = 512
+    CH = 1024
     for s in range(0, len(TT), CH):
         sims = TT[s : s + CH] @ VV.T
         top = np.argpartition(-sims, TOP_N, axis=1)[:, :TOP_N]
@@ -174,27 +191,68 @@ def main() -> int:
                 vno = int(vs[j])
                 if vno not in best:
                     best[vno] = int(round(w * 255.0))
-            for vno, w in best.items():
-                posts.append((ti + 1, vno, w))
-    db.executemany("INSERT OR IGNORE INTO post_sem VALUES (?,?,?)", posts)
-    print(f"  postings: {len(posts)}")
+            if not best:
+                continue
+            buf = bytearray()
+            prev = 0
+            for vno in sorted(best):
+                wv(buf, vno - prev)
+                buf.append(best[vno])
+                prev = vno
+            posts.append((ti + 1, len(best), bytes(buf)))
+    db.executemany("INSERT OR REPLACE INTO post_sem VALUES (?,?,?)", posts)
+    n_pairs = sum(p[1] for p in posts)
+    print(f"  postings: {len(posts)} терминов, {n_pairs} пар")
 
-    # --- C: term → топ-K соседей ---
+    # --- C: term → топ-12 соседей (блоб: Δvid varint + int8 вес) ---
     print("building C expansion ...")
+    K_STORE = 12  # рантайм берёт топ-12; больше не храним
     expands = []
     for s in range(0, len(TT), CH):
         sims = TT[s : s + CH] @ TT.T
         for i in range(sims.shape[0]):
             sims[i, s + i] = -2.0  # сам с собой
-        top = np.argpartition(-sims, TOP_K, axis=1)[:, :TOP_K]
+        top = np.argpartition(-sims, K_STORE, axis=1)[:, :K_STORE]
         for i in range(sims.shape[0]):
             ti = s + i
+            cand = []
             for j in top[i]:
                 w = float(sims[i, j])
                 if w >= 0.60:
-                    expands.append((ti + 1, int(j) + 1, int(round(w * 255.0))))
-    db.executemany("INSERT OR IGNORE INTO expand_sem VALUES (?,?,?)", expands)
-    print(f"  expansion: {len(expands)}")
+                    cand.append((int(j) + 1, int(round(w * 255.0))))
+            if not cand:
+                continue
+            buf = bytearray()
+            prev = 0
+            for vid, w in sorted(cand):
+                wv(buf, vid - prev)
+                buf.append(w)
+                prev = vid
+            expands.append((ti + 1, len(cand), bytes(buf)))
+    db.executemany("INSERT OR REPLACE INTO expand_sem VALUES (?,?,?)", expands)
+    n_nb = sum(e[1] for e in expands)
+    print(f"  expansion: {len(expands)} терминов, {n_nb} соседей")
+
+    # term_norm: нормализованный ключ словаря (lower, ё→е, пунктуация в
+    # пробел, схлопывание) — поиск запроса в рантайме.
+    def norm(s: str) -> str:
+        s = s.lower().replace("ё", "е")
+        s = _RE_PUNCT.sub(" ", s)
+        return _RE_WS.sub(" ", s).strip()
+
+    db.executemany(
+        "INSERT OR IGNORE INTO term_norm VALUES (?,?)",
+        [(norm(r[1]), i + 1) for i, r in enumerate(vocab) if norm(r[1])],
+    )
+    # tmpl_match: нормализованные префикс/суффикс шаблона вокруг {X}
+    tmatch = []
+    for i, r in enumerate(tmpl):
+        pat = r[1]
+        if "{X}" not in pat:
+            continue
+        prefix, suffix = pat.split("{X}", 1)
+        tmatch.append((i + 1, norm(prefix), norm(suffix), r[2]))
+    db.executemany("INSERT INTO tmpl_match VALUES (?,?,?,?)", tmatch)
 
     meta = {
         "format_version": "1",
@@ -218,7 +276,7 @@ def main() -> int:
         "semantic_encoder": "intfloat/multilingual-e5-large",
         "semantic_dim": str(dim),
         "semantic_topn": str(TOP_N),
-        "semantic_topk": str(TOP_K),
+        "semantic_topk": str(K_STORE),
         "semantic_sif_a": repr(SIF_A),
     }
     db.executemany("INSERT INTO meta VALUES (?,?)", meta.items())

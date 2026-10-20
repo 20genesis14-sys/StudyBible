@@ -64,6 +64,11 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=14)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--verse-len", type=int, default=96)
+    ap.add_argument(
+        "--skip-verses",
+        action="store_true",
+        help="перекодировать только термины и шаблоны (verse_emb.npy не трогать)",
+    )
     args = ap.parse_args()
 
     import torch
@@ -82,13 +87,19 @@ def main() -> int:
 
     rows = [l.rstrip("\n").split("\t") for l in (SEM / "corpus.tsv").open(encoding="utf-8")]
     texts = [" ".join(x for x in (r[4], r[5]) if x) or (r[4] or r[5]) for r in rows]
-    print(f"verses: {len(texts)}", flush=True)
-    v = encode(qmodel, tok, texts, "passage: ", args.batch, args.verse_len, "verses")
-    np.save(SEM / "verse_emb.npy", v)
+    if args.skip_verses:
+        print(f"verses: пропущены (--skip-verses), {len(texts)} строк в корпусе", flush=True)
+    else:
+        print(f"verses: {len(texts)}", flush=True)
+        v = encode(qmodel, tok, texts, "passage: ", args.batch, args.verse_len, "verses")
+        np.save(SEM / "verse_emb.npy", v)
 
+    # термины кодируются префиксом "query: ": в рантайме вектор запроса
+    # строится из векторов терминов (SIF-среднее), т.е. термины живут в
+    # запросном направлении асимметрии e5 — это и даёт разборчивость.
     trows = [l.rstrip("\n").split("\t") for l in (SEM / "vocab.tsv").open(encoding="utf-8")]
     print(f"terms: {len(trows)}", flush=True)
-    t = encode(qmodel, tok, [r[1] for r in trows], "passage: ", 64, 32, "terms")
+    t = encode(qmodel, tok, [r[1] for r in trows], "query: ", 64, 32, "terms")
     np.save(SEM / "term_emb.npy", t)
 
     prow = [l.rstrip("\n").split("\t") for l in (SEM / "tmpl.tsv").open(encoding="utf-8")]

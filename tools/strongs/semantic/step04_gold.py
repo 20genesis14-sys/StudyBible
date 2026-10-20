@@ -39,7 +39,8 @@ def main() -> int:
     bid_by_osis = {}
     with books_tsv.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f, delimiter="\t"):
-            bid_by_osis[row["osis"].lower()] = int(row["order_list"])
+            if row.get("order_list", "").strip().isdigit():
+                bid_by_osis[row["osis"].lower()] = int(row["order_list"])
 
     def verse_refs(s: str):
         """'Exod.6.16-Exod.6.20' | '1Chr.24' → [(bid, ch, vs), …]"""

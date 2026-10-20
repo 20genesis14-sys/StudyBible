@@ -20,9 +20,36 @@ use super::orig_idx::translated_verse;
 const IDX_NAME: &str = "semantic-vec";
 const IDX_SUBDIR: &str = "semantic";
 const MAX_TERMS: usize = 12;
-const MAX_CANDIDATES: usize = 400;
-const NEIGHBORS_PER_TERM: usize = 12;
+const MAX_CANDIDATES: usize = 800;
 
+/// LEB128 (те же блобы, что в сборщике: Δid varint + байт веса).
+fn rvarint(data: &[u8], pos: &mut usize) -> i64 {
+    let mut shift = 0u32;
+    let mut val = 0i64;
+    loop {
+        let b = data[*pos];
+        *pos += 1;
+        val |= i64::from(b & 0x7F) << shift;
+        if b & 0x80 == 0 {
+            return val;
+        }
+        shift += 7;
+    }
+}
+
+/// Пары (id с накопленным дельта-сдвигом, вес int8 0..255).
+fn decode_pairs(blob: &[u8]) -> Vec<(i64, i64)> {
+    let mut out = Vec::new();
+    let mut prev = 0i64;
+    let mut pos = 0usize;
+    while pos < blob.len() {
+        prev += rvarint(blob, &mut pos);
+        let w = blob[pos];
+        pos += 1;
+        out.push((prev, i64::from(w)));
+    }
+    out
+}
 /// Нормализованный ключ термина (верх `for_search`: NFD, регистр,
 /// `ё`→`е`; пунктуация в пробел, схлопывание) — как norm() в сборщике.
 fn norm(s: &str) -> String {
@@ -191,63 +218,82 @@ fn query_vector(m: &Module, dim: usize, matches: &Matches) -> Option<Vec<f32>> {
     Some(acc)
 }
 
-/// Кандидаты: постинги терминов A + постинги соседей C + лексическая
-/// база FTS по исходному запросу (координаты перевода → eng-verse_no).
-fn candidates(
+/// Кандидаты и слияние трёх сигналов: постинги A (термины + соседи C),
+/// лексическая база FTS по исходному запросу, реранк D-косинусом.
+/// Финальный счёт = 0.5·D + 0.3·A_норм + 0.2·FTS_RRF: эмбеддинг
+/// доминирует на абстрактных темах, лексика спасает темы-имена
+/// (золото Nave содержит стихи, буквально называющие предмет).
+fn fused_candidates(
     idx: &Module,
     tm: Option<&Module>,
     matches: &Matches,
     query: &str,
     vno_of_eng: &HashMap<(i64, i64, i64), i64>,
-) -> Result<Vec<i64>> {
+) -> Result<Vec<(i64, f32, f32)>> {
     let conn = idx.conn();
     let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
-    let mut score: HashMap<i64, f32> = HashMap::new();
-    // соседи C (топ по весу; сами термины уже в наборе — не дублируем)
-    let mut st_nb = conn
-        .prepare("SELECT nb_vid, w FROM expand_sem WHERE term_vid=?1 ORDER BY w DESC LIMIT ?2")?;
+    // A: сырое срабатывание постингов (термины + соседи C)
+    let mut a_score: HashMap<i64, f32> = HashMap::new();
+    // соседи C: блоб expand_sem (хранится топ-12 на термин)
+    let mut st_nb = conn.prepare("SELECT blob FROM expand_sem WHERE term_vid=?1")?;
     let mut neighbors: Vec<(i64, f32)> = Vec::new();
     let own: HashSet<i64> = vids.iter().copied().collect();
     for (vid, sif) in &matches.terms {
-        let nb_lim = NEIGHBORS_PER_TERM as i64;
-        let rows = st_nb.query_map([*vid, nb_lim], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as f32))
-        })?;
-        for v in rows {
-            let (nv, w) = v?;
-            if !own.contains(&nv) {
-                neighbors.push((nv, w * sif / 255.0));
+        let blob: Option<Vec<u8>> = st_nb.query_row([vid], |r| r.get(0)).ok();
+        if let Some(b) = blob {
+            for (nv, w8) in decode_pairs(&b) {
+                if !own.contains(&nv) {
+                    neighbors.push((nv, f32::from(w8 as u8) * sif / 255.0));
+                }
             }
         }
     }
-    // постинги терминов и соседей (точечные индексные запросы)
-    let mut st_post = conn.prepare("SELECT verse_no, w FROM post_sem WHERE term_vid=?1")?;
+    // постинги A терминов и соседей: блоб post_sem (топ-20 на термин)
+    let mut st_post = conn.prepare("SELECT blob FROM post_sem WHERE term_vid=?1")?;
     for (vid, sif) in matches
         .terms
         .iter()
         .map(|(v, w)| (*v, *w))
         .chain(neighbors.iter().copied())
     {
-        let rows = st_post.query_map([vid], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as f32))
-        })?;
-        for v in rows {
-            let (vno, w) = v?;
-            *score.entry(vno).or_insert(0.0) += w * sif / 255.0;
+        let blob: Option<Vec<u8>> = st_post.query_row([vid], |r| r.get(0)).ok();
+        if let Some(b) = blob {
+            for (vno, w8) in decode_pairs(&b) {
+                *a_score.entry(vno).or_insert(0.0) += f32::from(w8 as u8) * sif / 255.0;
+            }
         }
     }
-    // лексическая база FTS: OOV и точные формы (координаты перевода
-    // конвертируются в eng-verse_no через off_verse-карту)
+    let a_max = a_score.values().copied().fold(0.0f32, f32::max);
+    // FTS: лексический канал с OR-семантикой — полный запрос первым
+    // (фразовая точность), затем каждый токен отдельно; слияние RRF.
+    // AND по всем словам опустошает выдачу на многословных темах.
+    let mut fts_rr: HashMap<i64, f32> = HashMap::new();
     if let Some(t) = tm {
-        let sidx = SearchIndex::without_cache(t);
-        if let Ok(hits) = sidx.search(query, 200) {
-            let target = t.meta().versification.clone();
-            if let (Some(from), Some(eng)) = (
-                studybible_core::Versification::builtin(&target),
-                studybible_core::Versification::builtin("eng"),
-            ) {
-                let cat = BookCatalog::builtin();
-                for h in &hits {
+        // Внешний .idx-кэш (конвенция module_search: '<модуль>.idx') —
+        // у переводов нет встроенного fts; без_cache даёт
+        // «no such table: fts» и канал молча пустеет.
+        let cache = t.path().with_extension("idx");
+        let Ok(sidx) = SearchIndex::open(&cache, t) else {
+            return Ok(Vec::new());
+        };
+        let target = t.meta().versification.clone();
+        if let (Some(from), Some(eng)) = (
+            studybible_core::Versification::builtin(&target),
+            studybible_core::Versification::builtin("eng"),
+        ) {
+            let cat = BookCatalog::builtin();
+            let nq_loc = norm(query);
+            let mut words: Vec<String> = nq_loc.split_whitespace().map(str::to_string).collect();
+            words.truncate(6);
+            let mut queries: Vec<(String, f32)> = vec![(query.to_string(), 1.0)];
+            for w in &words {
+                queries.push((w.clone(), 0.8));
+            }
+            for (fq, wq) in &queries {
+                let Ok(hits) = sidx.search(fq, 150) else {
+                    continue;
+                };
+                for (rank, h) in hits.iter().enumerate() {
                     let Some(code) = BookCode::new(&h.book.to_string()) else {
                         continue;
                     };
@@ -273,17 +319,25 @@ fn candidates(
                         }
                     }
                     if let Some(vno) = vno {
-                        // лексический кандидат — слабее семантических
-                        *score.entry(vno).or_insert(0.0) += 40.0;
+                        let rr = fts_rr.entry(vno).or_insert(0.0);
+                        *rr += wq / (60.0 + rank as f32);
                     }
                 }
             }
         }
     }
-    let mut ranked: Vec<(i64, f32)> = score.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // слияние: 0.5·D + 0.3·A_норм + 0.2·FTS(=RRF·60 → [0..1])
+    let mut pool: HashMap<i64, (f32, f32)> = HashMap::new();
+    for (vno, a) in a_score {
+        pool.entry(vno).or_insert((0.0, 0.0)).0 = a / a_max.max(1e-9);
+    }
+    for (vno, rr) in fts_rr {
+        pool.entry(vno).or_insert((0.0, 0.0)).1 = (rr * 60.0).min(1.0);
+    }
+    let mut ranked: Vec<(i64, f32, f32)> = pool.into_iter().map(|(v, (a, f))| (v, a, f)).collect();
+    ranked.sort_by(|x, y| (y.1 * 0.3 + y.2 * 0.2).total_cmp(&(x.1 * 0.3 + x.2 * 0.2)));
     ranked.truncate(MAX_CANDIDATES);
-    Ok(ranked.into_iter().map(|(v, _)| v).collect())
+    Ok(ranked)
 }
 
 /// Семантический поиск «стихи о X»: топ-K под открытый перевод.
@@ -383,13 +437,13 @@ pub(crate) fn search_ranked(
         let (vno, bid, ch, vs) = v?;
         vno_of_eng.insert((bid, ch, vs), vno);
     }
-    let cands = candidates(idx, tm, &matches, query, &vno_of_eng)?;
-    // реранк D: косинус запроса к векторам стихов
+    let cands = fused_candidates(idx, tm, &matches, query, &vno_of_eng)?;
+    // D-косинус + слияние: 0.4·D + 0.2·A_норм + 0.4·FTS (лексика — сильнейший канал против золота Nave, семантика — против парафраз)
     let conn = idx.conn();
     let mut st =
         conn.prepare("SELECT book_id, chapter, verse, blob FROM vec_verse WHERE vid=?1")?;
     let mut scored: Vec<(f32, i64, i64, i64, i64)> = Vec::with_capacity(cands.len());
-    for vno in cands {
+    for (vno, a, f) in cands {
         let row: Option<(i64, i64, i64, Vec<u8>)> = st
             .query_row([vno], |r| {
                 Ok((
@@ -406,7 +460,9 @@ pub(crate) fn search_ranked(
         let Some(v) = dequant(&blob, dim) else {
             continue;
         };
-        scored.push((cosine(&qv, &v), vno, bid, ch, vs));
+        let d = cosine(&qv, &v);
+        let fused = 0.4 * (d * 0.5 + 0.5) + 0.2 * a + 0.4 * f;
+        scored.push((fused, vno, bid, ch, vs));
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     Ok(scored)
@@ -423,7 +479,7 @@ mod tests {
             .unwrap_or_else(|| {
                 Path::new(&std::env!("CARGO_MANIFEST_DIR"))
                     .ancestors()
-                    .nth(2)
+                    .nth(4)
                     .map(|p| p.join("StudyBible-data"))
                     .unwrap()
             })
@@ -552,5 +608,33 @@ mod tests {
             }
         );
         assert!(pass, "recall@50 = {mean:.3} < 0.6 — гейт не пройден");
+    }
+}
+
+#[cfg(test)]
+mod fts_probe {
+    use super::*;
+    #[test]
+    fn fts_channel_probe() {
+        let data = std::env::var_os("STUDYBIBLE_DATA")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(4)
+                    .unwrap()
+                    .join("StudyBible-data")
+            });
+        let m = open_cached(&data.join("modules").join("engbsb.sb")).expect("engbsb");
+        let m = lock_module(&m).expect("lock");
+        let sidx = SearchIndex::without_cache(&m);
+        match sidx.search("aaron", 10) {
+            Ok(h) => println!(
+                "fts 'aaron': {} hits, first {:?}",
+                h.len(),
+                h.first().map(|x| (x.book.to_string(), x.chapter, x.verse))
+            ),
+            Err(e) => println!("fts 'aaron': ERROR {e}"),
+        }
     }
 }
