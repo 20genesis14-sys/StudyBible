@@ -403,3 +403,11 @@ Goal: reverse the 21.9 MB → 35.7 MB `.sbz` bloat caused by storing dense vecto
 - [ ] **3.** Implement Step 7 (independent centering + Procrustes/Ridge `W_t`/`W_v` alignment on non-eval pairs in `step03`) → check `D`/`A` ablation lift.
 - [ ] **4.** Implement Step 8 (core-only `vec_term`/`post_sem`/`expand_sem`) → verify `.sbz ≤ 28 MB` and `stem_parity` green.
 - [ ] **5.** Implement Step 9 (`--profile clean-eval|release`, cluster smoothing, full ablation table in `report-semantic-vec.md`) → run `scripts\ci.ps1` → present WP4 paraphrase bank draft to owner.
+
+---
+
+## OWNER DECISIONS (2026-10-21)
+
+1. Size budget relaxed: `.sbz < 60 MB` (was ≤30). Step 8 applies softly.
+2. Order approved: 5.1–5.4 → 6.x → 7–9.
+3. `clean-eval` / `release` split approved.
