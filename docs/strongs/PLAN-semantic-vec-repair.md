@@ -411,3 +411,14 @@ Goal: reverse the 21.9 MB → 35.7 MB `.sbz` bloat caused by storing dense vecto
 1. Size budget relaxed: `.sbz < 60 MB` (was ≤30). Step 8 applies softly.
 2. Order approved: 5.1–5.4 → 6.x → 7–9.
 3. `clean-eval` / `release` split approved.
+
+---
+
+## STATUS v0.3 (done 2026-10-21)
+
+Steps 5–9 implemented and committed (c138cc3, 4f09b40, 210f158).
+Clean-eval recall@50: `0.478 → 0.488 → 0.536 → 0.539` — the 0.6
+gate is still honestly FAILED; candidate-pool coverage ≈ 0.53
+remains the limiter. Module 58.6 MB raw / 40.5 MB .sbz (< 60).
+10/10 tests, stem_parity=0, CI OK. Aaron: Psalms/Hebrews
+restored (120 postings, books 2–58).
