@@ -63,7 +63,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--threads", type=int, default=14)
     ap.add_argument("--batch", type=int, default=32)
-    ap.add_argument("--verse-len", type=int, default=96)
+    ap.add_argument("--verse-len", type=int, default=128)
+    ap.add_argument(
+        "--terms-file",
+        default="vocab.tsv",
+        help="файл терминов (для обогащённого словаря: vocab_enr.tsv)",
+    )
+    ap.add_argument(
+        "--terms-col",
+        type=int,
+        default=1,
+        help="колонка текста для кодирования (1=term; в vocab_enr.tsv — 6=enc_text)",
+    )
     ap.add_argument(
         "--skip-verses",
         action="store_true",
@@ -86,20 +97,52 @@ def main() -> int:
     qmodel.eval()
 
     rows = [l.rstrip("\n").split("\t") for l in (SEM / "corpus.tsv").open(encoding="utf-8")]
-    texts = [" ".join(x for x in (r[4], r[5]) if x) or (r[4] or r[5]) for r in rows]
+    # EN и RU кодируются раздельно (по max_len токенов каждый — раньше
+    # склейка с truncation 96 резала русскую половину длинных стихов);
+    # вектор стиха = нормированная сумма нормированных языковых векторов.
+    en_idx = [i for i, r in enumerate(rows) if r[4]]
+    ru_idx = [i for i, r in enumerate(rows) if len(r) > 5 and r[5]]
     if args.skip_verses:
-        print(f"verses: пропущены (--skip-verses), {len(texts)} строк в корпусе", flush=True)
+        print(f"verses: пропущены (--skip-verses), {len(rows)} строк в корпусе", flush=True)
     else:
-        print(f"verses: {len(texts)}", flush=True)
-        v = encode(qmodel, tok, texts, "passage: ", args.batch, args.verse_len, "verses")
+        print(f"verses: {len(rows)} (en {len(en_idx)}, ru {len(ru_idx)})", flush=True)
+        hid = qmodel.config.hidden_size or 1024
+        ve = np.zeros((len(rows), hid), dtype=np.float32)
+        vr = np.zeros((len(rows), hid), dtype=np.float32)
+        if en_idx:
+            ve[en_idx] = encode(
+                qmodel, tok, [rows[i][4] for i in en_idx],
+                "passage: ", args.batch, args.verse_len, "verses-en",
+            )
+        if ru_idx:
+            vr[ru_idx] = encode(
+                qmodel, tok, [rows[i][5] for i in ru_idx],
+                "passage: ", args.batch, args.verse_len, "verses-ru",
+            )
+        s = ve + vr  # подвекторы уже L2-нормированы в encode()
+        v = s / np.clip(np.linalg.norm(s, axis=1, keepdims=True), 1e-9, None)
         np.save(SEM / "verse_emb.npy", v)
 
     # термины кодируются префиксом "query: ": в рантайме вектор запроса
     # строится из векторов терминов (SIF-среднее), т.е. термины живут в
     # запросном направлении асимметрии e5 — это и даёт разборчивость.
-    trows = [l.rstrip("\n").split("\t") for l in (SEM / "vocab.tsv").open(encoding="utf-8")]
-    print(f"terms: {len(trows)}", flush=True)
-    t = encode(qmodel, tok, [r[1] for r in trows], "query: ", 64, 32, "terms")
+    trows = [
+        l.rstrip("\n").split("\t")
+        for l in (SEM / args.terms_file).open(encoding="utf-8")
+    ]
+    print(f"terms: {len(trows)} ({args.terms_file}, col {args.terms_col})", flush=True)
+    t = encode(
+        qmodel,
+        tok,
+        [
+            (r[args.terms_col] if len(r) > args.terms_col and r[args.terms_col] else r[1])
+            for r in trows
+        ],
+        "query: ",
+        64,
+        32,
+        "terms",
+    )
     np.save(SEM / "term_emb.npy", t)
 
     prow = [l.rstrip("\n").split("\t") for l in (SEM / "tmpl.tsv").open(encoding="utf-8")]

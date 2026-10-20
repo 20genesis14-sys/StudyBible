@@ -1,0 +1,341 @@
+#!/usr/bin/env py
+"""step03b_cardcat.py: картотека → post_topic.tsv (ADR 0032, шаг 1).
+
+Каналы (всё на сборке, рантайм получает готовые постинги):
+- mention : term_norm = имени entity_names → verse_mentions (w=255;
+            v=0 надписания → v=1). verse_mentions — eng-координаты.
+- eid     : idx_dict field='eid' 'Name@Ref' → name → term vid →
+            eid-постинги step-orig-idx (w=200).
+- strong  : термин→ключи dStrong (госс лексикона / entity.strongs) →
+            idx strong-постинги; вес убывает от частотности ключа,
+            n>4000 — отбрасываем (H3068 и пр. заливают выдачу).
+- domain  : UBS-домен-термин → ключи с этим sense_domain → strongs →
+            стихи (w = 0.6·strong_weight, ключи кэпом по частоте).
+- xref    : 1 шаг распространения — топ-стихи термина дают затухающий
+            бонус 0.35 своим топ-перекрёстным ссылкам (pairs edges.sqlite,
+            g = bid·1e7 + ch·1e4 + v, eng-координаты, топ-8 на стих).
+
+Выход: work/strongs/semantic/post_topic.tsv
+       term_vid \t vno1:w1,vno2:w2,…   (w int 0..255, ≤TOP_N_TOPIC пар)
+step03 упаковывает в post_topic тем же Δvarint+int8 блобом, что post_sem.
+"""
+
+import bisect
+import json
+import math
+import re
+import sqlite3
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+DATA = Path(r"D:\StudyBible-data")
+SEM = DATA / "work" / "strongs" / "semantic"
+KNOW = DATA / "modules" / "knowledge.sb"
+IDX = DATA / "work" / "strongs" / "orig" / "step-orig-idx.sb"
+LEX = DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"
+LEX_RU = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
+EDGES = DATA / "work" / "xrefs" / "edges.sqlite"
+EN = DATA / "modules" / "engbsb.sb"
+
+TOP_N_TOPIC = 60      # постингов на термин
+XREF_DECAY = 0.35
+XREF_K = 8            # топ-соседей xref на стих
+XREF_SRC_TOP = 20     # стихов-источников xref на термин
+STRONG_N_MAX = 4000   # ключи чаще — не несут сигнала темы
+DOMAIN_KEYS_CAP = 400 # ключей на домен (по редкости)
+
+sys.path.insert(0, str(Path(__file__).parent))
+from step01_corpus import norm  # единая нормализация со словарём
+
+
+def rvarint(buf: bytes, pos: list[int]) -> int:
+    shift = 0
+    val = 0
+    while True:
+        b = buf[pos[0]]
+        pos[0] += 1
+        val |= (b & 0x7F) << shift
+        if not b & 0x80:
+            return val
+        shift += 7
+
+
+def strong_weight(n: int) -> int:
+    """Вес постинга ключа dStrong с n стихами: редкие — 200, частые
+    затухают по логу до 0 при n=4000."""
+    if n > STRONG_N_MAX or n <= 0:
+        return 0
+    return int(200 * (math.log(STRONG_N_MAX + 1) - math.log(n)) / math.log(STRONG_N_MAX + 1)) or 1
+
+
+def main() -> int:
+    # --- verse_no ↔ eng-координаты (как off_verse: индекс строки corpus) ---
+    corpus = [l.rstrip("\n").split("\t") for l in (SEM / "corpus.tsv").open(encoding="utf-8")]
+    vno_of = {}
+    for i, r in enumerate(corpus):
+        vno_of.setdefault((int(r[1]), int(r[2]), int(r[3])), i)
+    # --- словарь: norm(term) → vid (1-based, как term_norm) ---
+    vid_of_norm = {}
+    for i, r in enumerate((SEM / "vocab.tsv").open(encoding="utf-8"), 1):
+        t = r.rstrip("\n").split("\t")
+        v = vid_of_norm.setdefault(norm(t[1]), i)
+        # мультивид-термины (один norm на неск. vid) — редкость, первый побеждает
+    vidnorm_count = len(vid_of_norm)
+    print(f"vocab norms: {vidnorm_count}", flush=True)
+
+    # --- каталог книг: code → book_id (OSIS/usfm верхний регистр) ---
+    en = sqlite3.connect(f"file:{EN}?mode=ro", uri=True)
+    bid_of_code = {c.upper(): b for b, c in en.execute("SELECT book_id, code FROM books")}
+
+    # --- step-orig-idx: verse_of_token + постинги по полю ---
+    ix = sqlite3.connect(f"file:{IDX}?mode=ro", uri=True)
+    offs = []  # (first, n, bid, ch, vs)
+    for b, c, v, f, n in ix.execute("SELECT book_id, chapter, verse, first, n FROM idx_off ORDER BY first"):
+        offs.append((f, n, b, c, v))
+    firsts = [o[0] for o in offs]
+
+    def verse_of(t: int):
+        i = bisect.bisect_right(firsts, t) - 1
+        if i < 0:
+            return None
+        f, n, b, c, v = offs[i]
+        return (b, c, v) if t < f + n else None
+
+    def postings(field: str, vid: int) -> list[int]:
+        """ordиналы токенов → уникальные vno (v=0 надписания → v=1).
+        idx_post: чистый Δvarint-список ординалов, байта веса нет."""
+        row = ix.execute("SELECT blob FROM idx_post WHERE field=? AND vid=?", (field, vid)).fetchone()
+        if not row:
+            return []
+        blob, pos, prev, out, seen = row[0], [0], 0, [], set()
+        while pos[0] < len(blob):
+            prev += rvarint(blob, pos)
+            v = verse_of(prev)
+            if v is None:
+                continue
+            b, c, vs = v
+            key = (b, c, vs if vs > 0 else 1)
+            vno = vno_of.get(key)
+            if vno is not None and vno not in seen:
+                seen.add(vno)
+                out.append(vno)
+        return out
+
+    # словари idx_dict по полю
+    dict_of = {}
+    for field, vid, text in ix.execute("SELECT field, vid, text FROM idx_dict"):
+        dict_of[(field, text)] = vid
+
+    # --- eid-постинги: name → [vno…] ---
+    print("eid postings …", flush=True)
+    eid_posts = {}
+    for (field, text), vid in dict_of.items():
+        if field != "eid":
+            continue
+        name = norm(re.sub(r"@.*", "", text))
+        eid_posts.setdefault(name, []).append(vid)
+    eid_verses = {}
+    for name, vids in eid_posts.items():
+        vs = []
+        for vid in vids:
+            vs += postings("eid", vid)
+        eid_verses[name] = list(dict.fromkeys(vs))
+    print(f"  eids: {len(eid_verses)} имён", flush=True)
+
+    # --- strong-постинги лениво: estrong → [vno…] (кэш) ---
+    strong_cache = {}
+
+    def strong_verses(estr: str) -> list[int]:
+        if estr not in strong_cache:
+            vid = dict_of.get(("strong", estr))
+            strong_cache[estr] = postings("strong", vid) if vid else []
+        return strong_cache[estr]
+
+    # --- knowledge: имена сущностей + strongs + verse_mentions ---
+    print("knowledge …", flush=True)
+    kn = sqlite3.connect(f"file:{KNOW}?mode=ro", uri=True)
+    names_of_entity = defaultdict(list)
+    eid_of_name = defaultdict(list)  # term_norm → entity_ids
+    for entity_id, name, lang in kn.execute("SELECT entity_id, name, lang FROM entity_names"):
+        n = norm(name)
+        if n:
+            eid_of_name[n].append(entity_id)
+    strongs_of_entity = {}
+    for eid_, typ, strongs in kn.execute("SELECT id, type, strongs FROM entities"):
+        if strongs:
+            strongs_of_entity[eid_] = (typ, strongs.split())
+    vm = defaultdict(list)  # entity_id → [vno…]
+    n_vm = 0
+    for book, ch, vs, eid_ in kn.execute(
+        "SELECT book, chapter, verse, entity_id FROM verse_mentions"
+    ):
+        b = bid_of_code.get(str(book).upper())
+        if b is None:
+            continue
+        key = (b, ch, vs if vs > 0 else 1)
+        vno = vno_of.get(key)
+        if vno is not None:
+            vm[eid_].append(vno)
+            n_vm += 1
+    print(f"  mentions: {n_vm} mapped, entities: {len(strongs_of_entity)}", flush=True)
+
+    # --- лексикон: gloss-термин→ключи, домен→ключи, ключ→estrong,
+    #     контент-слова глосс→ключи (steal → 'to steal') — EN+RU ---
+    print("lexicon …", flush=True)
+    STOP = {
+        "to", "the", "of", "a", "an", "in", "on", "for", "by", "with",
+        "and", "or", "is", "be", "that", "who", "whom", "as", "at",
+        "from", "into", "unto", "upon", "one", "any", "some",
+    }
+    keys_of_gloss = defaultdict(set)
+    keys_of_glossword = defaultdict(set)
+    keys_of_domain = defaultdict(set)
+    estr_of_key = {}
+    for lex_path in (LEX, LEX_RU):
+        lx = sqlite3.connect(f"file:{lex_path}?mode=ro", uri=True)
+        for key, estr, gloss, dom in lx.execute(
+            "SELECT key, estrong, gloss, sense_domain FROM lex"
+        ):
+            if estr:
+                estr_of_key[key] = estr
+            if gloss:
+                ng = norm(gloss)
+                keys_of_gloss[ng].add(key)
+                for w in ng.split():
+                    if len(w) >= 3 and w not in STOP:
+                        keys_of_glossword[w].add(key)
+            for d in (dom or "").split(";"):
+                d = d.strip()
+                if d:
+                    keys_of_domain[norm(d)].add(key)
+        lx.close()
+
+    # --- xref-граф: verse → топ-K соседей по score ---
+    print("xrefs …", flush=True)
+    ed = sqlite3.connect(f"file:{EDGES}?mode=ro", uri=True)
+    adj = defaultdict(list)  # vno → [(score, vno2)]
+    n_adj = 0
+    for g1, g2, score in ed.execute(
+        "SELECT g1, g2, score FROM pairs WHERE score >= 4.0"
+    ):
+        # канонический декод g (build_consensus.py): bid·1e7 + ch·1e4 + v
+        b1, c1, v1 = g1 // 10_000_000, (g1 // 10_000) % 1000, g1 % 10_000
+        b2, c2, v2 = g2 // 10_000_000, (g2 // 10_000) % 1000, g2 % 10_000
+        a = vno_of.get((b1, c1, v1))
+        z = vno_of.get((b2, c2, v2))
+        if a is None or z is None:
+            continue
+        adj[a].append((score, z))
+        adj[z].append((score, a))
+        n_adj += 1
+    for k in adj:
+        adj[k].sort(reverse=True)
+        del adj[k][XREF_K:]
+    print(f"  pairs accepted: {n_adj}, verses with xrefs: {len(adj)}", flush=True)
+
+    # --- сборка постингов по терминам ---
+    print("assembling postings …", flush=True)
+    topic: dict[int, dict[int, int]] = defaultdict(dict)
+
+    def put(vid: int, vno: int, w: int) -> None:
+        cur = topic[vid].get(vno, 0)
+        if w > cur:
+            topic[vid][vno] = w
+
+    # mention + entity strongs
+    for n_, eids in eid_of_name.items():
+        vid = vid_of_norm.get(n_)
+        if vid is None:
+            continue
+        for e in eids:
+            for vno in vm.get(e, ()):
+                put(vid, vno, 255)
+            for s in strongs_of_entity.get(e, (None, []))[1]:
+                sw = strong_weight(len(strong_verses(s)))
+                if sw:
+                    for vno in strong_verses(s):
+                        put(vid, vno, int(sw * 0.8))
+    # eid → имена → vid
+    for name, vs in eid_verses.items():
+        vid = vid_of_norm.get(name)
+        if vid is None:
+            continue
+        for vno in vs:
+            put(vid, vno, 200)
+    # gloss → strong-постинги (точный госс: полный вес)
+    for n_, keys in keys_of_gloss.items():
+        vid = vid_of_norm.get(n_)
+        if vid is None:
+            continue
+        for k in keys:
+            estr = estr_of_key.get(k)
+            if not estr:
+                continue
+            vs = strong_verses(estr)
+            sw = strong_weight(len(vs))
+            if not sw:
+                continue
+            for vno in vs:
+                put(vid, vno, sw)
+    # контент-слово глосса → strong-постинги (0.75 — слабее точного)
+    for n_, keys in keys_of_glossword.items():
+        vid = vid_of_norm.get(n_)
+        if vid is None:
+            continue
+        for k in keys:
+            estr = estr_of_key.get(k)
+            if not estr:
+                continue
+            vs = strong_verses(estr)
+            sw = strong_weight(len(vs))
+            if not sw:
+                continue
+            for vno in vs:
+                put(vid, vno, int(sw * 0.75))
+    # domain → ключи → strong-постинги
+    for n_, keys in keys_of_domain.items():
+        vid = vid_of_norm.get(n_)
+        if vid is None:
+            continue
+        rare = sorted(keys, key=lambda k: len(strong_verses(estr_of_key.get(k, ""))) or 0)[:DOMAIN_KEYS_CAP]
+        for k in rare:
+            estr = estr_of_key.get(k)
+            if not estr:
+                continue
+            vs = strong_verses(estr)
+            sw = strong_weight(len(vs))
+            if not sw:
+                continue
+            for vno in vs:
+                put(vid, vno, int(sw * 0.6))
+    # xref: один шаг от топ-XREF_SRC_TOP стихов
+    for vid, posts in topic.items():
+        base = sorted(posts.items(), key=lambda kv: -kv[1])[:XREF_SRC_TOP]
+        extra = defaultdict(int)
+        for vno, w in base:
+            for score, vno2 in adj.get(vno, ()):
+                ew = int(w * XREF_DECAY)
+                if ew > extra.get(vno2, 0) and vno2 not in posts:
+                    extra[vno2] = ew
+        for vno2, ew in extra.items():
+            posts[vno2] = ew
+
+    # --- запись ---
+    out = SEM / "post_topic.tsv"
+    n_pairs = 0
+    n_terms = 0
+    with out.open("w", encoding="utf-8", newline="\n") as f:
+        for vid, posts in sorted(topic.items()):
+            top = sorted(posts.items(), key=lambda kv: -kv[1])[:TOP_N_TOPIC]
+            if not top:
+                continue
+            n_terms += 1
+            n_pairs += len(top)
+            f.write(f"{vid}\t" + ",".join(f"{v}:{w}" for v, w in sorted(top)) + "\n")
+    print(f"post_topic: {n_terms} терминов, {n_pairs} пар → {out}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

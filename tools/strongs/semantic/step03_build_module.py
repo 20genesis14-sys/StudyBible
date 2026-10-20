@@ -114,10 +114,13 @@ def main() -> int:
             blob BLOB);
         CREATE TABLE vec_tmpl(vid INTEGER PRIMARY KEY, pattern TEXT, lang TEXT, blob BLOB);
         CREATE TABLE post_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
+        CREATE TABLE post_topic(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE expand_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE sif_w(term_vid INTEGER PRIMARY KEY, w INTEGER);
         CREATE TABLE term_norm(norm TEXT, vid INTEGER,
             PRIMARY KEY(norm, vid));
+        CREATE TABLE term_stem(stem TEXT, vid INTEGER,
+            PRIMARY KEY(stem, vid));
         CREATE TABLE tmpl_match(vid INTEGER PRIMARY KEY, prefix TEXT, suffix TEXT,
             lang TEXT);
         """
@@ -137,25 +140,27 @@ def main() -> int:
         "INSERT INTO vec_verse VALUES (?,?,?,?,?)",
         [(i, int(r[1]), int(r[2]), int(r[3]), qv[i]) for i, r in enumerate(corpus)],
     )
-    # vec_term + sif
+    # vec_term + sif — vid строго 1-based: term_norm/sif_w/post_sem/
+    # expand_sem/tmpl_match все пишут i+1 (был 0-based — рассинхрон,
+    # рантайм читал вектор соседнего термина).
     qt = quantize(pt)
     freqs = np.array([max(int(r[4]), 0) for r in vocab], dtype=np.float64)
-    corpus_size = 31_000
+    corpus_size = len(corpus)
     p = freqs / max(freqs.sum() or 1.0, 1.0)
     sif = np.round(SIF_A / (SIF_A + p) * 255.0).astype(int)  # 0..255
     db.executemany(
         "INSERT INTO vec_term VALUES (?,?,?,?,?)",
-        [(i, r[1], r[2], r[3], qt[i]) for i, r in enumerate(vocab)],
+        [(i + 1, r[1], r[2], r[3], qt[i]) for i, r in enumerate(vocab)],
     )
     db.executemany(
         "INSERT INTO sif_w VALUES (?,?)",
         [(i + 1, int(s)) for i, s in enumerate(sif)],
     )
-    # vec_tmpl
+    # vec_tmpl — тот же 1-based (tmpl_match.vid = i+1)
     qp = quantize(pp)
     db.executemany(
         "INSERT INTO vec_tmpl VALUES (?,?,?,?)",
-        [(i, r[1], r[2], qp[i]) for i, r in enumerate(tmpl)],
+        [(i + 1, r[1], r[2], qp[i]) for i, r in enumerate(tmpl)],
     )
 
     # --- A: term → топ-N стихов (блоб: Δverse_no varint + int8 вес) ---
@@ -204,6 +209,25 @@ def main() -> int:
     n_pairs = sum(p[1] for p in posts)
     print(f"  postings: {len(posts)} терминов, {n_pairs} пар")
 
+    # --- картотека: post_topic из step03b_cardcat.py (тот же блоб) ---
+    pt_path = SEM / "post_topic.tsv"
+    if pt_path.exists():
+        tposts = []
+        for line in pt_path.open(encoding="utf-8"):
+            vid, rest = line.rstrip("\n").split("\t")
+            pairs = sorted(
+                (int(x.split(":")[0]), int(x.split(":")[1])) for x in rest.split(",")
+            )
+            buf = bytearray()
+            prev = 0
+            for vno, w in pairs:
+                wv(buf, vno - prev)
+                buf.append(min(w, 255))
+                prev = vno
+            tposts.append((int(vid), len(pairs), bytes(buf)))
+        db.executemany("INSERT OR REPLACE INTO post_topic VALUES (?,?,?)", tposts)
+        print(f"  topic postings: {len(tposts)} терминов, {sum(p[1] for p in tposts)} пар")
+
     # --- C: term → топ-12 соседей (блоб: Δvid varint + int8 вес) ---
     print("building C expansion ...")
     K_STORE = 12  # рантайм берёт топ-12; больше не храним
@@ -244,6 +268,29 @@ def main() -> int:
         "INSERT OR IGNORE INTO term_norm VALUES (?,?)",
         [(norm(r[1]), i + 1) for i, r in enumerate(vocab) if norm(r[1])],
     )
+    # term_stem — второй уровень матчинга: стем КАЖДОГО слова термина →
+    # vid (запросное слово-промах → его стем → термины, содержащие слово
+    # с этим стемом: 'aliens'→'alien', 'steal'→'to steal'). Точное
+    # совпадение остаётся первым уровнем — коллизии стемов не вытесняют.
+    try:
+        import snowballstemmer
+
+        st_en = snowballstemmer.stemmer("english")
+        st_ru = snowballstemmer.stemmer("russian")
+
+        def stem(w: str) -> str:
+            cyr = any("а" <= ch <= "я" or ch == "ё" for ch in w)
+            return (st_ru if cyr else st_en).stemWord(w)
+
+        stem_rows = set()
+        for i, r in enumerate(vocab):
+            for w in norm(r[1]).split():
+                if len(w) >= 3:
+                    stem_rows.add((stem(w), i + 1))
+        db.executemany("INSERT OR IGNORE INTO term_stem VALUES (?,?)", sorted(stem_rows))
+        print(f"  term_stem: {len(stem_rows)} пар")
+    except ImportError:
+        print("  term_stem: snowballstemmer не установлен — пропуск")
     # tmpl_match: нормализованные префикс/суффикс шаблона вокруг {X}
     tmatch = []
     for i, r in enumerate(tmpl):
