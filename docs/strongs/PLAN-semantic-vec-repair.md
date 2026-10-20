@@ -240,7 +240,7 @@ Crucially, code inspection of v0.2 revealed **6 concrete implementation defects*
 
 | ID | Defect in current v0.2 code | Exact location | Impact |
 |---|---|---|---|
-| **B1** | `TOP_N_TOPIC = 60` truncates flat-weighted (`w=255`) mentions in insertion order (`vno` 0 → 31,085, i.e. Genesis → Revelation) | `step03b_cardcat.py:41, 253, 331` | Any entity/concept with >60 verses (`Aaron`=351, `Moses`, `David`, `sin`, `faith`, major UBS domains) loses all Psalms, Prophets, and NT verses at build time |
+| **B1** | `TOP_N_TOPIC = 60` truncates flat-weighted (`w=255`) mentions in insertion order (`vno` 0 → 31,085, i.e. Genesis → Revelation) | `step03b_cardcat.py:41, 253, 331` | Any entity/concept with >60 verses (`Aaron`=351, `Moses`, `David`, `sin`, `faith`, major UBS domains) loses all Psalms, Prophets, and NT verses at build time. **Verified on the shipped module:** `post_topic` of `Aaron` holds exactly 60 verses spanning book_id 2–44; Psalms (19) and Hebrews (58) are dropped while `verse_mentions` for `person:Aaron` has 456 rows |
 | **B2** | `vid_of_norm.setdefault(norm(t[1]), i)` binds only the **first** `vid` per normalised string | `step03b_cardcat.py:82` | Homonyms and parallel entries (entity + lexicon gloss + UBS domain + text word sharing a normalized name) lose `post_topic` postings on all `vid`s except the first |
 | **B3** | `SELECT vid FROM term_stem WHERE stem=?1 LIMIT 8` has no `ORDER BY` | `semantic.rs:132, 158` | Stem fallback pulls arbitrary multi-word glosses first, exhausting `MAX_TERMS = 12` before later query words are processed |
 | **B4** | `post_topic` and `post_xref` are merged into a single runtime accumulator `topic_score` with one shared `t_max` and tiny weight `0.15` | `semantic.rs:297–314, 534` | Noisy 1-hop xrefs dilute exact entity/lexicon hits; `0.15` cannot overcome a weak D-cosine |
@@ -314,26 +314,26 @@ Goal: unlock the signal already computed in v0.2 without re-running `e5-large`.
 
 All three sources below already exist on disk in `D:\StudyBible-data` and have clean licences.
 
-### 6.1 `ubs-senses-bound.json` sense glosses + direct verse `refs`
+### 6.1 `ubs-senses-bound.json` sense glosses + direct verse `refs_eng`
 - **Path:** `D:\StudyBible-data\work\strongs\lexicon\ubs-senses-bound.json`.
-- **What is inside:** Each UBS sense entry has `glosses_en` (list of English words/synonyms), `doms_en`/`doms_ru`, `defs_en`, and **`refs`** (explicit list of Bible verses where that specific lexical sense occurs!).
+- **What is inside:** Each UBS sense entry has `glosses_en` (list of English words/synonyms), `doms_en`/`doms_ru`, `defs_en`, and **`refs_eng`** — list of `[book_id, chapter, verse]` triples in eng coordinates (e.g. `[[22,6,11]]`; verified on disk — the field is `refs_eng`, not `refs`).
 - **Do in `step03b_cardcat.py`:**
   1. Parse `ubs-senses-bound.json`.
   2. For every sense: map its `glosses_en` (and content words of `glosses_en`) → `vids_of_norm`.
-  3. Add its explicit `refs` (converted to `vno` via `vno_of`) with high weight (`220`), plus the verses of its bound `key`/`estrong` with inverse-frequency weight.
+  3. Add its explicit `refs_eng` (direct `(b,c,v)` → `vno` via `vno_of`) with weight `220`, plus the verses of its bound `key`/`estrong` with inverse-frequency weight.
 
 ### 6.2 Build-time inverted index of `knowledge.sb` descriptions (`short_description` / `short_description_ru`)
-- **Path:** `D:\StudyBible-data\modules\knowledge.sb`, table `entities(id, type, short_description, short_description_ru, strongs)`.
+- **Path:** `D:\StudyBible-data\modules\knowledge.sb`, table `entities` (verified: `short_description` is EN; **the RU text lives inside the `metadata` JSON as `short_description_ru`** — there is no separate column; the same JSON carries `article_ru`, `name_accented_ru`). Homonym check: `entity_names.name='Aaron'` maps to both `person:Aaron` (`kind='canonical'`) and `place:Arnon` (`kind='alias'`) — prefer `kind='canonical'` when resolving names.
 - **Licence boundary (DECISIONS 2026-10-20):** Reading `short_description` at build time to emit numeric `(term_vid, vno, weight)` postings is permitted; **zero characters of description text are written to the module**.
 - **Do in `step03b_cardcat.py`:**
   1. For each entity `e` with top mentions `vm[e]` (ranked by Step 5.1, top 25 verses per entity):
-  2. Tokenise `norm(short_description)` and `norm(short_description_ru)`, drop stopwords and very common words (appearing in `> 150` entity descriptions).
+  2. Tokenise `norm(short_description)` and `norm(json.loads(metadata)['short_description_ru'])`, drop stopwords and very common words (appearing in `> 150` entity descriptions).
   3. For each remaining content word `w` (e.g. `"calf"`, `"priest"`, `"levite"` for Aaron): add `vm[e][:25]` to `vids_of_norm[w]` with weight `140 * idf(w)`.
 
-### 6.3 BSB section headings (`engbsb.sb` `blocks.marker IN ('s1','s2','ms')`)
-- **Path:** `D:\StudyBible-data\modules\engbsb.sb`, tables `blocks` and `spans` (3,101 section headings).
+### 6.3 BSB section headings — parsed from the USFM source (`s1`/`s2`/`ms`)
+- **Path (verified):** the compiled `engbsb.sb` `blocks` table stores only `(book_id, chapter, seq, marker)` — **no heading text in the module**. Take the text directly from `D:\StudyBible-data\sources\engbsb\*.usfm`: lines `\s1 The Creation`, `\s2 …`, `\ms …` (3,101 markers). The heading's verse range runs from the first `\v` after the marker to the next `s1/s2/ms`/`d` marker within the same chapter.
 - **Do in `step03b_cardcat.py`:**
-  1. Extract heading text per `(book_id, chapter, block_seq)` and find the contiguous verse range `[v_start..v_end]` governed by that heading (up to the next `s1/s2` block in the chapter).
+  1. With a small USFM parser collect `(book_id, chapter, heading_text, verse_start, verse_end)` for all `s1/s2/ms` (book_id from the `NN-XXXengbsb.usfm` filename).
   2. For every content word `w` in the heading (and its stem): add `[v_start..v_end]` to `post_topic` for `vids_of_norm[w]` with weight `160`.
   - *Why this matters:* A heading like *"The Parable of the Prodigal Son"* or *"Laws about Restitution"* tags the entire pericope even when individual verses never repeat the heading word.
 

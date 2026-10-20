@@ -324,27 +324,27 @@
 
 Все три источника ниже уже лежат на диске в `D:\StudyBible-data` и имеют чистые лицензии.
 
-### 6.1 Глоссы и прямые ссылки `refs` из `ubs-senses-bound.json`
+### 6.1 Глоссы и прямые ссылки `refs_eng` из `ubs-senses-bound.json`
 - **Путь:** `D:\StudyBible-data\work\strongs\lexicon\ubs-senses-bound.json`.
-- **Что внутри:** У каждого значения слова (sense) есть `glosses_en` (список английских синонимов/глосс), `doms_en`/`doms_ru`, `defs_en` и **`refs`** (явный список библейских стихов, где реализуется именно это значение!).
+- **Что внутри:** У каждого значения слова (sense) есть `glosses_en` (список английских синонимов/глосс), `doms_en`/`doms_ru`, `defs_en` и **`refs`** (явный список библейских стихов, где реализуется именно это значение!). Поле называется **`refs_eng`** — список `[book_id, chapter, verse]` в eng-координатах (напр. `[[22,6,11]]`); проверено на диске.
 - **Сделать в `step03b_cardcat.py`:**
-  1. Прочитать `ubs-senses-bound.json`.
+  1. Прочитать `ubs-senses-bound.json` (dict: ключ `H####`/`G####` → список смыслов).
   2. Для каждого значения связать `glosses_en` (и контентные слова из `glosses_en`) с `vids_of_norm`.
-  3. Добавить его явные стихи `refs` (переведённые в `vno` через `vno_of`) с высоким весом (`220`), а также стихи привязанного ключа `key`/`estrong` с весом обратной частотности.
+  3. Добавить его явные стихи `refs_eng` (прямой `(b,c,v)` → `vno` через `vno_of`) с весом `220`, а также стихи привязанного ключа `key`/`estrong` с весом обратной частотности.
 
 ### 6.2 Инвертированный индекс описаний `knowledge.sb` (`short_description` / `short_description_ru`) на этапе сборки
-- **Путь:** `D:\StudyBible-data\modules\knowledge.sb`, таблица `entities(id, type, short_description, short_description_ru, strongs)`.
+- **Путь:** `D:\StudyBible-data\modules\knowledge.sb`, таблица `entities` (проверено: `short_description` — EN; **RU-описание лежит внутри JSON `metadata` как `short_description_ru`** — отдельной колонки нет; там же `article_ru`, `name_accented_ru`). Омонимы: `entity_names.name='Aaron'` → и `person:Aaron` (`kind='canonical'`), и `place:Arnon` (`kind='alias'`) — приоритет `kind='canonical'`.
 - **Лицензионная граница (DECISIONS 2026-10-20):** Чтение `short_description` при сборке для вычисления числовых постингов `(term_vid, vno, weight)` разрешено; **в сам модуль не записывается ни одного символа текста описания**.
 - **Сделать в `step03b_cardcat.py`:**
   1. Для каждой сущности `e` с её топ-упоминаниями `vm[e][:25]` (отранжированными по Шагу 5.1):
-  2. Токенизировать `norm(short_description)` и `norm(short_description_ru)`, отбросив стоп-слова и частые слова (встречающиеся в `> 150` описаниях сущностей).
+  2. Токенизировать `norm(short_description)` и `norm(json.loads(metadata)['short_description_ru'])`, отбросив стоп-слова и частые слова (встречающиеся в `> 150` описаниях сущностей).
   3. Для каждого значимого слова `w` описания (например, `"calf"`, `"priest"`, `"levite"` в описании Аарона) добавить стихи `vm[e][:25]` в постинги термина `w` с весом `140 * idf(w)`.
 
-### 6.3 Заголовки секций BSB (`engbsb.sb`, `blocks.marker IN ('s1','s2','ms')`)
-- **Путь:** `D:\StudyBible-data\modules\engbsb.sb`, таблицы `blocks` и `spans` (3 101 секционный заголовок).
+### 6.3 Заголовки секций BSB — парсинг USFM-источника (`s1`/`s2`/`ms`)
+- **Путь (проверено):** в скомпилированном `engbsb.sb` таблица `blocks` хранит только `(book_id, chapter, seq, marker)` — **текста заголовка в модуле НЕТ**. Текст берём напрямую из `D:\StudyBible-data\sources\engbsb\*.usfm`: строки `\s1 The Creation`, `\s2 …`, `\ms …` (3 101 маркер). Диапазон стихов заголовка — от первого `\v` после маркера до следующего `s1/s2/ms`/`d` в пределах той же главы.
 - **Сделать в `step03b_cardcat.py`:**
-  1. Извлечь текст каждого заголовка `(book_id, chapter, block_seq)` и определить диапазон стихов `[v_start..v_end]` под этим заголовком (до следующего `s1/s2` в той же главе).
-  2. Для каждого значимого слова `w` заголовка добавить все стихи перикопы `[v_start..v_end]` в `post_topic` для `vids_of_norm[w]` с весом `160`.
+  1. Простым USFM-парсером собрать `(book_id, chapter, heading_text, verse_start, verse_end)` для всех `s1/s2/ms` (book_id — по имени файла `NN-XXXengbsb.usfm`).
+  2. Для каждого значимого слова `w` заголовка добавить стихи диапазона в `post_topic` для `vids_of_norm[w]` с весом `160`.
   - *Зачем:* Заголовок вроде *«The Parable of the Prodigal Son»* или *«Laws about Restitution»* размечает всю перикопу, даже когда в самих стихах слово заголовка ни разу не произносится.
 
 ### 6.4 Декомпозиция составных заголовков тем (`ABSTINENCE, TOTAL`, `ACCUSATION, FALSE`)
