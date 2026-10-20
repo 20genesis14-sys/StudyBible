@@ -65,16 +65,18 @@ CONFIGS = {
 # порт norm() semantic.rs = for_search: NFD → е→е → дореформ. буквы →
 # финальные формы иврита → макаф → финальное сигма → снятие combining →
 # пунктуация в пробел → схлопывание. Порт из step01_corpus.py (тот же код).
-_OLD_RU = {"ѣ": "е", "і": "и", "ѳ": "ф", "ѵ": "и", "ѡ": "о", "ѳ": "ф", "ъ": "", "ь": "ь"}
+_OLD_RU = {"ѣ": "е", "і": "и", "ѳ": "ф", "ѵ": "и"}
 _HEB_FINAL = str.maketrans("ךםןףץ", "כמנפצ")
 
 
 def norm(s: str) -> str:
+    s = s.replace("й", "").replace("Й", "")
     s = unicodedata.normalize("NFD", s.lower())
     s = s.replace("ё", "е").translate(_HEB_FINAL)
     s = "".join(_OLD_RU.get(c, c) for c in s)
     s = s.replace("־", " ").replace("ς", "σ")
     s = "".join(c for c in s if not unicodedata.combining(c))
+    s = s.replace("", "й")
     out, sp = [], True
     for c in s:
         if c.isalnum():

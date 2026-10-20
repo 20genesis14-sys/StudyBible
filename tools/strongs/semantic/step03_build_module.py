@@ -26,6 +26,7 @@ import argparse
 import re
 import sqlite3
 import struct
+import unicodedata
 import sys
 from pathlib import Path
 
@@ -63,7 +64,20 @@ def main() -> int:
     dropd = args.drop_d
 
     corpus = [l.rstrip("\n").split("\t") for l in (SEM / "corpus.tsv").open(encoding="utf-8")]
-    vocab = [l.rstrip("\n").split("\t") for l in (SEM / "vocab.tsv").open(encoding="utf-8")]
+    # vocab-строки читаются ПОЗИЦИОННО (строка i = term_emb[i], vid=i+1).
+    # Терпимый разбор: поле vid может отсутствовать (строки-продолжения
+    # терминов с переносом в UBS-глоссах), поля после термина — по именам.
+    def vrow(l: str) -> tuple[str, str, str, int]:
+        r = l.rstrip(chr(10)).split(chr(9))
+        if r and not r[0].isdigit():  # строка-продолжение: [term,lang,src,freq]
+            r = ["0"] + r
+        term = r[1] if len(r) > 1 else ""
+        lang = r[2] if len(r) > 2 else ""
+        src = r[3] if len(r) > 3 else ""
+        freq = int(r[4]) if len(r) > 4 and r[4].isdigit() else 0
+        return term, lang, src, freq
+
+    vocab = [vrow(l) for l in (SEM / "vocab.tsv").open(encoding="utf-8")]
     tmpl = [l.rstrip("\n").split("\t") for l in (SEM / "tmpl.tsv").open(encoding="utf-8")]
     V = np.load(SEM / "verse_emb.npy")
     T = np.load(SEM / "term_emb.npy")
@@ -145,13 +159,13 @@ def main() -> int:
     # expand_sem/tmpl_match все пишут i+1 (был 0-based — рассинхрон,
     # рантайм читал вектор соседнего термина).
     qt = quantize(pt)
-    freqs = np.array([max(int(r[4]), 0) for r in vocab], dtype=np.float64)
+    freqs = np.array([max(r[3], 0) for r in vocab], dtype=np.float64)
     corpus_size = len(corpus)
     p = freqs / max(freqs.sum() or 1.0, 1.0)
     sif = np.round(SIF_A / (SIF_A + p) * 255.0).astype(int)  # 0..255
     db.executemany(
         "INSERT INTO vec_term VALUES (?,?,?,?,?)",
-        [(i + 1, r[1], r[2], r[3], qt[i]) for i, r in enumerate(vocab)],
+        [(i + 1, r[0], r[1], r[2], qt[i]) for i, r in enumerate(vocab)],
     )
     db.executemany(
         "INSERT INTO sif_w VALUES (?,?)",
@@ -264,38 +278,76 @@ def main() -> int:
 
     # term_norm: нормализованный ключ словаря (lower, ё→е, пунктуация в
     # пробел, схлопывание) — поиск запроса в рантайме.
-    def norm(s: str) -> str:
-        s = s.lower().replace("ё", "е")
-        s = _RE_PUNCT.sub(" ", s)
-        return _RE_WS.sub(" ", s).strip()
+    _OLD_RU = {"ѣ": "е", "і": "и", "ѳ": "ф", "ѵ": "и"}
+    _HEB_FINAL = str.maketrans("ךםןףץ", "כמנפצ")
 
+    def norm(s: str) -> str:
+        # точный порт Rust norm() = for_search + обвязка (как в step01/
+        # stem_dump): NFD → ё→е → дореформ. → финальные иврит/сигма →
+        # макаф → снятие combining → пунктуация в пробел → схлопывание.
+        s = s.replace("й", "").replace("Й", "")
+        s = unicodedata.normalize("NFD", s.lower())
+        s = s.replace("ё", "е").translate(_HEB_FINAL)
+        s = "".join(_OLD_RU.get(c, c) for c in s)
+        s = s.replace("־", " ").replace("ς", "σ")
+        s = "".join(c for c in s if not unicodedata.combining(c))
+        s = s.replace("", "й")
+        out, sp = [], True
+        for c in s:
+            if c.isalnum():
+                out.append(c)
+                sp = False
+            elif not sp:
+                out.append(" ")
+                sp = True
+        return "".join(out).strip()
     db.executemany(
         "INSERT OR IGNORE INTO term_norm VALUES (?,?)",
-        [(norm(r[1]), i + 1) for i, r in enumerate(vocab) if norm(r[1])],
+        [(norm(r[0]), i + 1) for i, r in enumerate(vocab) if norm(r[0])],
     )
     # term_stem — второй уровень матчинга: стем КАЖДОГО слова термина →
     # vid (запросное слово-промах → его стем → термины, содержащие слово
     # с этим стемом: 'aliens'→'alien', 'steal'→'to steal'). Точное
     # совпадение остаётся первым уровнем — коллизии стемов не вытесняют.
-    try:
-        import snowballstemmer
+    # Стеммер обязан совпадать с рантаймом (rust-stemmers): python
+    # snowballstemmer расходится на ~40 словах (исключения Porter2),
+    # поэтому первичный источник — stems_rust.tsv из
+    # `cargo run --bin stem_dump < vocab.tsv`.
+    rust_map = {}
+    st_path = SEM / "stems_rust.tsv"
+    if st_path.exists():
+        for line in st_path.open(encoding="utf-8"):
+            w, st_ = line.rstrip(chr(10)).split(chr(9))
+            rust_map[w] = st_
+    st_en = st_ru = None
+    if not rust_map:
+        try:
+            import snowballstemmer
 
-        st_en = snowballstemmer.stemmer("english")
-        st_ru = snowballstemmer.stemmer("russian")
+            st_en = snowballstemmer.stemmer("english")
+            st_ru = snowballstemmer.stemmer("russian")
+            print("  term_stem: stems_rust.tsv нет — fallback на snowballstemmer"
+                  " (расходится с рантаймом на ~40 словах!)")
+        except ImportError:
+            print("  term_stem: ни stems_rust.tsv, ни snowballstemmer — пропуск")
 
-        def stem(w: str) -> str:
-            cyr = any("а" <= ch <= "я" or ch == "ё" for ch in w)
-            return (st_ru if cyr else st_en).stemWord(w)
+    def stem(w: str) -> str:
+        if w in rust_map:
+            return rust_map[w]
+        cyr = any("а" <= ch <= "я" or ch == "ё" for ch in w)
+        if cyr:
+            return st_ru.stemWord(w) if st_ru else w
+        return st_en.stemWord(w) if st_en else w
 
+    if rust_map or st_en:
         stem_rows = set()
         for i, r in enumerate(vocab):
-            for w in norm(r[1]).split():
+            for w in norm(r[0]).split():
                 if len(w) >= 3:
                     stem_rows.add((stem(w), i + 1))
         db.executemany("INSERT OR IGNORE INTO term_stem VALUES (?,?)", sorted(stem_rows))
-        print(f"  term_stem: {len(stem_rows)} пар")
-    except ImportError:
-        print("  term_stem: snowballstemmer не установлен — пропуск")
+        print(f"  term_stem: {len(stem_rows)} пар (source: "
+              f"{'rust-stemmers' if rust_map else 'snowballstemmer'})")
     # tmpl_match: нормализованные префикс/суффикс шаблона вокруг {X}
     tmatch = []
     for i, r in enumerate(tmpl):
@@ -315,16 +367,19 @@ def main() -> int:
         "versification": "eng",
         "name_profile": "en",
         "book_order": "syn",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "license": "CC BY 4.0 / MIT (encoder)",
         "attribution": "Vectors derived from BSB (public domain) and Russian "
-        "Synodal texts; encoder intfloat/multilingual-e5-large (MIT), "
-        "offline build-time only",
-        "source": "engbsb+russyn+strongs+knowledge",
+        "Synodal texts; topic postings from STEPBible step-orig-idx "
+        "(CC BY 4.0), xrefs-consensus (CC BY 4.0) and knowledge.sb facts; "
+        "encoder intfloat/multilingual-e5-large (MIT), offline build-time "
+        "only — no licensed source text is shipped",
+        "source": "engbsb+russyn+strongs+knowledge+step-orig-idx+xrefs",
         "kind": "layer",
         "features": "x-semantic",
         "required": "",
         "content_hash": "",
+        "corpus_size": str(corpus_size),
         "semantic_encoder": "intfloat/multilingual-e5-large",
         "semantic_dim": str(dim),
         "semantic_topn": str(TOP_N),

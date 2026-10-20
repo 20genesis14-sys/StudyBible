@@ -304,6 +304,9 @@ def main() -> int:
 
     with open(OUT / "vocab.tsv", "w", encoding="utf-8", newline="\n") as f:
         for i, (t, lang, src, freq) in enumerate(rows, 1):
+            # \n/\t внутри термина (UBS-глоссы с переносами) ломают TSV —
+            # строка-продолжение потом съедает колонки в step03
+            t = t.replace("\n", " ").replace("\t", " ").strip()
             f.write(f"{i}\t{t}\t{lang}\t{src}\t{freq}\n")
 
     # --- шаблоны ---
