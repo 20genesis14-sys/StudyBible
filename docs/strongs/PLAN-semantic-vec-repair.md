@@ -1,8 +1,10 @@
-# Plan: `semantic-vec` repair — v0.2 (consolidated)
+# Plan: `semantic-vec` repair — v0.2 (completed) & v0.3 continuation (step-by-step for any model)
 
-Status: **direction approved by owner 2026-10-20; implementation on explicit
-command only.** Supersedes steps 1–7 of `PLAN-future-modules.md` for the
-semantic-vec part. Related: ADR 0032, OQ 59, `report-semantic-vec.md`.
+Status:
+- **Part I (v0.2, Steps 0–3): IMPLEMENTED 2026-10-21** (`recall@50 = 0.478` vs 0.6 — gate honestly failed; 10/10 Rust tests green; module 51.5 MB raw / 35.7 MB `.sbz`). Preserved below with post-implementation audit notes.
+- **Part II (v0.3, Steps 5–9): PLANNED — DO NOT START CODING WITHOUT EXPLICIT OWNER COMMAND.** Self-contained step-by-step specification designed so any model/agent can execute it cold.
+
+Supersedes steps 1–7 of `PLAN-future-modules.md` for the `semantic-vec` part. Related: ADR 0032, OQ 59, OQ 60, `work/strongs/semantic/report-semantic-vec.md`.
 
 ## Why this plan exists
 
@@ -210,12 +212,194 @@ beyond one extra postings table.
 - RU term enrichment is limited until Russian descriptions exist (OQ 45).
 - Calibration on 70 % split can overfit — keep ≤ 8 weights, report features.
 
-## Files touched (expected)
+## Files touched in v0.2
 
-- `tools/strongs/semantic/step01_corpus.py` (eng indexing, vocabulary)
-- `tools/strongs/semantic/step02_fast.py` (dual-language encoding, enriched
-  terms)
-- `tools/strongs/semantic/step03_build_module.py` (vid, stems, `post_topic`)
-- `apps/studybible-flutter/rust/src/api/semantic.rs` (OOV fallback, stem tier,
-  topic channel, fusion)
-- `work/strongs/semantic/report-semantic-vec-repair.md`
+- `tools/strongs/semantic/step01_corpus.py` (eng indexing, vocabulary, `for_search` port)
+- `tools/strongs/semantic/step02_fast.py` (dual-language encoding, enriched terms)
+- `tools/strongs/semantic/step02b_enrich.py` (`vocab_enr.tsv` builder)
+- `tools/strongs/semantic/step03_build_module.py` (1-based `vid`, `stems_rust.tsv`, `post_topic`, `post_xref`)
+- `tools/strongs/semantic/step03b_cardcat.py` (card-catalogue & 1-hop xref postings)
+- `tools/strongs/semantic/step05_eval.py` (frozen Python replication & ablation runner)
+- `apps/studybible-flutter/rust/src/api/semantic.rs` (OOV fallback, stem tier, topic/xref channels, regression tests)
+- `apps/studybible-flutter/rust/src/bin/stem_dump.rs` (Rust stemmer dump for 100% build/runtime parity)
+- `work/strongs/semantic/report-semantic-vec.md` & `report-recall.json`
+
+---
+
+# Part II — Post-Audit of v0.2 & Step-by-Step Plan for v0.3 (`0.478 → ≥ 0.60`)
+
+## Why v0.2 stopped at `recall@50 = 0.478` (Post-Audit Findings)
+
+Channel coverage analysis across all 1,499 Nave eval topics (`5 ≤ |gold| ≤ 50`) showed:
+- Lexical reachability ceiling = **0.417** (415 topics / 27.7 % have **zero** lexical overlap between title words and gold verses).
+- `post_topic` ceiling = **0.419**; `post_xref` ceiling = **0.168**.
+- **Union ceiling (`lex ∪ post_topic ∪ post_xref`) = 0.522**; the remaining **47.8 % of gold verses are "dark"** (unseen by any symbolic channel).
+- v0.2 already extracts `0.478 / 0.522 ≈ 91.6 %` of what current symbolic channels cover.
+
+Crucially, code inspection of v0.2 revealed **6 concrete implementation defects** that artificially cap `post_topic`, `term_stem`, and `D`-reranking, plus **3 unused local data sources** that are already in `D:\StudyBible-data`:
+
+| ID | Defect in current v0.2 code | Exact location | Impact |
+|---|---|---|---|
+| **B1** | `TOP_N_TOPIC = 60` truncates flat-weighted (`w=255`) mentions in insertion order (`vno` 0 → 31,085, i.e. Genesis → Revelation) | `step03b_cardcat.py:41, 253, 331` | Any entity/concept with >60 verses (`Aaron`=351, `Moses`, `David`, `sin`, `faith`, major UBS domains) loses all Psalms, Prophets, and NT verses at build time |
+| **B2** | `vid_of_norm.setdefault(norm(t[1]), i)` binds only the **first** `vid` per normalised string | `step03b_cardcat.py:82` | Homonyms and parallel entries (entity + lexicon gloss + UBS domain + text word sharing a normalized name) lose `post_topic` postings on all `vid`s except the first |
+| **B3** | `SELECT vid FROM term_stem WHERE stem=?1 LIMIT 8` has no `ORDER BY` | `semantic.rs:132, 158` | Stem fallback pulls arbitrary multi-word glosses first, exhausting `MAX_TERMS = 12` before later query words are processed |
+| **B4** | `post_topic` and `post_xref` are merged into a single runtime accumulator `topic_score` with one shared `t_max` and tiny weight `0.15` | `semantic.rs:297–314, 534` | Noisy 1-hop xrefs dilute exact entity/lexicon hits; `0.15` cannot overcome a weak D-cosine |
+| **B5** | `query_vector` divides by `total` weight but does **not** L2-normalise the resulting vector | `semantic.rs:243–246` | Multi-word queries have `‖qv‖ ≈ 0.35–0.5`, shrinking `cosine(q, &v)` (dot product) by 2–3× vs single-word queries |
+| **B6** | Asymmetric `e5` `passage:` (`V`) and `query:` (`T`) embeddings are centered by the same `V.mean` and projected by `V`-only PCA | `step03_build_module.py:91–98` | Subtracting `V.mean` from `T` distorts `query ↔ passage` angles |
+
+Additionally, v0.2 grew to **51.5 MB raw / 35.7 MB `.sbz`** (above the `≤ 30 MB` target) because `step01_corpus.py` added ~30,000 plain text words (`freq ≥ 3`) to `vocab.tsv`, and `step03_build_module.py` stores `vec_term` (260 B), `post_sem`, and `expand_sem` for every one of them even though FTS already indexes plain text words.
+
+---
+
+## Environment & Invariants for Any Executing Model
+
+- **Working repo:** `D:\StudyBible` (never touch `D:\StudyBible-priv`).
+- **External data root:** `STUDYBIBLE_DATA=D:\StudyBible-data` (use forward slashes `D:/StudyBible-data` when passing to `cargo test` in bash so backslashes are not eaten).
+- **Python venv:** `D:\StudyBible-data\work\strongs\semantic\venv\Scripts\python.exe` (always run with `PYTHONIOENCODING=utf-8` and `-X utf8`).
+- **Semantic workdir:** `D:\StudyBible-data\work\strongs\semantic`.
+- **Module pack & deploy command:**
+  ```bash
+  cd /d/StudyBible-data/work/strongs/semantic
+  /d/StudyBible/target/debug/studybible.exe module reindex semantic-vec.sb --out semantic-vec.sbz
+  cp semantic-vec.sbz /d/StudyBible-data/modules/semantic-vec.sbz
+  ```
+- **Rust test command:**
+  ```bash
+  cd /d/StudyBible
+  STUDYBIBLE_DATA="D:/StudyBible-data" cargo test --manifest-path apps/studybible-flutter/rust/Cargo.toml semantic -- --nocapture
+  ```
+- **CI command (must pass after every work package):**
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ci.ps1
+  ```
+- **Normalisation invariant:** Every Python normaliser MUST stay byte-for-byte identical to `studybible_core::normalize::for_search` (`й`/`Й` hidden via PUA `\ue001` before NFD and restored after combining-mark removal; pre-reform table maps **only** `ѣ→е, і→и, ѳ→ф, ѵ→и` — never strip `ъ` or `ь`). Test `api::semantic::regress::stem_parity` enforces `0` divergences.
+
+---
+
+## Step 5 (v0.3-WP1) — Fix the 6 Defects in Existing Code (No Re-Encoding, ~0.5 day)
+
+Goal: unlock the signal already computed in v0.2 without re-running `e5-large`.
+
+### 5.1 Rank `post_topic` candidates by centrality & relevance before capping (`step03b_cardcat.py`)
+- **Problem (B1):** All `verse_mentions` get flat weight `255`; `[:TOP_N_TOPIC]` keeps Genesis/Exodus and drops Psalms/NT.
+- **Do in `tools/strongs/semantic/step03b_cardcat.py`:**
+  1. Precompute per-verse **xref centrality** from `edges.sqlite`: for every `vno`, `deg[vno] = sum(score for (score, _) in adj[vno])`, normalised to `0..30` via `min(30, int(5 * math.log1p(deg[vno])))`.
+  2. Load `verse_emb.npy` and `term_emb.npy` (or their centered dot products) so each `(vid, vno)` pair has a tie-break semantic bonus `0..25`.
+  3. Instead of flat `255`, score `mention` hits as `200 + centrality(vno) + sem_bonus(vid, vno)` (clamped to `1..255`), `eid` hits as `170 + centrality + sem_bonus`, `strong`/`gloss` hits as `min(240, sw + centrality)`.
+  4. Raise `TOP_N_TOPIC` from `60` to `120` for entity/domain terms (keep `60` for plain word terms).
+- **Acceptance check:** For `AARON`, `post_topic` contains Hebrews (`book_id=58`) and Psalms (`book_id=19`) verses, not just Pentateuch (`book_id ≤ 5`).
+
+### 5.2 Bind `post_topic` to ALL matching `vid`s or canonicalise (`step03b_cardcat.py`)
+- **Problem (B2):** `vid_of_norm.setdefault(norm(t[1]), i)` ignores subsequent `vid`s with the same normalised string.
+- **Do in `step03b_cardcat.py`:**
+  - Replace `vid_of_norm: dict[str, int]` with `vids_of_norm: dict[str, list[int]]`.
+  - When emitting postings for a normalised term `n_`, write to the **primary** `vid` (preferring `src in ('entity','lex','domain','ubs')` over `src == 'text'`) AND ensure `term_norm` in `step03_build_module.py` orders `vid`s by source priority (`entity/lex/domain` first, `text` last).
+
+### 5.3 Prioritise short/exact terms in `term_stem` (`step03_build_module.py` + `semantic.rs`)
+- **Problem (B3):** `SELECT vid FROM term_stem WHERE stem=?1 LIMIT 8` returns arbitrary long phrases and floods `MAX_TERMS = 12`.
+- **Do:**
+  1. In `step03_build_module.py`, change `term_stem` schema to `CREATE TABLE term_stem(stem TEXT, prio INTEGER, vid INTEGER, PRIMARY KEY(stem, prio, vid))` where `prio` = word count of `norm(term)` (`1` for single-word terms, `2` for two-word terms; skip indexing stems for terms with `> 4` words!).
+  2. In `semantic.rs:132`, query `SELECT vid FROM term_stem WHERE stem=?1 ORDER BY prio ASC, vid ASC LIMIT 4` (cap per token = 4, and cap total stem additions per query so later query tokens always get slots).
+
+### 5.4 Separate `post_topic` and `post_xref` in runtime fusion & L2-normalise `query_vector` (`semantic.rs`)
+- **Problem (B4, B5):** `post_topic` and `post_xref` share `topic_score`; `query_vector` is not L2-normalised.
+- **Do in `apps/studybible-flutter/rust/src/api/semantic.rs`:**
+  1. In `query_vector` (line 243): after dividing by `total`, compute `let norm = acc.iter().map(|x| x * x).sum::<f32>().sqrt();` and if `norm > 1e-9`, divide every element of `acc` by `norm`.
+  2. In `fused_candidates`: keep `topic_score` (`post_topic`) and `xref_score` (`post_xref`) in separate maps with separate max-normalisation (`t / t_max`, `x / x_max`), or combine with `topic + 0.35 * xref` **before** `t_max` only when `xref` does not exceed `0.4 * t_max`.
+  3. Increase topic channel weight in `search_ranked` (e.g. `0.25·D + 0.15·A + 0.30·FTS + 0.25·T + 0.05·X`, tuned on the 70 % split in Step 7).
+
+---
+
+## Step 6 (v0.3-WP2) — Connect Unused Local Data in `step03b_cardcat.py` (~0.5–1 day)
+
+All three sources below already exist on disk in `D:\StudyBible-data` and have clean licences.
+
+### 6.1 `ubs-senses-bound.json` sense glosses + direct verse `refs`
+- **Path:** `D:\StudyBible-data\work\strongs\lexicon\ubs-senses-bound.json`.
+- **What is inside:** Each UBS sense entry has `glosses_en` (list of English words/synonyms), `doms_en`/`doms_ru`, `defs_en`, and **`refs`** (explicit list of Bible verses where that specific lexical sense occurs!).
+- **Do in `step03b_cardcat.py`:**
+  1. Parse `ubs-senses-bound.json`.
+  2. For every sense: map its `glosses_en` (and content words of `glosses_en`) → `vids_of_norm`.
+  3. Add its explicit `refs` (converted to `vno` via `vno_of`) with high weight (`220`), plus the verses of its bound `key`/`estrong` with inverse-frequency weight.
+
+### 6.2 Build-time inverted index of `knowledge.sb` descriptions (`short_description` / `short_description_ru`)
+- **Path:** `D:\StudyBible-data\modules\knowledge.sb`, table `entities(id, type, short_description, short_description_ru, strongs)`.
+- **Licence boundary (DECISIONS 2026-10-20):** Reading `short_description` at build time to emit numeric `(term_vid, vno, weight)` postings is permitted; **zero characters of description text are written to the module**.
+- **Do in `step03b_cardcat.py`:**
+  1. For each entity `e` with top mentions `vm[e]` (ranked by Step 5.1, top 25 verses per entity):
+  2. Tokenise `norm(short_description)` and `norm(short_description_ru)`, drop stopwords and very common words (appearing in `> 150` entity descriptions).
+  3. For each remaining content word `w` (e.g. `"calf"`, `"priest"`, `"levite"` for Aaron): add `vm[e][:25]` to `vids_of_norm[w]` with weight `140 * idf(w)`.
+
+### 6.3 BSB section headings (`engbsb.sb` `blocks.marker IN ('s1','s2','ms')`)
+- **Path:** `D:\StudyBible-data\modules\engbsb.sb`, tables `blocks` and `spans` (3,101 section headings).
+- **Do in `step03b_cardcat.py`:**
+  1. Extract heading text per `(book_id, chapter, block_seq)` and find the contiguous verse range `[v_start..v_end]` governed by that heading (up to the next `s1/s2` block in the chapter).
+  2. For every content word `w` in the heading (and its stem): add `[v_start..v_end]` to `post_topic` for `vids_of_norm[w]` with weight `160`.
+  - *Why this matters:* A heading like *"The Parable of the Prodigal Son"* or *"Laws about Restitution"* tags the entire pericope even when individual verses never repeat the heading word.
+
+### 6.4 Compound title & query decomposition (`ABSTINENCE, TOTAL`, `ACCUSATION, FALSE`)
+- **Do in `semantic.rs::match_terms`:**
+  - When a multi-word query has no exact phrase match in `term_norm`, weight the **first** noun/headword (`1.0`) higher than modifier words (`0.7`), and allow `expand_sem` top-3 semantic neighbour words to contribute a low-weight (`0.3`) lookup in `post_topic`.
+
+---
+
+## Step 7 (v0.3-WP3) — Paired Subspace Alignment (`W_term`, `W_verse`) Instead of Naive PCA (~2 hours, 15s CPU)
+
+Goal: fix defect **B6** and align `query:` term vectors with `passage:` verse vectors using linear algebra on the existing `.npy` files — no transformer fine-tuning needed.
+
+- **Problem:** `step03_build_module.py:91–98` computes PCA only on `V` (`verse_emb.npy`) and applies `(T - V.mean) @ W`.
+- **Do in `tools/strongs/semantic/step03_build_module.py`:**
+  1. Center `V` and `T` **independently**:
+     ```python
+     mean_v = V.mean(axis=0)
+     mean_t = T.mean(axis=0)
+     Vc = V - mean_v
+     Tc = T - mean_t
+     ```
+  2. Remove top-`DROPD` (`3`) anisotropic principal components from `Vc` and `Tc` separately (or project `Vc` to 256 dims via `W_v` as today).
+  3. Build a training matrix of **known biblical pairs `(term_i, verse_j)`** strictly from **non-eval** project data (`post_topic` high-confidence pairs `w >= 200` from `knowledge.sb` mentions + `ubs-senses-bound` refs, ~50k–100k pairs; **never** use Nave/Torrey holdout pairs).
+  4. Fit an orthogonal Procrustes rotation `R (256×256)` (via `u, _, vt = np.linalg.svd(Pt_pairs.T @ Pv_pairs); R = u @ vt`) or regularised Ridge map `W_t (1024×256)` so that `pt = (Tc @ W_t)` aligns maximally with `pv = (Vc @ W_v)`.
+  5. Blended projection: `pt = normalize(0.7 * (Tc @ W_t) + 0.3 * (Tc @ W_v))` — preserves general language similarity while pulling biblical terms toward verse space.
+- **Acceptance check:** Mean cosine of `post_topic` pairs rises; pure semantic (`D`-only + `A`-only) recall@50 on the 70 % tuning split improves over the naive-PCA baseline without touching module size or Rust code.
+
+---
+
+## Step 8 (v0.3-WP4) — Compress Module Back Into Budget (`≤ 28 MB .sbz`, ~2 hours)
+
+Goal: reverse the 21.9 MB → 35.7 MB `.sbz` bloat caused by storing dense vectors and semantic postings for ~30,000 plain text words.
+
+- **Observation:** `vocab.tsv` has ~70,350 rows: ~40,500 curated terms (`lex`, `domain`, `entity`, `ubs`, `phrase`) + ~29,850 plain corpus words (`src == 'text'`). Plain corpus words are already covered by `engbsb.idx` / `russyn.idx` FTS and by `post_topic`!
+- **Do in `step03_build_module.py`:**
+  1. Classify `vocab` rows into **core** (`src != 'text'` OR `vid` has `post_topic` weight `>= 200`, ~42k terms) and **lexical-only** (`src == 'text'` without high-weight topic postings, ~28k terms).
+  2. Store `vec_term` (260 B/row), `post_sem`, and `expand_sem` **only for core terms** (saves ~14–16 MB raw / ~9–11 MB `.sbz`).
+  3. Keep `term_norm`, `term_stem`, `sif_w`, and `post_topic`/`post_xref` for **all** terms so stem and topic matching still work on every word.
+- **Acceptance check:** `semantic-vec.sbz ≤ 28 MB`; `recall@50` drops by `< 0.005` (or increases due to less noise in `expand_sem`).
+
+---
+
+## Step 9 (v0.3-WP5) — Honest Dual-Profile Topical Build (`clean-eval` vs `release`) + Final Gates (~0.5 day)
+
+### 9.1 Separate benchmark hygiene from product completeness
+- Public-domain topical dictionaries (Nave 1897 PD, Torrey PD, OpenBible CC BY) are legitimate product data, but including the evaluated benchmark in the build invalidates that benchmark.
+- **Do in `step03b_cardcat.py`:**
+  - Add CLI flag `--profile {clean-eval, release}` (default `clean-eval`):
+    - `--profile clean-eval`: uses **only** `knowledge.sb`, `step-orig-idx`, `strongs-step`, `ubs-senses-bound.json`, `engbsb` headings, and `edges.sqlite`. Zero Nave/Torrey data. All Gate A numbers (`report-recall.json`) MUST be produced in `clean-eval` mode.
+    - `--profile release`: additionally ingests curated topic→verse mappings from Nave/Torrey (PD) so end users get full classical topical coverage in the shipped app module.
+
+### 9.2 Cluster-only neighbour smoothing in runtime (`semantic.rs`)
+- After computing `scored`, apply a small contextual bonus **only when a cluster exists**: if verse `vno` and at least one other verse in `[vno-3 .. vno+3]` (same `book_id` and `chapter`) both have base score above the top-150 threshold, add `+0.04` to contiguous verses in between. Never boost neighbours of an isolated single hit.
+
+### 9.3 Run `step05_eval.py` ablations & Gate B (WP4 Paraphrase Bank)
+1. Run `step05_eval.py` in `clean-eval` mode on the frozen 70/30 split of Nave (1,499 topics) and Torrey (423 topics), recording:
+   - channel ablations: `lex`, `lex+D`, `lex+D+A`, `topic`, `sem`, `fused`;
+   - metrics: `recall@50`, `precision@10`, `nDCG@10`, `MRR`, dark-gold recall, latency, `.sbz` size.
+2. **If `clean-eval` recall@50 ≥ 0.60:** flip `report-recall.json` `"pass": true`.
+3. **If `clean-eval` recall@50 is in `0.54–0.59`:** report exact numbers to the owner and proceed to **Step 4 (WP4 Paraphrase Bank, 150–200 RU+EN live queries shown to owner before freezing)** as the primary product gate (`hit@10 ≥ 0.70`, `MRR ≥ 0.25`).
+
+## Execution Order Checklist for the Next Agent
+
+- [ ] **1.** Implement Step 5 (`5.1`–`5.4` in `step03b_cardcat.py`, `step03_build_module.py`, `semantic.rs`) → rebuild module → run `cargo test semantic` → record intermediate `recall@50`.
+- [ ] **2.** Implement Step 6 (`6.1`–`6.4`: `ubs-senses-bound.json` refs/glosses, `short_description` inverted postings, `engbsb` `s1/s2` headings) → rerun `step03b` + `step03` → check `recall@50`.
+- [ ] **3.** Implement Step 7 (independent centering + Procrustes/Ridge `W_t`/`W_v` alignment on non-eval pairs in `step03`) → check `D`/`A` ablation lift.
+- [ ] **4.** Implement Step 8 (core-only `vec_term`/`post_sem`/`expand_sem`) → verify `.sbz ≤ 28 MB` and `stem_parity` green.
+- [ ] **5.** Implement Step 9 (`--profile clean-eval|release`, cluster smoothing, full ablation table in `report-semantic-vec.md`) → run `scripts\ci.ps1` → present WP4 paraphrase bank draft to owner.
