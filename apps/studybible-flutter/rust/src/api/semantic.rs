@@ -129,7 +129,8 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let mut seen: HashMap<i64, f32> = HashMap::new();
     let mut st_phrase = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_exact = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
-    let mut st_stem = conn.prepare("SELECT vid FROM term_stem WHERE stem=?1 LIMIT 8")?;
+    let mut st_stem =
+        conn.prepare("SELECT vid FROM term_stem WHERE stem=?1 ORDER BY prio ASC, vid ASC LIMIT 4")?;
     let mut st_pref = conn.prepare("SELECT vid FROM term_norm WHERE norm LIKE ?1 LIMIT 2")?;
     let st_en = Stemmer::create(Algorithm::English);
     let st_ru = Stemmer::create(Algorithm::Russian);
@@ -243,6 +244,15 @@ fn query_vector(m: &Module, dim: usize, matches: &Matches) -> Option<Vec<f32>> {
     for a in &mut acc {
         *a /= total;
     }
+    // L2-норма: взвешенное среднее терминов не единичной длины —
+    // на многословных запросах ‖qv‖≈0.35–0.5 сжимал косинус в 2–3 раза
+    // (cosine() считает оба вектора нормированными).
+    let n2: f32 = acc.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if n2 > 0.0 {
+        for a in &mut acc {
+            *a /= n2;
+        }
+    }
     Some(acc)
 }
 
@@ -257,7 +267,7 @@ fn fused_candidates(
     matches: &Matches,
     query: &str,
     vno_of_eng: &HashMap<(i64, i64, i64), i64>,
-) -> Result<Vec<(i64, f32, f32, f32)>> {
+) -> Result<Vec<(i64, f32, f32, f32, f32)>> {
     let conn = idx.conn();
     let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
     // A: сырое срабатывание постингов (термины + соседи C)
@@ -290,11 +300,13 @@ fn fused_candidates(
         }
     }
     let a_max = a_score.values().copied().fold(0.0f32, f32::max);
-    // картотека: post_topic (сущности/домены/глоссы) + post_xref
-    // (1-hop перекрёстные ссылки — отдельный канал для абляции, таблица
-    // может отсутствовать в старых модулях → молча пропускаем).
+    // картотека: post_topic (сущности/домены/глоссы) — главный канал;
+    // post_xref (1-hop перекрёстные ссылки) — отдельный слабый канал с
+    // собственной нормировкой: раньше оба сливались в один аккумулятор и
+    // шумные 1-hop ссылки размывали прямые попадания (шаг 5.4).
     // Только свои термины, соседи C дают шум (каталог — фактология).
     let mut topic_score: HashMap<i64, f32> = HashMap::new();
+    let mut xref_score: HashMap<i64, f32> = HashMap::new();
     let mut st_topic = conn.prepare("SELECT blob FROM post_topic WHERE term_vid=?1")?;
     let mut st_xref = conn
         .prepare("SELECT blob FROM post_xref WHERE term_vid=?1")
@@ -307,11 +319,12 @@ fn fused_candidates(
         if let Some(st) = st_xref.as_mut() {
             let xb: Option<Vec<u8>> = st.query_row([vid], |r| r.get(0)).ok();
             if let Some(b) = xb {
-                add_postings(&mut topic_score, &b, *sif);
+                add_postings(&mut xref_score, &b, *sif);
             }
         }
     }
     let t_max = topic_score.values().copied().fold(0.0f32, f32::max);
+    let x_max = xref_score.values().copied().fold(0.0f32, f32::max);
     // FTS: лексический канал с OR-семантикой — полный запрос первым
     // (фразовая точность), затем каждый токен отдельно; слияние RRF.
     // AND по всем словам опустошает выдачу на многословных темах.
@@ -380,24 +393,28 @@ fn fused_candidates(
             }
         }
     }
-    // слияние: D + A_норм + FTS(=RRF·60) + картотека → в ranked:
-    // (vno, a, f, t); финальный вес — в search_ranked (калибруется).
-    let mut pool: HashMap<i64, (f32, f32, f32)> = HashMap::new();
+    // слияние: D + A_норм + FTS(=RRF·60) + картотека + xref → в ranked:
+    // (vno, a, f, t, x); финальный вес — в search_ranked (калибруется).
+    let mut pool: HashMap<i64, (f32, f32, f32, f32)> = HashMap::new();
     for (vno, a) in a_score {
-        pool.entry(vno).or_insert((0.0, 0.0, 0.0)).0 = a / a_max.max(1e-9);
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0, 0.0)).0 = a / a_max.max(1e-9);
     }
     for (vno, rr) in fts_rr {
-        pool.entry(vno).or_insert((0.0, 0.0, 0.0)).1 = (rr * 60.0).min(1.0);
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0, 0.0)).1 = (rr * 60.0).min(1.0);
     }
     for (vno, t) in topic_score {
-        pool.entry(vno).or_insert((0.0, 0.0, 0.0)).2 = t / t_max.max(1e-9);
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0, 0.0)).2 = t / t_max.max(1e-9);
     }
-    let mut ranked: Vec<(i64, f32, f32, f32)> = pool
+    for (vno, x) in xref_score {
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0, 0.0)).3 = x / x_max.max(1e-9);
+    }
+    let mut ranked: Vec<(i64, f32, f32, f32, f32)> = pool
         .into_iter()
-        .map(|(v, (a, f, t))| (v, a, f, t))
+        .map(|(v, (a, f, t, x))| (v, a, f, t, x))
         .collect();
     ranked.sort_by(|x, y| {
-        (y.1 * 0.25 + y.2 * 0.25 + y.3 * 0.2).total_cmp(&(x.1 * 0.25 + x.2 * 0.25 + x.3 * 0.2))
+        (y.1 * 0.25 + y.2 * 0.25 + y.3 * 0.2 + y.4 * 0.05)
+            .total_cmp(&(x.1 * 0.25 + x.2 * 0.25 + x.3 * 0.2 + x.4 * 0.05))
     });
     ranked.truncate(MAX_CANDIDATES);
     Ok(ranked)
@@ -510,7 +527,7 @@ pub(crate) fn search_ranked(
     let mut st =
         conn.prepare("SELECT book_id, chapter, verse, blob FROM vec_verse WHERE vid=?1")?;
     let mut scored: Vec<(f32, i64, i64, i64, i64)> = Vec::with_capacity(cands.len());
-    for (vno, a, f, t) in cands {
+    for (vno, a, f, t, x) in cands {
         let row: Option<(i64, i64, i64, Vec<u8>)> = st
             .query_row([vno], |r| {
                 Ok((
@@ -530,8 +547,9 @@ pub(crate) fn search_ranked(
         // qv=None (OOV): D-канал выключен, константное слагаемое порядок
         // не меняет — кандидаты ранжируются по A+FTS+T.
         let d = qv.as_ref().map(|q| cosine(q, &v)).unwrap_or(0.0);
-        // 0.35·D + 0.15·A + 0.35·FTS + 0.15·T (картотека); веса — калибровка WP3
-        let fused = 0.35 * (d * 0.5 + 0.5) + 0.15 * a + 0.35 * f + 0.15 * t;
+        // 0.25·D + 0.15·A + 0.30·FTS + 0.25·T(картотека) + 0.05·X(1-hop xrefs);
+        // веса — калибровка на 70%-сплите (шаг 9), финал проверяется на 30%.
+        let fused = 0.25 * (d * 0.5 + 0.5) + 0.15 * a + 0.30 * f + 0.25 * t + 0.05 * x;
         scored.push((fused, vno, bid, ch, vs));
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));

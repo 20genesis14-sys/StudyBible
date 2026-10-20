@@ -134,8 +134,8 @@ def main() -> int:
         CREATE TABLE sif_w(term_vid INTEGER PRIMARY KEY, w INTEGER);
         CREATE TABLE term_norm(norm TEXT, vid INTEGER,
             PRIMARY KEY(norm, vid));
-        CREATE TABLE term_stem(stem TEXT, vid INTEGER,
-            PRIMARY KEY(stem, vid));
+        CREATE TABLE term_stem(stem TEXT, prio INTEGER, vid INTEGER,
+            PRIMARY KEY(stem, prio, vid));
         CREATE TABLE tmpl_match(vid INTEGER PRIMARY KEY, prefix TEXT, suffix TEXT,
             lang TEXT);
         """
@@ -342,10 +342,11 @@ def main() -> int:
     if rust_map or st_en:
         stem_rows = set()
         for i, r in enumerate(vocab):
+            prio = len(norm(r[0]).split())
             for w in norm(r[0]).split():
                 if len(w) >= 3:
-                    stem_rows.add((stem(w), i + 1))
-        db.executemany("INSERT OR IGNORE INTO term_stem VALUES (?,?)", sorted(stem_rows))
+                    stem_rows.add((stem(w), prio, i + 1))
+        db.executemany("INSERT OR IGNORE INTO term_stem VALUES (?,?,?)", sorted(stem_rows))
         print(f"  term_stem: {len(stem_rows)} пар (source: "
               f"{'rust-stemmers' if rust_map else 'snowballstemmer'})")
     # tmpl_match: нормализованные префикс/суффикс шаблона вокруг {X}

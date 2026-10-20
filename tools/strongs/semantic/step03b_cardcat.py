@@ -29,6 +29,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
+
 DATA = Path(r"D:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 KNOW = DATA / "modules" / "knowledge.sb"
@@ -38,12 +40,16 @@ LEX_RU = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 EDGES = DATA / "work" / "xrefs" / "edges.sqlite"
 EN = DATA / "modules" / "engbsb.sb"
 
-TOP_N_TOPIC = 60      # постингов на термин
+TOP_N_TOPIC = 60       # постингов на термин (src='text')
+TOP_N_CORE = 120       # постингов на термин ядра (name/gloss/ubs/phrase)
 XREF_DECAY = 0.35
-XREF_K = 8            # топ-соседей xref на стих
-XREF_SRC_TOP = 20     # стихов-источников xref на термин
-STRONG_N_MAX = 4000   # ключи чаще — не несут сигнала темы
-DOMAIN_KEYS_CAP = 400 # ключей на домен (по редкости)
+XREF_K = 8             # топ-соседей xref на стих
+XREF_SRC_TOP = 20      # стихов-источников xref на термин
+STRONG_N_MAX = 4000    # ключи чаще — не несут сигнала темы
+DOMAIN_KEYS_CAP = 400  # ключей на домен (по редкости)
+
+# приоритет источника при выборе vid для нормализованного слова (шаг 5.2)
+SRC_PRIO = {"name": 0, "gloss": 1, "ubs": 2, "phrase": 3, "text": 4}
 
 sys.path.insert(0, str(Path(__file__).parent))
 from step01_corpus import norm  # единая нормализация со словарём
@@ -76,11 +82,18 @@ def main() -> int:
     for i, r in enumerate(corpus):
         vno_of.setdefault((int(r[1]), int(r[2]), int(r[3])), i)
     # --- словарь: norm(term) → vid (1-based, как term_norm) ---
+    # шаг 5.2: одно norm может иметь несколько vid (name+gloss+ubs+text);
+    # постинги вешаем на vid с лучшим приоритетом источника.
     vid_of_norm = {}
+    src_of_vid = {}
     for i, r in enumerate((SEM / "vocab.tsv").open(encoding="utf-8"), 1):
         t = r.rstrip("\n").split("\t")
-        v = vid_of_norm.setdefault(norm(t[1]), i)
-        # мультивид-термины (один norm на неск. vid) — редкость, первый побеждает
+        src = t[3] if len(t) > 3 else "text"
+        src_of_vid[i] = src
+        n_ = norm(t[1])
+        cur = vid_of_norm.get(n_)
+        if cur is None or SRC_PRIO.get(src, 9) < SRC_PRIO.get(src_of_vid[cur], 9):
+            vid_of_norm[n_] = i
     vidnorm_count = len(vid_of_norm)
     print(f"vocab norms: {vidnorm_count}", flush=True)
 
@@ -234,6 +247,37 @@ def main() -> int:
         del adj[k][XREF_K:]
     print(f"  pairs accepted: {n_adj}, verses with xrefs: {len(adj)}", flush=True)
 
+    # --- шаг 5.1: ранжирование постингов до среза TOP_N ---
+    # cent(vno): центральность стиха в графе xrefs (in-degree по score).
+    deg = [0.0] * len(corpus)
+    for vno, nbrs in adj.items():
+        deg[vno] = sum(s for s, _ in nbrs)
+    def cent(vno: int) -> int:
+        return min(30, int(5 * math.log1p(deg[vno])))
+
+    # sem_bonus(vid,vno): косинус вектора термина к вектору стиха (0..25).
+    # Эмбеддинги уже L2-нормированы сборкой; считаем svec = V @ T[vid] лениво.
+    print("loading embeddings for sem_bonus …", flush=True)
+    V = np.asarray(np.load(SEM / "verse_emb.npy", mmap_mode="r"), dtype=np.float32)
+    T = np.load(SEM / "term_emb.npy", mmap_mode="r")
+    nv = np.linalg.norm(V, axis=1, keepdims=True)
+    nv[nv == 0] = 1.0
+    VN = V / nv
+    del V
+    svec_cache: dict[int, np.ndarray] = {}
+
+    def sem_bonus(vid: int, vno: int) -> int:
+        sv = svec_cache.get(vid)
+        if sv is None:
+            tv = np.array(T[vid - 1], dtype=np.float32)
+            n = float(np.linalg.norm(tv))
+            if n > 0:
+                tv /= n
+            sv = VN @ tv
+            svec_cache[vid] = sv
+        c = float(sv[vno])
+        return max(0, min(25, int(round(25 * c)))) if c > 0 else 0
+
     # --- сборка постингов по терминам ---
     print("assembling postings …", flush=True)
     topic: dict[int, dict[int, int]] = defaultdict(dict)
@@ -250,19 +294,19 @@ def main() -> int:
             continue
         for e in eids:
             for vno in vm.get(e, ()):
-                put(vid, vno, 255)
+                put(vid, vno, min(255, 200 + cent(vno) + sem_bonus(vid, vno)))
             for s in strongs_of_entity.get(e, (None, []))[1]:
                 sw = strong_weight(len(strong_verses(s)))
                 if sw:
                     for vno in strong_verses(s):
-                        put(vid, vno, int(sw * 0.8))
+                        put(vid, vno, min(240, int(sw * 0.8) + cent(vno)))
     # eid → имена → vid
     for name, vs in eid_verses.items():
         vid = vid_of_norm.get(name)
         if vid is None:
             continue
         for vno in vs:
-            put(vid, vno, 200)
+            put(vid, vno, min(245, 170 + cent(vno) + sem_bonus(vid, vno)))
     # gloss → strong-постинги (точный госс: полный вес)
     for n_, keys in keys_of_gloss.items():
         vid = vid_of_norm.get(n_)
@@ -277,7 +321,7 @@ def main() -> int:
             if not sw:
                 continue
             for vno in vs:
-                put(vid, vno, sw)
+                put(vid, vno, min(240, sw + cent(vno)))
     # контент-слово глосса → strong-постинги (0.75 — слабее точного)
     for n_, keys in keys_of_glossword.items():
         vid = vid_of_norm.get(n_)
@@ -292,7 +336,7 @@ def main() -> int:
             if not sw:
                 continue
             for vno in vs:
-                put(vid, vno, int(sw * 0.75))
+                put(vid, vno, min(240, int(sw * 0.75) + cent(vno)))
     # domain → ключи → strong-постинги
     for n_, keys in keys_of_domain.items():
         vid = vid_of_norm.get(n_)
@@ -308,7 +352,7 @@ def main() -> int:
             if not sw:
                 continue
             for vno in vs:
-                put(vid, vno, int(sw * 0.6))
+                put(vid, vno, min(240, int(sw * 0.6) + cent(vno)))
     # xref: один шаг от топ-XREF_SRC_TOP стихов — ОТДЕЛЬНЫЙ поток
     # (post_xref), чтобы абляция могла выключать xref-канал независимо
     # от картотеки. Затухание XREF_DECAY от веса стиха-источника.
@@ -328,7 +372,8 @@ def main() -> int:
         n_t = n_p = 0
         with path.open("w", encoding="utf-8", newline="\n") as f:
             for vid, posts in sorted(tab.items()):
-                top = sorted(posts.items(), key=lambda kv: -kv[1])[:TOP_N_TOPIC]
+                cap = TOP_N_CORE if src_of_vid.get(vid, "text") != "text" else TOP_N_TOPIC
+                top = sorted(posts.items(), key=lambda kv: -kv[1])[:cap]
                 if not top:
                     continue
                 n_t += 1
