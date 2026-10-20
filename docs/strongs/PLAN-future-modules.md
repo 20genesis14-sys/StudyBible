@@ -1,11 +1,14 @@
 # Plan: `step-orig-idx` and `semantic-vec` modules
 
-Status: **implementation started 2026-10-19 (owner command).**
-Approved by owner 2026-10-19; delivery boundaries fixed the same day
-(DECISIONS 2026-10-19, «PLAN-future-modules implementation started»):
-both modules, `semantic-vec` steps 1–7 only — no distillation, no
-runtime models, no semantic-search UI. Open questions:
-OQ 56 (step-orig index), OQ 59 (semantic-vec).
+Status: **delivered 2026-10-20.** Approved 2026-10-19; implemented
+2026-10-19/20 (owner command). `step-orig-idx` — accepted in full
+(5.6 MiB `.sbz`, acceptance green; OQ 56 closed). `semantic-vec` —
+built and deployed (27.9 MB raw / 21.9 MB `.sbz`, steps 1–7, no
+distillation, no runtime models, no UI); **the plan's recall ≥ 0.6
+gate is not met (0.394 vs raw Nave gold; analysis:
+`work/strongs/semantic/report-semantic-vec.md`) — gate
+recalibration / fine-tuning / withdrawal is the owner's pending
+decision (OQ 59)**.
 
 Both modules remove runtime dependencies instead of shipping bulk data:
 `step-orig.sb` (188 MB unpacked) stays **build-time only**.

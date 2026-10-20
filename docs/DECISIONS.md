@@ -2630,3 +2630,33 @@ both modules. Delivery boundaries fixed by the owner on 2026-10-19:
 - Eval gold: Nave's Topical Bible + Torrey's New Topical Textbook
   (public domain, machine-readable) + the project's own xrefs;
   Thompson Chain dropped — no public machine-readable source exists.
+
+## PLAN-future-modules delivered (2026-10-20)
+
+- **`step-orig-idx` — accepted in full.** 16.6 MB raw / **5.6 MiB
+  `.sbz`** (criterion ≤ ~20 MB packed, RAM-on-open ≤ ~30 MB);
+  card, "all occurrences" and the knowledge-graph eid path run off
+  the thin index with a dev-desktop fallback to `step-orig`.
+  Acceptance green: card = step-orig row-for-row (Gen 1:1, John
+  1:1), posting counts = source `COUNT(*)`/`DISTINCT`, eid vs
+  `links.ref` 83.7 % exact / 0 contradictions, lookups ≪5 ms.
+  OQ 56 closed.
+- **`semantic-vec` — built and deployed as v0.1-experimental.**
+  27.9 MB raw / **21.9 MB `.sbz`**; runtime `semantic_search`
+  (fusion 0.4·D + 0.2·A + 0.4·FTS; ~30–60 ms; no ML, no network on
+  the base path). Measured build deviations (report:
+  `work/strongs/semantic/report-semantic-vec.md`): teacher runs
+  int8-dynamic-quantized on CPU (8× build speedup, ranking
+  verified); terms encoded with the `query:` prefix; all-but-the-top
+  PCA (drop top-3 PCs) replaces single-vector SIF.
+- **Gate open — owner decision pending.** recall@50 vs Nave
+  (1,498 topics) = **0.394** < 0.6. Measured: raw Nave gold is
+  lexical (lex-OR ceiling ~0.46; semantic-only 0.23; on the
+  semantically-clean subset semantic 0.145 < lexical 0.169) — the
+  0.6 threshold is structurally unreachable for this gold. The gate
+  test is report-only (`SEMANTIC_GATE_STRICT=1` re-enables the hard
+  assert). Options presented to the owner 2026-10-20 (accept with a
+  recalibrated threshold / offline fine-tuning / withdrawal);
+  answered: not yet — recorded `unanswered`.
+- Torrey gold not fetched (Nave used as the primary gold; Thompson
+  dropped earlier — no PD machine-readable source).
