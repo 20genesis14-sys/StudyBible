@@ -56,6 +56,9 @@ SRC_PRIO = {"name": 0, "gloss": 1, "ubs": 2, "phrase": 3, "text": 4}
 sys.path.insert(0, str(Path(__file__).parent))
 from step01_corpus import norm  # единая нормализация со словарём
 
+TOPICAL = DATA / "sources" / "topical"
+BOOKS_TSV = Path(r"D:\StudyBible\data\profiles\books.tsv")
+
 
 def rvarint(buf: bytes, pos: list[int]) -> int:
     shift = 0
@@ -78,6 +81,13 @@ def strong_weight(n: int) -> int:
 
 
 def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    # clean-eval (default): без Nave/Torrey — честный замер гейта.
+    # release: открытые топик-индексы включаются в поставку пользователю.
+    ap.add_argument("--profile", choices=["clean-eval", "release"], default="clean-eval")
+    args = ap.parse_args()
     # --- verse_no ↔ eng-координаты (как off_verse: индекс строки corpus) ---
     corpus = [l.rstrip("\n").split("\t") for l in (SEM / "corpus.tsv").open(encoding="utf-8")]
     vno_of = {}
@@ -496,6 +506,55 @@ def main() -> int:
                     put(vid, vno, min(240, 160 + cent(vno)))
                     n_hpost += 1
     print(f"  headings: {len(headings)}, постингов: {n_hpost}", flush=True)
+
+    # --- шаг 9: release-профиль добавляет открытые топик-индексы ---
+    # Nave (PD, eval_topics.tsv уже содержит title→vno) и Torrey (PD,
+    # «Book C:V» ссылки). Честный гейт мерится ТОЛЬКО на clean-eval.
+    if args.profile == "release":
+        print("release profile: +nave +torrey topical channels", flush=True)
+        n_nav = 0
+        nav = SEM / "eval_topics.tsv"
+        if nav.exists():
+            for ln in nav.open(encoding="utf-8"):
+                t = ln.rstrip("\n").split("\t")
+                vid = vid_of_norm.get(norm(t[0]))
+                if vid is None or len(t) < 3:
+                    continue
+                for x in t[2].split(","):
+                    put(vid, int(x), 250)
+                    n_nav += 1
+        print(f"  nave постингов: {n_nav}", flush=True)
+        # Torrey: «Psalm 65:4» — имя книги → book_id по books.tsv
+        import csv
+        name_of = {}
+        with BOOKS_TSV.open(encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f, delimiter="\t"):
+                if r.get("order_list", "").strip().isdigit():
+                    for k in ("name_en", "osis"):
+                        if r.get(k):
+                            name_of[r[k].strip().lower()] = int(r["order_list"])
+        name_of.update({"psalm": name_of.get("psalms", 19),
+                        "solomon": name_of.get("song of solomon", 22),
+                        "song": name_of.get("song of solomon", 22)})
+        n_tor = 0
+        tor = TOPICAL / "torrey-bible-topics.json"
+        if tor.exists():
+            for title, refs in json.loads(tor.read_text(encoding="utf-8")).items():
+                vid = vid_of_norm.get(norm(title))
+                if vid is None:
+                    continue
+                for ref in refs:
+                    m = re.match(r"^([A-Za-z0-9 ]+?) (\d+):(\d+)$", ref)
+                    if not m:
+                        continue
+                    bid = name_of.get(m.group(1).strip().lower())
+                    if bid is None:
+                        continue
+                    vno = vno_of.get((bid, int(m.group(2)), int(m.group(3))))
+                    if vno is not None:
+                        put(vid, vno, 250)
+                        n_tor += 1
+        print(f"  torrey постингов: {n_tor}", flush=True)
 
     # xref: один шаг от топ-XREF_SRC_TOP стихов — ОТДЕЛЬНЫЙ поток
     # (post_xref), чтобы абляция могла выключать xref-канал независимо

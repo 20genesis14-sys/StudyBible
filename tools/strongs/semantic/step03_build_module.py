@@ -38,7 +38,8 @@ _RE_WS = re.compile(r"\s+")
 SEM = Path(r"D:\StudyBible-data\work\strongs\semantic")
 OUT = SEM / "semantic-vec.sb"
 
-TOP_N = 20          # A: стихов на термин
+TOP_N = 20          # A: стихов на термин (src='text')
+TOP_N_CORE = 35     # A: стихов на термин ядра (name/gloss/ubs/phrase)
 W_MIN = 0.30        # A: порог веса (косинус)
 NB_MIN = 0.60       # C: порог веса соседа
 SIF_A = 3e-4        # SIF: a в a/(a+p)
@@ -92,18 +93,55 @@ def main() -> int:
     X = V - mean
     cov = (X.T @ X) / max(len(X) - 1, 1)
     evals, evecs = np.linalg.eigh(cov)
-    W = evecs[:, -(dim + dropd) : -dropd if dropd else None].astype(np.float32)
-    pv = (V - mean) @ W
-    pt = (T - mean) @ W
-    pp = (P - mean) @ W
+    Wv = evecs[:, -(dim + dropd) : -dropd if dropd else None].astype(np.float32)
+    pv = (V - mean) @ Wv
+    pv /= np.clip(np.linalg.norm(pv, axis=1, keepdims=True), 1e-9, None)
+
+    # --- шаг 7: парная проекция терминов W_t (Ridge на парах
+    # «термин↔релевантный стих» из post_topic весом ≥200 — только
+    # внутренние данные проекта: knowledge/senses/headings, НЕ золото
+    # Nave/Torrey). passage:- и query:-векторы e5 живут в разных
+    # конусах; общий (V,mean,Wv) центр искажал геометрию запроса.
+    # Решаем в исходных 1024-dim: минимизируем ‖Tc@W - PV‖²+λ‖W‖². ---
+    mean_t = T.mean(axis=0)
+    Tc = T - mean_t
+    pairs_v, pairs_t = [], []
+    pt_path = SEM / "post_topic.tsv"
+    if pt_path.exists():
+        for ln in pt_path.open(encoding="utf-8"):
+            vid_s, posts_s = ln.rstrip("\n").split("\t")
+            vid = int(vid_s)
+            for p in posts_s.split(","):
+                vno_s, w_s = p.split(":")
+                if int(w_s) >= 200:
+                    pairs_t.append(vid - 1)
+                    pairs_v.append(int(vno_s))
+        print(f"  paired-projection: {len(pairs_t)} пар (post_topic w>=200)")
+    if pairs_t:
+        # Накопление нормальных уравнений чанками (A^T A, A^T B):
+        # A=Tc[pairs_t] — до ~350k×1024, держать целиком не нужно.
+        AtA = np.zeros((Tc.shape[1], Tc.shape[1]), dtype=np.float64)
+        AtB = np.zeros((Tc.shape[1], dim), dtype=np.float64)
+        CH = 50_000
+        for i in range(0, len(pairs_t), CH):
+            A = np.asarray(Tc[pairs_t[i:i + CH]], dtype=np.float64)
+            B = pv[pairs_v[i:i + CH]].astype(np.float64)
+            AtA += A.T @ A
+            AtB += A.T @ B
+        lam = 50.0
+        Wt = np.linalg.solve(
+            AtA + lam * np.eye(Tc.shape[1]), AtB
+        ).astype(np.float32)
+        pt_raw = 0.7 * (Tc @ Wt) + 0.3 * (Tc @ Wv)
+    else:
+        Wt = Wv
+        pt_raw = Tc @ Wv
+    pt = pt_raw / np.clip(np.linalg.norm(pt_raw, axis=1, keepdims=True), 1e-9, None)
+    pp_raw = 0.7 * ((P - mean_t) @ Wt) + 0.3 * ((P - mean_t) @ Wv)
+    pp = pp_raw / np.clip(np.linalg.norm(pp_raw, axis=1, keepdims=True), 1e-9, None)
 
     # SIF-вычитание первой компоненты не требуется: доминирующие
     # направления уже отброшены на шаге PCA (DROPD).
-
-    # нормировка перед квантованием (косинус не меняется)
-    pv /= np.clip(np.linalg.norm(pv, axis=1, keepdims=True), 1e-9, None)
-    pt /= np.clip(np.linalg.norm(pt, axis=1, keepdims=True), 1e-9, None)
-    pp /= np.clip(np.linalg.norm(pp, axis=1, keepdims=True), 1e-9, None)
 
     # --- модуль ---
     if OUT.exists():
@@ -197,14 +235,17 @@ def main() -> int:
     CH = 1024
     for s in range(0, len(TT), CH):
         sims = TT[s : s + CH] @ VV.T
-        top = np.argpartition(-sims, TOP_N, axis=1)[:, :TOP_N]
+        top = np.argpartition(-sims, TOP_N_CORE, axis=1)[:, :TOP_N_CORE]
         for i in range(sims.shape[0]):
             ti = s + i
             vs = top[i]
             ws = sims[i, vs]
             order = np.argsort(-ws)
+            # ядру (name/gloss/ubs/phrase) — TOP_N_CORE постингов,
+            # text-словам — TOP_N (шаг 8: размер под контролем <60 МБ)
+            cap = TOP_N if vocab[ti][2] == "text" else TOP_N_CORE
             best = {}
-            for j in order:
+            for j in order[:cap]:
                 w = float(ws[j])
                 if w < W_MIN:
                     break
