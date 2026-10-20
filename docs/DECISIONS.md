@@ -2663,24 +2663,27 @@ both modules. Delivery boundaries fixed by the owner on 2026-10-19:
 - Torrey gold not fetched (Nave used as the primary gold; Thompson
   dropped earlier — no PD machine-readable source).
 
-## semantic-vec — licence scope: factual data only, no BY-SA text (2026-10-20)
+## semantic-vec — licence scope: build-time reading OK, no licensed text ships (2026-10-20)
 
-Owner decision: `semantic-vec` consumes only **factual fields** from
-`knowledge.sb` — entity names/aliases, `entities.strongs`, and
-`verse_mentions` rows (sources: ACAI 66 681 + STEPBible 45 929; a
-mention is a fact regardless of its compiler). ACAI-authored text —
-`short_description`, `entity_articles`, ru_tw articles — is **not
-copied** into the module, including build-time term-enrichment
-strings. Rationale (owner): Bible names and facts are not
-copyrightable; the module orients on the data rather than deriving
-from ACAI prose. `semantic-vec` therefore keeps
+Owner decision: `semantic-vec` may **read** licensed source data at
+build time — entity names/aliases, `entities.strongs`,
+`verse_mentions` (facts; sources ACAI 66 681 + STEPBible 45 929) and
+ACAI-authored `short_description` as term-enrichment input. What
+ships is only vectors, factual fields and postings — **no licensed
+text is copied into the artifact** (vectors are non-invertible
+256-dim int8 encodings; a description cannot be recovered from
+them). Rationale (owner): the module orients on the data at build
+time, it does not redistribute or derive text from it; Bible names
+and facts are not copyrightable. `semantic-vec` therefore keeps
 `license: CC BY 4.0 / MIT (encoder)` with no CC BY-SA terms; the
 TBESG / `step-orig-idx` (CC BY 4.0) and `xrefs-consensus` (CC-BY)
 attributions stay.
 
-Consequences: term enrichment (repair plan Step 2) uses the
-project's own lexicon — entity type + glosses of the entity's
-linked dStrong keys — instead of `short_description`. The long-term
+Consequences: term enrichment (repair plan Step 2) keeps
+`name — short_description` for EN entities — the description is an
+encoder input only. The genuine BY-SA question lives on the
+**display** side (knowledge profile cards render description text
+to users — that IS redistribution); The long-term
 source for entity descriptions (EN+RU) stays open — OQ 60: the
 owner dislikes BY-SA dependencies; public-domain candidates:
 Easton's / Hitchcock's / Smith's dictionaries, ISBE, or

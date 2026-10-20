@@ -137,12 +137,12 @@ beyond one extra postings table.
 
 - **Problem:** terms are encoded as bare words ("Aaron"), a poor query.
 - **Do:** build enriched term text:
-  - entity terms → `name — entity type + glosses of the entity's dStrong
-    keys` (project lexicon, TBESG CC BY 4.0). **Not** `short_description`:
-    ACAI descriptions are CC BY-SA 4.0 and per owner decision 2026-10-20
-    no BY-SA text is copied into this module, including build-time
-    enrichment strings (DECISIONS); the module consumes only factual
-    fields — names, `entities.strongs`, `verse_mentions`;
+  - entity terms → `name — short_description` (EN; 5 626 entities have
+    one). The description text is a build-time **input only** — what
+    ships is a non-invertible 256-dim int8 vector; no description text
+    enters the artifact (owner decision 2026-10-20: licensed data may
+    be read/oriented on at build time; it is not copied into the
+    module);
   - RU terms → `name — gloss (domain)` (RU descriptions do not exist yet —
     OQ 45/OQ 60 — so RU enrichment is limited honestly);
   - gloss/domain terms → `gloss (domain)`; phrases unchanged.
@@ -192,11 +192,12 @@ beyond one extra postings table.
   at runtime; deterministic reruns (±1 pp).
 - Zero-result topics ≈ 0; no term resolves to a foreign vector (0.1 check);
   gold coordinates exact (0.2 check).
-- Licence: `license: CC BY 4.0 / MIT (encoder)` — factual fields only from
-  `knowledge.sb` (names, `entities.strongs`, `verse_mentions`; sources
-  ACAI 66 681 + STEPBible 45 929 — facts either way), `step-orig-idx`
-  (CC BY 4.0), `xrefs-consensus` (CC-BY); no ACAI-authored prose
-  (`short_description`, articles) is copied anywhere (owner decision
+- Licence: `license: CC BY 4.0 / MIT (encoder)` — the artifact contains
+  only vectors, factual fields (names, `entities.strongs`,
+  `verse_mentions` — facts; sources ACAI 66 681 + STEPBible 45 929) and
+  postings from `step-orig-idx` (CC BY 4.0) / `xrefs-consensus` (CC-BY).
+  Licensed source text (`short_description` etc.) may be READ at build
+  time as enrichment input — nothing of it ships (owner decision
   2026-10-20).
 - Reports committed with ablations; thresholds frozen before tuning.
 
