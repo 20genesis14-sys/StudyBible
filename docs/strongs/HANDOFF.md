@@ -686,3 +686,43 @@ upcoming data).
   `scripts/build-interlinear.py`.
 - Data fetch: `scripts/fetch-data.ps1` (`-Only`, `dest`, `files`),
   `data/sources.json`.
+
+## 10. Thin index and semantic search pipelines (ADR 0032, 2026-10-19/20)
+
+### step-orig-idx (accepted 2026-10-19)
+
+```
+py tools\strongs\orig\build_orig_idx.py                       # step-orig.sb → step-orig-idx.sb (16.6 MB raw)
+cargo run -q -p studybible-cli --bin studybible -- module check  <idx.sb>
+cargo run -q -p studybible-cli --bin studybible -- module rehash <idx.sb>
+cargo run -q -p studybible-cli --bin studybible -- module pack   <idx.sb>    # → 5.6 MiB .sbz
+# deploy: data\modules\ + release-1.0\web\modules\ (+ work\strongs\orig\ stays)
+```
+Self-checks run inside the builder (posting counts vs source, attrs
+cross-check, zero-tolerance mismatches). Reader API:
+`api/orig_idx.rs` (`orig_token` / `orig_occurrences` / 
+`entity_mentions`); the card uses the index and falls back to
+`step-orig` when the index is absent.
+
+### semantic-vec (built 2026-10-20; recall gate — owner decision pending)
+
+```
+py -3.11 -m venv D:\StudyBible-data\work\strongs\semantic\venv
+venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+venv\Scripts\python -m pip install -r tools\strongs\semantic\requirements.txt
+py tools\strongs\semantic\step01_corpus.py                                   # corpus.tsv + vocab.tsv + tmpl.tsv
+venv\Scripts\python -u tools\strongs\semantic\step02_fast.py                 # int8 e5-large encode (~50 min CPU)
+venv\Scripts\python -u tools\strongs\semantic\step02_fast.py --skip-verses   # terms/templates only (query: prefix)
+venv\Scripts\python -u tools\strongs\semantic\step03_build_module.py --dim 256 --drop-d 3
+py    tools\strongs\semantic\step04_gold.py                                  # Nave → eval_topics.tsv
+cargo run -q -p studybible-cli --bin studybible -- module check|rehash|pack <semantic-vec.sb>
+STUDYBIBLE_DATA=D:\StudyBible-data cargo test -p studybible_flutter_bridge --lib api::semantic -- --nocapture
+# SEMANTIC_GATE_STRICT=1 makes the recall test assert (default: report-only)
+```
+- Eval: recall@50 vs Nave = **0.394** (raw Nave gold is lexical; lex-OR
+  ceiling ~0.46 — the plan's 0.6 is structurally unreachable on this
+  gold; full analysis in `work/strongs/semantic/report-semantic-vec.md`).
+- Runtime: `api/semantic.rs` (`semantic_search`, fusion
+  0.4·D + 0.2·A + 0.4·FTS via `<module>.idx`); bridge
+  `bridgeSemanticSearch`; no UI (separate future decision), no
+  on-device ML, no network.
