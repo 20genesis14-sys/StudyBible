@@ -437,3 +437,19 @@ ru_rob). Возможный эксперимент на потом: перепр
   2 предсуществующих падения `studybible-convert` stage0_fixtures
   (russyn Исаия 3, пересборка 19.10 до этой работы) — отмечено
   владельцу. Отчёт: `work/strongs/orig/report-orig-idx.md`.
+- 2026-10-19 — **semantic-vec фаза 5 в работе (корпус, словарь, энкодер)**:
+  конвейер в `tools/strongs/semantic/`: `step01_corpus.py` — корпус
+  31 188 стихов (EN BSB + RU Синодальный, пары через карту
+  rsc↔eng слоя `russyn-strongs`; 31 072 пары), словарь **40 585
+  терминов** (глоссы dStrong EN+RU, домены UBS EN+RU, имена
+  knowledge.sb eng/ru, авторские фразы + 82 шаблона вопросов),
+  SIF-частоты по корпусу; `step02_encode.py` —
+  intfloat/multilingual-e5-large (MIT, проверена), CPU-only,
+  префиксы query:/passage:, mean pooling + L2 (идёт, ~2 ч на этой
+  машине); `step03_build_module.py` — PCA→256, int8 + per-vector
+  scale, A-постинги (топ-20, w ≥ 0,30), C-расширение (топ-50,
+  w ≥ 0,60), таблица SIF, рантайм-таблицы term_norm/tmpl_match,
+  модуль `kind='layer' features='x-semantic'`; `step04_gold.py` —
+  золото Nave (public domain, 1897) → eval_topics.tsv. Рантайм
+  `api/semantic.rs` + мост `bridgeSemanticSearch` закоммичены;
+  гейт-тест recall@50 готов (SKIP до сборки модуля).

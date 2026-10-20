@@ -421,3 +421,19 @@ can be attached to base-layer words deterministically.
   stage0_fixtures failures (russyn ISA 3, rebuilt 19.10 before this
   work) — flagged to the owner. Report:
   `work/strongs/orig/report-orig-idx.md`.
+- 2026-10-19 — **semantic-vec phase 5 in progress (corpus, vocab, encoder)**:
+  pipeline committed (`tools/strongs/semantic/`): `step01_corpus.py` —
+  corpus 31,188 verses (EN BSB + RU Synodal paired via the
+  `russyn-strongs` layer map rsc↔eng; 31,072 pairs), vocabulary
+  **40,585 terms** (dStrong glosses EN+RU, UBS domains EN+RU,
+  knowledge.sb names eng/ru, authored phrases + 82 question
+  templates), SIF frequencies from the corpus; `step02_encode.py` —
+  intfloat/multilingual-e5-large (MIT, verified), CPU-only, prefixes
+  query:/passage:, mean pooling + L2 (running, ~2 h on this machine);
+  `step03_build_module.py` — PCA→256, int8 + per-vector scale,
+  A postings (top-20, w ≥ 0.30), C expansion (top-50, w ≥ 0.60),
+  SIF table, term_norm/tmpl_match runtime tables, module
+  `kind='layer' features='x-semantic'`; `step04_gold.py` — Nave gold
+  (public domain, 1897) → eval_topics.tsv. Runtime
+  `api/semantic.rs` + bridge `bridgeSemanticSearch` committed;
+  recall@50 gate test ready (skips until the module is built).
