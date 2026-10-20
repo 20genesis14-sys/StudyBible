@@ -309,31 +309,39 @@ def main() -> int:
                 continue
             for vno in vs:
                 put(vid, vno, int(sw * 0.6))
-    # xref: один шаг от топ-XREF_SRC_TOP стихов
+    # xref: один шаг от топ-XREF_SRC_TOP стихов — ОТДЕЛЬНЫЙ поток
+    # (post_xref), чтобы абляция могла выключать xref-канал независимо
+    # от картотеки. Затухание XREF_DECAY от веса стиха-источника.
+    topic_x = defaultdict(dict)
     for vid, posts in topic.items():
         base = sorted(posts.items(), key=lambda kv: -kv[1])[:XREF_SRC_TOP]
         extra = defaultdict(int)
         for vno, w in base:
             for score, vno2 in adj.get(vno, ()):
                 ew = int(w * XREF_DECAY)
-                if ew > extra.get(vno2, 0) and vno2 not in posts:
+                if ew > extra.get(vno2, 0):
                     extra[vno2] = ew
-        for vno2, ew in extra.items():
-            posts[vno2] = ew
+        topic_x[vid] = extra
 
     # --- запись ---
+    def dump(path: Path, tab) -> tuple[int, int]:
+        n_t = n_p = 0
+        with path.open("w", encoding="utf-8", newline="\n") as f:
+            for vid, posts in sorted(tab.items()):
+                top = sorted(posts.items(), key=lambda kv: -kv[1])[:TOP_N_TOPIC]
+                if not top:
+                    continue
+                n_t += 1
+                n_p += len(top)
+                f.write(f"{vid}\t" + ",".join(f"{v}:{w}" for v, w in sorted(top)) + "\n")
+        return n_t, n_p
+
     out = SEM / "post_topic.tsv"
-    n_pairs = 0
-    n_terms = 0
-    with out.open("w", encoding="utf-8", newline="\n") as f:
-        for vid, posts in sorted(topic.items()):
-            top = sorted(posts.items(), key=lambda kv: -kv[1])[:TOP_N_TOPIC]
-            if not top:
-                continue
-            n_terms += 1
-            n_pairs += len(top)
-            f.write(f"{vid}\t" + ",".join(f"{v}:{w}" for v, w in sorted(top)) + "\n")
-    print(f"post_topic: {n_terms} терминов, {n_pairs} пар → {out}", flush=True)
+    nt, np_ = dump(out, topic)
+    print(f"post_topic: {nt} терминов, {np_} пар → {out}", flush=True)
+    outx = SEM / "post_xref.tsv"
+    ntx, npx = dump(outx, topic_x)
+    print(f"post_xref: {ntx} терминов, {npx} пар → {outx}", flush=True)
     return 0
 
 

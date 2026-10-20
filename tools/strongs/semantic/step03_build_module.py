@@ -115,6 +115,7 @@ def main() -> int:
         CREATE TABLE vec_tmpl(vid INTEGER PRIMARY KEY, pattern TEXT, lang TEXT, blob BLOB);
         CREATE TABLE post_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE post_topic(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
+        CREATE TABLE post_xref(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE expand_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE sif_w(term_vid INTEGER PRIMARY KEY, w INTEGER);
         CREATE TABLE term_norm(norm TEXT, vid INTEGER,
@@ -209,11 +210,12 @@ def main() -> int:
     n_pairs = sum(p[1] for p in posts)
     print(f"  postings: {len(posts)} терминов, {n_pairs} пар")
 
-    # --- картотека: post_topic из step03b_cardcat.py (тот же блоб) ---
-    pt_path = SEM / "post_topic.tsv"
-    if pt_path.exists():
+    # --- картотека: post_topic/post_xref из step03b_cardcat.py ---
+    def load_postings(path: Path, table: str) -> None:
+        if not path.exists():
+            return
         tposts = []
-        for line in pt_path.open(encoding="utf-8"):
+        for line in path.open(encoding="utf-8"):
             vid, rest = line.rstrip("\n").split("\t")
             pairs = sorted(
                 (int(x.split(":")[0]), int(x.split(":")[1])) for x in rest.split(",")
@@ -225,8 +227,11 @@ def main() -> int:
                 buf.append(min(w, 255))
                 prev = vno
             tposts.append((int(vid), len(pairs), bytes(buf)))
-        db.executemany("INSERT OR REPLACE INTO post_topic VALUES (?,?,?)", tposts)
-        print(f"  topic postings: {len(tposts)} терминов, {sum(p[1] for p in tposts)} пар")
+        db.executemany(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?)", tposts)
+        print(f"  {table}: {len(tposts)} терминов, {sum(p[1] for p in tposts)} пар")
+
+    load_postings(SEM / "post_topic.tsv", "post_topic")
+    load_postings(SEM / "post_xref.tsv", "post_xref")
 
     # --- C: term → топ-12 соседей (блоб: Δvid varint + int8 вес) ---
     print("building C expansion ...")

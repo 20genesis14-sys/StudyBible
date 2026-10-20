@@ -93,6 +93,14 @@ fn add_term(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64) -> Result<()> {
     add_term_f(seen, m, vid, 1.0)
 }
 
+/// Раскодированный блоб постингов добавить в карту весов
+/// (Δvarint verse_no + u8 вес; вклад = w8·sif/255).
+fn add_postings(score: &mut HashMap<i64, f32>, blob: &[u8], sif: f32) {
+    for (vno, w8) in decode_pairs(blob) {
+        *score.entry(vno).or_insert(0.0) += f32::from(w8 as u8) * sif / 255.0;
+    }
+}
+
 /// Термин с понижающим множителем веса (stem-совпадения — 0.6).
 fn add_term_f(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64, factor: f32) -> Result<()> {
     if seen.contains_key(&vid) || seen.len() >= MAX_TERMS {
@@ -278,22 +286,28 @@ fn fused_candidates(
     {
         let blob: Option<Vec<u8>> = st_post.query_row([vid], |r| r.get(0)).ok();
         if let Some(b) = blob {
-            for (vno, w8) in decode_pairs(&b) {
-                *a_score.entry(vno).or_insert(0.0) += f32::from(w8 as u8) * sif / 255.0;
-            }
+            add_postings(&mut a_score, &b, sif);
         }
     }
     let a_max = a_score.values().copied().fold(0.0f32, f32::max);
-    // картотека: post_topic (сущности/домены/глоссы/xrefs) — только
-    // свои термины, соседи C дают шум (каталог — фактология, не семантика)
+    // картотека: post_topic (сущности/домены/глоссы) + post_xref
+    // (1-hop перекрёстные ссылки — отдельный канал для абляции, таблица
+    // может отсутствовать в старых модулях → молча пропускаем).
+    // Только свои термины, соседи C дают шум (каталог — фактология).
     let mut topic_score: HashMap<i64, f32> = HashMap::new();
     let mut st_topic = conn.prepare("SELECT blob FROM post_topic WHERE term_vid=?1")?;
+    let mut st_xref = conn
+        .prepare("SELECT blob FROM post_xref WHERE term_vid=?1")
+        .ok();
     for (vid, sif) in &matches.terms {
         let blob: Option<Vec<u8>> = st_topic.query_row([vid], |r| r.get(0)).ok();
         if let Some(b) = blob {
-            for (vno, w8) in decode_pairs(&b) {
-                *topic_score.entry(vno).or_insert(0.0) +=
-                    f32::from(w8 as u8) * sif / 255.0;
+            add_postings(&mut topic_score, &b, *sif);
+        }
+        if let Some(st) = st_xref.as_mut() {
+            let xb: Option<Vec<u8>> = st.query_row([vid], |r| r.get(0)).ok();
+            if let Some(b) = xb {
+                add_postings(&mut topic_score, &b, *sif);
             }
         }
     }
