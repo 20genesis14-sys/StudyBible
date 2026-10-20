@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::Result;
+use rust_stemmers::{Algorithm, Stemmer};
 use studybible_core::normalize::for_search;
 use studybible_core::{BookCatalog, BookCode};
 use studybible_store::{Module, SearchIndex};
@@ -89,6 +90,11 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
 
 /// Занести термин с его SIF-весом (1..256; нет в sif_w — вес по умолчанию).
 fn add_term(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64) -> Result<()> {
+    add_term_f(seen, m, vid, 1.0)
+}
+
+/// Термин с понижающим множителем веса (stem-совпадения — 0.6).
+fn add_term_f(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64, factor: f32) -> Result<()> {
     if seen.contains_key(&vid) || seen.len() >= MAX_TERMS {
         return Ok(());
     }
@@ -96,7 +102,7 @@ fn add_term(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64) -> Result<()> {
         .conn()
         .query_row("SELECT w FROM sif_w WHERE term_vid=?1", [vid], |r| r.get(0))
         .ok();
-    seen.insert(vid, w.unwrap_or(200) as f32 + 1.0);
+    seen.insert(vid, (w.unwrap_or(200) as f32 + 1.0) * factor);
     Ok(())
 }
 
@@ -115,13 +121,17 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let mut seen: HashMap<i64, f32> = HashMap::new();
     let mut st_phrase = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_exact = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
+    let mut st_stem = conn.prepare("SELECT vid FROM term_stem WHERE stem=?1 LIMIT 8")?;
     let mut st_pref = conn.prepare("SELECT vid FROM term_norm WHERE norm LIKE ?1 LIMIT 2")?;
+    let st_en = Stemmer::create(Algorithm::English);
+    let st_ru = Stemmer::create(Algorithm::Russian);
     // целая фраза (многословные термины/фразы)
     let rows = st_phrase.query_map([nq], |r| r.get::<_, i64>(0))?;
     for v in rows {
         add_term(&mut seen, m, v?)?;
     }
-    // слова
+    // слова: двухуровневый матчинг — точное → стем (вес ×0.6, кэп 8) →
+    // префикс. Стем не вытесняет точное совпадение (ранний continue).
     for tok in nq.split_whitespace() {
         if tok.chars().count() < 3 || seen.len() >= MAX_TERMS {
             continue;
@@ -131,6 +141,16 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         for v in rows {
             hit = true;
             add_term(&mut seen, m, v?)?;
+        }
+        if hit {
+            continue;
+        }
+        let cyr = tok.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
+        let stem = (if cyr { &st_ru } else { &st_en }).stem(tok);
+        let rows = st_stem.query_map([stem.as_ref()], |r| r.get::<_, i64>(0))?;
+        for v in rows {
+            hit = true;
+            add_term_f(&mut seen, m, v?, 0.6)?;
         }
         if hit {
             continue;
@@ -229,7 +249,7 @@ fn fused_candidates(
     matches: &Matches,
     query: &str,
     vno_of_eng: &HashMap<(i64, i64, i64), i64>,
-) -> Result<Vec<(i64, f32, f32)>> {
+) -> Result<Vec<(i64, f32, f32, f32)>> {
     let conn = idx.conn();
     let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
     // A: сырое срабатывание постингов (термины + соседи C)
@@ -264,6 +284,20 @@ fn fused_candidates(
         }
     }
     let a_max = a_score.values().copied().fold(0.0f32, f32::max);
+    // картотека: post_topic (сущности/домены/глоссы/xrefs) — только
+    // свои термины, соседи C дают шум (каталог — фактология, не семантика)
+    let mut topic_score: HashMap<i64, f32> = HashMap::new();
+    let mut st_topic = conn.prepare("SELECT blob FROM post_topic WHERE term_vid=?1")?;
+    for (vid, sif) in &matches.terms {
+        let blob: Option<Vec<u8>> = st_topic.query_row([vid], |r| r.get(0)).ok();
+        if let Some(b) = blob {
+            for (vno, w8) in decode_pairs(&b) {
+                *topic_score.entry(vno).or_insert(0.0) +=
+                    f32::from(w8 as u8) * sif / 255.0;
+            }
+        }
+    }
+    let t_max = topic_score.values().copied().fold(0.0f32, f32::max);
     // FTS: лексический канал с OR-семантикой — полный запрос первым
     // (фразовая точность), затем каждый токен отдельно; слияние RRF.
     // AND по всем словам опустошает выдачу на многословных темах.
@@ -271,16 +305,15 @@ fn fused_candidates(
     if let Some(t) = tm {
         // Внешний .idx-кэш (конвенция module_search: '<модуль>.idx') —
         // у переводов нет встроенного fts; без_cache даёт
-        // «no such table: fts» и канал молча пустеет.
+        // «no such table: fts» и канал молча пустеет. Неоткрывшийся кэш —
+        // пустой FTS-канал, а НЕ пустой ответ (раньше return убивал и A).
         let cache = t.path().with_extension("idx");
-        let Ok(sidx) = SearchIndex::open(&cache, t) else {
-            return Ok(Vec::new());
-        };
-        let target = t.meta().versification.clone();
-        if let (Some(from), Some(eng)) = (
-            studybible_core::Versification::builtin(&target),
-            studybible_core::Versification::builtin("eng"),
-        ) {
+        if let Ok(sidx) = SearchIndex::open(&cache, t) {
+            let target = t.meta().versification.clone();
+            if let (Some(from), Some(eng)) = (
+                studybible_core::Versification::builtin(&target),
+                studybible_core::Versification::builtin("eng"),
+            ) {
             let cat = BookCatalog::builtin();
             let nq_loc = norm(query);
             let mut words: Vec<String> = nq_loc.split_whitespace().map(str::to_string).collect();
@@ -288,6 +321,11 @@ fn fused_candidates(
             let mut queries: Vec<(String, f32)> = vec![(query.to_string(), 1.0)];
             for w in &words {
                 queries.push((w.clone(), 0.8));
+                // префиксный вариант слова — дешёвая морфология для OOV
+                // («aliens» → «alien*»); FTS5 умеет «w*» без надбавки веса.
+                if w.chars().count() >= 4 {
+                    queries.push((format!("{w}*"), 0.5));
+                }
             }
             for (fq, wq) in &queries {
                 let Ok(hits) = sidx.search(fq, 150) else {
@@ -324,18 +362,28 @@ fn fused_candidates(
                     }
                 }
             }
+            }
         }
     }
-    // слияние: 0.4·D + 0.2·A_норм + 0.4·FTS(=RRF·60 → [0..1])
-    let mut pool: HashMap<i64, (f32, f32)> = HashMap::new();
+    // слияние: D + A_норм + FTS(=RRF·60) + картотека → в ranked:
+    // (vno, a, f, t); финальный вес — в search_ranked (калибруется).
+    let mut pool: HashMap<i64, (f32, f32, f32)> = HashMap::new();
     for (vno, a) in a_score {
-        pool.entry(vno).or_insert((0.0, 0.0)).0 = a / a_max.max(1e-9);
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0)).0 = a / a_max.max(1e-9);
     }
     for (vno, rr) in fts_rr {
-        pool.entry(vno).or_insert((0.0, 0.0)).1 = (rr * 60.0).min(1.0);
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0)).1 = (rr * 60.0).min(1.0);
     }
-    let mut ranked: Vec<(i64, f32, f32)> = pool.into_iter().map(|(v, (a, f))| (v, a, f)).collect();
-    ranked.sort_by(|x, y| (y.1 * 0.3 + y.2 * 0.2).total_cmp(&(x.1 * 0.3 + x.2 * 0.2)));
+    for (vno, t) in topic_score {
+        pool.entry(vno).or_insert((0.0, 0.0, 0.0)).2 = t / t_max.max(1e-9);
+    }
+    let mut ranked: Vec<(i64, f32, f32, f32)> = pool
+        .into_iter()
+        .map(|(v, (a, f, t))| (v, a, f, t))
+        .collect();
+    ranked.sort_by(|x, y| {
+        (y.1 * 0.25 + y.2 * 0.25 + y.3 * 0.2).total_cmp(&(x.1 * 0.25 + x.2 * 0.25 + x.3 * 0.2))
+    });
     ranked.truncate(MAX_CANDIDATES);
     Ok(ranked)
 }
@@ -417,9 +465,9 @@ pub(crate) fn search_ranked(
         .and_then(|s| s.parse().ok())
         .unwrap_or(256);
     let matches = match_terms(idx, &nq)?;
-    let Some(qv) = query_vector(idx, dim, &matches) else {
-        return Ok(vec![]);
-    };
+    // OOV-запрос (ни одного термина) — НЕ выход: лексический канал
+    // и картотека всё равно дают кандидатов; D-реранк просто выключается.
+    let qv = query_vector(idx, dim, &matches);
     // off_verse → карта eng-координат в verse_no (31 тыс. коротких строк)
     let mut vno_of_eng: HashMap<(i64, i64, i64), i64> = HashMap::with_capacity(32_000);
     let mut st_off = idx
@@ -443,7 +491,7 @@ pub(crate) fn search_ranked(
     let mut st =
         conn.prepare("SELECT book_id, chapter, verse, blob FROM vec_verse WHERE vid=?1")?;
     let mut scored: Vec<(f32, i64, i64, i64, i64)> = Vec::with_capacity(cands.len());
-    for (vno, a, f) in cands {
+    for (vno, a, f, t) in cands {
         let row: Option<(i64, i64, i64, Vec<u8>)> = st
             .query_row([vno], |r| {
                 Ok((
@@ -460,8 +508,11 @@ pub(crate) fn search_ranked(
         let Some(v) = dequant(&blob, dim) else {
             continue;
         };
-        let d = cosine(&qv, &v);
-        let fused = 0.4 * (d * 0.5 + 0.5) + 0.2 * a + 0.4 * f;
+        // qv=None (OOV): D-канал выключен, константное слагаемое порядок
+        // не меняет — кандидаты ранжируются по A+FTS+T.
+        let d = qv.as_ref().map(|q| cosine(q, &v)).unwrap_or(0.0);
+        // 0.35·D + 0.15·A + 0.35·FTS + 0.15·T (картотека); веса — калибровка WP3
+        let fused = 0.35 * (d * 0.5 + 0.5) + 0.15 * a + 0.35 * f + 0.15 * t;
         scored.push((fused, vno, bid, ch, vs));
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
