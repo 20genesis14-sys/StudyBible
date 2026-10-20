@@ -2648,7 +2648,9 @@ both modules. Delivery boundaries fixed by the owner on 2026-10-19:
   `work/strongs/semantic/report-semantic-vec.md`): teacher runs
   int8-dynamic-quantized on CPU (8× build speedup, ranking
   verified); terms encoded with the `query:` prefix; all-but-the-top
-  PCA (drop top-3 PCs) replaces single-vector SIF.
+  PCA (drop top-3 PCs) replaces single-vector SIF; C expansion
+  stores top-12 neighbours per term (the plan's "~50" — the runtime
+  consumes 12; 0.46 M pairs stored).
 - **Gate open — owner decision pending.** recall@50 vs Nave
   (1,498 topics) = **0.394** < 0.6. Measured: raw Nave gold is
   lexical (lex-OR ceiling ~0.46; semantic-only 0.23; on the
