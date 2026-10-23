@@ -13,7 +13,10 @@ pool-сорт 0.25·a+0.25·f+0.2·t → top-800 →
 score = 0.35·(d·0.5+0.5) + 0.15·a + 0.35·f + 0.15·t  (по включённым каналам;
 выключенный канал = его вклад 0, веса НЕ перенормируются).
 
-Конфиги-абляции: fused | lex | lex+d | lex+d+a | topic | xref(off) | sem.
+Конфиги-абляции: fused | fused-nollm | lex | lex+d | lex+d+a |
+topic | topic-nollm | xref(off) | sem. Конфиг `*-nollm` выключает
+термины vec_term.source='llm' из match_terms и expand_sem-соседей —
+замер «без llm-постингов» на том же модуле (гейт шага C).
 Золото: eval_topics.tsv (Nave, срез 5≤n≤50) + torrey-bible-topics.json
 (тот же срез). Сплит 70/30 заморожен: sorted titles, i%10<7 → tune.
 Метрики: recall@50, P@10, nDCG@10, MRR, hit@50, pool-coverage
@@ -52,13 +55,15 @@ W_D, W_A, W_F, W_T = 0.35, 0.15, 0.35, 0.15
 P_A, P_F, P_T = 0.25, 0.25, 0.20
 
 CONFIGS = {
-    # имя → (fts, a, d, topic, xref)
-    "fused": (True, True, True, True, True),
-    "lex": (True, False, False, False, False),
-    "lex+d": (True, False, True, False, False),
-    "lex+d+a": (True, True, True, False, False),
-    "topic": (True, True, True, True, False),
-    "sem": (False, True, True, True, True),
+    # имя → (fts, a, d, topic, xref, llm)
+    "fused": (True, True, True, True, True, True),
+    "fused-nollm": (True, True, True, True, True, False),
+    "lex": (True, False, False, False, False, True),
+    "lex+d": (True, False, True, False, False, True),
+    "lex+d+a": (True, True, True, False, False, True),
+    "topic": (True, True, True, True, False, True),
+    "topic-nollm": (True, True, True, True, False, False),
+    "sem": (False, True, True, True, True, True),
 }
 
 # ---------------------------------------------------------------- norm --
@@ -116,6 +121,11 @@ class Engine:
         ):
             self.tmpls.append((prefix, suffix, self._deq(blob)))
         self.sif = dict(self.db.execute("SELECT term_vid, w FROM sif_w"))
+        # llm-термины (vec_term.source='llm') — для абляции «без llm»
+        self.llm_vids = {
+            v for v, in self.db.execute(
+                "SELECT vid FROM vec_term WHERE source='llm'")
+        }
         # postings: ленивый фетч по vid (SQL подготовленные)
         self.vno_of_eng = {
             (b, c, v): n
@@ -143,12 +153,14 @@ class Engine:
         return np.frombuffer(blob[4 : 4 + self.dim], np.int8).astype(np.float32) * scale
 
     # ---------------------------------------------------- match_terms --
-    def match_terms(self, nq: str):
+    def match_terms(self, nq: str, use_llm: bool = True):
         seen: dict[int, float] = {}
         tmpl: list[np.ndarray] = []
 
         def add(vid: int, factor: float = 1.0):
             if vid in seen or len(seen) >= MAX_TERMS:
+                return
+            if not use_llm and vid in self.llm_vids:
                 return
             seen[vid] = (self.sif.get(vid, 200) + 1) * factor
 
@@ -218,11 +230,11 @@ class Engine:
             pos += 1
         return out
 
-    def _neighbors(self, vid: int, sif: float, own: set[int]):
+    def _neighbors(self, vid: int, sif: float, own: set[int], use_llm: bool):
         return [
             (nv, w8 * sif / 255.0)
             for nv, w8 in self._pairs("expand_sem", vid)
-            if nv not in own
+            if nv not in own and (use_llm or nv not in self.llm_vids)
         ]
 
     # ---------------------------------------------------------- FTS --
@@ -269,13 +281,13 @@ class Engine:
         return rr
 
     # --------------------------------------------------------- ranked --
-    def ranked(self, query: str, cfg: tuple[bool, bool, bool, bool, bool]):
-        use_f, use_a, use_d, use_t, use_x = cfg
+    def ranked(self, query: str, cfg: tuple[bool, ...]):
+        use_f, use_a, use_d, use_t, use_x, use_llm = cfg
         nq = norm(query)
         if not nq:
             return [], set()
         t0 = time.perf_counter()
-        terms, tmpls = self.match_terms(nq)
+        terms, tmpls = self.match_terms(nq, use_llm)
         own = set(terms)
         # A
         a_score: dict[int, float] = {}
@@ -283,7 +295,7 @@ class Engine:
             for vid, sif in terms.items():
                 for vno, w8 in self._pairs("post_sem", vid):
                     a_score[vno] = a_score.get(vno, 0.0) + w8 * sif / 255.0
-                for nv, nsif in self._neighbors(vid, sif, own):
+                for nv, nsif in self._neighbors(vid, sif, own, use_llm):
                     for vno, w8 in self._pairs("post_sem", nv):
                         a_score[vno] = a_score.get(vno, 0.0) + w8 * nsif / 255.0
             mx = max(a_score.values(), default=0.0)
@@ -500,7 +512,7 @@ def main() -> int:
         print(line, flush=True)
 
     OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"→ {OUT}")
+    print(f"-> {OUT}")
     return 0
 
 

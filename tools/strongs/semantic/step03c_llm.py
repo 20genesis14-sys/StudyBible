@@ -66,6 +66,15 @@ def norm(s: str) -> str:
 
 
 def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    # --labels-only: термины только из label_en/label_ru концепта
+    # (без seeds). Вариант для абляции: seeds дают ~10x терминов и
+    # размывают топ-50 (шаг D гейта).
+    ap.add_argument("--labels-only", action="store_true")
+    args = ap.parse_args()
+
     # --- единицы: uid → (book, chapter) ---
     units = {}
     for ln in (SEM / "units.tsv").open(encoding="utf-8"):
@@ -87,7 +96,8 @@ def main() -> int:
             continue
         sbc, en, ru, _src, seeds = r
         terms = [(en, "en"), (ru, "ru")]
-        terms += [(s, "en") for s in (seeds or "").split(",")]
+        if not args.labels_only:
+            terms += [(s, "en") for s in (seeds or "").split(",")]
         norms = set()
         for t, lang in terms:
             t = t.strip()
