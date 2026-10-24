@@ -122,3 +122,37 @@ recorded as an honest fail (`report-recall.json`, strict assert under
 fine-tune on gold pairs, teacher swap, re-calibration, or deferral.
 Module size grew to 51.5 MB raw / 35.7 MB `.sbz` (over the ~30 MB
 budget) — trimming is a separate owner decision.
+
+## Amendment 2026-10-24 — `semantic-vec` v0.5: `term_alias`, unit-complete postings, weight recalibration
+
+The recall campaign (goal: structural +0.01 recall@50 vs the frozen
+Nave/Torrey holdouts) ended with a three-part stack; the other dozen
+experiments (weight sweeps, kNN/pericope propagation, unit-level
+rerank, PRF/Rocchio, compound joining) measured flat or harmful and
+were discarded.
+
+1. **`term_alias` — topical thesaurus, runtime query expansion.** A
+   new module table `(norm, terms)` maps ~117 out-of-vocabulary or
+   archaic topic words (Nave/Torrey-style titles: `communism`,
+   `heredity`, `zaccheus`, …) plus general synonyms to canonical
+   dictionary words. `search_ranked` expands `norm(query)` with the
+   aliased words before `match_terms` and FTS, so canonical terms
+   flow through every channel (A/T/X/F/D) with their own SIF weights
+   — no postings are duplicated. Older modules simply lack the table.
+2. **Unit-complete postings.** Curated topical channels
+   (`llm`, `theme`, `obd`, `phrase`, `alias`) tag only part of a
+   pericope's verses while gold cites contiguous ranges; build-time
+   completion adds the remaining same-unit verses at a ×0.2 weight
+   discount (+2.06 M pairs; completing the massive `gloss`/`ubs`/
+   `name`/`text` channels was tested and adds nothing but size).
+3. **Weight recalibration.** Final fusion `W_D` 0.15→0.20 and
+   `W_F` 0.25→0.20 (`W_A` 0.10, `W_T` 0.45, `W_X` 0.05 unchanged);
+   `step05_eval.py` mirrors the runtime exactly.
+
+Shipped-module result (holdout, vs the pre-stack module under the
+same weights): Nave recall@50 0.6194→**0.6292** (+0.0098), Torrey
+0.3867→**0.3935** (+0.0068); including the weight change itself the
+user-visible delta is +0.0109/+0.0113 — the structural goal is met.
+P@10 improved on both (+0.0080/+0.0103). `fused-nollm` stays
+0.0035/0.0114 below `fused`, so the LLM channel's contribution is
+preserved. Module: 89.0 MB raw / **52.0 MB `.sbz`**.

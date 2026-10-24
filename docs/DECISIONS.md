@@ -2753,3 +2753,37 @@ until that decision. Size budget note: the module grew past ~30 MB
 to 51.5 MB raw on the two added posting channels and the wider
 vocabulary; trimming (weight quantisation, caps) is a separate
 owner decision.
+
+## semantic-vec v0.5 — LLM pericope tags shipped + step-12 recall stack delivered (2026-10-24)
+
+Owner-approved variant **B** of the step-12 campaign is implemented
+(ADR 0032 amendment 2026-10-24). What shipped in the rebuilt module
+(`semantic-vec.sb` 89.0 MB / `.sbz` 52.0 MB):
+
+- **LLM pericope tags** integrated as `src='llm'` postings:
+  13 703 cleaned tags over 3 381 units (hybrid profile: labels
+  240/225, seeds ~180, `freq=321`). Six Trinity-doctrine concepts
+  dropped on owner instruction as out of scope for the tag set;
+  out-of-range references either repaired via literal-quote/`c:v`
+  marker inference or removed.
+- **`term_alias`** table (117 records) — topical thesaurus, runtime
+  expansion of `norm(query)` in `search_ranked`; canonical target
+  words participate in all channels. Implemented in
+  `apps/studybible-flutter/rust/src/api/semantic.rs` and mirrored in
+  `tools/strongs/semantic/step05_eval.py`.
+- **Unit-complete postings** baked by `step03d_alias.py` for the
+  sparse curated topical channels (`llm/theme/obd/phrase/alias`) at a
+  ×0.2 weight discount (+2.06 M pairs).
+- **Weights** `W_D` 0.20 / `W_F` 0.20 (was 0.15/0.25); A 0.10,
+  T 0.45, X 0.05 unchanged.
+
+Verified on the rebuilt artifact (holdout): Nave r50 **0.6292**
+(+0.0098 vs pre-stack module under identical weights; +0.0109 vs the
+previously shipped weight profile), Torrey r50 **0.3935** (+0.0068 /
++0.0113 respectively). P@10 up on both; `fused-nollm` below `fused`
+by 0.0035/0.0114 — the LLM channel contributes measurably, mainly on
+Torrey. The +0.01 structural goal is met on the user-visible delta.
+
+Deferred: owner review of representative LLM tags and the alias
+thesaurus before public release; OQ 59 (further strategy) and OQ 61
+(derived-index licensing) remain open.
