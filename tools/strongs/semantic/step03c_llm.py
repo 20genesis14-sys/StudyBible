@@ -73,6 +73,14 @@ def main() -> int:
     # (без seeds). Вариант для абляции: seeds дают ~10x терминов и
     # размывают топ-50 (шаг D гейта).
     ap.add_argument("--labels-only", action="store_true")
+    # --seed-weight N: seeds сохраняются, но их постинги пишутся с
+    # весом N вместо 240/225 — покрытие seeds без доминирования над
+    # курированными каналами (абляция гибрида label/seeds).
+    ap.add_argument("--seed-weight", type=int, default=0)
+    # --llm-freq N: freq-столбец llm-строк vocab (→ sif_w). freq=0
+    # даёт sif=255 — максимальный вес термина, сомнительно для
+    # курированного канала; freq≈321 при freqs_sum≈2.57M → sif≈180.
+    ap.add_argument("--llm-freq", type=int, default=0)
     args = ap.parse_args()
 
     # --- единицы: uid → (book, chapter) ---
@@ -95,22 +103,23 @@ def main() -> int:
         if r[0] == "sbc":
             continue
         sbc, en, ru, _src, seeds = r
-        terms = [(en, "en"), (ru, "ru")]
-        if not args.labels_only:
-            terms += [(s, "en") for s in (seeds or "").split(",")]
-        norms = set()
-        for t, lang in terms:
+        lab, sed = set(), set()
+        for t, lang, into in (
+            [(en, "en", lab), (ru, "ru", lab)]
+            + ([(s, "en", sed) for s in (seeds or "").split(",")]
+               if not args.labels_only else [])
+        ):
             t = t.strip()
             if not t:
                 continue
             n = norm(t)
             if not n:
                 continue
-            norms.add((n, lang))
+            into.add((n, lang))
             for w in n.split():
                 if len(w) >= 3 and w not in STOP:
-                    norms.add((w, lang))
-        concepts[sbc] = norms
+                    into.add((w, lang))
+        concepts[sbc] = (lab, sed)
 
     # --- water-штрафы (этап A; список может быть пуст) ---
     penalty = set()
@@ -122,17 +131,31 @@ def main() -> int:
     tags = json.loads((SEM / "llm-tags-clean.json").read_text(encoding="utf-8"))
     n_tags = 0
     post_of: dict[str, dict[int, int]] = defaultdict(dict)   # (norm,lang) → {vno: w}
+    post_seed: dict[str, dict[int, int]] = defaultdict(dict)  # то же для seed-норм
     for uid, d in tags.items():
         b, ch = units[uid]
         for tg in d["tags"]:
             n_tags += 1
             w = W_PEN if tg["c"] in penalty else (W_HI if tg["conf"] >= 9 else W_LO)
+            sw = args.seed_weight or w  # seed-нормы: отдельный вес или тот же
             vnos = {vno_of[(b, ch, v)] for v in tg["v"] if (b, ch, v) in vno_of}
-            for n_, lang in concepts.get(tg["c"], ()):
+            lab, sed = concepts.get(tg["c"], ((), ()))
+            for n_, lang in lab:
                 posts = post_of[(n_, lang)]
                 for vno in vnos:
                     if w > posts.get(vno, 0):
                         posts[vno] = w
+            for n_, lang in sed:
+                posts = post_seed[(n_, lang)]
+                for vno in vnos:
+                    if sw > posts.get(vno, 0):
+                        posts[vno] = sw
+    # слияние: label-роль сильнее seed-роли (веса уже проставлены)
+    for key, posts in post_seed.items():
+        dst = post_of.setdefault(key, {})
+        for vno, w in posts.items():
+            if w > dst.get(vno, 0):
+                dst[vno] = w
     print(f"  tags: {n_tags}, term-norms with postings: {len(post_of)}")
 
     # --- vocab.tsv: отрезать старые llm-строки (идемпотентность) ---
@@ -170,7 +193,7 @@ def main() -> int:
         vid_of[key] = base_vid
         # термин восстанавливаем из norm (нижний регистр — термины в
         # vocab в основной форме; term_norm всё равно нормализует)
-        new_rows.append(f"{base_vid}\t{n_}\t{lang}\tllm\t0")
+        new_rows.append(f"{base_vid}\t{n_}\t{lang}\tllm\t{args.llm_freq}")
         new_posts.append(f"{base_vid}\t" + ",".join(f"{v}:{w}" for v, w in sorted(posts)))
 
     vpath.write_text("\n".join(keep + new_rows) + "\n", encoding="utf-8")
