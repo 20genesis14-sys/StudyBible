@@ -867,8 +867,15 @@ equivalent). Reverse reads via index `lex_lxx_g`. Licensing
 (attribution appended to meta.attribution / sources): CATSS ©
 CCAT UPenn — CATSS user agreement, non-commercial only, raw data
 not redistributed; LXX-Rahlfs-1935 tagged text © eliranwong —
-CC BY-NC-SA 4.0. Reader UI for `lex_lxx` deferred — data shipped
-first, .sbz redeployed.
+CC BY-NC-SA 4.0. Reader UI shipped 2026-10-24 (was deferred —
+data first): `query_lex_and_entity` (`@lex:`) emits `lxx[]` on
+each H entry — ordered `(src & 6) DESC, n DESC`, target lemma/
+xlit/gloss resolved via `lex`/`lex_base` (plain key → padded →
+first suffixed key); the Strong card renders the line «Как
+передано в LXX» / "Rendered in the LXX as". Web bridge has no
+`@lex:` path at all — the card there stays on the bundled
+JSON lexicon, so `lex_lxx` is native-only for now (parity gap,
+not a regression).
 
 Reader integration (same date): `inject_layer_xrefs` prefers
 structured `xrefs_pack` targets — target coordinates are converted
