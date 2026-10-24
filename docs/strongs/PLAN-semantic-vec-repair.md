@@ -475,3 +475,31 @@ added gold below rank 50 — recall is gated by the conceptual tail
 (226 title-only topics with no lexical bridge). Next quality lever:
 build-time LLM pericope tagging or the WP4 paraphrase bank —
 owner decision pending.
+
+## Step 12 — LLM pericope tagging (approved 2026-10-22, SureForge Standard)
+
+Goal: bridge conceptual queries (`BACKBITING`→"slander") to verses
+lacking the term. Output: numeric postings only.
+
+- **Concept vocabulary**: project-owned `sbc:` IDs with mapping to
+  DBT/OBD sources (avoids shipping DBT's index — OQ 61). Nave/Torrey
+  titles never enter labels, prompts or aliases.
+- **Unit**: ~3,200 BSB pericopes (3,086 by `\s1/\s2/\ms` headings;
+  >20-verse units split).
+- **Input**: heading + verse text + ~40-candidate shortlist
+  (centroid cosine + DBT/OBD ref overlap); "none" allowed.
+- **Output per unit**: 3–8 tags `{concept, verses, conf, q}`;
+  `q` = verbatim ≤8-word evidence quote from the verse.
+- **Validation**: schema check, verbatim quote grounding,
+  conf≥7, anti-broadness cap (>3% of verses demoted), DBT-ref
+  sanity recall, owner review.
+- **Module**: concepts+aliases get vid; `post_topic` src `llm`;
+  w=240 (conf 9–10) / 225 (conf 7–8). Ablation-ready.
+- **Gates**: Stage 0 vocabulary review (50 concepts) → pilot 150
+  units (grounding ≥90%, owner-rated precision ≥85%) → full run
+  (~3,200 units, me in batches, resumable JSON artifact) → tune
+  weights / holdout + Torrey measurement. Cancel if holdout
+  recall@50 gain <+0.01 or p@10 drops >0.02.
+- **Owner decisions**: I generate in-session batches; own `sbc:`
+  IDs + mapping; review 30+30 in pilot, +50 after full run
+  (accuracy target may be raised later on request).
