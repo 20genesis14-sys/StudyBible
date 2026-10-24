@@ -362,6 +362,18 @@ void main() {
     final christEntry = (christJson['entries'] as List).first as Map<String, dynamic>;
     expect(christEntry['gloss'], contains('Христос'));
 
+    // lex_lxx (DECISIONS «D — LXX equivalents», UI 24.10): у H-записи
+    // entries[] несёт lxx[] — греческие эквиваленты базы из словаря;
+    // первым идёт CATSS-проверенный G2316 (θεός, src&4).
+    final elohimLxx = (elohimEntry['lxx'] as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    expect(elohimLxx, isNotEmpty);
+    expect(elohimLxx.first['g'], 'G2316');
+    expect('${elohimLxx.first['lemma']}', isNotEmpty);
+    expect((elohimLxx.first['src'] as int) & 4, 4);
+    // У G-записи lxx-списка нет (мост односторонний H→G).
+    expect(christEntry['lxx'] ?? const [], isEmpty);
+
     final syn = await loadModule('russyn');
     final synGen1 = await syn.ensureChapter('GEN', 1);
     expect(synGen1, isNotNull);

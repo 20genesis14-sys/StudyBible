@@ -1447,6 +1447,85 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
                         defs.push(json!({"src": src, "lic": lic, "def": d}));
                     }
                 }
+                // Аддитивная `lex_lxx` (DECISIONS «D — LXX equivalents»):
+                // у H-базы — как лексема передана в LXX; у старых словарей
+                // таблицы нет — prepare падает, список остаётся пустым.
+                let mut lxx = Vec::new();
+                if base.starts_with('H') {
+                    let lxx_rows: Vec<(i64, i64, i64)> = conn
+                        .prepare(
+                            "SELECT g, n, src FROM lex_lxx WHERE base=?1 \
+                             ORDER BY (src & 6) DESC, n DESC",
+                        )
+                        .and_then(|mut st| {
+                            st.query_map([&base], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                                .and_then(|it| it.collect::<Result<Vec<_>, _>>())
+                        })
+                        .unwrap_or_default();
+                    for (g, n, src) in lxx_rows {
+                        let gkey = format!("G{g}");
+                        // Цель — запись lex: 'G2316', иначе добивка 'G0032'
+                        // иначе первый суффиксный ключ базы ('G0032G').
+                        let grow = conn
+                            .query_row(
+                                "SELECT lemma, xlit, gloss FROM lex WHERE key=?1",
+                                [&gkey],
+                                |r| {
+                                    Ok((
+                                        r.get::<_, String>(0).unwrap_or_default(),
+                                        r.get::<_, String>(1).unwrap_or_default(),
+                                        r.get::<_, String>(2).unwrap_or_default(),
+                                    ))
+                                },
+                            )
+                            .ok()
+                            .or_else(|| {
+                                conn.query_row(
+                                    "SELECT lemma, xlit, gloss FROM lex WHERE key=?1",
+                                    [pad_strong_4(&gkey)?],
+                                    |r| {
+                                        Ok((
+                                            r.get::<_, String>(0).unwrap_or_default(),
+                                            r.get::<_, String>(1).unwrap_or_default(),
+                                            r.get::<_, String>(2).unwrap_or_default(),
+                                        ))
+                                    },
+                                )
+                                .ok()
+                            })
+                            .or_else(|| {
+                                let k2 = conn
+                                    .query_row(
+                                        "SELECT key FROM lex_base WHERE base=?1 \
+                                         ORDER BY key LIMIT 1",
+                                        [&gkey],
+                                        |r| r.get::<_, String>(0),
+                                    )
+                                    .ok()?;
+                                conn.query_row(
+                                    "SELECT lemma, xlit, gloss FROM lex WHERE key=?1",
+                                    [&k2],
+                                    |r| {
+                                        Ok((
+                                            r.get::<_, String>(0).unwrap_or_default(),
+                                            r.get::<_, String>(1).unwrap_or_default(),
+                                            r.get::<_, String>(2).unwrap_or_default(),
+                                        ))
+                                    },
+                                )
+                                .ok()
+                            });
+                        let (gl, gx, gg) = grow.unwrap_or_default();
+                        lxx.push(json!({
+                            "g": gkey,
+                            "n": n,
+                            "src": src,
+                            "lemma": gl,
+                            "xlit": gx,
+                            "gloss": gg,
+                        }));
+                    }
+                }
                 entries_json.push(json!({
                     "key": k,
                     "estrong": estrong,
@@ -1462,6 +1541,7 @@ fn query_lex_and_entity(base_path: &Path, query: &str) -> Result<Option<String>>
                     "ustrong": ust,
                     "conf": cf,
                     "defs": defs,
+                    "lxx": lxx,
                 }));
             }
         }

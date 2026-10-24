@@ -1000,6 +1000,33 @@ void showStrongCard(
                                   ),
                                   ee['sense_domain'] as String,
                                 ),
+                              // lex_lxx (аддитивная таблица словаря):
+                              // греческие эквиваленты еврейской базы.
+                              if ((ee['lxx'] as List? ?? const [])
+                                  .isNotEmpty)
+                                _strongLine(
+                                  p,
+                                  tr(
+                                    'Как передано в LXX',
+                                    'Rendered in the LXX as',
+                                  ),
+                                  (ee['lxx'] as List)
+                                      .cast<Map<String, dynamic>>()
+                                      .map((x) {
+                                        final lm = '${x['lemma'] ?? ''}'
+                                            .trim();
+                                        final g = '${x['g'] ?? ''}'.trim();
+                                        final gl = '${x['gloss'] ?? ''}'
+                                            .trim();
+                                        final head = lm.isEmpty
+                                            ? g
+                                            : (g.isEmpty ? lm : '$lm ($g)');
+                                        return gl.isNotEmpty
+                                            ? '$head — $gl'
+                                            : head;
+                                      })
+                                      .join('; '),
+                                ),
                               for (final d
                                   in (ee['defs'] as List? ?? const [])
                                       .cast<Map<String, dynamic>>())
