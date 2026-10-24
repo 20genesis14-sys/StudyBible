@@ -534,6 +534,32 @@ pub(crate) fn search_ranked(
     if nq.is_empty() {
         return Ok(vec![]);
     }
+    // Шаг 12: топический тезаурус term_alias — слово запроса →
+    // канонические слова словаря дописываются в конец потока. Термины
+    // по ним идут через все каналы (A/T/X/F/D); FTS получает ту же
+    // расширенную строку. В старых модулях таблицы нет — prepare
+    // неуспешен, расширение пропускается.
+    let nq = {
+        let mut toks: Vec<String> = Vec::new();
+        if let Ok(mut st_alias) = idx
+            .conn()
+            .prepare("SELECT terms FROM term_alias WHERE norm=?1")
+        {
+            for tok in nq.split_whitespace() {
+                toks.push(tok.to_string());
+                if let Ok(mut rows) =
+                    st_alias.query_map([tok], |r| r.get::<_, String>(0))
+                {
+                    if let Some(Ok(t)) = rows.next() {
+                        toks.extend(t.split_whitespace().map(str::to_string));
+                    }
+                }
+            }
+        } else {
+            toks.extend(nq.split_whitespace().map(str::to_string));
+        }
+        toks.join(" ")
+    };
     let dim: usize = idx
         .conn()
         .query_row("SELECT value FROM meta WHERE key='semantic_dim'", [], |r| {
@@ -563,7 +589,7 @@ pub(crate) fn search_ranked(
         let (vno, bid, ch, vs) = v?;
         vno_of_eng.insert((bid, ch, vs), vno);
     }
-    let cands = fused_candidates(idx, tm, &matches, query, &vno_of_eng)?;
+    let cands = fused_candidates(idx, tm, &matches, &nq, &vno_of_eng)?;
     // D-косинус + слияние: 0.4·D + 0.2·A_норм + 0.4·FTS (лексика — сильнейший канал против золота Nave, семантика — против парафраз)
     let conn = idx.conn();
     let mut st =
@@ -594,7 +620,10 @@ pub(crate) fn search_ranked(
         // 0.15·D + 0.10·A + 0.25·FTS + 0.45·T(картотека) + 0.05·X(1-hop xrefs);
         // калибровка на tune-сплите (шаг 10): картотека (темы/домены/
         // словари) покрывает больше золота, чем любой другой канал.
-        let fused = 0.15 * (d * 0.5 + 0.5) + 0.10 * a + 0.25 * f + 0.45 * t + 0.05 * x;
+        // 0.20·D + 0.10·A + 0.20·FTS + 0.45·T + 0.05·X — кампания +0.01:
+        // с alias/uc-покрытием T-канала эмбеддинговый D вытесняет часть
+        // FTS-веса (torrey-hold +0.002 относительно 0.15/0.25).
+        let fused = 0.20 * (d * 0.5 + 0.5) + 0.10 * a + 0.20 * f + 0.45 * t + 0.05 * x;
         scored.push((fused, vno, bid, ch, vs));
     }
     // Кластерное сглаживание перикоп (шаг 9): золото идёт блоками —
