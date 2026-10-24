@@ -927,7 +927,7 @@ def main() -> int:
 
     out = SEM / "post_topic.tsv"
     nt, np_ = dump(out, topic)
-    print(f"post_topic: {nt} терминов, {np_} пар → {out}", flush=True)
+    print(f"post_topic: {nt} терминов, {np_} пар -> {out}", flush=True)
     outx = SEM / "post_xref.tsv"
     ntx, npx = dump(outx, topic_x)
     print(f"post_xref: {ntx} терминов, {npx} пар → {outx}", flush=True)

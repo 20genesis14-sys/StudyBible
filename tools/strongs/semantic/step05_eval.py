@@ -1,17 +1,21 @@
 #!/usr/bin/env py
 """step05_eval.py — замороженный eval WP3 (Nave + Torrey, абляции, сплит).
 
-Репликация apps/studybible-flutter/rust/src/api/semantic.rs один-в-один:
-norm(for_search-порт) → match_terms (фраза → слово exact → stem ×0.6 cap8
-→ prefix cap2; tmpl prefix/suffix+slot) → кандидаты:
-  A     = post_sem по терминам и соседям C (expand_sem), w8·sif/255, /max
-  T     = post_topic + post_xref только по своим терминам, /max
+Репликация apps/studybible-flutter/rust/src/api/semantic.rs один-в-один
+(ресинхрон 2026-10-24: рантайм ушёл вперёд в шагах 9-10):
+norm(for_search-порт) → match_terms (фраза → слово exact → +stem топ-2
+×0.5 | stem ×0.6 LIMIT 4 ORDER BY prio → prefix cap2; pos_w 1.0/0.75;
+STOP-лист; tmpl prefix/suffix+slot) → кандидаты:
+  A     = post_sem по терминам и ВСЕМ соседям C (expand_sem), w8·sif/255, /max
+  T     = post_topic по своим терминам + топ-3 соседа C ×0.3, /max
+  X     = post_xref только по своим терминам, /max (отдельный канал)
   FTS   = engbsb.idx: запросы full=1.0, word=0.8, word*=0.5 (len≥4),
           MATCH '"w" AND …' ORDER BY rank LIMIT 150; RRF wq/(60+rank)·60, cap1
-  D     = косинус SIF-среднего vec_term (+150·vec_tmpl) к vec_verse
-pool-сорт 0.25·a+0.25·f+0.2·t → top-800 →
-score = 0.35·(d·0.5+0.5) + 0.15·a + 0.35·f + 0.15·t  (по включённым каналам;
-выключенный канал = его вклад 0, веса НЕ перенормируются).
+  D     = косинус SIF-среднего vec_term (+150·vec_tmpl), qv L2-нормирован
+pool-сорт 0.25·a+0.25·f+0.2·t+0.05·x → top-800 →
+score = 0.15·(d·0.5+0.5) + 0.10·a + 0.25·f + 0.45·t + 0.05·x
++ кластерное сглаживание перикоп: ≥2 кандидата топ-150 в окне ±3 той же
+главы → +0.04 (выключенный канал = вклад 0, веса НЕ перенормируются).
 
 Конфиги-абляции: fused | fused-nollm | lex | lex+d | lex+d+a |
 topic | topic-nollm | xref(off) | sem. Конфиг `*-nollm` выключает
@@ -49,10 +53,21 @@ OUT = SEM / "report-eval-v02.json"
 MAX_TERMS = 12
 MAX_CANDIDATES = 800
 
-# финальные веса слияния (semantic.rs search_ranked)
-W_D, W_A, W_F, W_T = 0.35, 0.15, 0.35, 0.15
+# финальные веса слияния (semantic.rs search_ranked, шаги 9-10):
+# D + A + FTS + картотека + xref(отдельный канал) — картотека главный.
+W_D, W_A, W_F, W_T, W_X = 0.20, 0.10, 0.20, 0.45, 0.05
 # веса предсорта пула (fused_candidates)
-P_A, P_F, P_T = 0.25, 0.25, 0.20
+P_A, P_F, P_T, P_X = 0.25, 0.25, 0.20, 0.05
+# кластерное сглаживание перикоп (шаг 9): ≥2 кандидата топ-150 в окне
+# ±3 той же главы → +0.04 кандидату между ними.
+SMOOTH_BONUS = 0.04
+# STOP-слова match_terms (semantic.rs): не термины даже при длине ≥3.
+MATCH_STOP = {
+    "a", "an", "and", "any", "as", "at", "be", "but", "by", "for",
+    "from", "her", "his", "in", "into", "is", "it", "not", "of", "on",
+    "or", "that", "the", "their", "this", "to", "unto", "upon", "who",
+    "whom", "with",
+}
 
 CONFIGS = {
     # имя → (fts, a, d, topic, xref, llm)
@@ -126,12 +141,26 @@ class Engine:
             v for v, in self.db.execute(
                 "SELECT vid FROM vec_term WHERE source='llm'")
         }
+        # term_alias — топический тезаурус (шаг 12); может отсутствовать
+        # в старых модулях.
+        try:
+            self.alias = {
+                n: t.split()
+                for n, t in self.db.execute(
+                    "SELECT norm, terms FROM term_alias")
+            }
+        except sqlite3.Error:
+            self.alias = {}
         # postings: ленивый фетч по vid (SQL подготовленные)
         self.vno_of_eng = {
             (b, c, v): n
             for n, b, c, v in self.db.execute(
                 "SELECT verse_no, book_id, chapter, verse FROM off_verse"
             )
+        }
+        # vno → (book, chapter, verse) — для перикопного сглаживания ±3
+        self.bc_of_vno = {
+            n: (b, c, v) for (b, c, v), n in self.vno_of_eng.items()
         }
         # книга code → bid (для FTS-маппинга)
         self.bid_of = dict(self.db.execute("SELECT code, book_id FROM books"))
@@ -166,31 +195,47 @@ class Engine:
 
         for (vid,) in self.db.execute("SELECT vid FROM term_norm WHERE norm=?", (nq,)):
             add(vid)
-        for tok in nq.split():
-            if len(tok) < 3 or len(seen) >= MAX_TERMS:
+
+        def stem_rows(tok: str):
+            cyr = any("а" <= ch <= "я" or ch == "ё" for ch in tok)
+            stem = (self.st_ru if cyr else self.st_en).stemWord(tok)
+            return self.db.execute(
+                "SELECT vid FROM term_stem WHERE stem=?"
+                " ORDER BY prio ASC, vid ASC LIMIT 4",
+                (stem,),
+            ).fetchall()
+
+        # слова: точное → (+стем топ-2 ×0.5) | стем ×0.6 LIMIT 4 →
+        # префикс; pos_w: первое слово 1.0, остальные 0.75 (semantic.rs)
+        for ti, tok in enumerate(nq.split()):
+            if tok in MATCH_STOP or len(seen) >= MAX_TERMS:
                 continue
+            if len(tok) < 2:
+                continue
+            pos_w = 1.0 if ti == 0 else 0.75
             rows = self.db.execute(
                 "SELECT vid FROM term_norm WHERE norm=?", (tok,)
             ).fetchall()
             if rows:
                 for (v,) in rows:
-                    add(v)
+                    add(v, pos_w)
+                if len(tok) >= 3 and self.st_en is not None:
+                    for (v,) in stem_rows(tok)[:2]:
+                        add(v, 0.5 * pos_w)
                 continue
-            hit = False
-            if self.st_en is not None:
-                cyr = any("а" <= ch <= "я" or ch == "ё" for ch in tok)
-                stem = (self.st_ru if cyr else self.st_en).stemWord(tok)
-                for (v,) in self.db.execute(
-                    "SELECT vid FROM term_stem WHERE stem=? LIMIT 8", (stem,)
-                ):
+            if len(tok) >= 3 and self.st_en is not None:
+                hit = False
+                for (v,) in stem_rows(tok):
                     hit = True
-                    add(v, 0.6)
-            if hit:
-                continue
-            for (v,) in self.db.execute(
-                "SELECT vid FROM term_norm WHERE norm LIKE ? LIMIT 2", (tok + "%",)
-            ):
-                add(v)
+                    add(v, 0.6 * pos_w)
+                if hit:
+                    continue
+            if len(tok) >= 3:
+                for (v,) in self.db.execute(
+                    "SELECT vid FROM term_norm WHERE norm LIKE ? LIMIT 2",
+                    (tok + "%",),
+                ):
+                    add(v, pos_w)
         # шаблоны
         for prefix, suffix, vec in self.tmpls:
             if prefix and not nq.startswith(prefix):
@@ -286,51 +331,75 @@ class Engine:
         nq = norm(query)
         if not nq:
             return [], set()
+        # term_alias (шаг 12): канонические слова вставляются сразу
+        # после своего токена — термины и FTS видят их, как
+        # semantic.rs::search_ranked.
+        if self.alias:
+            nq = " ".join(
+                w for t in nq.split()
+                for w in (t, *self.alias.get(t, ())))
         t0 = time.perf_counter()
         terms, tmpls = self.match_terms(nq, use_llm)
         own = set(terms)
+        # соседи C собираем один раз (A их использует все, T — топ-3)
+        nb_all: list[tuple[int, float]] = []
+        if use_a or use_t:
+            for vid, sif in terms.items():
+                nb_all += self._neighbors(vid, sif, own, use_llm)
+            nb_all.sort(key=lambda p: -p[1])
         # A
         a_score: dict[int, float] = {}
         if use_a:
             for vid, sif in terms.items():
                 for vno, w8 in self._pairs("post_sem", vid):
                     a_score[vno] = a_score.get(vno, 0.0) + w8 * sif / 255.0
-                for nv, nsif in self._neighbors(vid, sif, own, use_llm):
-                    for vno, w8 in self._pairs("post_sem", nv):
-                        a_score[vno] = a_score.get(vno, 0.0) + w8 * nsif / 255.0
+            for nv, nsif in nb_all:
+                for vno, w8 in self._pairs("post_sem", nv):
+                    a_score[vno] = a_score.get(vno, 0.0) + w8 * nsif / 255.0
             mx = max(a_score.values(), default=0.0)
             if mx:
                 a_score = {v: s / mx for v, s in a_score.items()}
-        # T (+X)
+        # T: свои термины + топ-3 соседа ×0.3 (semantic.rs)
         t_score: dict[int, float] = {}
-        if use_t or use_x:
-            tabs = (["post_topic"] if use_t else []) + (
-                ["post_xref"] if use_x else []
-            )
+        if use_t:
             for vid, sif in terms.items():
-                for tab in tabs:
-                    for vno, w8 in self._pairs(tab, vid):
-                        t_score[vno] = t_score.get(vno, 0.0) + w8 * sif / 255.0
+                for vno, w8 in self._pairs("post_topic", vid):
+                    t_score[vno] = t_score.get(vno, 0.0) + w8 * sif / 255.0
+            for nv, nw in nb_all[:3]:
+                for vno, w8 in self._pairs("post_topic", nv):
+                    t_score[vno] = t_score.get(vno, 0.0) + w8 * nw * 0.3 / 255.0
             mx = max(t_score.values(), default=0.0)
             if mx:
                 t_score = {v: s / mx for v, s in t_score.items()}
+        # X: отдельный канал со своей нормировкой (шаг 5.4)
+        x_score: dict[int, float] = {}
+        if use_x:
+            for vid, sif in terms.items():
+                for vno, w8 in self._pairs("post_xref", vid):
+                    x_score[vno] = x_score.get(vno, 0.0) + w8 * sif / 255.0
+            mx = max(x_score.values(), default=0.0)
+            if mx:
+                x_score = {v: s / mx for v, s in x_score.items()}
         # F
-        f_score = self.fts_channel(query, nq) if use_f else {}
+        f_score = self.fts_channel(nq, nq) if use_f else {}
         f_score = {v: min(s * 60.0, 1.0) for v, s in f_score.items()}
-        # pool
-        pool: dict[int, tuple[float, float, float]] = {}
+        # pool: (a, f, t, x)
+        pool: dict[int, tuple[float, float, float, float]] = {}
         for v, s in a_score.items():
-            pool.setdefault(v, (0.0, 0.0, 0.0))
-            pool[v] = (s, pool[v][1], pool[v][2])
+            e = pool.setdefault(v, [0.0, 0.0, 0.0, 0.0]); e[0] = s
         for v, s in f_score.items():
-            pool.setdefault(v, (0.0, 0.0, 0.0))
-            pool[v] = (pool[v][0], s, pool[v][2])
+            e = pool.setdefault(v, [0.0, 0.0, 0.0, 0.0]); e[1] = s
         for v, s in t_score.items():
-            pool.setdefault(v, (0.0, 0.0, 0.0))
-            pool[v] = (pool[v][0], pool[v][1], s)
-        cands = sorted(pool, key=lambda v: -(P_A * pool[v][0] + P_F * pool[v][1] + P_T * pool[v][2]))[
-            :MAX_CANDIDATES
-        ]
+            e = pool.setdefault(v, [0.0, 0.0, 0.0, 0.0]); e[2] = s
+        for v, s in x_score.items():
+            e = pool.setdefault(v, [0.0, 0.0, 0.0, 0.0]); e[3] = s
+        cands = sorted(
+            pool,
+            key=lambda v: -(
+                P_A * pool[v][0] + P_F * pool[v][1]
+                + P_T * pool[v][2] + P_X * pool[v][3]
+            ),
+        )[:MAX_CANDIDATES]
         # D
         qv = None
         if use_d and (terms or tmpls):
@@ -345,21 +414,37 @@ class Engine:
                 tot += 150.0
             if tot > 0:
                 qv = acc / tot
+                n2 = float(np.linalg.norm(qv))
+                if n2 > 0:
+                    qv /= n2  # runtime: qv L2-нормирован (semantic.rs)
         scored = []
         if cands:
             vnos = np.array(cands)
             if qv is not None and use_d:
-                # как runtime: dot(SIF-среднее, единичный v) — qv НЕ
-                # нормируется (cosine()=dot по L2-нормированным векторам;
-                # нормировка qv — отдельная калибровка WP3, см. ledger)
                 d = self.V[vnos] @ qv
             else:
                 d = np.zeros(len(vnos))
             for i, v in enumerate(vnos):
-                a, f, t = pool[v]
-                s = W_D * (d[i] * 0.5 + 0.5) + W_A * a + W_F * f + W_T * t
+                a, f, t, x = pool[v]
+                s = (W_D * (d[i] * 0.5 + 0.5) + W_A * a
+                     + W_F * f + W_T * t + W_X * x)
                 scored.append((float(s), int(v)))
-            scored.sort(key=lambda x: -x[0])
+            scored.sort(key=lambda z: -z[0])
+            # кластерное сглаживание перикоп (шаг 9): окно ±3 той же
+            # главы, ≥2 кандидата из топ-150 → +0.04; затем пересортировка
+            if scored:
+                top150 = {v for _, v in scored[:150]}
+                for i, (s, v) in enumerate(scored):
+                    b, c, _vs = self.bc_of_vno.get(v, (0, 0, 0))
+                    nbr = 0
+                    for dv in (1, 2, 3):
+                        for cand in (v - dv, v + dv):
+                            if cand in top150 and \
+                                    self.bc_of_vno.get(cand, (0, 0, 0))[:2] == (b, c):
+                                nbr += 1
+                    if nbr >= 2:
+                        scored[i] = (s + SMOOTH_BONUS, v)
+                scored.sort(key=lambda z: -z[0])
         self.last_ms = (time.perf_counter() - t0) * 1000
         return scored, set(pool)
 
@@ -494,7 +579,7 @@ def main() -> int:
         print(f"torrey: {len(g)} тем (tune {len(tune)}, holdout {len(hold)})")
 
     report = {"configs": {}, "module": str(MODULE), "weights": {
-        "final": [W_D, W_A, W_F, W_T], "pool": [P_A, P_F, P_T]}}
+        "final": [W_D, W_A, W_F, W_T, W_X], "pool": [P_A, P_F, P_T, P_X]}}
     for name, cfg in CONFIGS.items():
         if args.only and name != args.only:
             continue

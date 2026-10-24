@@ -213,6 +213,7 @@ def main() -> int:
         CREATE TABLE post_xref(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE expand_sem(term_vid INTEGER PRIMARY KEY, n INTEGER, blob BLOB);
         CREATE TABLE sif_w(term_vid INTEGER PRIMARY KEY, w INTEGER);
+        CREATE TABLE term_alias(norm TEXT PRIMARY KEY, terms TEXT);
         CREATE TABLE term_norm(norm TEXT, vid INTEGER,
             PRIMARY KEY(norm, vid));
         CREATE TABLE term_stem(stem TEXT, prio INTEGER, vid INTEGER,
@@ -389,6 +390,17 @@ def main() -> int:
         "INSERT OR IGNORE INTO term_norm VALUES (?,?)",
         [(norm(r[0]), i + 1) for i, r in enumerate(vocab) if norm(r[0])],
     )
+    # term_alias — топический тезаурус (step03d): слово → канонические
+    # слова словаря; рантайм расширяет ими токены запроса.
+    ta = SEM / "term_alias.tsv"
+    if ta.exists():
+        n_ta = 0
+        for ln in ta.open(encoding="utf-8"):
+            r = ln.rstrip("\n").split("\t")
+            if len(r) == 2 and r[0] and r[1]:
+                db.execute("INSERT OR REPLACE INTO term_alias VALUES (?,?)", r)
+                n_ta += 1
+        print(f"  term_alias: {n_ta} записей")
     # term_stem — второй уровень матчинга: стем КАЖДОГО слова термина →
     # vid (запросное слово-промах → его стем → термины, содержащие слово
     # с этим стемом: 'aliens'→'alien', 'steal'→'to steal'). Точное
