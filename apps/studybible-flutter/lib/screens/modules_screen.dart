@@ -72,6 +72,17 @@ class _ModulesScreenState extends State<ModulesScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
   }
 
+  /// Импорт zip-пачки модулей: распаковка в каталог модулей + перескан.
+  Future<void> _importZip() async {
+    final result = await importModulesZip();
+    if (!mounted) return;
+    if (result == null) return;
+    await rescanModules();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -95,6 +106,11 @@ class _ModulesScreenState extends State<ModulesScreen> {
               onPressed: _import,
               icon: const Icon(Icons.upload_file_outlined, size: 18),
               label: Text(tr('Импорт .sb', 'Import .sb')),
+            ),
+            TextButton.icon(
+              onPressed: _importZip,
+              icon: const Icon(Icons.folder_zip_outlined, size: 18),
+              label: Text(tr('Zip-пачка', 'Zip pack')),
             ),
           ],
         ),

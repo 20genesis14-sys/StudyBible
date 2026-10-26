@@ -6,6 +6,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'l10n.dart';
@@ -56,6 +57,66 @@ Future<String?> importSbModule() async {
     'Импортирован: ${file.name}. Перепривязка: $relink',
     'Imported: ${file.name}. Relink: $relink',
   );
+}
+
+/// Импорт пачки модулей одним zip-архивом: распаковывает все
+/// `*.sb`/`*.sbz` из архива в каталог модулей. Файлы внутри архива
+/// могут лежать в подпапках — берётся только имя файла; `../` и
+/// прочие типы файлов пропускаются. Существующие модули с тем же
+/// именем перезаписываются (это и есть обновление).
+/// Возвращает текст результата для SnackBar или null при отмене.
+Future<String?> importModulesZip() async {
+  final files = await FilePicker.pickFiles(
+    dialogTitle: tr(
+      'Выберите zip-архив с модулями',
+      'Choose a zip archive with modules',
+    ),
+    type: FileType.custom,
+    allowedExtensions: ['zip'],
+  );
+  final file = files.firstOrNull;
+  if (file == null) return null;
+  final src = file.path;
+  if (src == null) {
+    return tr('Не удалось получить путь к файлу', 'Could not get file path');
+  }
+  try {
+    final archive = ZipDecoder().decodeBytes(await File(src).readAsBytes());
+    final entries = archive.files.where((f) {
+      if (!f.isFile) return false;
+      if (f.name.contains('..')) return false;
+      final name = f.name.split('/').last.toLowerCase();
+      return name.endsWith('.sb') || name.endsWith('.sbz');
+    }).toList();
+    if (entries.isEmpty) {
+      return tr(
+        'В архиве нет модулей .sb/.sbz',
+        'No .sb/.sbz modules in the archive',
+      );
+    }
+    final modulesDir = Directory('${dataDir()}/modules');
+    await modulesDir.create(recursive: true);
+    var done = 0;
+    for (final f in entries) {
+      final name = f.name.split('/').last;
+      await File('${modulesDir.path}/$name')
+          .writeAsBytes(f.content as List<int>);
+      done++;
+    }
+    // Новые/обновлённые модули — перепривязать записи (вопрос №12).
+    final relink = await bridgeEntriesRelink();
+    final base = tr(
+      'Импортировано модулей: $done',
+      'Modules imported: $done',
+    );
+    if (relink == null) return base;
+    return tr(
+      '$base. Перепривязка: $relink',
+      '$base. Relink: $relink',
+    );
+  } catch (e) {
+    return tr('Ошибка импорта: $e', 'Import error: $e');
+  }
 }
 
 /// Импорт русского словаря Стронга: пользователь выбирает JSON,
