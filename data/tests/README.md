@@ -1,7 +1,5 @@
 # Test fixtures
 
-**English** | [Русский](README.ru.md)
-
 - `references.tsv` — parsed reference fixtures
   (`crates/studybible-core/tests/`).
 - `versification.tsv` — versification witness verses from real texts
