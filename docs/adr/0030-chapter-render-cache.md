@@ -1,7 +1,5 @@
 # 0030. Chapter render cache and chrome notifiers
 
-**English** | [Русский](0030-chapter-render-cache.ru.md)
-
 Status: accepted (2026-10-18).
 
 ## Context

@@ -1,7 +1,5 @@
 # 0024. The Tree of Knowledge — the `knowledge.sb` module
 
-**English** | [Русский](0024-tree-of-knowledge.ru.md)
-
 Status: design accepted (2026-10-12); **stage 1 built 2026-10-13..14** —
 `knowledge.sb` v0.2.0 + Phase 8.4 with ACAI + TIPNR as the entity backbone
 (**14,554 entities**, **51,527 names** incl. 3,488 Synodal & modern Russian

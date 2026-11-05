@@ -1,7 +1,5 @@
 # Accepted decisions
 
-**English** | [Русский](DECISIONS.ru.md)
-
 Edition 2. The source of truth for project decisions; brief rationale in
 `adr/`, table of contents in `SPEC.md`.
 
@@ -1258,9 +1256,13 @@ Sections docs/01–14 (14 — "Voice and accessibility") are written
 together with the stage's test fixture.
 Sections 05 (module format) and 09 (extensions) get normative form by
 the freeze.
-Language — Russian; the format — also English by the 1.0 freeze, the
-API — by API v1. (2026-10: repository documentation is bilingual —
-English primary `.md` files with Russian `.ru.md` counterparts.)
+Documentation is English-only as of the owner decision 2026-11-05
+(ADR 0033), superseding the previous Russian/bilingual policy. Remove
+Russian Markdown mirrors where an original exists; do not create new
+mirrors or language-switch links. This does not remove Russian app
+localization, module data, source quotations or standalone documents.
+New documentation is English; translating historical passages is separate
+work. ROADMAP remains local-only.
 
 ## Test fixtures
 - References: 1Кор3:16, Ин 3.16, Ps 22 → Ps 23 org, Synodal and English
@@ -2787,3 +2789,28 @@ Torrey. The +0.01 structural goal is met on the user-visible delta.
 Deferred: owner review of representative LLM tags and the alias
 thesaurus before public release; OQ 59 (further strategy) and OQ 61
 (derived-index licensing) remain open.
+
+## Post-release planning record and documentation policy (2026-11-05)
+
+The owner requested preservation of the project review's recommendations
+and acceptance/decision criteria, with no code changes. The detailed working
+proposal is [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md), ADR 0033.
+
+Accepted now: record the proposal, retain evidence separately for data built,
+code integrated, device verification, distribution clearance, publication,
+module availability and user acceptance; adopt English-only documentation.
+The F-Droid page checked on this date lists 1.1.2 added 2026-10-29; this
+checkout is not assumed to be identical to that public release.
+
+Recommended queue, not an implementation authorization: comparison/panes ->
+knowledge profile cards -> bounded thematic-search pilot -> synchronization.
+Move synchronization earlier on concrete cross-device user demand. Existing
+owner deferrals and ADRs remain binding. Scope, ordering, pilot thresholds,
+licensing and conflict rules await the owner decisions in OQ 65–69; OQ 36,
+45, 47, 57, 59–64 are not closed by this record. No release dates, new numeric
+gates, architecture replacement or new distribution rights are approved.
+
+The plan preserves end-to-end scenarios, independent source checks, frozen
+search comparisons, worst-case/cold resource measurements, upgrade/recovery
+checks and measurable start conditions for v2 and studybible-text. These are
+future acceptance work, not claims that checks ran or features shipped.

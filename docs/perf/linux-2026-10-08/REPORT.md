@@ -1,7 +1,5 @@
 # Report: building and testing the Linux version of StudyBible
 
-**English** | [Русский](REPORT.ru.md)
-
 Date: 2026-10-08. Test bench: Devin VM (KDE/Plasma, X11, 3200×2400
 display), release build GTK + Impeller (OpenGL ES). Profile run —
 `flutter run --profile -d linux`, VM Service, frame capture via

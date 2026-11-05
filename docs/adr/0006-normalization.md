@@ -1,7 +1,5 @@
 # 0006. NFC for translations, originals as in the source
 
-**English** | [Русский](0006-normalization.ru.md)
-
 Status: accepted.
 
 ## Context

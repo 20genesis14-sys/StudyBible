@@ -1,7 +1,5 @@
 # ADR 0018 — module format v2 (after the 1.0 release, no deadlines)
 
-**English** | [Русский](0018-module-format-v2.ru.md)
-
 Status: long-range roadmap. Not implemented before the 1.0 release.
 The document's job is to fix the rationale, the layout and the
 boundaries so the decision does not have to be reinvented.

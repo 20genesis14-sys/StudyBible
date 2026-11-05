@@ -1,7 +1,5 @@
 # 0020. Contribution registry and extension engine
 
-**English** | [Русский](0020-contributions.ru.md)
-
 Status: accepted (2026-10-12, user decisions). The contribution
 registry — in the 1.0 scope (the foundation under № 21 and
 customization); external extensions — after 1.0.
@@ -98,7 +96,7 @@ renderer itself (layers are still drawn by built-in code), `action`/
 
 A separate normative document (section 09 in `docs/spec/`) is not
 written — decision of 2026-10-12: the "Extensions" section in DECISIONS
-points to this ADR; the normative API spec (Russian and English) ships
+points to this ADR; the normative API spec (English, per ADR 0033) ships
 together with API v1 after 1.0.
 
 ## Consequences

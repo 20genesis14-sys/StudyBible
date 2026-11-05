@@ -1,7 +1,5 @@
 # 0025. Extended Strong's lexicon, original-language base layer, interlinears and tagging layers
 
-**English** | [Русский](0025-extended-strongs-interlinear.ru.md)
-
 Status: accepted (2026-10-13); implementation not started. The full
 work plan, task breakdown, data inventory and skill specifications live
 in the handoff spec [docs/strongs/HANDOFF.md](../strongs/HANDOFF.md).

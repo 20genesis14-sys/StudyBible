@@ -1,7 +1,5 @@
 # Working with branches — cheat sheet
 
-**English** | [Русский](BRANCHING.ru.md)
-
 Two permanent branches + temporary feature branches + feature flags for
 long work.
 

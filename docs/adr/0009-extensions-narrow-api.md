@@ -1,7 +1,5 @@
 # 0009. Extensions: narrow API v1
 
-**English** | [Русский](0009-extensions-narrow-api.ru.md)
-
 Status: accepted.
 
 ## Context

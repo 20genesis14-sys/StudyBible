@@ -1,7 +1,5 @@
 # 0017. Voice engine: backends, neural synthesis, voice packages
 
-**English** | [Русский](0017-voice-engine.ru.md)
-
 Status: accepted.
 
 Refines ADR 0010: offline neural synthesis and audio Bibles moved from

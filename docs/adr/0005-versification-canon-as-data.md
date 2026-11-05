@@ -1,7 +1,5 @@
 # 0005. Versifications, canon and book names as data
 
-**English** | [Русский](0005-versification-canon-as-data.ru.md)
-
 Status: accepted.
 
 ## Context

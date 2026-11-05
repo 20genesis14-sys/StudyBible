@@ -1,7 +1,5 @@
 # 0022. Packed blob storage for spans/tokens/alignment inside .sb
 
-**English** | [Русский](0022-packed-span-storage.ru.md)
-
 Status: accepted (2026-10-10).
 
 ## Context

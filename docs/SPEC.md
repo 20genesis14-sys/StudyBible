@@ -1,12 +1,14 @@
 # StudyBible specification — table of contents
 
-**English** | [Русский](SPEC.ru.md)
-
 This file is only a table of contents. Decisions are recorded in
 [DECISIONS.md](DECISIONS.md), rationale in [adr/](adr/). Detailed sections
 are written together with the test fixture of their stage.
 
 ## Documents
+
+- [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md) — proposed delivery queue,
+  acceptance checks, comparison protocols, readiness evidence and decision gates
+  for the published product; no implementation authorization (ADR 0033).
 
 - [DECISIONS.md](DECISIONS.md) — accepted decisions (source of truth).
 - [ROADMAP.md](ROADMAP.md) — roadmap and work progress (local only, not
@@ -71,3 +73,5 @@ are written together with the test fixture of their stage.
 | [0029](adr/0029-alignment-quality-framework.md) | Alignment quality framework: review-queue, verdicts, `extra-ds`/`tr-var`, edition corpus buckets |
 | [0030](adr/0030-chapter-render-cache.md) | Chapter render cache, dynamic-verse exclusion, chrome on notifiers, TTS tick routing |
 | [0031](adr/0031-agent-harness-improvement-loop.md) | Agent harness improvement loop: propose → probe → compare → compose; check-agent-rules in CI, evals task suite |
+| [0032](adr/0032-thin-index-and-semantic-modules.md) | Thin original-language index and semantic-search modules |
+| [0033](adr/0033-post-release-delivery-evidence.md) | Proposed post-release delivery gates, readiness evidence and English-only documentation |

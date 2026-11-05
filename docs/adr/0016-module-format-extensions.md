@@ -1,7 +1,5 @@
 # 0016. Optional module format extensions (before the 1.0 freeze)
 
-**English** | [Русский](0016-module-format-extensions.ru.md)
-
 Status: accepted (2026-10-05).
 
 ## Context

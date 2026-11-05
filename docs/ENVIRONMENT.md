@@ -1,7 +1,5 @@
 # Environment
 
-**English** | [Русский](ENVIRONMENT-ru.md)
-
 Toolchain paths and local quirks of the working machine.
 
 ## Layout

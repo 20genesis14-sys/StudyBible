@@ -1,7 +1,5 @@
 # 0003. Module = untrusted SQLite, FTS in cache
 
-**English** | [Русский](0003-sqlite-module-fts-cache.ru.md)
-
 Status: accepted.
 
 ## Context

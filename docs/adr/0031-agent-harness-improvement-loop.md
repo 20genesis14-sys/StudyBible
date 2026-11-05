@@ -1,7 +1,5 @@
 # 0031. Agent harness improvement loop
 
-**English** | [Русский](0031-agent-harness-improvement-loop.ru.md)
-
 Status: accepted (2026-10-18).
 
 ## Context

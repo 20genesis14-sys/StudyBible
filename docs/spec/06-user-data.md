@@ -1,7 +1,5 @@
 # 06. User data
 
-**English** | [Русский](06-user-data.ru.md)
-
 Status: implemented in `crates/studybible-store/src/userdata.rs` (MVP 5).
 Decisions — ADR 0008 (data on device only), DECISIONS: "Synchronization".
 

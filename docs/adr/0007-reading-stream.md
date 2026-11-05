@@ -1,7 +1,5 @@
 # 0007. Reading stream in the module format
 
-**English** | [Русский](0007-reading-stream.ru.md)
-
 Status: accepted.
 
 ## Context

@@ -1,7 +1,5 @@
 # 0001. Rust core, ports and adapters, replaceable UI
 
-**English** | [Русский](0001-rust-core-ports-adapters.ru.md)
-
 Status: accepted.
 
 ## Context

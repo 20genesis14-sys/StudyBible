@@ -1,7 +1,5 @@
 # 0010. Voice and accessibility
 
-**English** | [Русский](0010-voice-accessibility.ru.md)
-
 Status: accepted.
 
 ## Context

@@ -1,7 +1,5 @@
 # 0008. User data on device only
 
-**English** | [Русский](0008-user-data-local.ru.md)
-
 Status: accepted.
 
 ## Context

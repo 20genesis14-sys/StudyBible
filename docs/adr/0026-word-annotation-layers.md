@@ -1,7 +1,5 @@
 # 0026. Word-anchored annotation layers (BAB marks and similar)
 
-**English** | [Русский](0026-word-annotation-layers.ru.md)
-
 Status: accepted (2026-10-15); table implemented in `engbsb-bab.sb`.
 
 ## Context

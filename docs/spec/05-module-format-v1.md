@@ -1,6 +1,6 @@
 # 05. Module format v1
 
-**English** | [Русский](05-module-format-v1.ru.md) | [English full spec](en/05-module-format-v1.md)
+[English full spec](en/05-module-format-v1.md)
 
 Status: implemented in `crates/studybible-store` (MVP 2).
 **Pre-freeze** mode (decision of 2026-10-12): the schema and semantics

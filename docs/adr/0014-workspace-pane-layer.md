@@ -1,7 +1,5 @@
 # 0014. UI as data: Workspace → Pane → Layer
 
-**English** | [Русский](0014-workspace-pane-layer.ru.md)
-
 Status: accepted (2026-10-05).
 
 ## Context

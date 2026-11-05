@@ -1,7 +1,5 @@
 # 0032. Thin functional index (`step-orig-idx`) and semantic search (`semantic-vec`) modules
 
-**English** | [Русский](0032-thin-index-and-semantic-modules.ru.md)
-
 Status: accepted (2026-10-19). Implementation started the same day by
 owner command; executable plan —
 [docs/strongs/PLAN-future-modules.md](../strongs/PLAN-future-modules.md).

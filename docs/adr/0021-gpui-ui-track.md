@@ -1,7 +1,5 @@
 # 0021. Our own text system `studybible-text` (post-1.0 track)
 
-**English** | [Русский](0021-gpui-ui-track.ru.md)
-
 Status: accepted as a development direction after 1.0 (user decision,
 2026-10-12; **rewritten 2026-10-08** — the track was re-aimed from a
 GPUI fork to the library path based on the `bible-text-scheme` analysis,

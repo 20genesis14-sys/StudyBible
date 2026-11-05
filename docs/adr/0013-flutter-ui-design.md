@@ -1,7 +1,5 @@
 # 0013. UI: Flutter, pilot-screen design system
 
-**English** | [Русский](0013-flutter-ui-design.ru.md)
-
 Status: accepted (UI choice — Flutter). The bottom menu and marker
 presentation are superseded by ADR 0015; tile saturation and full book
 names are refined there too.

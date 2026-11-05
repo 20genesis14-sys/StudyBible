@@ -1,7 +1,5 @@
 # StudyBible — building and testing the Linux version (reproduction recipe)
 
-**English** | [Русский](BUILD-LINUX.ru.md)
-
 Test run date: 2026-10-08.
 
 ## 1. Environment used for building and testing

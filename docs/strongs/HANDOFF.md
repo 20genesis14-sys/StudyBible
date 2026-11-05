@@ -1,7 +1,5 @@
 # Extended Strong's track — handoff spec
 
-**English** | [Русский](HANDOFF.ru.md)
-
 Status: plan approved by the user 2026-10-13. Decision record:
 [ADR 0025](../adr/0025-extended-strongs-interlinear.md) (+ addendum in
 [ADR 0024](../adr/0024-tree-of-knowledge.md)). This document is

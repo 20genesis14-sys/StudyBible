@@ -1,7 +1,5 @@
 # Module licenses
 
-**English** | [Русский](MODULE-LICENSES.ru.md)
-
 How `.sb` / `.sbz` modules are licensed, what the bundled modules
 carry, and what a new module must declare. Code licensing is separate —
 see [ADR 0002](adr/0002-licensing.md) (`MIT OR Apache-2.0`,

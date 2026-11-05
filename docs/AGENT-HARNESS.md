@@ -1,7 +1,5 @@
 # Agent harness: the improvement loop
 
-**English** | [Русский](AGENT-HARNESS.ru.md)
-
 The "harness" is everything that shapes how a coding agent works on
 this repository: the rules in `AGENTS.md`, persistent memory, skills,
 check scripts, the docs-first protocol. This document defines the loop
@@ -21,7 +19,7 @@ loop.
 
 | Component | Where it lives here |
 |---|---|
-| System prompt | `AGENTS.md` (+ `AGENTS-ru.md`) |
+| System prompt | `AGENTS.md` |
 | Memory / lessons | ZCode persistent memory; `docs/DECISIONS.md` |
 | Skills | `.devin/skills/`, `tools/strongs/skills/` |
 | Tool interface | `scripts/*.ps1`, `tools/` |

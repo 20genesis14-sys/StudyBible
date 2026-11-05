@@ -1,7 +1,5 @@
 # 0004. Coordinates instead of a single anchor
 
-**English** | [Русский](0004-coordinates.ru.md)
-
 Status: accepted (replaces "org verse + word range").
 
 ## Context

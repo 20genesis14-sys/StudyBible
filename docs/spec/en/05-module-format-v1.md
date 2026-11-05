@@ -6,7 +6,8 @@ considered final, but the formal freeze is postponed until real-user
 feedback; until the freeze, changes to existing fields are still
 allowed with modules rebuilt.
 This is the normative English edition of
-`docs/spec/05-module-format-v1.md`; the Russian text is authoritative.
+`docs/spec/05-module-format-v1.md`. Documentation is English-only under
+ADR 0033; no Russian mirror is authoritative.
 Decisions — ADR 0003 (untrusted SQLite, FTS in cache), ADR 0007
 (reading stream). Strictness policy and semantics fixed 2026-10-12 —
 see "Semantics" below. Format v2 is a separate format, not an

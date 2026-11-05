@@ -1,7 +1,5 @@
 # Extended Strong's track — progress log
 
-**English** | [Русский](PROGRESS.ru.md)
-
 Live status of the plan in [HANDOFF.md](HANDOFF.md) (decision: ADR 0025).
 Update this file at the end of every work session: status table, the
 phase section, and the log at the bottom. Numbers here are the

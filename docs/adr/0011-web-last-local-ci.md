@@ -1,7 +1,5 @@
 # 0011. Web last, web-ready foundation, local CI
 
-**English** | [Русский](0011-web-last-local-ci.ru.md)
-
 Status: accepted.
 
 ## Context

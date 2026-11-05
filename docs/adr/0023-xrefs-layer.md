@@ -1,7 +1,5 @@
 # 0023. Cross-references as a shared layer module
 
-**English** | [Русский](0023-xrefs-layer.ru.md)
-
 Status: accepted (2026-10-10).
 
 ## Context

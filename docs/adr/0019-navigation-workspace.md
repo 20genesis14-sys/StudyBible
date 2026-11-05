@@ -1,7 +1,5 @@
 # 0019. Navigation: workspace, position stack, panes
 
-**English** | [Русский](0019-navigation-workspace.ru.md)
-
 Status: accepted (2026-10-12, user decisions). Implementation — in the
 1.0 scope (question № 21, "navigation back stack").
 

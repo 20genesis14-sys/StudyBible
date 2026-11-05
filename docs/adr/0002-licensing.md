@@ -1,7 +1,5 @@
 # 0002. Code MIT OR Apache-2.0, texts separate
 
-**English** | [Русский](0002-licensing.ru.md)
-
 Status: accepted.
 
 ## Context

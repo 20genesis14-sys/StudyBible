@@ -1,7 +1,5 @@
 # 0012. UI is chosen by a pilot screen
 
-**English** | [Русский](0012-ui-by-pilot-screen.ru.md)
-
 Status: accepted, choice not made (superseded by ADR 0013).
 
 ## Context

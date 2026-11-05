@@ -1,7 +1,5 @@
 # 0015. Visual language "book and vermilion", "Reading" and "Study" modes
 
-**English** | [Русский](0015-visual-language-reading-study.ru.md)
-
 Status: accepted (2026-10-05), per the local design-review mockups.
 
 ## Context

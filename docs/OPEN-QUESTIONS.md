@@ -1,6 +1,19 @@
 # OPEN-QUESTIONS.md — open questions
 
-**English** | [Русский](OPEN-QUESTIONS.ru.md)
+Post-release planning: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
+(ADR 0033). Its proposed queue does not close or override existing deferrals.
+
+## Post-release owner decisions (recorded 2026-11-05)
+
+| # | Question | When to resolve |
+|---|---|---|
+| 65 | Select the next delivery: comparison/panes is recommended; knowledge cards, thematic pilot and sync follow. Raise sync if actual phone/desktop users identify transfer as a priority. Record requests and rationale, without publishing private reports. | Before implementation planning |
+| 66 | Comparison scope: supported pane counts/platforms/widths, detach/rejoin source position, persisted layout, and whether interlinear/partial highlights (OQ 36) are included. Use plan section 2 acceptance cases. | Before comparison work |
+| 67 | Knowledge-card minimum: approved display sources (OQ 60/62), reviewed RU sample and language fallback. Images/map/chronology are optional later slices, not automatically canceled. | Before card implementation/distribution |
+| 68 | Thematic pilot: query set/rubric/held-out split, baseline, top-5 usefulness and misleading-result acceptance rules. Freeze thresholds before judging. OQ 59 strategy, tag/alias review and OQ 61 distribution rights remain separate gates. | Before tuning/pilot evaluation; rights before distribution |
+| 69 | Synchronization contract: concurrent edits, deletions, conflict preservation, clock skew, repeated/out-of-order exchange, attachments and recovery; choose a safe exchange protocol rather than copying a live database. Verify transfer/restore first. | Before sync implementation |
+
+## Existing questions and recorded resolutions
 
 | # | Question | When to resolve |
 |---|---|---|
