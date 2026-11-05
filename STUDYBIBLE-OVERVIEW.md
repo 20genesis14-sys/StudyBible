@@ -1,7 +1,5 @@
 # StudyBible — application overview for review
 
-**English** | [Русский](STUDYBIBLE-OVERVIEW.ru.md)
-
 A brief extract on the structure and interface of the Bible study app.
 Status: working prototype (Alpha); target platforms — Android, Windows, Web.
 Hard requirement: 120 fps and complex typography (Hebrew/Greek with

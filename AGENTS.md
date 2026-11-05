@@ -27,9 +27,12 @@
   (position history — system gesture, Alt+←/→, mouse X1/X2) and
   `_hierarchyBack()` (strictly up: chapter → chapter grid → book grid —
   the AppBar arrow only).
-- Published documents are bilingual: English `X.md` is primary,
-  Russian `X.ru.md` is its mirror (except `docs/ROADMAP.md` — Russian,
-  local-only).
+- Documentation is English-only (owner decision 2026-11-05, ADR 0033).
+  Do not create Russian mirrors or language-switch links. Remove `.ru.md`
+  / `-ru.md` duplicates only when an original exists; preserve standalone
+  documents, app localization, source quotations and Russian module data.
+  New documentation text is English; existing historical passages are not
+  implicitly scheduled for translation. `docs/ROADMAP.md` stays local-only.
 - The agent harness improves through the loop in
   `docs/AGENT-HARNESS.md` (ADR 0031): mechanical rules live in
   `scripts/check-agent-rules.ps1` (a `ci.ps1` step; a `// nav:` line

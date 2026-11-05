@@ -1,7 +1,5 @@
 # StudyBible
 
-**English** | [Русский](README.ru.md)
-
 A cross-platform app for reading and studying the Bible.
 
 Two equally important goals:
