@@ -1,6 +1,6 @@
 # ADR 0034 — complete comparison using existing reader panes
 
-Date: 2026-11-10. Status: proposed, awaiting owner approval.
+Date: 2026-11-10. Status: accepted for implementation by owner.
 
 ## Context
 
@@ -11,7 +11,7 @@ assignment in the inspected tree. Older roadmap/ADR status descriptions do not
 describe all current implementation. Tests could not execute because local
 package metadata references unavailable D: cache paths.
 
-## Proposed decision
+## Decision
 
 Use the existing ReaderPaneController pair, workspace model and shared services
 as the single interactive comparison architecture. Do not re-enable the old
@@ -29,7 +29,7 @@ Proposed amendment to ADR 0019: deliberate navigation in either focused pane,
 including a detached pane, uses one shared stack with full snapshots; passive
 following and focus/layout changes do not add entries. One TTS queue remains
 bound to its starting pane; changing focus does not move running playback.
-These choices are not retroactively accepted rules until OQ 66 is approved.
+Owner approval of OQ 66 accepts these choices for this delivery.
 
 No multi-pane editor, third pane, new backend/format, interlinear-highlight
 redesign or platform expansion. Windows/Android receive device acceptance;
@@ -41,5 +41,5 @@ The work is correctness, restoration and responsive-UI completion, not a hidden
 button toggle or reader rewrite. Historical ADR 0014/0019 implementation notes
 remain historical; the observed baseline and exact staged plan are in
 [PLAN-COMPARISON-PANES.md](../PLAN-COMPARISON-PANES.md), including G1-G10,
-A1-A15, test blockers and approval checklist. No source changes are authorized
-by recording this ADR; existing deferred work and gates remain binding.
+A1-A15, test blockers and approval checklist. The owner's subsequent explicit
+implementation command authorizes the work; release gates remain binding.

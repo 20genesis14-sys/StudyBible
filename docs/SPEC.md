@@ -11,7 +11,7 @@ are written together with the test fixture of their stage.
   for the published product; no implementation authorization (ADR 0033).
 - [PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md) — inspected two-pane
   baseline, concrete gaps, staged first-delivery proposal and acceptance
-  matrix; implementation awaits owner approval (ADR 0034).
+  matrix; implementation approved, acceptance pending (ADR 0034).
 
 - [DECISIONS.md](DECISIONS.md) — accepted decisions (source of truth).
 - [ROADMAP.md](ROADMAP.md) — roadmap and work progress (local only, not
@@ -79,3 +79,4 @@ are written together with the test fixture of their stage.
 | [0032](adr/0032-thin-index-and-semantic-modules.md) | Thin original-language index and semantic-search modules |
 | [0033](adr/0033-post-release-delivery-evidence.md) | Proposed post-release delivery gates, readiness evidence and English-only documentation |
 | [0034](adr/0034-comparison-pane-completion.md) | Proposed completion of existing comparison panes, mapped synchronization, restoration and compact layout |
+| [0035](adr/0035-web-original-occurrences.md) | Web original-index occurrences with native pagination/conversion and explicit fallback |

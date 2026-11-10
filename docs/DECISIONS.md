@@ -2845,3 +2845,14 @@ The process-local SDK Git ownership exception made no global config change.
 No test PASS, device run, performance or publication claim follows from this
 investigation. Repairing environment metadata and reproducing G1-G10 precede
 future implementation; acceptance A1-A15 applies to the final artifact.
+
+## Approved pane completion and web occurrences (2026-11-10)
+
+The owner subsequently explicitly authorized both implementations. ADR 0034
+and PLAN-COMPARISON-PANES section 4 are accepted; OQ 66 is closed as a decision,
+not as release verification. Include pinned local dependency metadata repair.
+Separately implement ADR 0035: lazy web access to step-orig-idx, exact native
+source-verse pagination and target-text conversion, bounded decoding and
+explicit limited fallback. No semantic/lexicon expansion or new format is
+authorized. Retain the earlier investigation as historical evidence. Device,
+browser, performance and user acceptance require actual results before release.

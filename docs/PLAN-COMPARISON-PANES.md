@@ -1,8 +1,8 @@
 # Comparison and reader panes: first complete delivery
 
 Date: 2026-11-10. Investigated checkout: `13c84d2` plus the owner's
-pre-existing OQ 64 working-tree addition. Status: implementation proposal,
-not permission to change code. Parent: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
+pre-existing OQ 64 working-tree addition. Status: owner approved implementation
+2026-11-10; release acceptance remains pending. Parent: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
 section 2; rationale: [ADR 0034](adr/0034-comparison-pane-completion.md).
 
 ## 1. Finding and evidence limits
@@ -70,9 +70,9 @@ points before fixing; do not report them as device-confirmed bugs yet.
 
 ## 4. Proposed first-delivery contract
 
-This is one recommended design for approval under OQ 66, not a set of
-unresolved implementation alternatives. OQ 65 now records that the owner
-selected this investigation; implementation remains separately authorized.
+The owner approved this contract and implementation under OQ 66 on 2026-11-10,
+together with a separate web occurrences fix (ADR 0035). Local pinned-cache
+metadata repair is included to unblock verification; no dependency upgrades.
 
 - Exactly two logical reader panes, using existing controllers and models.
   Retain same-translation independent passages. No arbitrary pane editor,
@@ -210,7 +210,7 @@ resource measurements and failures. No actual personal notes in public tests.
 ## 7. Approval and readiness
 
 - [x] Source/test inspection and detailed plan recorded.
-- [ ] Owner approves scope including compact selector, effective rejoin,
+- [x] Owner approves scope including compact selector, effective rejoin,
   mapped visible-verse sync and amended detached-pane history/TTS contract.
 - [ ] Existing tests execute in a corrected local environment.
 - [ ] G1-G10 reproduced or rejected with evidence and regressions added.
@@ -218,5 +218,5 @@ resource measurements and failures. No actual personal notes in public tests.
 - [ ] User walkthrough, upgrade/recovery and resource evidence reviewed.
 - [ ] Release artifact and required modules actually available to users.
 
-No boxes above imply implementation approval. OQ 66 remains open until the
-owner approves the proposed interaction contract; OQ 36 stays out of scope.
+Approval is not release acceptance. Device/user walkthroughs and resource
+gates need their own evidence; OQ 36 stays out of scope.
