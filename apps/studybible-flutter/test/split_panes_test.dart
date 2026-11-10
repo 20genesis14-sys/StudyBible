@@ -24,6 +24,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studybible/data.dart';
@@ -463,6 +464,44 @@ void main() {
     expect(saved.panes[0].chapter, sourcePosition.chapter);
     expect(saved.panes[0].verse, sourcePosition.verse);
   }, skip: !hasSb);
+
+  for (final width in [390.0, 1400.0]) {
+    testWidgets('audit: each pane shows translation and passage at $width', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _bootLinkedKjv(
+        tester,
+        Size(width, 900),
+        book: 'JHN',
+        chapter: 3,
+        verse: 16,
+      );
+      await _settleSync(tester);
+      for (var i = 0; i < 2; i++) {
+        final label = find.byKey(ValueKey('pane-label-$i'));
+        expect(label, findsOneWidget);
+        final passage = find.descendant(of: label, matching: find.text('Ин 3'));
+        expect(passage, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: passage, matching: find.byType(RichText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(
+          tester.getRect(passage).right,
+          lessThanOrEqualTo(tester.getRect(_bodies().first).right + width),
+        );
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('pane-label-1')),
+          matching: find.textContaining('King James'),
+        ),
+        findsOneWidget,
+      );
+    }, skip: !hasSb);
+  }
 
   testWidgets('широкий экран: включение — две панели, выключение — одна', (
     tester,

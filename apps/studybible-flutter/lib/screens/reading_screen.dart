@@ -1309,8 +1309,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
       onPressed: () => _togglePaneLink(index),
     );
     if (compact) {
-      String label(int i) =>
-          '${panes[i]._shortModuleName(panes[i]._moduleId)} · ${panes[i]._titleOf(panes[i]._code)} ${panes[i]._ch}';
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
@@ -1322,11 +1320,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                   for (var i = 0; i < 2; i++)
                     ButtonSegment(
                       value: i,
-                      label: Text(
-                        label(i),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      label: _paneLabel(i, p, center: true),
                     ),
                 ],
                 selected: {index},
@@ -1338,12 +1332,49 @@ class _ReadingScreenState extends State<ReadingScreen> {
         ),
       );
     }
-    return SizedBox(
-      height: 44,
+    final label = Expanded(child: _paneLabel(index, p));
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
       child: Row(
         children: index == 0
-            ? [const Spacer(), btn, const SizedBox(width: 6)]
-            : [const SizedBox(width: 6), btn, const Spacer()],
+            ? [const SizedBox(width: 12), label, btn, const SizedBox(width: 6)]
+            : [const SizedBox(width: 6), btn, label, const SizedBox(width: 12)],
+      ),
+    );
+  }
+
+  /// Translation and passage on separate lines: a long module name may be
+  /// shortened, the passage must stay visible (the user compares places).
+  Widget _paneLabel(int i, Palette p, {bool center = false}) {
+    final c = panes[i];
+    final passage = '${bookShort(c._code, c._titleOf(c._code))} ${c._ch}';
+    return Semantics(
+      label: '${moduleName(c._moduleId)} · ${c._titleOf(c._code)} ${c._ch}',
+      excludeSemantics: true,
+      child: Column(
+        key: ValueKey('pane-label-$i'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: center
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          Text(
+            c._shortModuleName(c._moduleId),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: p.muted),
+          ),
+          Text(
+            passage,
+            softWrap: true,
+            textAlign: center ? TextAlign.center : TextAlign.start,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: p.ink,
+            ),
+          ),
+        ],
       ),
     );
   }
