@@ -23,6 +23,23 @@ Toolchain paths and local quirks of the working machine.
   Update the ignored `android/local.properties` and `android/key.properties`
   paths as well. Old-drive caches are not active build inputs; do not delete
   them as part of a path-only migration.
+- Windows C++ toolchain files live at `C:\StudyBible-tools\VS` (Visual Studio
+  Build Tools 2022). Moving the files alone does not update Visual Studio
+  discovery. On 2026-11-10, the owner authorized repair of the stale instance
+  paths after `flutter build windows` reported no suitable toolchain.
+  Back up instance metadata before changing paths; retain the local copies in
+  `C:\StudyBible-tools\vs-path-repair-20261110`, then verify `vswhere`, Flutter
+  discovery and an actual release build. Do not change unrelated installations.
+  Repair evidence: only the stale VS path strings in `state.json` for instances
+  `5274ee7a` / `ded7f1d4` and `ded7f1d4/state.ngen.json` were changed.
+  `vswhere` now reports both as complete/launchable and `flutter doctor -v`
+  recognizes the C++ toolchain at the new path.
+  `flutter build windows --release --no-pub` then passed with official Cargo
+  1.99.0. The executable is
+  `apps/studybible-flutter/build/windows/x64/runner/Release/studybible.exe`;
+  keep the complete Release directory, including DLLs and `data`, together.
+  The bridge DLL and native-assets manifest were checked. This build is not
+  evidence of visual, accessibility, upgrade or performance acceptance.
 
 ## Quirks
 
