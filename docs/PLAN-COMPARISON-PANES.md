@@ -5,6 +5,10 @@ pre-existing OQ 64 working-tree addition. Status: owner approved implementation
 2026-11-10; release acceptance remains pending. Parent: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
 section 2; rationale: [ADR 0034](adr/0034-comparison-pane-completion.md).
 
+Follow-up approved 2026-11-10: [reader audit repairs](PLAN-READER-AUDIT-REPAIRS.md)
+(ADR 0037). These fix seven rendered defects without closing remaining release
+acceptance items or replacing this contract.
+
 ## 1. Finding and evidence limits
 
 The next task is **complete the existing two-pane reader**, not simply expose

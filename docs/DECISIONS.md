@@ -2881,3 +2881,16 @@ gesture stops or return to whole-chapter percentage matching. Replace the
 fixed follower cooldown with input ownership and cancel stale lazy seeks.
 Require assertions during a held gesture, not only eventual alignment.
 Other unfinished pane acceptance items remain separate.
+
+## Reader audit repairs (2026-11-10)
+
+The owner approved implementation of the seven consolidated audit findings
+([plan](PLAN-READER-AUDIT-REPAIRS.md), ADR 0037). Explicit incoming navigation
+sets pane 0 as active/reference; linked peers follow it rather than restoring
+old focus over it. Initial verse is consumed as a seed for the current seek,
+not reapplied on every load. Chapter/book seeking share viewport-relative
+geometry and exact visible targets; Book feed anchors carry chapter/verse.
+Split clearance has one owner, and both wide/compact pane headers keep module
+and passage identifiable. Preserve lazy rendering, conversion, data formats,
+manual takeover and pane-owned TTS. Installation on the owner's phone remains
+a separate permission, not implied by implementation approval.

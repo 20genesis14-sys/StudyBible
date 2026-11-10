@@ -12,6 +12,8 @@ are written together with the test fixture of their stage.
 - [PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md) — inspected two-pane
   baseline, concrete gaps, staged first-delivery proposal and acceptance
   matrix; implementation approved, acceptance pending (ADR 0034).
+- [PLAN-READER-AUDIT-REPAIRS.md](PLAN-READER-AUDIT-REPAIRS.md) — approved
+  navigation, viewport, Book feed and pane-header repairs (ADR 0037).
 
 - [DECISIONS.md](DECISIONS.md) — accepted decisions (source of truth).
 - [ROADMAP.md](ROADMAP.md) — roadmap and work progress (local only, not
@@ -83,3 +85,4 @@ are written together with the test fixture of their stage.
 | [0034](adr/0034-comparison-pane-completion.md) | Existing comparison panes: mapped synchronization during scrolling, restoration and compact layout |
 | [0035](adr/0035-web-original-occurrences.md) | Web original-index occurrences with native pagination/conversion and explicit fallback |
 | [0036](adr/0036-development-cargo-fork.md) | Explicit development-only Cargo fork; official Cargo for releases and F-Droid |
+| [0037](adr/0037-reader-navigation-and-viewport-repairs.md) | Incoming navigation priority, current seek targets and viewport/pane repairs |
