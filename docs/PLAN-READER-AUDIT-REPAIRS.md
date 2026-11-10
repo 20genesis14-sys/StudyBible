@@ -71,7 +71,26 @@ blocker separately; scoped Flutter success is not full CI success.
 
 ## Status
 
-- Documentation/contract: recorded.
-- Regression tests, implementation and verification: pending.
+- Documentation/contract: recorded (`986c781`).
+- Implemented: navigation intent and current seek target (`6c0c8ee`);
+  viewport geometry, single-owner clearance and chapter-qualified Book feed
+  anchors (`5132206`); wide/compact pane labels (`799794f`); keeping the
+  reference verse when a layout change reflows text, and ending seeks that a
+  chapter edge clamps (follow-up commit).
+- Regressions added for R1-R7 plus layout reflow; each new case was observed
+  failing before its fix. Full Flutter suite 243/243, analyzer only the five
+  pre-existing `bench_test.dart` infos, agent rules OK. Full `ci.ps1` was not
+  run; the known Rust fmt blocker remains separate.
+- Official-Cargo release builds passed: Windows, web and arm64 APK (Rust bridge
+  API 21 <= minSdk 26). APK SHA-256
+  `cc24dc148ccd4fd2b4a352ef01e74640fdcbee190a8a7423a5e711b56e6cc71a`, kept at
+  `C:\StudyBible-tools\reader-repairs-20261110\reader-repairs.apk`.
+- Rendered web retest in an isolated browser: John 3:16 -> Genesis 1:30 now
+  shows verse 30; wide and 390 px panes show translation and passage without
+  the duplicate gap; opening Comparison keeps the reading line and aligns KJV.
+- Not yet verified on Android: the owner's phone still has the old APK.
+- Observed, not fixed: in the test data the Comparison preset may choose a
+  commentary module as the second "translation" (existing plan item: filter
+  unsuitable module kinds).
 - Remaining mapped 1:N range UI, module-load retry UI, divider accessibility
   and broader performance/upgrade acceptance remain separate work.
