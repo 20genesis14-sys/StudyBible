@@ -16,7 +16,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
+DATA = Path("C:/StudyBible-data")
 LEX_SB = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 OVERRIDES = Path(__file__).resolve().parent / "overrides.json"
 

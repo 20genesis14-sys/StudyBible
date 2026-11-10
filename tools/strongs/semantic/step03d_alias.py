@@ -28,7 +28,7 @@
 from collections import defaultdict
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 
 UC_DECAY = 0.2       # вес unit-mate постинга = int(w*UC_DECAY)

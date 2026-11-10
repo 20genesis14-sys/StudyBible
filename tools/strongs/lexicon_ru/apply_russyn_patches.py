@@ -10,7 +10,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
+DATA = Path("C:/StudyBible-data")
 LAYER = DATA / "work" / "strongs" / "layers" / "russyn-strongs.sb"
 PATCHES = Path(__file__).resolve().parent / "patches_russyn.json"
 

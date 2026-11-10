@@ -37,7 +37,7 @@ from build_layer import load_valid_lex_keys
 from priors import BOOK_ID, ID_BOOK, is_held_out, norm_classic
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 
 def load_proper_name_dstrongs() -> set[str]:

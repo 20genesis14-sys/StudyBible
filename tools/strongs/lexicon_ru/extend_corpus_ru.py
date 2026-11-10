@@ -17,8 +17,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
-REPO = Path("D:/StudyBible")
+DATA = Path("C:/StudyBible-data")
+REPO = Path("C:/StudyBible")
 LEX_SB = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 LAYERS = DATA / "work" / "strongs" / "layers"
 MODULES = DATA / "modules"

@@ -13,7 +13,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
+DATA = Path("C:/StudyBible-data")
 LEX_SB = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 REPORT = DATA / "work" / "strongs" / "lexicon" / "report-doctrine-scan.md"
 SOURCES = ("step-ru", "llm-en2ru", "llm-gen")

@@ -9,7 +9,7 @@ unicorn...), а абстрактные темы (atheism, abstinence, betrothal)
 синтезируются на сборке (step03) как mean(pv[vnos]) из собственных
 post_topic — БЕЗ перекодирования трансформером.
 
-Источники (все локальные, D:\\StudyBible-data):
+Источники (все локальные, C:\\StudyBible-data):
 - sources/strongs/dict-themes/*.zip        — Dictionary of Bible Themes
 - sources/strongs/aquifer-obd/*.zip        — Tyndale OBD (EN + RU)
 - sources/strongs/biblica-keyterms/*.zip   — Biblica key terms (EN + RU)
@@ -29,7 +29,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 SRC_STRONGS = DATA / "sources" / "strongs"
 KJV_DIR = DATA / "sources" / "eng-kjv2006"

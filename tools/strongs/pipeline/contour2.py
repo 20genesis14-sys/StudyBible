@@ -15,7 +15,7 @@ import re
 from contour1 import AUX_ENG_WORDS, OrigCand, WordLink, stem_en
 from priors import BOOK_ID, ID_BOOK, norm_classic
 
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 RULES_VERSION = "1.0.0"
 RULES_HASH = hashlib.sha256(f"strongs-pipeline-{RULES_VERSION}".encode()).hexdigest()[:16]
 

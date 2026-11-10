@@ -39,7 +39,7 @@ from build_ru_layers import (  # noqa: E402
 )
 from priors import ID_BOOK  # noqa: E402
 
-DATA = pathlib.Path(r"D:/StudyBible-data")
+DATA = pathlib.Path(r"C:/StudyBible-data")
 ALIGN_ZIP = DATA / "sources" / "strongs" / "rsb-aquifer" / "Russian-alignments.zip"
 RUSB_SB = DATA / "work" / "strongs" / "layers" / "rusb.sb"
 RUSSYN_SB = DATA / "modules" / "russyn.sb"

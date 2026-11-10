@@ -1,5 +1,5 @@
 # Окружение сборки semantic-vec (ADR 0032, этап 5 плана).
-# venv: py -3.11 -m venv D:\StudyBible-data\work\strongs\semantic\venv
+# venv: py -3.11 -m venv C:\StudyBible-data\work\strongs\semantic\venv
 # torch ставится с CPU-индексом:
 #   venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 #   venv\Scripts\python -m pip install -r requirements.txt

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-SEM = Path(r"D:\StudyBible-data\work\strongs\semantic")
+SEM = Path(r"C:\StudyBible-data\work\strongs\semantic")
 MODEL = "intfloat/multilingual-e5-large"
 
 

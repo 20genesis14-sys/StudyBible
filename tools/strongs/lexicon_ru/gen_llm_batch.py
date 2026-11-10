@@ -14,7 +14,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
+DATA = Path("C:/StudyBible-data")
 LEX_DIR = DATA / "work" / "strongs" / "lexicon"
 LEX_SB = LEX_DIR / "strongs-step-ru.sb"
 EN_SB = LEX_DIR / "strongs-step.sb"

@@ -21,7 +21,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from build_ru_layers import norm_ru, tokenize_module  # noqa: E402
 
-DATA = pathlib.Path(r"D:/StudyBible-data")
+DATA = pathlib.Path(r"C:/StudyBible-data")
 LAYER = DATA / "work" / "strongs" / "layers" / "rusb-strongs.sb"
 RUSB = DATA / "work" / "strongs" / "layers" / "rusb.sb"
 RUSSYN_LINKS = DATA / "work" / "strongs" / "layers" / "russyn-strongs.sb"

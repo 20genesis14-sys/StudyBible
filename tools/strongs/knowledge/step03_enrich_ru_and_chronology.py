@@ -34,7 +34,7 @@ import common as C  # noqa: E402
 from build_ru_layers import AUX_RU_WORDS, tokenize_module  # noqa: E402
 from priors import norm_classic  # noqa: E402
 
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 KNOW_SB = DATA / "work" / "strongs" / "knowledge" / "knowledge.sb"
 
 # 1. Исправление косвенных падежей (родительный/винительный/дательный в списках «сын Х»)

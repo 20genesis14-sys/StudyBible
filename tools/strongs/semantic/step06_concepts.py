@@ -19,7 +19,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 SRC = DATA / "sources" / "strongs"
 

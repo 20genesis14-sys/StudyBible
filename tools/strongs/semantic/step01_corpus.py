@@ -30,7 +30,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 OUT = DATA / "work" / "strongs" / "semantic"
 
 EN = DATA / "modules" / "engbsb.sb"
@@ -40,10 +40,10 @@ LEX_EN = DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"
 LEX_RU = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 KNOW = DATA / "modules" / "knowledge.sb"
 UBS_EN_JSON = DATA / "work" / "strongs" / "lexicon" / "ubs_domains_en.json"
-UBS_RU_PY = Path(r"D:\StudyBible\tools\strongs\lexicon_ru\ubs_domains_ru.py")
+UBS_RU_PY = Path(r"C:\StudyBible\tools\strongs\lexicon_ru\ubs_domains_ru.py")
 UBS_BOUND = DATA / "work" / "strongs" / "lexicon" / "ubs-senses-bound.json"
-PHRASES = Path(r"D:\StudyBible\tools\strongs\semantic\phrases_ru_en.txt")
-TEMPLATES = Path(r"D:\StudyBible\tools\strongs\semantic\templates_ru_en.txt")
+PHRASES = Path(r"C:\StudyBible\tools\strongs\semantic\phrases_ru_en.txt")
+TEMPLATES = Path(r"C:\StudyBible\tools\strongs\semantic\templates_ru_en.txt")
 
 
 def _is_combining(o: int) -> bool:

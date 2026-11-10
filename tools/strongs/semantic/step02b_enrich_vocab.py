@@ -18,7 +18,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 KNOW = DATA / "modules" / "knowledge.sb"
 LEX = DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"

@@ -24,7 +24,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from build_ru_layers import norm_ru, tokenize_module  # noqa: E402
 
-DATA = pathlib.Path(r"D:/StudyBible-data")
+DATA = pathlib.Path(r"C:/StudyBible-data")
 LEX = DATA / "work" / "strongs" / "lexicon" / "strongs-step.sb"
 CLASSES = ("arb-bsb-A", "arb-bsb-R", "arb-bsb-tie",
            "arb-a", "arb-tie", "consensus", "aq-only", "russyn-fill",

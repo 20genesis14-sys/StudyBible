@@ -15,7 +15,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "strongs" / "pipeline"))
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 from build_ru_layers import AUX_RU_WORDS, tokenize_module  # noqa: E402
 from priors import norm_classic  # noqa: E402

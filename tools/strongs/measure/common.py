@@ -1,7 +1,7 @@
 """Общие загрузчики для замеров фазы 1 трека «Расширенный Стронг» (ADR 0025).
 
 Только стандартная библиотека. Пути берутся из STUDYBIBLE_DATA
-(по умолчанию D:\\StudyBible-data); отчёты пишутся в
+(по умолчанию C:\\StudyBible-data); отчёты пишутся в
 STUDYBIBLE_DATA/work/strongs/measure/.
 
 Ключ стиха везде — (book, chapter, verse), book = 1..66 в порядке
@@ -17,7 +17,7 @@ from pathlib import Path
 
 csv.field_size_limit(2**31 - 1)
 
-DATA = Path(os.environ.get('STUDYBIBLE_DATA', r'D:\StudyBible-data'))
+DATA = Path(os.environ.get('STUDYBIBLE_DATA', r'C:\StudyBible-data'))
 SRC = DATA / 'sources' / 'strongs'
 WORK = DATA / 'work' / 'strongs' / 'measure'
 STEP = SRC / 'stepbible'

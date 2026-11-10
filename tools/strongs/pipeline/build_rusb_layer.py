@@ -32,7 +32,7 @@ from build_layer import write_layer_sb  # noqa: E402
 from build_ru_layers import load_orig_with_mid, norm_ru, tokenize_module  # noqa: E402
 from priors import ID_BOOK  # noqa: E402
 
-DATA = pathlib.Path(r"D:/StudyBible-data")
+DATA = pathlib.Path(r"C:/StudyBible-data")
 ALIGN_ZIP = DATA / "sources" / "strongs" / "rsb-aquifer" / "Russian-alignments.zip"
 RUSB_SB = DATA / "work" / "strongs" / "layers" / "rusb.sb"
 OUT = DATA / "work" / "strongs" / "layers" / "rusb-strongs.sb"

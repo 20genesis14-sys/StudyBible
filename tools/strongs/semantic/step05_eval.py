@@ -41,13 +41,13 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 MODULE = SEM / "semantic-vec.sb"
 FTS_IDX = DATA / "modules" / "engbsb.idx"
 GOLD_NAVE = SEM / "eval_topics.tsv"
 GOLD_TORREY = DATA / "sources" / "topical" / "torrey-bible-topics.json"
-BOOKS_TSV = Path(r"D:\StudyBible\data\profiles\books.tsv")
+BOOKS_TSV = Path(r"C:\StudyBible\data\profiles\books.tsv")
 OUT = SEM / "report-eval-v02.json"
 
 MAX_TERMS = 12

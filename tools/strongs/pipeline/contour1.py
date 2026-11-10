@@ -23,7 +23,7 @@ import sqlite3
 
 from priors import BOOK_ID, ID_BOOK, norm_classic, norm_dstrong
 
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 AUX_ENG_WORDS = {
     "a", "an", "the", "in", "into", "unto", "to", "for", "of", "from", "out",

@@ -29,7 +29,7 @@ from build_ru_layers import (  # noqa: E402
     tokenize_module,
 )
 
-DATA = pathlib.Path(r"D:/StudyBible-data")
+DATA = pathlib.Path(r"C:/StudyBible-data")
 VERSE_MAP = DATA / "work" / "strongs" / "measure" / "verse_map.json"
 
 

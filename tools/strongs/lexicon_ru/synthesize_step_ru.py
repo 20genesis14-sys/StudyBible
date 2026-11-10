@@ -21,7 +21,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
+DATA = Path("C:/StudyBible-data")
 REPO = Path(__file__).resolve().parents[3]
 LEX_DIR = DATA / "work" / "strongs" / "lexicon"
 LEX_SB = LEX_DIR / "strongs-step-ru.sb"

@@ -12,7 +12,7 @@ import subprocess
 import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 W_TAG = re.compile(r"\\w\s+([^|\\]+)(?:\|[^\\]*?)?\\w\*")
 XSTRONG = re.compile(r'x-strong="([^"]+)"')

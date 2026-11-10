@@ -29,7 +29,7 @@ from pathlib import Path
 
 import zstandard
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 OLD_MOD = DATA / "modules" / "engbsb.sb.bak-2022"
 NEW_MOD = DATA / "modules" / "engbsb.sb"
 OLD_LAYER = DATA / "modules" / "engbsb-strongs.sbz"

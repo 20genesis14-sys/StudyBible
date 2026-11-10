@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 KNOW = DATA / "modules" / "knowledge.sb"
 IDX = DATA / "work" / "strongs" / "orig" / "step-orig-idx.sb"
@@ -71,7 +71,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from step01_corpus import norm  # единая нормализация со словарём
 
 TOPICAL = DATA / "sources" / "topical"
-BOOKS_TSV = Path(r"D:\StudyBible\data\profiles\books.tsv")
+BOOKS_TSV = Path(r"C:\StudyBible\data\profiles\books.tsv")
 
 
 def rvarint(buf: bytes, pos: list[int]) -> int:

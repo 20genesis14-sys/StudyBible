@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SEM = DATA / "work" / "strongs" / "semantic"
 USFM_DIR = DATA / "sources" / "engbsb"
 B = chr(92)

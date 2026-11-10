@@ -1,4 +1,4 @@
-$exe='D:\StudyBible\release-1.0\windows\studybible.exe'
+$exe='C:\StudyBible\release-1.0\windows\studybible.exe'
 for($i=0;$i -lt 4;$i++){
   Get-Process studybible -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep -Milliseconds 600

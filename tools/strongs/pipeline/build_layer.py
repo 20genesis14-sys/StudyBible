@@ -3,7 +3,7 @@
 через strongs_layer.exe.
 
 Пример запуска для KJV (eng-kjv2006.sb):
-  py -3 -X utf8 tools/strongs/pipeline/build_layer.py --module D:/StudyBible-data/modules/eng-kjv2006.sb
+  py -3 -X utf8 tools/strongs/pipeline/build_layer.py --module C:/StudyBible-data/modules/eng-kjv2006.sb
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from contour2 import (
 from priors import BOOK_ID, ID_BOOK, norm_classic
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 
 def load_valid_lex_keys() -> set[str]:

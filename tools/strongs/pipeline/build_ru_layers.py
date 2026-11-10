@@ -23,7 +23,7 @@ from contour1 import OrigCand, parse_attrs
 from priors import BOOK_ID, ID_BOOK, norm_classic
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 AUX_RU_WORDS = {
     "в", "во", "на", "над", "под", "за", "из", "изо", "от", "ото", "с", "со",

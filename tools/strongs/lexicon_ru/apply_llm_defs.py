@@ -13,7 +13,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-DATA = Path("D:/StudyBible-data")
+DATA = Path("C:/StudyBible-data")
 LEX_SB = DATA / "work" / "strongs" / "lexicon" / "strongs-step-ru.sb"
 BATCH = DATA / "work" / "strongs" / "lexicon" / "llm-batch-ru-out.json"
 

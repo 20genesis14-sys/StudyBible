@@ -19,7 +19,7 @@ import sqlite3
 import subprocess
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SRC = DATA / "sources" / "strongs"
 STEP_LEX = SRC / "stepbible" / "Lexicons"
 WORK_PIPE = DATA / "work" / "strongs" / "pipeline"

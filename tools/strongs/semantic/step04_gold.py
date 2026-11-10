@@ -17,7 +17,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 NAVE = DATA / "sources" / "topical" / "nave-parsed.json"
 IDX = DATA / "work" / "strongs" / "semantic" / "semantic-vec.sb"
 OUT = DATA / "work" / "strongs" / "semantic" / "eval_topics.tsv"
@@ -35,7 +35,7 @@ def main() -> int:
     # osis-имена Nave (Exod, 1Chr…) → book_id: по osis-колонке каталога
     import csv
 
-    books_tsv = Path(r"D:\StudyBible\data\profiles\books.tsv")
+    books_tsv = Path(r"C:\StudyBible\data\profiles\books.tsv")
     bid_by_osis = {}
     with books_tsv.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f, delimiter="\t"):

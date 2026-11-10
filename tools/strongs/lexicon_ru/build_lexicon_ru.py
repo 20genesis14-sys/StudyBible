@@ -35,7 +35,7 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "strongs" / "pipeline"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"D:\StudyBible-data"))
+DATA = pathlib.Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 
 from ubs_domains_ru import DOMAIN_EN_TO_RU  # noqa: E402
 from sns_labels_ru import SNS_LABELS_RU  # noqa: E402

@@ -27,7 +27,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path(r"D:\StudyBible-data")
+DATA = Path(r"C:\StudyBible-data")
 SRC = DATA / "work" / "strongs" / "orig" / "step-orig.sb"
 OUT = DATA / "work" / "strongs" / "orig" / "step-orig-idx.sb"
 

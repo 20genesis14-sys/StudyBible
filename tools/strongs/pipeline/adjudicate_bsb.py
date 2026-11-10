@@ -28,7 +28,7 @@ from priors import norm_classic, stem_en  # noqa: E402
 from contour1 import AUX_ENG_WORDS, FUNC_ENG_TO_CODES  # noqa: E402
 from build_ru_layers import tokenize_module  # noqa: E402
 
-DATA = pathlib.Path(r"D:/StudyBible-data")
+DATA = pathlib.Path(r"C:/StudyBible-data")
 LAYER = DATA / "work" / "strongs" / "layers" / "engbsb-strongs.sb"
 BSB_SB = DATA / "modules" / "engbsb.sb"
 DIFFS = DATA / "work" / "strongs" / "layers" / "engbsb-strongs.diffs.tsv"
