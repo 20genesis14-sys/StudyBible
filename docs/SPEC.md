@@ -80,6 +80,6 @@ are written together with the test fixture of their stage.
 | [0031](adr/0031-agent-harness-improvement-loop.md) | Agent harness improvement loop: propose → probe → compare → compose; check-agent-rules in CI, evals task suite |
 | [0032](adr/0032-thin-index-and-semantic-modules.md) | Thin original-language index and semantic-search modules |
 | [0033](adr/0033-post-release-delivery-evidence.md) | Proposed post-release delivery gates, readiness evidence and English-only documentation |
-| [0034](adr/0034-comparison-pane-completion.md) | Proposed completion of existing comparison panes, mapped synchronization, restoration and compact layout |
+| [0034](adr/0034-comparison-pane-completion.md) | Existing comparison panes: mapped synchronization during scrolling, restoration and compact layout |
 | [0035](adr/0035-web-original-occurrences.md) | Web original-index occurrences with native pagination/conversion and explicit fallback |
 | [0036](adr/0036-development-cargo-fork.md) | Explicit development-only Cargo fork; official Cargo for releases and F-Droid |

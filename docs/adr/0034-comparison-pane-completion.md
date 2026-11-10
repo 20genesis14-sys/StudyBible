@@ -31,6 +31,22 @@ following and focus/layout changes do not add entries. One TTS queue remains
 bound to its starting pane; changing focus does not move running playback.
 Owner approval of OQ 66 accepts these choices for this delivery.
 
+### Continuous scroll correction (2026-11-10)
+
+The owner verified mapped chapter/verse navigation on Android, but reported
+that the peer stays still during scrolling and jumps after a pause. Following
+must run during the gesture, not after a trailing debounce. Use frame-coalesced
+updates, mapped adjacent verse anchors and measured local progress between
+them; never substitute whole-chapter scroll percentages. Coalesce asynchronous
+mapping to the latest live position and suppress follower echo by ownership,
+not a fixed time during which the user cannot take control.
+
+Use exact-anchor seeking only when lazy layout has not built the destination
+anchor; new user input or newer navigation must cancel stale seeks. Verify
+both leaders, unequal translations, continuous drag/fling, immediate reversal,
+detach and closing a peer during outstanding work. A correct final coordinate
+alone does not establish continuous-scroll acceptance.
+
 No multi-pane editor, third pane, new backend/format, interlinear-highlight
 redesign or platform expansion. Windows/Android receive device acceptance;
 shared UI and supported web comparison receive regression checks.

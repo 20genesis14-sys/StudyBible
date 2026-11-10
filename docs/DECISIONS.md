@@ -2871,3 +2871,13 @@ The APK experiment is evidence of different native bytes, not evidence that
 fork outputs can be substituted into a reproducible release. Do not reuse its
 launcher or fork-built libraries in release builds. No global Cargo
 replacement, compiler upgrade, WSL/F-Droid migration or performance claim.
+
+## Continuous linked scrolling correction (2026-11-10)
+
+Android user feedback confirms coordinate mapping but rejects delayed peer
+jumps. Clarify ADR 0034: synchronize during motion using mapped verse anchors
+and local fractional progress, coalesced per frame. Do not debounce until the
+gesture stops or return to whole-chapter percentage matching. Replace the
+fixed follower cooldown with input ownership and cancel stale lazy seeks.
+Require assertions during a held gesture, not only eventual alignment.
+Other unfinished pane acceptance items remain separate.

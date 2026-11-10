@@ -234,3 +234,17 @@ resource measurements and failures. No actual personal notes in public tests.
 
 Approval is not release acceptance. Device/user walkthroughs and resource
 gates need their own evidence; OQ 36 stays out of scope.
+
+### Android feedback: continuous linked scrolling (2026-11-10)
+
+The owner confirmed correct cross-translation chapter/verse correspondence,
+including shifted numbering. Continuous motion is not accepted: the follower
+waits and then jumps. The inspected implementation uses a trailing 150 ms
+debounce, iterative jump-to-verse seeking and a 1.5 s follower hold.
+
+Correction: frame-coalesced mapped anchor interpolation, latest-position
+coalescing, gesture-owned echo suppression and cancellable exact-anchor
+fallback. Add a regression that asserts follower movement before drag release
+and checks small intra-verse motion, reverse leadership and detach. Rerun the
+mapping/race suite, then rebuild Android with official Cargo. On-device
+smoothness/performance remains to be confirmed on that artifact.
