@@ -14,7 +14,7 @@ class ReaderPaneController extends ChangeNotifier {
   ReaderPaneController({
     required this.index,
     required this.isAlive,
-    required this.initialVerse,
+    required int? initialVerse,
     required String bookCode,
     required int chapter,
     String? moduleId,
@@ -31,7 +31,8 @@ class ReaderPaneController extends ChangeNotifier {
     this.snapshotExtra = _noSnapshotExtra,
   }) : _code = bookCode,
        _ch = chapter,
-       _moduleId = moduleId ?? mainModuleId();
+       _moduleId = moduleId ?? mainModuleId(),
+       _seekTarget = initialVerse;
 
   /// Пустая надстройка снимка — значение по умолчанию: снимок остаётся
   /// прежним в одной панели.
@@ -64,9 +65,8 @@ class ReaderPaneController extends ChangeNotifier {
 
   bool get _alive => isAlive() && !_disposed;
 
-  /// Стартовый стих ссылки (`widget.verse`): вторая прокрутка в [_load],
-  /// когда глава основного модуля догрузится.
-  final int? initialVerse;
+  /// Current destination. Loading may resume it, never restore an older seed.
+  int? _seekTarget;
 
   /// Хук экранного уровня: единый переход на позицию стека
   /// (`_applyLocation`) — стек рабочего места остаётся на экране.
@@ -248,6 +248,7 @@ class ReaderPaneController extends ChangeNotifier {
   void _cancelVerseSeek() {
     _seekGen++;
     _seeking = false;
+    _seekTarget = null;
   }
 
   /// Last known top verse: kept while the pane is hidden (compact layout)

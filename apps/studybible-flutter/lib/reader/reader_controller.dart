@@ -441,6 +441,8 @@ extension _ReaderController on ReaderPaneController {
   }
 
   Future<void> _load(String id) async {
+    final code = _code;
+    final chapter = _ch;
     ModuleDoc m;
     try {
       m = await loadModule(id);
@@ -456,21 +458,18 @@ extension _ReaderController on ReaderPaneController {
     }
     if (!_alive) return;
     // Для .sb-модулей глава подгружается лениво через мост.
-    await m.ensureChapter(_code, _ch);
+    await m.ensureChapter(code, chapter);
     // Возобновление чтения вслух — до кадра с новым модулем: если
     // поле погасилось (очередь пуста), плеер скроется этим же кадром,
     // без зависшего пустого мини-плеера.
-    if (id == _moduleId && _alive) resumeTtsAfterNavigation(m);
+    final current = id == _moduleId && code == _code && chapter == _ch;
+    if (current && _alive) resumeTtsAfterNavigation(m);
     if (_alive) {
       _mods[id] = m;
       rebuild();
     }
     _prefetchNotes(m);
-    // Глава подгрузилась — второй шанс прокрутить к целевому стиху
-    // (при push по ссылке ключи появляются только после загрузки).
-    if (id == _moduleId && _alive) {
-      _scrollToVerse(initialVerse ?? progress.lastVerse['$_code:$_ch']);
-    }
+    if (current && _alive) _resumeVerseSeek();
   }
 
   /// Подгрузить текущую главу для модуля и перерисоваться.
@@ -482,6 +481,7 @@ extension _ReaderController on ReaderPaneController {
       // возобновление чтения вслух (переход при игре).
       if (m.id == _moduleId && code == _code && ch == _ch) {
         resumeTtsAfterNavigation(m);
+        _resumeVerseSeek();
       }
     });
   }
@@ -529,11 +529,22 @@ extension _ReaderController on ReaderPaneController {
   }
 
   void _scrollToVerse(int? v) {
-    if (v == null) return;
     _cancelVerseSeek();
+    _seekTarget = v;
+    _resumeVerseSeek();
+  }
+
+  void _resumeVerseSeek() {
+    final v = _seekTarget;
+    if (v == null) return;
     final gen = _seekGen;
+    final location = (_moduleId, _code, _ch);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_alive || gen != _seekGen) return;
+      if (!_alive ||
+          gen != _seekGen ||
+          _seeking ||
+          location != (_moduleId, _code, _ch))
+        return;
       if (settings.layoutMode == LayoutMode.book) {
         // Лента книги ленивая — всегда через итеративный поиск,
         // даже если якорь уже построен (главы-заглушки сдвигают его).

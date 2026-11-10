@@ -33,6 +33,7 @@ import 'package:studybible/screens/reading_screen.dart';
 import 'package:studybible/state.dart';
 import 'package:studybible/theme.dart';
 import 'package:studybible/workspace/workspace_model.dart';
+import 'package:studybible/workspace/reader_workspace.dart';
 
 bool _hasSb() {
   final dir = Platform.environment['STUDYBIBLE_DATA'];
@@ -49,9 +50,14 @@ Future<void> _bootReader(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
   await tester.runAsync(() async {
     await settings.load();
     await rescanModules();
+    settings.update(() => settings.workspaceJson = null);
     await tester.pumpWidget(
       MaterialApp(
         theme: buildThemeData(AppTheme.light),
@@ -78,13 +84,20 @@ Future<void> _bootLinkedKjv(
   Size size, {
   String book = 'PSA',
   int chapter = 22,
+  int? verse,
+  int activePane = 0,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
   final saved = WorkspaceConfig(
     layout: const WorkspaceLayoutSpec.splitHorizontal(),
+    activePane: activePane,
     panes: [
       PaneConfig(
         id: 'reader',
@@ -117,6 +130,7 @@ Future<void> _bootLinkedKjv(
           bookCode: book,
           chapter: chapter,
           moduleId: 'russyn',
+          verse: verse,
         ),
       ),
     );
@@ -196,6 +210,34 @@ int? _readingVerse(WidgetTester tester, int index) {
   return above ?? below;
 }
 
+double? _markerY(WidgetTester tester, int index, int verse) {
+  double? result;
+  void visit(InlineSpan span) {
+    if (span is! TextSpan) return;
+    final number = RegExp(r' (\d+)\s*$').firstMatch(span.text ?? '');
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      if (number != null &&
+          int.parse(number.group(1)!) == verse &&
+          child is WidgetSpan &&
+          child.child.key is GlobalKey) {
+        final key = child.child.key! as GlobalKey;
+        final box = key.currentContext?.findRenderObject();
+        if (box is RenderBox && box.attached && box.hasSize) {
+          result = box.localToGlobal(Offset.zero).dy;
+        }
+      }
+      visit(child);
+    }
+  }
+
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(of: _paneList(index), matching: find.byType(RichText)),
+  )) {
+    visit(text.text);
+  }
+  return result;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final hasSb = _hasSb();
@@ -213,6 +255,61 @@ void main() {
       if (raw == null || !raw.contains('"workspace":"{')) break;
     }
   });
+
+  for (final width in [390.0, 1400.0]) {
+    testWidgets('audit: incoming link wins over saved right focus at $width', (
+      tester,
+    ) async {
+      await _bootLinkedKjv(
+        tester,
+        Size(width, 900),
+        book: 'JHN',
+        chapter: 3,
+        verse: 16,
+        activePane: 1,
+      );
+      await _settleSync(tester);
+      final dynamic screen = tester.state(find.byType(ReadingScreen));
+      expect(screen.activePane, 0);
+      if (width < 700) {
+        await tester.tap(find.textContaining('King James'));
+        await _settleSync(tester);
+        final text = tester
+            .widgetList<RichText>(
+              find.descendant(
+                of: _paneList(0),
+                matching: find.byType(RichText),
+              ),
+            )
+            .map((w) => w.text.toPlainText())
+            .join(' ');
+        expect(text, contains('world'));
+        expect(text, isNot(contains('greater light')));
+      }
+    }, skip: !hasSb);
+  }
+
+  testWidgets('audit: new verse request survives async chapter completion', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(
+      tester,
+      const Size(1400, 900),
+      book: 'JHN',
+      chapter: 3,
+      verse: 16,
+    );
+    final dynamic screen = tester.state(find.byType(ReadingScreen));
+    final List<ReaderPaneController> controllers = screen.panes;
+    controllers.first.applyLocation(
+      Location.verse(moduleId: 'russyn', book: 'GEN', chapter: 1, verse: 30),
+    );
+    await _settleSync(tester);
+    final y = _markerY(tester, 0, 30);
+    final bounds = tester.getRect(_paneList(0));
+    expect(y, isNotNull);
+    expect(y!, inInclusiveRange(bounds.top, bounds.bottom));
+  }, skip: !hasSb);
 
   testWidgets('широкий экран: включение — две панели, выключение — одна', (
     tester,

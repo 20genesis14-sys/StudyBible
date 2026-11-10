@@ -167,6 +167,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// module loading or versification mapping is applied only if no newer
   /// navigation, scroll or link change happened meanwhile.
   int _syncGen = 0;
+  int _navigationSyncGen = 0;
 
   /// One latest scroll sample per frame; mapping/seeking never runs twice
   /// concurrently and never waits for the finger to stop.
@@ -342,6 +343,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// закрытой панели гасим: перенацелка владельца врала бы заголовком
   /// и подсветкой стиха (ревью B10-2, находка 5).
   void _closeSplit() {
+    _navigationSyncGen++;
     _syncGen++;
     _pendingScrollPane = null;
     final second = panes.removeAt(1);
@@ -507,6 +509,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// never jumps).
   void _togglePaneLink(int index) {
     if (!_split) return;
+    _navigationSyncGen++;
     final join = !_linked;
     _syncGen++;
     _pendingScrollPane = null;
@@ -775,7 +778,20 @@ class _ReadingScreenState extends State<ReadingScreen> {
       verse: s1.verse > 0 ? s1.verse : null,
     );
     panes[1].linkGroup = s1.linkGroup ?? '';
-    activePane = saved.activePane.clamp(0, panes.length - 1);
+    // Route arguments are the current intent, not the snapshot's old focus.
+    activePane = 0;
+    if (_linked) {
+      final source = panes[0];
+      _onPaneNavigated(
+        0,
+        source._moduleId,
+        source._code,
+        source._ch,
+        widget.verse ??
+            progress.lastVerse['${source._code}:${source._ch}'] ??
+            0,
+      );
+    }
   }
 
   @override
@@ -957,13 +973,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final src = panes[index];
     final o = panes[index == 0 ? 1 : 0];
     _pendingScrollPane = null;
-    final gen = ++_syncGen;
+    _syncGen++;
+    final gen = ++_navigationSyncGen;
     final t = await _mapBetween(src, o, book, chapter, verse > 0 ? verse : 1);
     if (!mounted ||
-        gen != _syncGen ||
+        gen != _navigationSyncGen ||
         !_linked ||
         !panes.contains(src) ||
-        !panes.contains(o)) {
+        !panes.contains(o) ||
+        (src._moduleId, src._code, src._ch) != (moduleId, book, chapter)) {
       return;
     }
     if (t == null) {
@@ -977,11 +995,12 @@ class _ReadingScreenState extends State<ReadingScreen> {
     _scheduleWorkspaceSave();
   }
 
-  void _onPaneUserInput(int index) {
+  void _onPaneUserInput(int index, {bool scrolling = false}) {
     if (index >= panes.length) return;
     _setActivePane(index);
     panes[index]._cancelVerseSeek();
     _syncGen++;
+    if (scrolling) _navigationSyncGen++;
     _pendingScrollPane = null;
   }
 
@@ -1176,7 +1195,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
                 behavior: HitTestBehavior.translucent,
                 onPointerDown: (_) => _onPaneUserInput(index),
                 onPointerSignal: (event) {
-                  if (event is PointerScrollEvent) _onPaneUserInput(index);
+                  if (event is PointerScrollEvent) {
+                    _onPaneUserInput(index, scrolling: true);
+                  }
                 },
                 child: NotificationListener<ScrollNotification>(
                   // Прокрутка текста прячет панель управления — только
@@ -1185,7 +1206,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                     if (n is UserScrollNotification &&
                         n.direction != ScrollDirection.idle &&
                         activePane != index) {
-                      _onPaneUserInput(index);
+                      _onPaneUserInput(index, scrolling: true);
                     }
                     if (n is ScrollUpdateNotification && _barVisN.value) {
                       _barVisN.value = false;
