@@ -39,7 +39,7 @@ foreach ($line in (Get-Content $taskPath -Encoding UTF8)) {
 }
 if (-not $id -or -not $base) { throw 'в карточке нет Id: или Base:' }
 
-$wtRoot = 'D:\StudyBible-eval'
+$wtRoot = 'C:\StudyBible-eval'
 $wt = if ($Worktree) { $Worktree } else { Join-Path $wtRoot "$id-$Label" }
 
 if ($Setup) {
@@ -73,7 +73,7 @@ Add-Result 'agent-rules' ($code -eq 0) ''
 
 # 2. flutter analyze в приложении worktree (--no-fatal-infos: info-линты
 #    на базах толерантны, фейлиться должны warnings/errors).
-$flutter = 'D:\StudyBible-tools\flutter\bin\flutter.bat'
+$flutter = 'C:\StudyBible-tools\flutter\bin\flutter.bat'
 $appDir = Join-Path $wt 'apps\studybible-flutter'
 if (-not (Test-Path $flutter)) {
   Add-Result 'flutter analyze' $false 'flutter.bat не найден'

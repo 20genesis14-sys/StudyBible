@@ -7,7 +7,7 @@
 
 [CmdletBinding()]
 param(
-  [string]$Flutter = 'D:\StudyBible-tools\flutter\bin\flutter.bat'
+  [string]$Flutter = 'C:\StudyBible-tools\flutter\bin\flutter.bat'
 )
 
 $ErrorActionPreference = 'Stop'

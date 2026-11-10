@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 # --- llvm-readelf из NDK ---
 function Find-ReadElf {
   $sdkRoots = @($env:ANDROID_SDK_ROOT, $env:ANDROID_HOME,
-                'D:\StudyBible-tools\android-sdk') |
+                'C:\StudyBible-tools\android-sdk') |
     Where-Object { $_ -and (Test-Path $_) }
   foreach ($root in $sdkRoots) {
     $ndkDir = Join-Path $root 'ndk'
@@ -30,7 +30,7 @@ function Find-ReadElf {
   # Фоллбэк: llvm-readelf в PATH.
   $cmd = Get-Command llvm-readelf -ErrorAction SilentlyContinue
   if ($cmd) { return $cmd.Source }
-  throw 'llvm-readelf не найден: задайте ANDROID_SDK_ROOT/ANDROID_HOME или положите NDK в D:\StudyBible-tools\android-sdk\ndk'
+  throw 'llvm-readelf не найден: задайте ANDROID_SDK_ROOT/ANDROID_HOME или положите NDK в C:\StudyBible-tools\android-sdk\ndk'
 }
 
 # --- API из .note.android.ident ---
