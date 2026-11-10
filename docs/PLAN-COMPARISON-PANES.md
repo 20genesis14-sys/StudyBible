@@ -212,8 +212,22 @@ resource measurements and failures. No actual personal notes in public tests.
 - [x] Source/test inspection and detailed plan recorded.
 - [x] Owner approves scope including compact selector, effective rejoin,
   mapped visible-verse sync and amended detached-pane history/TTS contract.
-- [ ] Existing tests execute in a corrected local environment.
-- [ ] G1-G10 reproduced or rejected with evidence and regressions added.
+- [x] Existing tests execute in a corrected local environment (offline
+  locked `pub get`; process-local CARGO_HOME/RUSTUP_HOME/PUB_CACHE under
+  C:\StudyBible-tools). Baseline: 46/46 targeted tests passed.
+- [~] Implemented 2026-11-10: G1 pair-level link with joining-pane alignment;
+  G2 verse-anchored scroll following (debounced, echo-suppressed); G3
+  generation-guarded latest-intent sync, modules awaited before mapping,
+  chapter entry anchored on verse 1, no-match notice; G4 conversion on
+  Comparison preset and on translation change in a linked pair; G5/G6 link
+  state and visible verses in stack/workspace snapshots, focus saved; G7
+  compact one-visible-pane selector, split restore on narrow screens; G8
+  missing second module drops only that pane; G10 44 px link header.
+  Not done: 1:N range indication, explicit load-error/retry UI, divider
+  keyboard/a11y review, device/browser/performance acceptance (A9-A15).
+- [x] Regressions added in `split_panes_test.dart` (rsc->eng mapping both
+  ways, rapid navigation, rejoin, link persistence, compact). Full Flutter
+  suite 227/227 passed; analyzer clean except 5 pre-existing bench infos.
 - [ ] Implementation steps 2-4 and acceptance A1-A15 pass on stated targets.
 - [ ] User walkthrough, upgrade/recovery and resource evidence reviewed.
 - [ ] Release artifact and required modules actually available to users.
