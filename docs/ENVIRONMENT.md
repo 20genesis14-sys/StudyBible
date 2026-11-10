@@ -26,6 +26,40 @@ Toolchain paths and local quirks of the working machine.
 
 ## Quirks
 
+### Rust development versus releases
+
+Use the explicit Windows `cargo-dev` command for direct Rust development
+(ADR 0036). Ordinary `cargo`, CI, Flutter native-assets builds, release APKs
+and F-Droid continue using official Cargo. Windows development setup does not
+change WSL. Do not copy development-built libraries into a release.
+
+The pinned fork executable is
+`C:\StudyBible-tools\cargo-fork\0.102.0-9\cargo.exe`; executable SHA-256:
+`5f271e25bf2a8ae1c864812466dfbc81d1aaa81e3255197099383239b4430925`.
+The verified release archive and experiment are recorded in
+[experiments/CARGO-FORK-APK-2026-11-10.md](experiments/CARGO-FORK-APK-2026-11-10.md).
+Do not use the upstream proxy-replacing installer.
+
+`C:\StudyBible-tools\cargo\bin\cargo-dev.cmd` forwards to the repository's
+`scripts/cargo-dev.ps1`; the existing PATH already includes that directory.
+Without the local launcher, run the script directly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\StudyBible\scripts\cargo-dev.ps1 --version
+cargo-dev check --workspace
+cargo-dev test -p studybible-core --lib
+cargo-dev clippy -p studybible-core --all-targets -- -D warnings
+```
+
+The wrapper runs from the workspace root with official rustup and the Rust
+version pinned in `apps/studybible-flutter/rust/rust-toolchain.toml`.
+Shared caching is enabled; auto-updates and automatic build garbage collection
+are disabled. It rejects release/custom profiles, target-directory overrides
+and non-development commands. It restores the caller's environment/directory.
+It does not switch Flutter debug builds to the fork.
+
+### Existing machine quirks
+
 - Default shell (bash) — WSL Git Bash; run Windows builds and checks in
   PowerShell.
 - Save `.ps1` scripts with Cyrillic as UTF-8 with BOM: Windows PowerShell 5

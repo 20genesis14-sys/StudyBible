@@ -17,6 +17,8 @@ are written together with the test fixture of their stage.
 - [ROADMAP.md](ROADMAP.md) — roadmap and work progress (local only, not
   published).
 - [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) — open questions.
+- [ENVIRONMENT.md](ENVIRONMENT.md) — toolchain layout and explicit development
+  Cargo fork versus official release/F-Droid tooling (ADR 0036).
 - [BUGS.md](BUGS.md) — log of fixed bugs and flaws.
 - [AGENT-HARNESS.md](AGENT-HARNESS.md) — agent-harness improvement
   loop (propose → probe → compare → compose) and the eval task suite
@@ -80,3 +82,4 @@ are written together with the test fixture of their stage.
 | [0033](adr/0033-post-release-delivery-evidence.md) | Proposed post-release delivery gates, readiness evidence and English-only documentation |
 | [0034](adr/0034-comparison-pane-completion.md) | Proposed completion of existing comparison panes, mapped synchronization, restoration and compact layout |
 | [0035](adr/0035-web-original-occurrences.md) | Web original-index occurrences with native pagination/conversion and explicit fallback |
+| [0036](adr/0036-development-cargo-fork.md) | Explicit development-only Cargo fork; official Cargo for releases and F-Droid |

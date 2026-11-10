@@ -73,6 +73,10 @@ Post-release planning: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
 
 ## Closed
 
+- Cargo selection (owner decision 2026-11-10, ADR 0036): the pinned fork is
+  development-only through `cargo-dev`; ordinary Cargo, releases and F-Droid
+  remain official. The APK comparison does not establish interchangeability.
+
 - № 33. Footnotes: variant A by default — a superscript letter at the word, no space, unbreakable; variant B (dotted underline under the word, no mark) — when the module has binding text (`\fq`, `<catchWord>`). In "Reading" mode the marks are hidden; tap → card; hit area ≥ 44×44 (ADR 0015).
 - № 37. Parallel places — per verse part: the converter preserves the mark's position and binding text (`\xq`/`\fq`, `\xo` with a `1:1a` letter); the "Parallel places" sheet groups by parts; links with a verse segment (related to № 13) (ADR 0015, ADR 0016).
 - № 36. Bottom navigation: variant **A** — Home · Bible · Plan · Notes · Library. Variant **B** (Today · Bible · Search · Notes · Library) is recorded as an alternative (ADR 0015).

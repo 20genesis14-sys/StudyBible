@@ -2856,3 +2856,18 @@ source-verse pagination and target-text conversion, bounded decoding and
 explicit limited fallback. No semantic/lexicon expansion or new format is
 authorized. Retain the earlier investigation as historical evidence. Device,
 browser, performance and user acceptance require actual results before release.
+
+## Development Cargo and official release tooling (2026-11-10)
+
+The owner selected huacnlee/cargo for development only and official Cargo for
+releases and F-Droid (ADR 0036). Use the explicit `cargo-dev` command for Rust
+development; ordinary `cargo`, CI and Flutter's native-assets hook stay official.
+Pin fork 0.102.0-9 outside official toolchain directories, verify its binary,
+disable self-updates and initially disable automatic build garbage collection.
+The wrapper rejects release/custom profiles and target-directory overrides,
+uses the existing pinned Rust compiler and restores caller state.
+
+The APK experiment is evidence of different native bytes, not evidence that
+fork outputs can be substituted into a reproducible release. Do not reuse its
+launcher or fork-built libraries in release builds. No global Cargo
+replacement, compiler upgrade, WSL/F-Droid migration or performance claim.
