@@ -223,6 +223,9 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
   int limit = 50,
 }) async => const [];
 
+/// Whether the last occurrences request used a limited fallback.
+bool bridgeLastOrigLimited() => false;
+
 /// Семантический поиск semantic-vec в заглушке недоступен.
 Future<List<SearchHit>> bridgeSemanticSearch(
   String modulePath,

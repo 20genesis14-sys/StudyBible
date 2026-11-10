@@ -283,6 +283,12 @@ class _SearchScreenState extends State<SearchScreen> {
   /// (в переводе может просто не быть разметки), для ссылки омнибокса
   /// пустой список не поясняем — над ним карточка перехода.
   String? get _emptyNotice {
+    if (_origValue != null && bridgeLastOrigLimited()) {
+      return tr(
+        'Индекс оригинала недоступен: показаны только стихи с разметкой Стронга в этом переводе.',
+        'Original-language index unavailable: only verses tagged in this translation are shown.',
+      );
+    }
     if (_hits.isNotEmpty || _directRef != null) return null;
     return _directStrong != null
         ? tr(

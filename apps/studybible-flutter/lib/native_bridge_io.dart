@@ -792,6 +792,9 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
   ];
 }
 
+/// Native resolves the index inside Rust and does not report a fallback.
+bool bridgeLastOrigLimited() => false;
+
 /// Семантический поиск «стихи о X» — модуль semantic-vec (ADR 0032):
 /// словарь запроса → постинги A + соседи C + FTS → реранк D → топ-K.
 /// Без модуля — пустой ответ; ни модели, ни сети на базовом пути.

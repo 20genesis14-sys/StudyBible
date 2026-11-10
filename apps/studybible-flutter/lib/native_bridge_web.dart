@@ -27,6 +27,7 @@ import 'data.dart' show bookShort;
 import 'frag.dart';
 import 'models.dart';
 import 'native_bridge.dart';
+import 'orig_idx_reader.dart';
 import 'refs.dart';
 import 'vrs_parser.dart' show Versification, VerseKey;
 import 'search_norm.dart'
@@ -68,7 +69,7 @@ Future<void> _ensureWasm() => _wasmInit ??= () async {
   _fs = fs;
 }();
 
-Future<CommonDatabase> _openDb(String path) async {
+Future<CommonDatabase> _openDb(String path, {bool buildFts = true}) async {
   final cached = _dbs[path];
   if (cached != null) return cached;
 
@@ -145,7 +146,7 @@ Future<CommonDatabase> _openDb(String path) async {
   // индексирует сам, модуль не раздуваем).
   final db = _sqlite!.open(path, mode: OpenMode.readWrite, vfs: _fs!.name);
   _dbs[path] = db;
-  _ftsJobs[path] ??= _buildFtsInMemory(db);
+  if (buildFts) _ftsJobs[path] ??= _buildFtsInMemory(db);
   return db;
 }
 
@@ -1359,9 +1360,32 @@ Future<List<SearchHit>> bridgeModuleStrongSearch(
   }
 }
 
-/// «Все вхождения» из карточки на web: тонкий индекс step-orig-idx
-/// (ADR 0032) не поднимается в OPFS — силь-поиск по собственной
-/// разметке модуля (только `field == "strong"`), как раньше.
+/// Thin index served next to the Bibles; loaded on the first
+/// occurrences request, not at startup (ADR 0035).
+const _origIdxPath = 'modules/step-orig-idx.sb';
+Future<OrigIdxReader?>? _origIdx;
+bool _origLimited = false;
+
+/// The last occurrences request fell back to the open translation's own
+/// Strong's tags because the index was unavailable or invalid.
+bool bridgeLastOrigLimited() => _origLimited;
+
+Future<OrigIdxReader?> _openOrigIdx() => _origIdx ??= () async {
+  try {
+    final r = OrigIdxReader(await _openDb(_origIdxPath, buildFts: false));
+    if (r.isValid) return r;
+    debugPrint('[bridge] $_origIdxPath: unexpected schema');
+  } catch (e) {
+    debugPrint('[bridge] $_origIdxPath: $e');
+  }
+  // Not cached: a later request retries (deployment fixed, network back).
+  _origIdx = null;
+  return null;
+}();
+
+/// «Все вхождения» на web: тот же тонкий индекс step-orig-idx, что на
+/// нативе (ADR 0035). Без индекса — только `strong` по собственной
+/// разметке перевода, с флагом [bridgeLastOrigLimited].
 Future<List<SearchHit>> bridgeOrigOccurrences(
   String modulePath, {
   String field = 'strong',
@@ -1369,7 +1393,40 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
   int offset = 0,
   int limit = 50,
 }) async {
-  if (field != 'strong' || value.isEmpty) return const [];
+  _origLimited = false;
+  if (value.isEmpty) return const [];
+  final idx = await _openOrigIdx();
+  if (idx != null) {
+    try {
+      final target = await _openDb(modulePath);
+      final eng = await _vrs('eng');
+      final name = _meta(target)['versification'] ?? '';
+      final dst = name.isEmpty || name == 'eng' ? null : await _vrs(name);
+      final hits = idx.occurrences(
+        field,
+        value,
+        offset: offset,
+        limit: limit,
+        target: target,
+        convert: (eng == null || dst == null)
+            ? null
+            : (k) => eng.convert(dst, k),
+      );
+      return [
+        for (final h in hits)
+          SearchHit(
+            book: h.book,
+            chapter: h.chapter,
+            verse: h.verse,
+            snippet: h.snippet,
+          ),
+      ];
+    } catch (e) {
+      debugPrint('[bridge] orig occurrences $field=$value: $e');
+    }
+  }
+  _origLimited = true;
+  if (field != 'strong') return const [];
   return bridgeModuleStrongSearch(
     modulePath,
     value,
