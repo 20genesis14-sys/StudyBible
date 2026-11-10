@@ -58,6 +58,11 @@ are disabled. It rejects release/custom profiles, target-directory overrides
 and non-development commands. It restores the caller's environment/directory.
 It does not switch Flutter debug builds to the fork.
 
+Verify the installed wrapper with
+`powershell -NoProfile -ExecutionPolicy Bypass -File C:\StudyBible\scripts\test-cargo-dev.ps1`.
+This local integration check requires the pinned fork installation; it is not
+added to portable official-Cargo CI.
+
 ### Existing machine quirks
 
 - Default shell (bash) — WSL Git Bash; run Windows builds and checks in

@@ -40,3 +40,16 @@ argument forwarding and nonzero exits. Check rejected release/profile/target
 options and unsupported commands. Verify caller-state restoration, unchanged
 official binary/APK hashes, unchanged CI/release files and the independent
 ordinary `cargo` version.
+
+Verified on Windows 2026-11-10:
+
+- `cargo-dev check --workspace` passed; the newer Cargo reports an unused
+  `serde_json` dependency in `studybible-convert`. No dependency was removed.
+- `cargo-dev test -p studybible-core --lib -- --test-threads=2`: 7 passed.
+- `cargo-dev clippy -p studybible-core --all-targets -- -D warnings` passed.
+- `scripts/test-cargo-dev.ps1` passed: version/launcher routing, rejected
+  release/profile/directory/unsupported options, error-code forwarding and
+  caller environment/directory restoration after success and failure.
+- Official binary hashes and the existing release APK hash are unchanged.
+  Ordinary Cargo still reports 1.99.0. CI, release workflow and Flutter hooks
+  are unchanged; no new APK or F-Droid build was needed for this routing setup.
