@@ -530,16 +530,19 @@ extension _ReaderController on ReaderPaneController {
 
   void _scrollToVerse(int? v) {
     if (v == null) return;
+    _cancelVerseSeek();
+    final gen = _seekGen;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_alive || gen != _seekGen) return;
       if (settings.layoutMode == LayoutMode.book) {
         // Лента книги ленивая — всегда через итеративный поиск,
         // даже если якорь уже построен (главы-заглушки сдвигают его).
-        _seekVerseBook(_code, _ch, v);
+        _seekVerseBook(_code, _ch, v, generation: gen);
         return;
       }
       // Лента главы ленивая (вариант 1): якоря стихов вне экрана
       // не построены — ищем итеративно по индексу элемента.
-      _seekVerseChapter(v);
+      _seekVerseChapter(v, generation: gen);
     });
   }
 
@@ -547,13 +550,17 @@ extension _ReaderController on ReaderPaneController {
   /// До построения якоря прыгаем по оценке: доля ленты по индексу
   /// строки, затем шаги на «стихов-на-экране» от ближайшего живого
   /// якоря. Когда якорь появился — точный jumpTo к его позиции.
-  Future<void> _seekVerseChapter(int v) async {
-    if (_seeking) return;
+  Future<void> _seekVerseChapter(
+    int v, {
+    bool exact = false,
+    int? generation,
+  }) async {
+    final gen = generation ?? ++_seekGen;
     _seeking = true;
     try {
       var lastTarget = -1.0;
       var sameTarget = 0;
-      for (var i = 0; i < 40 && _alive; i++) {
+      for (var i = 0; i < 40 && _alive && gen == _seekGen; i++) {
         // Кадр заказываем сами — на статичном экране кадров нет,
         // а нам нужно, чтобы лента достроила элементы (см.
         // _seekVerseBook — та же причина).
@@ -565,9 +572,11 @@ extension _ReaderController on ReaderPaneController {
           const Duration(milliseconds: 400),
           onTimeout: () {},
         );
-        if (!_alive || !_scroll.hasClients) return;
+        if (!_alive || gen != _seekGen || !_scroll.hasClients) return;
         final pos = _scroll.position;
-        final ctx = _ctxForVerse(_blockKeys, '', v);
+        final ctx = exact
+            ? _blockKeys[v]?.currentContext
+            : _ctxForVerse(_blockKeys, '', v);
         if (ctx != null && ctx.mounted) {
           final ro = ctx.findRenderObject();
           final y = ro is RenderBox ? ro.localToGlobal(Offset.zero).dy : null;
@@ -631,7 +640,7 @@ extension _ReaderController on ReaderPaneController {
         pos.jumpTo(target);
       }
     } finally {
-      _seeking = false;
+      if (gen == _seekGen) _seeking = false;
     }
   }
 
@@ -642,15 +651,20 @@ extension _ReaderController on ReaderPaneController {
   /// прыгаем по оценке высоты главы; когда появился — следим за
   /// стабильностью его экранной позиции и докручиваем, пока лента
   /// не устоится (пара кадров без сдвига).
-  Future<void> _seekVerseBook(String code, int ch, int v) async {
-    if (_seeking) return;
+  Future<void> _seekVerseBook(
+    String code,
+    int ch,
+    int v, {
+    int? generation,
+  }) async {
+    final gen = generation ?? ++_seekGen;
     _seeking = true;
     try {
       double? anchorY;
       var stable = 0;
       var lastEst = -1.0;
       var sameEst = 0;
-      for (var i = 0; i < 40 && _alive; i++) {
+      for (var i = 0; i < 40 && _alive && gen == _seekGen; i++) {
         // endOfFrame на статичном экране висит: кадр ждут, но
         // никто его не заказывает — прыжки меняют pixels в памяти,
         // а ListView не переразвёрстывается и главы не строятся.
@@ -665,7 +679,7 @@ extension _ReaderController on ReaderPaneController {
           const Duration(milliseconds: 400),
           onTimeout: () {},
         );
-        if (!_alive || !_scroll.hasClients) return;
+        if (!_alive || gen != _seekGen || !_scroll.hasClients) return;
         if (_code != code || _ch != ch) return; // ушли на другую главу
         final pos = _scroll.position;
         final ctx = _ctxForVerse(_bookVerseKeys, '$ch:', v);
@@ -749,7 +763,7 @@ extension _ReaderController on ReaderPaneController {
         _scroll.jumpTo(pos.pixels + step);
       }
     } finally {
-      _seeking = false;
+      if (gen == _seekGen) _seeking = false;
     }
   }
 
@@ -863,6 +877,7 @@ extension _ReaderController on ReaderPaneController {
   /// эта следует за ней. Глава догружается, прокрутка — до стиха
   /// (jump-механика [_scrollToVerse]).
   void applySyncedVerse(String moduleId, String book, int chapter, int verse) {
+    _cancelVerseSeek();
     _moduleId = moduleId;
     _code = book;
     _ch = chapter;

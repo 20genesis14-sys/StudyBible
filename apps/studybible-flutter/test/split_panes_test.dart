@@ -86,7 +86,12 @@ Future<void> _bootLinkedKjv(
   final saved = WorkspaceConfig(
     layout: const WorkspaceLayoutSpec.splitHorizontal(),
     panes: [
-      PaneConfig(id: 'reader', type: PaneType.reader, source: 'russyn', linkGroup: 'main'),
+      PaneConfig(
+        id: 'reader',
+        type: PaneType.reader,
+        source: 'russyn',
+        linkGroup: 'main',
+      ),
       PaneConfig(
         id: 'pane-1',
         type: PaneType.reader,
@@ -108,7 +113,11 @@ Future<void> _bootLinkedKjv(
     await tester.pumpWidget(
       MaterialApp(
         theme: buildThemeData(AppTheme.light),
-        home: ReadingScreen(bookCode: book, chapter: chapter, moduleId: 'russyn'),
+        home: ReadingScreen(
+          bookCode: book,
+          chapter: chapter,
+          moduleId: 'russyn',
+        ),
       ),
     );
     await Future.delayed(const Duration(milliseconds: 1500));
@@ -139,6 +148,53 @@ Future<void> _settle(WidgetTester tester, [int ms = 700]) async {
 /// (ReaderPageSwipe<(String, int, String?)>), сравнение runtimeType
 /// строгое.
 Finder _bodies() => find.byWidgetPredicate((w) => w is ReaderPageSwipe);
+
+Finder _paneList(int index) => find
+    .descendant(of: _bodies().at(index), matching: find.byType(ListView))
+    .first;
+
+ScrollController _paneScroll(WidgetTester tester, int index) =>
+    tester.widget<ListView>(_paneList(index)).controller!;
+
+/// Read the displayed verse markers, independently of the sync controller.
+int? _readingVerse(WidgetTester tester, int index) {
+  final bounds = tester.getRect(_paneList(index));
+  final probe = bounds.top + bounds.height * 0.15;
+  int? above, below;
+  var aboveY = -double.infinity;
+  var belowY = double.infinity;
+  void visit(InlineSpan span) {
+    if (span is! TextSpan) return;
+    final number = RegExp(r' (\d+)\s*$').firstMatch(span.text ?? '');
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      if (number != null &&
+          child is WidgetSpan &&
+          child.child.key is GlobalKey) {
+        final key = child.child.key! as GlobalKey;
+        final box = key.currentContext?.findRenderObject();
+        if (box is RenderBox && box.attached && box.hasSize) {
+          final verse = int.parse(number.group(1)!);
+          final y = box.localToGlobal(Offset.zero).dy;
+          if (y <= probe && y >= aboveY) {
+            aboveY = y;
+            above = verse;
+          } else if (y > probe && y < belowY) {
+            belowY = y;
+            below = verse;
+          }
+        }
+      }
+      visit(child);
+    }
+  }
+
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(of: _paneList(index), matching: find.byType(RichText)),
+  )) {
+    visit(text.text);
+  }
+  return above ?? below;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -196,6 +252,191 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await _settle(tester);
     expect(find.text('Глава 3'), findsNWidgets(2));
+  }, skip: !hasSb);
+
+  testWidgets(
+    'linked scrolling follows a held drag, including intra-verse motion',
+    (tester) async {
+      await _bootReader(tester, const Size(1000, 600));
+      await tester.tap(find.byIcon(Icons.splitscreen));
+      await tester.pump();
+      await _settle(tester);
+      final source = _paneScroll(tester, 0);
+      final peer = _paneScroll(tester, 1);
+      final drag = await tester.startGesture(tester.getCenter(_paneList(0)));
+      await drag.moveBy(const Offset(0, -24));
+      await tester.pump(const Duration(milliseconds: 16));
+      for (var i = 0; i < 12; i++) {
+        await drag.moveBy(const Offset(0, -8));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // The finger is still down. A trailing debounce must not pass this.
+      expect(source.offset, greaterThan(60));
+      expect(peer.offset, greaterThan(40));
+      expect((peer.offset - source.offset).abs(), lessThan(20));
+      final before = peer.offset;
+      for (var i = 0; i < 4; i++) {
+        await drag.moveBy(const Offset(0, -2));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(peer.offset, greaterThan(before + 2));
+      await drag.up();
+      await tester.pump();
+      await _settle(tester);
+    },
+    skip: !hasSb,
+  );
+
+  testWidgets('a following pane can immediately become the scroll leader', (
+    tester,
+  ) async {
+    await _bootReader(tester, const Size(1000, 600));
+    await tester.tap(find.byIcon(Icons.splitscreen));
+    await tester.pump();
+    await _settle(tester);
+    final first = _paneScroll(tester, 0);
+    final second = _paneScroll(tester, 1);
+    final drag = await tester.startGesture(tester.getCenter(_paneList(0)));
+    await drag.moveBy(const Offset(0, -24));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, -8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    final before = first.offset;
+    final reverse = await tester.startGesture(tester.getCenter(_paneList(1)));
+    await reverse.moveBy(const Offset(0, -24));
+    for (var i = 0; i < 10; i++) {
+      await reverse.moveBy(const Offset(0, -8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(second.offset, greaterThan(40));
+    expect(first.offset, greaterThan(before + 30));
+    expect((first.offset - second.offset).abs(), lessThan(20));
+    await reverse.up();
+    await tester.pump();
+    await _settle(tester);
+  }, skip: !hasSb);
+
+  testWidgets(
+    'unequal translations follow the visible verse during a held drag',
+    (tester) async {
+      await _bootLinkedKjv(
+        tester,
+        const Size(1000, 600),
+        book: 'GEN',
+        chapter: 1,
+      );
+      final source = _paneScroll(tester, 0);
+      final peer = _paneScroll(tester, 1);
+      final drag = await tester.startGesture(tester.getCenter(_paneList(0)));
+      await drag.moveBy(const Offset(0, -24));
+      for (var i = 0; i < 25; i++) {
+        await drag.moveBy(const Offset(0, -12));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(source.offset, greaterThan(200));
+      expect(peer.offset, greaterThan(100));
+      expect(_readingVerse(tester, 0), isNotNull);
+      expect(_readingVerse(tester, 1), _readingVerse(tester, 0));
+      await drag.up();
+      await tester.pump();
+      await _settle(tester);
+    },
+    skip: !hasSb,
+  );
+
+  testWidgets('unlink during a held drag stops peer motion immediately', (
+    tester,
+  ) async {
+    await _bootReader(tester, const Size(1000, 600));
+    await tester.tap(find.byIcon(Icons.splitscreen));
+    await tester.pump();
+    await _settle(tester);
+    final peer = _paneScroll(tester, 1);
+    final drag = await tester.startGesture(tester.getCenter(_paneList(0)));
+    await drag.moveBy(const Offset(0, -24));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, -8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.tap(find.byIcon(Icons.link).last);
+    await tester.pump();
+    final stopped = peer.offset;
+    for (var i = 0; i < 15; i++) {
+      await drag.moveBy(const Offset(0, -8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(peer.offset, stopped);
+    await drag.up();
+    await _settle(tester);
+    expect(peer.offset, stopped);
+  }, skip: !hasSb);
+
+  testWidgets('linked scrolling reaches the end of the final verse', (
+    tester,
+  ) async {
+    await _bootReader(tester, const Size(1000, 600));
+    await tester.tap(find.byIcon(Icons.splitscreen));
+    await tester.pump();
+    await _settle(tester);
+    final source = _paneScroll(tester, 0);
+    final peer = _paneScroll(tester, 1);
+    source.jumpTo(source.position.maxScrollExtent);
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(source.offset, closeTo(source.position.maxScrollExtent, 1));
+    expect(peer.offset, closeTo(peer.position.maxScrollExtent, 1));
+    await _settle(tester);
+  }, skip: !hasSb);
+
+  testWidgets('the peer follows while a fling is still moving', (tester) async {
+    await _bootReader(tester, const Size(1000, 600));
+    await tester.tap(find.byIcon(Icons.splitscreen));
+    await tester.pump();
+    await _settle(tester);
+    final source = _paneScroll(tester, 0);
+    final peer = _paneScroll(tester, 1);
+    await tester.fling(_paneList(0), const Offset(0, -100), 800);
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(source.position.isScrollingNotifier.value, isTrue);
+    final before = peer.offset;
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(peer.offset, greaterThan(before + 10));
+    expect((peer.offset - source.offset).abs(), lessThan(20));
+    await _settle(tester);
+  }, skip: !hasSb);
+
+  testWidgets('closing the peer cancels outstanding scroll-follow work', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(
+      tester,
+      const Size(1000, 600),
+      book: 'GEN',
+      chapter: 1,
+    );
+    final toggle = tester
+        .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.splitscreen))
+        .onPressed!;
+    final drag = await tester.startGesture(tester.getCenter(_paneList(0)));
+    await drag.moveBy(const Offset(0, -180));
+    await tester.pump(const Duration(milliseconds: 16));
+    // Invoke the existing close entry while native mapping may still await;
+    // the floating chrome was hidden by the scroll.
+    toggle();
+    await tester.pump();
+    await drag.up();
+    await _settleSync(tester);
+    expect(_bodies(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   }, skip: !hasSb);
 
   testWidgets('отвязанная панель за навигацией не следует', (tester) async {

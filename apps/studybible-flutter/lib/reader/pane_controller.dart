@@ -242,39 +242,86 @@ class ReaderPaneController extends ChangeNotifier {
   /// Поиск стиха в ленте книги уже идёт (ленивый ListView).
   bool _seeking = false;
 
-  /// Until then this pane's scroll events come from pane synchronization,
-  /// not the user, and must not be echoed back to the peer.
-  DateTime _syncHoldUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  /// New navigation or a user gesture cancels older lazy-layout seeks.
+  int _seekGen = 0;
+
+  void _cancelVerseSeek() {
+    _seekGen++;
+    _seeking = false;
+  }
 
   /// Last known top verse: kept while the pane is hidden (compact layout)
   /// or its chapter is still loading, so restore and rejoin have an anchor.
   int? _lastVisible;
 
-  /// Verse at the top of the viewport (chapter layout). Falls back to the
-  /// last known anchor when no verse widget is laid out.
-  int? _visibleVerse() {
-    if (!_scroll.hasClients) return _lastVisible;
+  RenderBox? get _scrollViewport {
+    if (!_scroll.hasClients || _scroll.positions.length != 1) return null;
     final view = _scroll.position.context.storageContext.findRenderObject();
-    if (view is! RenderBox || !view.hasSize) return _lastVisible;
-    final probe =
-        view.localToGlobal(Offset.zero).dy + view.size.height * 0.15;
-    int? above;
-    int? below;
-    var belowY = double.infinity;
-    _blockKeys.forEach((v, key) {
-      final ro = key.currentContext?.findRenderObject();
-      if (ro is! RenderBox || !ro.attached) return;
-      final y = ro.localToGlobal(Offset.zero).dy;
-      if (y <= probe) {
-        if (above == null || v > above!) above = v;
-      } else if (y < belowY) {
-        belowY = y;
-        below = v;
-      }
+    return view is RenderBox && view.hasSize && view.attached ? view : null;
+  }
+
+  /// Exact, measured content offset, never an estimate from chapter length.
+  double? _verseScrollOffset(int verse) {
+    final view = _scrollViewport;
+    final ro = _blockKeys[verse]?.currentContext?.findRenderObject();
+    if (view == null || ro is! RenderBox || !ro.attached || !ro.hasSize) {
+      return null;
+    }
+    return _scroll.offset +
+        ro.localToGlobal(Offset.zero).dy -
+        view.localToGlobal(Offset.zero).dy;
+  }
+
+  /// Progress between the rendered verse markers around the reading line.
+  /// Several verse numbers can share one text line: skip zero-height spans.
+  ({int verse, int? next, double fraction, bool tail})? _scrollAnchor() {
+    if (_scrollViewport == null) return null;
+    final offsets = <({int verse, double offset})>[];
+    for (final verse in _blockKeys.keys) {
+      final offset = _verseScrollOffset(verse);
+      if (offset != null) offsets.add((verse: verse, offset: offset));
+    }
+    if (offsets.isEmpty) return null;
+    offsets.sort((a, b) {
+      final order = a.offset.compareTo(b.offset);
+      return order != 0 ? order : a.verse.compareTo(b.verse);
     });
-    final v = above ?? below;
-    if (v != null) _lastVisible = v;
-    return v ?? _lastVisible;
+    final probe = _scroll.offset + _scroll.position.viewportDimension * 0.15;
+    var start = offsets.first;
+    for (final anchor in offsets) {
+      if (anchor.offset > probe) break;
+      start = anchor;
+    }
+    ({int verse, double offset})? end;
+    for (final anchor in offsets) {
+      if (anchor.verse > start.verse && anchor.offset > start.offset + 0.5) {
+        end = anchor;
+        break;
+      }
+    }
+    final tail =
+        end == null && !_blockKeys.keys.any((verse) => verse > start.verse);
+    final finish =
+        end?.offset ??
+        (tail
+            ? _scroll.position.maxScrollExtent +
+                  _scroll.position.viewportDimension * 0.15
+            : start.offset);
+    return (
+      verse: start.verse,
+      next: end?.verse,
+      fraction: finish <= start.offset
+          ? 0.0
+          : (probe - start.offset) / (finish - start.offset),
+      tail: tail,
+    );
+  }
+
+  /// Verse at the reading line, or the saved anchor while hidden/loading.
+  int? _visibleVerse() {
+    final anchor = _scrollAnchor();
+    if (anchor != null) _lastVisible = anchor.verse;
+    return _lastVisible;
   }
 
   /// Pinch-zoom основного текста (fontScale): отслеживаемые пальцы,
