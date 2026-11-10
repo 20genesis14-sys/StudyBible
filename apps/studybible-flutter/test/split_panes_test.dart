@@ -71,6 +71,62 @@ Future<void> _bootReader(WidgetTester tester, Size size) async {
   }
 }
 
+/// Reader at [book] [chapter] (russyn) with a saved two-pane workspace
+/// whose second pane is linked KJV (eng versification) at GEN 1.
+Future<void> _bootLinkedKjv(
+  WidgetTester tester,
+  Size size, {
+  String book = 'PSA',
+  int chapter = 22,
+}) async {
+  tester.view.devicePixelRatio = 1.0;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  final saved = WorkspaceConfig(
+    layout: const WorkspaceLayoutSpec.splitHorizontal(),
+    panes: [
+      PaneConfig(id: 'reader', type: PaneType.reader, source: 'russyn', linkGroup: 'main'),
+      PaneConfig(
+        id: 'pane-1',
+        type: PaneType.reader,
+        source: 'eng-kjv2006',
+        linkGroup: 'main',
+        book: 'GEN',
+        chapter: 1,
+      ),
+    ],
+  );
+  await tester.runAsync(() async {
+    await settings.load();
+    await rescanModules();
+    settings.update(() => settings.workspaceJson = encodeWorkspace(saved));
+    for (var i = 0; i < 100; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      if ((await bridgeSettingsLoad())?.contains('eng-kjv2006') ?? false) break;
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildThemeData(AppTheme.light),
+        home: ReadingScreen(bookCode: book, chapter: chapter, moduleId: 'russyn'),
+      ),
+    );
+    await Future.delayed(const Duration(milliseconds: 1500));
+  });
+  for (var i = 0; i < 15; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Cross-module sync chains several bridge calls (module load, verse
+/// conversion, chapter load); fake time advances them only between
+/// real-time waits, so give it several rounds.
+Future<void> _settleSync(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await _settle(tester, 700);
+  }
+}
+
 /// Догнать асинхронные загрузки (мост) и кадры пересборки.
 Future<void> _settle(WidgetTester tester, [int ms = 700]) async {
   await tester.runAsync(() => Future.delayed(Duration(milliseconds: ms)));
@@ -152,7 +208,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.link).last);
     await tester.pump();
     await _settle(tester, 200);
-    expect(find.byIcon(Icons.link_off), findsOneWidget);
+    // Linking belongs to the pair: both headers show it as unlinked.
+    expect(find.byIcon(Icons.link_off), findsNWidgets(2));
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await _settle(tester);
@@ -247,6 +304,88 @@ void main() {
     expect(ws.panes.every((p) => p.source == 'russyn'), isTrue);
     expect(ws.panes.first.linkGroup, 'main');
     await _settle(tester);
+  }, skip: !hasSb);
+
+  testWidgets('linked panes follow versification mapping (rsc -> eng)', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(tester, const Size(1400, 1000));
+    expect(_bodies(), findsNWidgets(2));
+    // Russian Synodal PSA 23 = KJV PSA 24 (rsc 23:1 -> eng 24:1).
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await _settleSync(tester);
+    expect(find.text('Глава 23'), findsOneWidget);
+    expect(find.text('Глава 24'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await _settleSync(tester);
+    expect(find.text('Глава 22'), findsOneWidget);
+    expect(find.text('Глава 23'), findsOneWidget);
+  }, skip: !hasSb);
+
+  testWidgets('rapid navigation: the latest jump wins in the peer', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(tester, const Size(1400, 1000));
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+    await _settleSync(tester);
+    expect(find.text('Глава 25'), findsOneWidget);
+    expect(find.text('Глава 26'), findsOneWidget);
+  }, skip: !hasSb);
+
+  testWidgets('rejoin aligns the joining pane; the reference stays', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(tester, const Size(1400, 1000));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await _settleSync(tester);
+    // Unlink, then move only the left (russyn) pane: PSA 23 -> 25.
+    await tester.tap(find.byIcon(Icons.link).first);
+    await tester.pump();
+    await _settle(tester, 200);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await _settleSync(tester);
+    expect(find.text('Глава 25'), findsOneWidget);
+    expect(find.text('Глава 24'), findsOneWidget);
+    // The right pane joins: it moves to KJV PSA 26, the left stays.
+    await tester.tap(find.byIcon(Icons.link_off).last);
+    await tester.pump();
+    await _settleSync(tester);
+    expect(find.byIcon(Icons.link), findsNWidgets(2));
+    expect(find.text('Глава 25'), findsOneWidget);
+    expect(find.text('Глава 26'), findsOneWidget);
+  }, skip: !hasSb);
+
+  testWidgets('link state of the pair is saved with the workspace', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(tester, const Size(1400, 1000));
+    await tester.tap(find.byIcon(Icons.link).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    final ws = decodeWorkspace(settings.workspaceJson!);
+    expect(ws!.panes.length, 2);
+    expect(ws.panes.every((p) => p.linkGroup == null), isTrue);
+    await _settle(tester);
+  }, skip: !hasSb);
+
+  testWidgets('compact: one visible pane with a selector, both kept', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(tester, const Size(600, 1000));
+    expect(_bodies(), findsOneWidget);
+    expect(find.byType(SegmentedButton<int>), findsOneWidget);
+    expect(find.text('Глава 22'), findsOneWidget);
+    // Show the KJV pane: it is linked, so it opens at the mapped PSA 23.
+    await tester.tap(find.textContaining('King James'));
+    await tester.pump();
+    await _settleSync(tester);
+    expect(_bodies(), findsOneWidget);
+    expect(find.text('Глава 23'), findsOneWidget);
+    expect(find.text('Глава 22'), findsNothing);
   }, skip: !hasSb);
 
   testWidgets('восстановление: две панели из сохранённого снимка', (

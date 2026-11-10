@@ -242,6 +242,41 @@ class ReaderPaneController extends ChangeNotifier {
   /// Поиск стиха в ленте книги уже идёт (ленивый ListView).
   bool _seeking = false;
 
+  /// Until then this pane's scroll events come from pane synchronization,
+  /// not the user, and must not be echoed back to the peer.
+  DateTime _syncHoldUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Last known top verse: kept while the pane is hidden (compact layout)
+  /// or its chapter is still loading, so restore and rejoin have an anchor.
+  int? _lastVisible;
+
+  /// Verse at the top of the viewport (chapter layout). Falls back to the
+  /// last known anchor when no verse widget is laid out.
+  int? _visibleVerse() {
+    if (!_scroll.hasClients) return _lastVisible;
+    final view = _scroll.position.context.storageContext.findRenderObject();
+    if (view is! RenderBox || !view.hasSize) return _lastVisible;
+    final probe =
+        view.localToGlobal(Offset.zero).dy + view.size.height * 0.15;
+    int? above;
+    int? below;
+    var belowY = double.infinity;
+    _blockKeys.forEach((v, key) {
+      final ro = key.currentContext?.findRenderObject();
+      if (ro is! RenderBox || !ro.attached) return;
+      final y = ro.localToGlobal(Offset.zero).dy;
+      if (y <= probe) {
+        if (above == null || v > above!) above = v;
+      } else if (y < belowY) {
+        belowY = y;
+        below = v;
+      }
+    });
+    final v = above ?? below;
+    if (v != null) _lastVisible = v;
+    return v ?? _lastVisible;
+  }
+
   /// Pinch-zoom основного текста (fontScale): отслеживаемые пальцы,
   /// дистанция и масштаб на старте щипка; _pinching — жест двумя
   /// пальцами реально начался (сохранять настройку по концу).

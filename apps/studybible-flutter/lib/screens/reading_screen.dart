@@ -162,9 +162,13 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// более одной на кадр, сколько бы мутаций ни пришло (B8).
   bool _userDataReloadQueued = false;
 
-  /// Идёт взаимная синхронизация панелей (B10 этап 2): применённая
-  /// позиция не порождает ответной синхронизации.
-  bool _syncing = false;
+  /// Generation of pane synchronization requests: a result that awaited
+  /// module loading or versification mapping is applied only if no newer
+  /// navigation, scroll or link change happened meanwhile.
+  int _syncGen = 0;
+
+  /// Debounce of verse-anchored scroll following between linked panes.
+  Timer? _scrollSyncTimer;
 
   /// Проводка скролла между связанными панелями (B10 этап 2):
   /// прокрутка одной панели пропорционально ведёт вторую — как
@@ -286,6 +290,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     return {
       'split': true,
       'ratio': splitRatio,
+      'link': _linked,
       // Владелец записи: «назад/вперёд» применяют запись своей
       // панели, а не фокусной (ревью B10-2, находка 1).
       'paneIdx': index,
@@ -294,7 +299,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
         'module': other._moduleId,
         'book': other._code,
         'ch': other._ch,
-        'v': other._selectedVerse ?? 0,
+        'v': other._visibleVerse() ?? other._selectedVerse ?? 0,
       },
     };
   }
@@ -318,7 +323,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     );
     panes.add(p1);
     // Скролл второй панели ведёт первую (обратное направление пары).
-    p1._scroll.addListener(() => _crossScrollSync(1, 0));
+    p1._scroll.addListener(() => _onPaneScrolled(1));
     p1._load(p1._moduleId);
     p1._loadVerseEntries();
     // Синхронная прокрутка колонок сравнения — как у первой панели
@@ -367,28 +372,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// Отношение сторон сбрасывается к 0.5, если пользователь не тащил
   /// границу сам ([_ratioTouched]).
   void _applyPreset(String id) {
-    // ADR 0014: телефон — одна панель. Двухпанельные пресеты на узком
-    // экране не открывают split — подсказка, раскладка не меняется.
-    final wide = MediaQuery.of(context).size.width >= 700;
-    if (!wide && id != 'reading') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Две панели — на широком экране',
-              'Two panes need a wide screen',
-            ),
-          ),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    // Narrow screens keep both logical panes but show one at a time with
+    // a selector (ADR 0034), so two-pane presets are allowed everywhere.
     // «Сравнение» без второго перевода — подсказка вместо пустой
     // панели (ревью B10-2, находка 9): фолбэк — любой установленный
     // перевод кроме основного.
-    final p0 = panes[0];
+    // The active pane is the reference: it keeps its place, the other
+    // pane gets the second translation at the mapped passage.
+    final ref = activePane;
+    final p0 = panes[ref];
     final second = id == 'comparing'
         ? (p0._compareModuleIdOrNull ??
               installedModules.keys.firstWhere(
@@ -416,23 +408,21 @@ class _ReadingScreenState extends State<ReadingScreen> {
       switch (id) {
         case 'comparing':
           _crossSyncing = true;
-          if (_split) {
-            panes[0].linkGroup = 'main';
-            panes[1].linkGroup = 'main';
-            panes[1].applySyncedVerse(second, p0._code, p0._ch, 0);
-          } else {
-            _openSplit(moduleId: second);
-            panes[0].linkGroup = 'main';
-            panes[1].linkGroup = 'main';
-          }
+          if (!_split) _openSplit(moduleId: second);
+          final other = panes[1 - ref];
+          _holdScrollSync(other);
+          other.applySyncedVerse(second, p0._code, p0._ch, 0);
+          panes[0].linkGroup = 'main';
+          panes[1].linkGroup = 'main';
           _crossSyncing = false;
         case 'places':
-          final p0 = panes[0];
           _crossSyncing = true;
           if (!_split) _openSplit();
           panes[0].linkGroup = '';
           panes[1].linkGroup = '';
-          panes[1].applySyncedVerse(p0._moduleId, p0._code, 1, 1);
+          final other = panes[1 - ref];
+          _holdScrollSync(other);
+          other.applySyncedVerse(p0._moduleId, p0._code, 1, 1);
           _crossSyncing = false;
         default:
           // «Чтение» и любой неизвестный пресет — одна панель.
@@ -441,6 +431,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
       }
       if (!_ratioTouched) splitRatio = 0.5;
     });
+    if (id == 'comparing') _alignPane(1 - ref, ref);
     _scheduleWorkspaceSave();
   }
 
@@ -461,7 +452,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
           linkGroup: c.linkGroup.isEmpty ? null : c.linkGroup,
           book: c._code,
           chapter: c._ch,
-          verse: c._selectedVerse ?? 0,
+          verse: c._visibleVerse() ?? c._selectedVerse ?? 0,
           options: (i == 0 && _activePresetId != null)
               ? {'preset': _activePresetId!}
               : const {},
@@ -509,12 +500,81 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// панели [index] между 'main' (связанная — ходит за навигацией
   /// других панелей группы) и '' (отвязанная — живёт своей позицией).
   /// Заменяет прежнее долгое нажатие кнопки «Две панели».
+  /// Linking is a property of the pair: unlinking frees both panes, and
+  /// linking makes pane [index] join its peer's visible place (the peer
+  /// never jumps).
   void _togglePaneLink(int index) {
     if (!_split) return;
+    final join = !_linked;
+    _syncGen++;
     setState(() {
-      final p = panes[index];
-      p.linkGroup = p.linkGroup.isEmpty ? 'main' : '';
+      for (final p in panes) {
+        p.linkGroup = join ? 'main' : '';
+      }
     });
+    if (join) _alignPane(index, index == 0 ? 1 : 0);
+    _scheduleWorkspaceSave();
+  }
+
+  /// Both panes are in one sync group.
+  bool get _linked =>
+      _split &&
+      panes[0].linkGroup.isNotEmpty &&
+      panes[0].linkGroup == panes[1].linkGroup;
+
+  void _holdScrollSync(ReaderPaneController p) => p._syncHoldUntil =
+      DateTime.now().add(const Duration(milliseconds: 1500));
+
+  /// [book] [chapter]:[verse] of [src] in the module of [dst]; null when
+  /// the versifications have no correspondence (or a module failed).
+  Future<CvPoint?> _mapBetween(
+    ReaderPaneController src,
+    ReaderPaneController dst,
+    String book,
+    int chapter,
+    int verse,
+  ) async {
+    if (dst._moduleId == src._moduleId) {
+      return (book: book, chapter: chapter, verse: verse);
+    }
+    return dst._convFromPane(src, book, chapter, verse);
+  }
+
+  void _noCorrespondence() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            'В другом переводе нет соответствующего места',
+            'No corresponding passage in the other translation',
+          ),
+        ),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// Move pane [joining] to the place pane [reference] shows.
+  Future<void> _alignPane(int joining, int reference) async {
+    if (!_split || joining >= panes.length || reference >= panes.length) {
+      return;
+    }
+    final ref = panes[reference];
+    final o = panes[joining];
+    final v = ref._visibleVerse() ?? ref._selectedVerse ?? 1;
+    final gen = ++_syncGen;
+    final t = await _mapBetween(ref, o, ref._code, ref._ch, v > 0 ? v : 1);
+    if (!mounted ||
+        gen != _syncGen ||
+        !panes.contains(o) ||
+        !panes.contains(ref)) {
+      return;
+    }
+    if (t == null) return _noCorrespondence();
+    _holdScrollSync(o);
+    o.applySyncedVerse(o._moduleId, t.book, t.chapter, t.verse);
     _scheduleWorkspaceSave();
   }
 
@@ -527,15 +587,19 @@ class _ReadingScreenState extends State<ReadingScreen> {
     var book = panes[0]._code;
     var ch = panes[0]._ch;
     var mod = panes[0]._moduleId;
+    int? verse;
     final other = loc.pane['other'];
     if (other is Map) {
       mod = other['module'] as String? ?? mod;
       book = other['book'] as String? ?? book;
       ch = other['ch'] as int? ?? ch;
+      final v = other['v'];
+      if (v is int && v > 0) verse = v;
     }
+    if (!installedModules.containsKey(mod)) mod = panes[0]._moduleId;
     final ratio = loc.pane['ratio'];
     if (ratio is num) splitRatio = ratio.toDouble().clamp(0.25, 0.75);
-    _openSplit(bookCode: book, chapter: ch, moduleId: mod);
+    _openSplit(bookCode: book, chapter: ch, moduleId: mod, verse: verse);
   }
 
   /// Тап в панели переводит фокус на неё (B10 этап 2): хром, клавиши
@@ -544,6 +608,21 @@ class _ReadingScreenState extends State<ReadingScreen> {
   void _setActivePane(int i) {
     if (panes.length < 2 || activePane == i) return;
     setState(() => activePane = i);
+    _scheduleWorkspaceSave();
+  }
+
+  /// Compact layout: show the other logical pane. A linked pane is first
+  /// brought to the place of the pane being hidden.
+  void _showCompactPane(int i) {
+    if (panes.length < 2 || activePane == i) return;
+    final hidden = activePane;
+    panes[hidden]._visibleVerse();
+    _setActivePane(i);
+    if (_linked) {
+      _alignPane(i, hidden);
+    } else {
+      panes[i]._scrollToVerse(panes[i]._lastVisible);
+    }
   }
 
   @override
@@ -560,12 +639,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // (ревью B10-2, находка 6): позиция панели 0 не используется
     // (аргументы перехода), а вот перевод второй панели обязан быть
     // установлен.
-    if (saved != null &&
-        saved.panes.isNotEmpty &&
-        (saved.panes.length < 2 ||
-            installedModules.containsKey(saved.panes[1].source))) {
-      _savedWs = saved;
-    }
+    // A missing second-pane module drops only that pane (checked when it
+    // is opened), not the rest of the saved workspace.
+    if (saved != null && saved.panes.isNotEmpty) _savedWs = saved;
     final ws0 = _savedWs?.panes.first;
     // Панель 0: хуки экранного уровня — TTS-сервис, стек рабочего
     // места и хром остаются на экране (B10 этап 1); переходы и тапы
@@ -591,7 +667,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     }
     // Проводка скролла панели 0 ко второй (работает только при
     // открытом split и связи «main» — проверяет сам обработчик).
-    panes[0]._scroll.addListener(() => _crossScrollSync(0, 1));
+    panes[0]._scroll.addListener(() => _onPaneScrolled(0));
     // Запись рабочего места: шаги стека и переходы коалицируются
     // в отложенную запись настроек (B10 этап 2).
     workspace.addListener(_onWorkspaceChanged);
@@ -672,7 +748,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
     _wsRestored = true;
     final saved = _savedWs;
     if (saved == null || saved.panes.length < 2) return;
-    if (MediaQuery.of(context).size.width < 700) return;
     final s1 = saved.panes[1];
     if (!installedModules.containsKey(s1.source)) return;
     _openSplit(
@@ -692,6 +767,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // Незакрытую отложенную запись рабочего места дописываем сразу —
     // контроллеры панелей ещё живы (B10 этап 2).
     _wsSaveTimer?.cancel();
+    _scrollSyncTimer?.cancel();
     _flushWorkspaceSave();
     // Кэши рендера, распознаватели и скролл-контроллеры —
     // панечно-волатильные, их закрывает контроллер (B10 этап 1).
@@ -798,6 +874,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
         _crossSyncing = false;
       }
     }
+    if (_split) {
+      final link = loc.pane['link'];
+      if (link is bool) {
+        for (final q in panes) {
+          q.linkGroup = link ? 'main' : '';
+        }
+      }
+    }
+    _holdScrollSync(p);
     p._blockKeys.clear();
     p._bookVerseKeys.clear();
     p.rebuild();
@@ -835,12 +920,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
     }
   }
 
-  /// Взаимная синхронизация связанных панелей (B10 этап 2): переход
-  /// панели с группой [ReaderPaneController.linkGroup] ведёт остальные
-  /// панели группы за ней — книга/глава те же, стих конвертируется
-  /// в версификацию модуля панели-приёмника. Стек не пишется: запись
-  /// делает панель, где был пользователь (applySyncedVerse). Флаг
-  /// [_syncing] страхует от цикла, отвязанная панель не следует.
+  /// Linked-pane navigation sync: a deliberate jump in pane [index] moves
+  /// its peer to the mapped place (versification conversion, chapter
+  /// entries anchored on verse 1). The peer writes no history entry. The
+  /// latest request wins: results of an older await are dropped.
   Future<void> _onPaneNavigated(
     int index,
     String moduleId,
@@ -848,72 +931,70 @@ class _ReadingScreenState extends State<ReadingScreen> {
     int chapter,
     int verse,
   ) async {
-    if (_syncing || !_split) return;
+    if (!_linked || index >= panes.length) return;
     final src = panes[index];
-    if (src.linkGroup.isEmpty) return;
-    _syncing = true;
-    // Программные прыжки ведомой панели не порождают проводку скролла.
-    _crossSyncing = true;
-    try {
-      // Копия списка: закрытие split посреди конверсии меняет panes
-      // (ревью B10-2, находка 3).
-      for (final o in [...panes]) {
-        if (identical(o, src) || o.linkGroup != src.linkGroup) continue;
-        var t = (book: book, chapter: chapter, verse: verse);
-        if (o._moduleId != moduleId) {
-          final conv = await o._convFromPane(src, book, chapter, verse);
-          // Лидер ушёл дальше, пока шла конверсия, — устаревшее не
-          // применяем: следующий переход проведёт синхронизацию заново
-          // (ревью B10-2, находка 2).
-          if (src._code != book || src._ch != chapter) return;
-          if (conv == null) continue; // соответствия нет — панель на месте
-          t = conv;
-        }
-        if (!mounted || !_split) return;
-        o.applySyncedVerse(o._moduleId, t.book, t.chapter, t.verse);
-      }
-    } finally {
-      _syncing = false;
-      _crossSyncing = false;
+    final o = panes[index == 0 ? 1 : 0];
+    final gen = ++_syncGen;
+    final t = await _mapBetween(src, o, book, chapter, verse > 0 ? verse : 1);
+    if (!mounted ||
+        gen != _syncGen ||
+        !_linked ||
+        !panes.contains(src) ||
+        !panes.contains(o)) {
+      return;
     }
-    // Связанная панель ушла за ведущей — рабочее место изменилось.
-    if (mounted) _scheduleWorkspaceSave();
+    if (t == null) {
+      if (verse > 0) _noCorrespondence();
+      return;
+    }
+    // A chapter entry keeps the peer at its chapter top when the mapping
+    // stays in the same chapter (superscriptions remain visible).
+    final top = verse == 0 && t.book == book && t.chapter == chapter;
+    _holdScrollSync(o);
+    o.applySyncedVerse(o._moduleId, t.book, t.chapter, top ? 0 : t.verse);
+    _scheduleWorkspaceSave();
   }
 
-  /// Проводка скролла между связанными панелями (B10 этап 2): прокрутка
-  /// панели [from] пропорционально ведёт панель [to] — как колонка
-  /// сравнения, но между панелями. Работает при открытом split и связи
-  /// «main»; программные прыжки (applySyncedVerse) гасятся флагом
-  /// [_crossSyncing].
-  void _crossScrollSync(int from, int to) {
-    if (!_split || _crossSyncing || panes.length < 2) return;
-    if (panes[from].linkGroup.isEmpty ||
-        panes[from].linkGroup != panes[to].linkGroup) {
-      return;
-    }
-    final leader = panes[from]._scroll;
-    final follower = panes[to]._scroll;
-    if (!leader.hasClients || !follower.hasClients) return;
-    if (leader.positions.length != 1 || follower.positions.length != 1) {
-      return;
-    }
-    if (leader.position.maxScrollExtent <= 0 ||
-        follower.position.maxScrollExtent <= 0) {
-      return;
-    }
-    _crossSyncing = true;
-    follower.jumpTo(
-      (leader.offset /
-              leader.position.maxScrollExtent *
-              follower.position.maxScrollExtent)
-          .clamp(0.0, follower.position.maxScrollExtent),
+  /// User scroll in a linked pane: after a short pause the peer follows
+  /// the mapped top verse (not the scroll percentage, which differs
+  /// between translations of unequal length).
+  void _onPaneScrolled(int from) {
+    if (!_linked || _crossSyncing || from >= panes.length) return;
+    final src = panes[from];
+    if (src._seeking || DateTime.now().isBefore(src._syncHoldUntil)) return;
+    _scrollSyncTimer?.cancel();
+    _scrollSyncTimer = Timer(
+      const Duration(milliseconds: 150),
+      () => _followVisible(from),
     );
-    _crossSyncing = false;
+  }
+
+  Future<void> _followVisible(int from) async {
+    if (!mounted || !_linked || from >= panes.length) return;
+    final src = panes[from];
+    final o = panes[from == 0 ? 1 : 0];
+    final v = src._visibleVerse();
+    if (v == null) return;
+    final gen = ++_syncGen;
+    final t = await _mapBetween(src, o, src._code, src._ch, v);
+    if (!mounted || gen != _syncGen || !_linked || !panes.contains(o)) return;
+    if (t == null) return;
+    _holdScrollSync(o);
+    if (t.book == o._code && t.chapter == o._ch) {
+      o._lastVisible = t.verse;
+      if (o._visibleVerse() != t.verse) o._scrollToVerse(t.verse);
+    } else {
+      o.applySyncedVerse(o._moduleId, t.book, t.chapter, t.verse);
+    }
   }
 
   /// Лента панелей чтения (B10 этап 2): одна колонка — прежняя
   /// раскладка; две — с перетаскиваемой границей [splitRatio].
   Widget _panesRow(Palette p, bool wide) {
+    // Compact: one visible logical pane; the hidden one keeps its state.
+    if (_split && !wide) {
+      return Row(children: [_paneColumn(activePane, p, wide)]);
+    }
     return LayoutBuilder(
       builder: (context, cons) => Row(
         children: [
@@ -961,7 +1042,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
             // В одной панели надстройки нет — раскладка прежняя.
             if (_split) ...[
               SizedBox(height: MediaQuery.of(context).padding.top + 56),
-              _paneLinkHeader(index, p),
+              _paneLinkHeader(index, p, compact: !wide),
             ],
             Expanded(
               child: Listener(
@@ -1022,8 +1103,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// связи — привязать панель к основной группе ('main') или отвязать
   /// (''). У левой колонки кнопка у разделителя (справа), у правой —
   /// тоже у разделителя (слева).
-  Widget _paneLinkHeader(int index, Palette p) {
-    final linked = panes[index].linkGroup.isNotEmpty;
+  Widget _paneLinkHeader(int index, Palette p, {bool compact = false}) {
+    final linked = _linked;
     final btn = IconButton(
       tooltip: linked
           ? tr('Отвязать панель', 'Unlink pane')
@@ -1033,11 +1114,40 @@ class _ReadingScreenState extends State<ReadingScreen> {
         size: 18,
         color: linked ? p.accent : p.muted,
       ),
-      visualDensity: VisualDensity.compact,
       onPressed: () => _togglePaneLink(index),
     );
+    if (compact) {
+      String label(int i) =>
+          '${panes[i]._shortModuleName(panes[i]._moduleId)} · ${panes[i]._titleOf(panes[i]._code)} ${panes[i]._ch}';
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: [
+                  for (var i = 0; i < 2; i++)
+                    ButtonSegment(
+                      value: i,
+                      label: Text(
+                        label(i),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                selected: {index},
+                onSelectionChanged: (s) => _showCompactPane(s.first),
+              ),
+            ),
+            btn,
+          ],
+        ),
+      );
+    }
     return SizedBox(
-      height: 34,
+      height: 44,
       child: Row(
         children: index == 0
             ? [const Spacer(), btn, const SizedBox(width: 6)]

@@ -52,6 +52,9 @@ extension _ReaderChrome on _ReadingScreenState {
             pane._load(v);
             pane._loadVerseEntries();
             history.touch(v, pane._code, pane._ch);
+            // Linked comparison: the retranslated pane keeps the peer's place
+            // through versification mapping, not the old verse number.
+            if (_linked) _alignPane(activePane, 1 - activePane);
             // Смена перевода на месте — переход: «назад» возвращает
             // прежний перевод (ADR 0019).
             workspace.go(
@@ -574,6 +577,7 @@ extension _ReaderChrome on _ReadingScreenState {
                   pane._load(e.key);
                   pane._loadVerseEntries();
                   history.touch(e.key, pane._code, pane._ch);
+                  if (_linked) _alignPane(activePane, 1 - activePane);
                   workspace.go(
                     Location.verse(
                       moduleId: e.key,

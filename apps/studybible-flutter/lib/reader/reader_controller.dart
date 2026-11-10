@@ -837,9 +837,16 @@ extension _ReaderController on ReaderPaneController {
     int chapter,
     int verse,
   ) async {
-    final from = src._module;
-    final to = _module;
-    if (from == null || to == null) return null;
+    // A freshly opened pane may still be loading its module: wait for it
+    // instead of reporting "no correspondence".
+    ModuleDoc? from = src._module;
+    ModuleDoc? to = _module;
+    try {
+      from ??= await loadModule(src._moduleId);
+      to ??= await loadModule(_moduleId);
+    } catch (_) {
+      return null;
+    }
     final fv = from.versification;
     final tv = to.versification;
     // Версификация неизвестна или та же — тот же номер без моста.
@@ -860,6 +867,7 @@ extension _ReaderController on ReaderPaneController {
     _code = book;
     _ch = chapter;
     _selectedVerse = null;
+    _lastVisible = verse > 0 ? verse : null;
     _blockKeys.clear();
     _bookVerseKeys.clear();
     rebuild();
