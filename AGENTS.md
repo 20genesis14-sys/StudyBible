@@ -2,9 +2,9 @@
 
 ## Working rules
 
-- Two local repositories: `D:\StudyBible` (working, candidate for
-  GitHub) and `D:\StudyBible-priv` (private copy).
-  **Never touch `D:\StudyBible-priv`** — do not read, write,
+- Two local repositories: `C:\StudyBible` (working, candidate for
+  GitHub) and `C:\StudyBible-priv` (private copy).
+  **Never touch `C:\StudyBible-priv`** — do not read, write,
   or run commands there — except on an explicit user command for a
   specific action.
 
@@ -63,13 +63,13 @@ In the core, clippy forbids `std::fs` and `std::thread::sleep`
 (`crates/studybible-core/clippy.toml`).
 
 Flutter changes (app dir `apps/studybible-flutter`):
-`D:\StudyBible-tools\flutter\bin\flutter analyze`; bridge tests need
-`STUDYBIBLE_DATA=D:\StudyBible-data`.
+`C:\StudyBible-tools\flutter\bin\flutter analyze`; bridge tests need
+`STUDYBIBLE_DATA=C:\StudyBible-data`.
 
 ## Data
 
 External texts (translations, modules) live outside the repo in
-`STUDYBIBLE_DATA` (`D:\StudyBible-data`) — never commit them.
+`STUDYBIBLE_DATA` (`C:\StudyBible-data`) — never commit them.
 Fetch/verify commands and the `data/` layout: `docs/ENVIRONMENT.md`.
 
 ## Environment
@@ -80,15 +80,15 @@ Toolchain paths and machine quirks — `docs/ENVIRONMENT.md`.
 
 All Linux-side work (F-Droid builds/verifies, `flutter build linux`,
 heavy git/file operations) runs **inside the WSL ext4 filesystem**,
-never over `/mnt/d` (9p — tens of times slower on metadata):
+never over `/mnt/c` (9p — tens of times slower on metadata):
 
 - Checkout and build from `~/StudyBible` in the Ubuntu distro
-  (origin `file:///mnt/d/StudyBible`; sync via `git fetch` + checkout).
-  `D:\StudyBible` remains the master copy.
+  (origin `file:///mnt/c/StudyBible`; sync via `git fetch` + checkout).
+  `C:\StudyBible` remains the master copy.
 - F-Droid workdir is `/home/vagrant/fdroiddata` (canonical path,
   mirrors the buildserver — required for `fdroid verify` parity).
-- `D:\StudyBible-fdroid` is an outdated copy — do not build from it.
-- `/mnt/d` is used only for inputs and exporting artifacts
-  (e.g. `D:\StudyBible-dist`).
+- `C:\StudyBible-fdroid` is an outdated copy — do not build from it.
+- `/mnt/c` is used only for inputs and exporting artifacts
+  (e.g. `C:\StudyBible-dist`).
 - Full layout and `fdroid verify` specifics: `docs/ENVIRONMENT.md`
   («WSL layout»).

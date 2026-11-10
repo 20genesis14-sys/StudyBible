@@ -2,5 +2,5 @@
 # Намеренно пустой: rustc-wrapper (sccache) живёт в пользовательском
 # config.toml — сборка должна воспроизводиться и на машинах без sccache
 # (F-Droid buildserver). Пути toolchain:
-#   Windows CARGO_HOME=D:\StudyBible-tools\cargo
+#   Windows CARGO_HOME=C:\StudyBible-tools\cargo
 #   Linux/WSL CARGO_HOME=~/.cargo
