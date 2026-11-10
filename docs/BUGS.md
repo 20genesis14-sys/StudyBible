@@ -5,6 +5,25 @@ If the agent could have caught or prevented the bug, add a
 `harness-gap:` line naming the missing rule/check/skill — it feeds
 the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
+## 2026-11-10
+
+- **Linked reader stays still during Android scrolling, then jumps** —
+  coordinate conversion was correct, but every scroll event restarted a
+  trailing 150 ms timer. Following then used iterative verse jumps and
+  suppressed the follower as an input source for 1.5 s. Fixed in `2b5512a`:
+  coalesce current position per frame, map adjacent verse markers and their
+  measured local progress, cache bounded mapping results, suppress echo by
+  input ownership and cancel obsolete lazy seeks. Preserve chapter/verse
+  conversion rather than matching whole-chapter percentages.
+  The held-drag regression failed on the old code with peer offset 0, then
+  passed after the fix. Seven new regressions cover continuous/intra-verse
+  motion, immediate leadership reversal, unequal translations, unlink during
+  drag, the final verse, fling motion and peer closure. Full Flutter suite:
+  234/234 passed; analyzer has only the five existing bench-test infos.
+  Android device confirmation and real-device resource checks remain pending.
+  `harness-gap:` earlier tests checked only eventual coordinates after waiting,
+  not the follower's movement while a gesture or fling was still active.
+
 ## 2026-10-19
 
 - **Three Strong's layers were packed in a foreign container and were

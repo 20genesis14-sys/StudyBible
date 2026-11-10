@@ -216,7 +216,7 @@ resource measurements and failures. No actual personal notes in public tests.
   locked `pub get`; process-local CARGO_HOME/RUSTUP_HOME/PUB_CACHE under
   C:\StudyBible-tools). Baseline: 46/46 targeted tests passed.
 - [~] Implemented 2026-11-10: G1 pair-level link with joining-pane alignment;
-  G2 verse-anchored scroll following (debounced, echo-suppressed); G3
+  G2 verse-anchored scroll following (live correction recorded below); G3
   generation-guarded latest-intent sync, modules awaited before mapping,
   chapter entry anchored on verse 1, no-match notice; G4 conversion on
   Comparison preset and on translation change in a linked pair; G5/G6 link
@@ -228,6 +228,9 @@ resource measurements and failures. No actual personal notes in public tests.
 - [x] Regressions added in `split_panes_test.dart` (rsc->eng mapping both
   ways, rapid navigation, rejoin, link persistence, compact). Full Flutter
   suite 227/227 passed; analyzer clean except 5 pre-existing bench infos.
+- [x] Continuous scrolling correction `2b5512a`: seven new gesture/lifecycle
+  regressions; complete Flutter suite 234/234 passed. Frame-based mapped local
+  progress replaces the trailing debounce; old lazy seeks are cancellable.
 - [ ] Implementation steps 2-4 and acceptance A1-A15 pass on stated targets.
 - [ ] User walkthrough, upgrade/recovery and resource evidence reviewed.
 - [ ] Release artifact and required modules actually available to users.
@@ -239,7 +242,7 @@ gates need their own evidence; OQ 36 stays out of scope.
 
 The owner confirmed correct cross-translation chapter/verse correspondence,
 including shifted numbering. Continuous motion is not accepted: the follower
-waits and then jumps. The inspected implementation uses a trailing 150 ms
+waits and then jumps. The reported build used a trailing 150 ms
 debounce, iterative jump-to-verse seeking and a 1.5 s follower hold.
 
 Correction: frame-coalesced mapped anchor interpolation, latest-position
@@ -248,3 +251,24 @@ fallback. Add a regression that asserts follower movement before drag release
 and checks small intra-verse motion, reverse leadership and detach. Rerun the
 mapping/race suite, then rebuild Android with official Cargo. On-device
 smoothness/performance remains to be confirmed on that artifact.
+
+Implemented in `2b5512a` and verified through the real reader widgets with
+installed Synodal/KJV modules. The original held-drag case failed with peer
+offset 0; it now passes before the finger is released. Tests also cover small
+intra-verse movement, immediate leadership change, unequal translations,
+unlink, final-verse boundary, active fling and closing a peer during work.
+Full suite: 234/234; Dart format/agent-rules checks passed; analyzer has no new
+diagnostics (five pre-existing bench-test infos).
+
+Official Cargo 1.99.0 release builds passed for Android arm64 and Windows.
+APK SHA-256:
+`f524571550173659ba8f9b42090d845a08bf576180c9c03ae1cb901a23f4d17a`.
+Signature verification passed with the existing certificate; the API check
+reports bridge API 21 <= minSdk 26. Relative to the preceding APK, only
+`lib/arm64-v8a/libapp.so` changed; the official native bridge is byte-identical.
+Windows runtime DLLs, native-assets manifest and updated `data/app.so` were
+checked. The pre-existing flutter_tts KGP migration warning remains.
+Artifacts are in the normal Flutter release output directories; a rollback
+APK and the fixed APK are retained under
+`C:\StudyBible-tools\pane-scroll-fix-20261110`. Android on-device smoothness,
+browser acceptance and real-device resource measurements remain pending.
