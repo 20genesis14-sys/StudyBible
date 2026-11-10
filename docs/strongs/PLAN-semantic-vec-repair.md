@@ -236,7 +236,7 @@ Channel coverage analysis across all 1,499 Nave eval topics (`5 ≤ |gold| ≤ 5
 - **Union ceiling (`lex ∪ post_topic ∪ post_xref`) = 0.522**; the remaining **47.8 % of gold verses are "dark"** (unseen by any symbolic channel).
 - v0.2 already extracts `0.478 / 0.522 ≈ 91.6 %` of what current symbolic channels cover.
 
-Crucially, code inspection of v0.2 revealed **6 concrete implementation defects** that artificially cap `post_topic`, `term_stem`, and `D`-reranking, plus **3 unused local data sources** that are already in `D:\StudyBible-data`:
+Crucially, code inspection of v0.2 revealed **6 concrete implementation defects** that artificially cap `post_topic`, `term_stem`, and `D`-reranking, plus **3 unused local data sources** that are already in `C:\StudyBible-data`:
 
 | ID | Defect in current v0.2 code | Exact location | Impact |
 |---|---|---|---|
@@ -253,10 +253,10 @@ Additionally, v0.2 grew to **51.5 MB raw / 35.7 MB `.sbz`** (above the `≤ 30 M
 
 ## Environment & Invariants for Any Executing Model
 
-- **Working repo:** `D:\StudyBible` (never touch `D:\StudyBible-priv`).
-- **External data root:** `STUDYBIBLE_DATA=D:\StudyBible-data` (use forward slashes `D:/StudyBible-data` when passing to `cargo test` in bash so backslashes are not eaten).
-- **Python venv:** `D:\StudyBible-data\work\strongs\semantic\venv\Scripts\python.exe` (always run with `PYTHONIOENCODING=utf-8` and `-X utf8`).
-- **Semantic workdir:** `D:\StudyBible-data\work\strongs\semantic`.
+- **Working repo:** `C:\StudyBible` (never touch `C:\StudyBible-priv`).
+- **External data root:** `STUDYBIBLE_DATA=C:\StudyBible-data` (use forward slashes `C:/StudyBible-data` when passing to `cargo test` in bash so backslashes are not eaten).
+- **Python venv:** `C:\StudyBible-data\work\strongs\semantic\venv\Scripts\python.exe` (always run with `PYTHONIOENCODING=utf-8` and `-X utf8`).
+- **Semantic workdir:** `C:\StudyBible-data\work\strongs\semantic`.
 - **Module pack & deploy command:**
   ```bash
   cd /d/StudyBible-data/work/strongs/semantic
@@ -266,7 +266,7 @@ Additionally, v0.2 grew to **51.5 MB raw / 35.7 MB `.sbz`** (above the `≤ 30 M
 - **Rust test command:**
   ```bash
   cd /d/StudyBible
-  STUDYBIBLE_DATA="D:/StudyBible-data" cargo test --manifest-path apps/studybible-flutter/rust/Cargo.toml semantic -- --nocapture
+  STUDYBIBLE_DATA="C:/StudyBible-data" cargo test --manifest-path apps/studybible-flutter/rust/Cargo.toml semantic -- --nocapture
   ```
 - **CI command (must pass after every work package):**
   ```powershell
@@ -312,10 +312,10 @@ Goal: unlock the signal already computed in v0.2 without re-running `e5-large`.
 
 ## Step 6 (v0.3-WP2) — Connect Unused Local Data in `step03b_cardcat.py` (~0.5–1 day)
 
-All three sources below already exist on disk in `D:\StudyBible-data` and have clean licences.
+All three sources below already exist on disk in `C:\StudyBible-data` and have clean licences.
 
 ### 6.1 `ubs-senses-bound.json` sense glosses + direct verse `refs_eng`
-- **Path:** `D:\StudyBible-data\work\strongs\lexicon\ubs-senses-bound.json`.
+- **Path:** `C:\StudyBible-data\work\strongs\lexicon\ubs-senses-bound.json`.
 - **What is inside:** Each UBS sense entry has `glosses_en` (list of English words/synonyms), `doms_en`/`doms_ru`, `defs_en`, and **`refs_eng`** — list of `[book_id, chapter, verse]` triples in eng coordinates (e.g. `[[22,6,11]]`; verified on disk — the field is `refs_eng`, not `refs`).
 - **Do in `step03b_cardcat.py`:**
   1. Parse `ubs-senses-bound.json`.
@@ -323,7 +323,7 @@ All three sources below already exist on disk in `D:\StudyBible-data` and have c
   3. Add its explicit `refs_eng` (direct `(b,c,v)` → `vno` via `vno_of`) with weight `220`, plus the verses of its bound `key`/`estrong` with inverse-frequency weight.
 
 ### 6.2 Build-time inverted index of `knowledge.sb` descriptions (`short_description` / `short_description_ru`)
-- **Path:** `D:\StudyBible-data\modules\knowledge.sb`, table `entities` (verified: `short_description` is EN; **the RU text lives inside the `metadata` JSON as `short_description_ru`** — there is no separate column; the same JSON carries `article_ru`, `name_accented_ru`). Homonym check: `entity_names.name='Aaron'` maps to both `person:Aaron` (`kind='canonical'`) and `place:Arnon` (`kind='alias'`) — prefer `kind='canonical'` when resolving names.
+- **Path:** `C:\StudyBible-data\modules\knowledge.sb`, table `entities` (verified: `short_description` is EN; **the RU text lives inside the `metadata` JSON as `short_description_ru`** — there is no separate column; the same JSON carries `article_ru`, `name_accented_ru`). Homonym check: `entity_names.name='Aaron'` maps to both `person:Aaron` (`kind='canonical'`) and `place:Arnon` (`kind='alias'`) — prefer `kind='canonical'` when resolving names.
 - **Licence boundary (DECISIONS 2026-10-20):** Reading `short_description` at build time to emit numeric `(term_vid, vno, weight)` postings is permitted; **zero characters of description text are written to the module**.
 - **Do in `step03b_cardcat.py`:**
   1. For each entity `e` with top mentions `vm[e]` (ranked by Step 5.1, top 25 verses per entity):
@@ -331,7 +331,7 @@ All three sources below already exist on disk in `D:\StudyBible-data` and have c
   3. For each remaining content word `w` (e.g. `"calf"`, `"priest"`, `"levite"` for Aaron): add `vm[e][:25]` to `vids_of_norm[w]` with weight `140 * idf(w)`.
 
 ### 6.3 BSB section headings — parsed from the USFM source (`s1`/`s2`/`ms`)
-- **Path (verified):** the compiled `engbsb.sb` `blocks` table stores only `(book_id, chapter, seq, marker)` — **no heading text in the module**. Take the text directly from `D:\StudyBible-data\sources\engbsb\*.usfm`: lines `\s1 The Creation`, `\s2 …`, `\ms …` (3,101 markers). The heading's verse range runs from the first `\v` after the marker to the next `s1/s2/ms`/`d` marker within the same chapter.
+- **Path (verified):** the compiled `engbsb.sb` `blocks` table stores only `(book_id, chapter, seq, marker)` — **no heading text in the module**. Take the text directly from `C:\StudyBible-data\sources\engbsb\*.usfm`: lines `\s1 The Creation`, `\s2 …`, `\ms …` (3,101 markers). The heading's verse range runs from the first `\v` after the marker to the next `s1/s2/ms`/`d` marker within the same chapter.
 - **Do in `step03b_cardcat.py`:**
   1. With a small USFM parser collect `(book_id, chapter, heading_text, verse_start, verse_end)` for all `s1/s2/ms` (book_id from the `NN-XXXengbsb.usfm` filename).
   2. For every content word `w` in the heading (and its stem): add `[v_start..v_end]` to `post_topic` for `vids_of_norm[w]` with weight `160`.

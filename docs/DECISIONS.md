@@ -331,7 +331,7 @@ files.
 - Mirroring the glasses button, a floating "contents" button sits
   bottom-left above the bottom bar: same round pill, open-book glyph
   (asset `assets/icons/book.png` — variant B; the app-icon silhouette
-  variant is kept at `D:\StudyBible-data\icon\book_a_silhouette.png`).
+  variant is kept at `C:\StudyBible-data\icon\book_a_silhouette.png`).
   Tap opens `_quickNav` (book → chapter), long-press shows the
   "Contents" tooltip; it hides with the chrome and under search
   (ADR 0015).
@@ -2503,7 +2503,7 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   keys (≤48 en defs).
 - **Packed:** `strongs-step.sbz` sha256 `6df45bbd…`,
   `strongs-step-ru.sbz` `f94d7f17…` — identical copies in
-  `D:\StudyBible-data\modules\` and `apps/studybible-flutter/web/modules/`.
+  `C:\StudyBible-data\modules\` and `apps/studybible-flutter/web/modules/`.
 - **Still open:** 21 meanings — 11 `code_ambiguous` + 10 `placeholder`
   (NO DATA defs) — stay unbound; RU prose coverage is 512 LLM +
   ~5,093 door43-tw-ru keys of 22,772 — further batches by decision.
@@ -2563,7 +2563,7 @@ the card (e.g. `H0411` "these" showed "God" senses that belong to `H410`).
   `synthesize_step_ru` covers 22,771/22,771; doctrine scan 24,385
   rows / 0 flags; packed `strongs-step.sbz` `1245af5f…`,
   `strongs-step-ru.sbz` `d8b0ffe9…` deployed to
-  `D:\StudyBible-data\modules\` and `release-1.0/web/modules/`.
+  `C:\StudyBible-data\modules\` and `release-1.0/web/modules/`.
 - **Pipeline order** (`build_lexicon_ru.py`): `ubs_bind` →
   `mint_ubs_ext` → `ubs_bind` (second pass picks up the minted keys).
 

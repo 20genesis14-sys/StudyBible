@@ -4,16 +4,25 @@ Toolchain paths and local quirks of the working machine.
 
 ## Layout
 
-- The whole project lives on drive `D:`: repo `D:\StudyBible`, data
-  `D:\StudyBible-data`, tools `D:\StudyBible-tools`.
+- The Windows checkout, data and tools live on drive `C:`:
+  repo `C:\StudyBible`, data `C:\StudyBible-data`, tools `C:\StudyBible-tools`.
 - Windows; Rust 1.99.0 (cargo, rustup installed).
-- Flutter SDK 3.47.6 — `D:\StudyBible-tools\flutter` (not in PATH, call
-  `D:\StudyBible-tools\flutter\bin\flutter`); Android SDK —
-  `D:\StudyBible-tools\android-sdk`.
+- Flutter SDK 3.47.6 — `C:\StudyBible-tools\flutter` (not in PATH, call
+  `C:\StudyBible-tools\flutter\bin\flutter`); Android SDK —
+  `C:\StudyBible-tools\android-sdk`.
 - Python — `C:\Users\Ольга\AppData\Local\Programs\Python\Python311\python.exe`
   (the `python` command does not work — Microsoft Store alias).
 - Git 2.55.0 (`C:\Program Files\Git\cmd\git.exe`). Already-open shells may
   have a stale PATH — re-read it from the registry or open a new shell.
+- User tool variables: `CARGO_HOME=C:\StudyBible-tools\cargo`,
+  `RUSTUP_HOME=C:\StudyBible-tools\rustup`; the user PATH includes
+  `C:\StudyBible-tools\cargo\bin`. Restart existing terminals after migration.
+- Flutter's persisted SDK setting takes precedence over `ANDROID_HOME`.
+  After moving the tools, set it with
+  `C:\StudyBible-tools\flutter\bin\flutter config --android-sdk C:\StudyBible-tools\android-sdk`.
+  Update the ignored `android/local.properties` and `android/key.properties`
+  paths as well. Old-drive caches are not active build inputs; do not delete
+  them as part of a path-only migration.
 
 ## Quirks
 
@@ -22,8 +31,8 @@ Toolchain paths and local quirks of the working machine.
 - Save `.ps1` scripts with Cyrillic as UTF-8 with BOM: Windows PowerShell 5
   otherwise reads them as ANSI.
 - Build Flutter with isolated caches:
-  `PUB_CACHE=D:\StudyBible-tools\pub-cache`,
-  `GRADLE_USER_HOME=D:\StudyBible-tools\gradle-home`.
+  `PUB_CACHE=C:\StudyBible-tools\pub-cache`,
+  `GRADLE_USER_HOME=C:\StudyBible-tools\gradle-home`.
   This is not cosmetic: the user profile path `C:\Users\Ольга` contains
   Cyrillic, and Gradle-invoked `ninja -C` fails to `chdir` into it —
   plugin CMake steps (e.g. `jni`) die with
@@ -37,14 +46,15 @@ Toolchain paths and local quirks of the working machine.
 
 ## WSL layout (F-Droid / Linux builds)
 
-The `Ubuntu` distro lives on `D:` (`D:\WSL\Ubuntu`, ext4.vhdx) — everything
-inside `~` is physically on `D:` but accessed as native ext4, avoiding the
-`/mnt/d` (9p/DrvFs) penalty on metadata-heavy work
-(`git status` on the repo: ~3.4 s via `/mnt/d` vs ~0.1 s in `~`).
+The `Ubuntu` distro lives on `C:` (`C:\WSL\Ubuntu`, ext4.vhdx) — everything
+inside `~` is physically on `C:` but accessed as native ext4, avoiding the
+`/mnt/c` (9p/DrvFs) penalty on metadata-heavy work.
+The earlier host-mount timing predates the drive migration and is not a
+measurement of the current layout.
 
 - `~/StudyBible` — second checkout of the repo in ext4;
-  `origin = file:///mnt/d/StudyBible`, sync via `git fetch` + checkout.
-  `D:\StudyBible` stays the master copy for Windows tools.
+  `origin = file:///mnt/c/StudyBible`, sync via `git fetch` + checkout.
+  `C:\StudyBible` stays the master copy for Windows tools.
 - `/home/vagrant/build/dev.studybible` — **canonical** F-Droid `--on-server`
   checkout path (F-Droid's CI and buildserver run `fdroid build` from
   `/home/vagrant`, baking `file:///home/vagrant/build/dev.studybible/...`
@@ -60,23 +70,23 @@ inside `~` is physically on `D:` but accessed as native ext4, avoiding the
   builds.
 - `~/Android/Sdk` — Android SDK + NDK 28.2 inside ext4; rustup 1.99.0 in
   `~/.cargo`.
-- `D:\StudyBible-fdroid` — **outdated** copy of an old local-repo
+- `C:\StudyBible-fdroid` — **outdated** copy of an old local-repo
   fdroiddata; kept as backup, do not build from it.
 - `fdroid verify`: downloads go to `f-droid.org` by default; for local
   comparison copy reference APKs to `tmp/<name>.apk` and run
   `fdroid verify --reuse-remote-apk`.
 - Rule of thumb: sources, build trees and caches inside ext4 (`~` or
-  `/home/vagrant`); `/mnt/d` only for inputs and exported artifacts.
+  `/home/vagrant`); `/mnt/c` only for inputs and exported artifacts.
 
 ## APK signing — one key everywhere
 
 Every build (release **and** debug) is signed with the same release
 key so any APK installs over any other:
 
-- Keystore (not in git): Windows `D:\StudyBible-tools\keys\studybible-release.jks`,
+- Keystore (not in git): Windows `C:\StudyBible-tools\keys\studybible-release.jks`,
   WSL copy `~/StudyBible-keys/studybible-release.jks`.
 - `android/key.properties` (gitignored, per machine): Windows
-  `storeFile=D:/StudyBible-tools/keys/...`, WSL
+  `storeFile=C:/StudyBible-tools/keys/...`, WSL
   `~/StudyBible/apps/studybible-flutter/android/key.properties` with
   `storeFile=/home/gedeon/StudyBible-keys/...`; same passwords/alias
   on both.
@@ -88,7 +98,7 @@ key so any APK installs over any other:
 
 ## External data (`STUDYBIBLE_DATA`)
 
-`D:\StudyBible-data` (`C:\StudyBible-data` is a leftover directory).
+`C:\StudyBible-data`.
 The directory is deliberately outside the repository: Bible texts must
 not be published on GitHub together with the code.
 

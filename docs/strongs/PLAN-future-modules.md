@@ -23,7 +23,7 @@ Give the Strong's card, "all occurrences" queries, and the knowledge-graph
 link every datum they need from `step-orig`, at ~12–19 MB packed instead of
 the 188 MB in-memory module.
 
-### Data contents (built from `D:\StudyBible-data\work\strongs\orig\step-orig.sb`)
+### Data contents (built from `C:\StudyBible-data\work\strongs\orig\step-orig.sb`)
 
 1. **Forward index** `wid → (lemma_key, strong, morph, gloss_id, eid, sns)` —
    one row per token (679,505 tokens). Columnar/dictionary-encoded:
@@ -60,7 +60,7 @@ the 188 MB in-memory module.
    `orig_occurrences(field, value)`, `entity_mentions(eid)` in
    `apps/studybible-flutter/rust/src/api/module.rs` (or a new sibling file);
    the card path uses `orig_token` instead of opening `step-orig`.
-3. Rehash → pack → deploy to `D:\StudyBible-data\modules` +
+3. Rehash → pack → deploy to `C:\StudyBible-data\modules` +
    `release-1.0\web\modules`.
 4. Wire the card/occurrences UI to the thin module; keep the "do not import
    step-orig on Android" guard until shipped.

@@ -15,15 +15,15 @@ read it right after this file; it overrides the expectations below
 
 ## 0. Read first
 
-- Repository: `D:\StudyBible` (master copy). **Never touch
-  `D:\StudyBible-priv`.** `C:\StudyBible\StudyBible` is an outdated
+- Repository: `C:\StudyBible` (master copy). **Never touch
+  `C:\StudyBible-priv`.** `C:\StudyBible\StudyBible` is an outdated
   clone — do not use.
 - Rules: `AGENTS.md` (docs before code, bilingual published docs,
   commit per directory, no push without the user, CI =
   `scripts\ci.ps1`). Source of truth for decisions: `docs/DECISIONS.md`.
 - Do not start coding without an explicit user command; phases below
   are approved, but each phase start is confirmed with the user.
-- External data lives in `STUDYBIBLE_DATA` = `D:\StudyBible-data`;
+- External data lives in `STUDYBIBLE_DATA` = `C:\StudyBible-data`;
   never commit texts or modules. Python on this machine is `py`.
 - Module format: `docs/spec/en/05-module-format-v1.md` (S-rules,
   optional tables S-20, packing `required="pack"` ADR 0022).
@@ -51,7 +51,7 @@ different source texts (TR vs NA, Ketiv/Qere, missing verses).
 
 ## 2. Materials inventory
 
-All under `D:\StudyBible-data\sources\strongs\` (pinned in
+All under `C:\StudyBible-data\sources\strongs\` (pinned in
 `data/sources.json`, re-fetch:
 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-data.ps1 -Only <ids>`).
 `MANIFEST.json` in that folder lists every file with SHA-256 and licence.
@@ -87,12 +87,12 @@ Clear Alignments `catalog.tsv` stays an LFS pointer (not needed).
 | `dict-themes` | Dictionary of Bible Themes (Manser) | CC BY-SA 4.0 | Tree of Knowledge concept/event |
 | `analysis/` | scripts used for the 2026-10-12/13 findings (`senses.py`, `compare.py`, `quality.py`, `q2.py`) | — | reproduce findings |
 
-`D:\StudyBible-data\sources\aquifer\` also holds the "own study
+`C:\StudyBible-data\sources\aquifer\` also holds the "own study
 Bible" track content (post-1.0): `aquifer-osn`, `biblica-notes`
 (en+ru), `sil-tn`, `uw-tn`, `uw-tq`, `uw-tm` (en), `fia-tg`,
 `uw-obs`, `video-bible-dict` — all CC BY-SA 4.0.
 
-Already in `D:\StudyBible-data\modules`: `russyn.sb`, `rsts.sb`
+Already in `C:\StudyBible-data\modules`: `russyn.sb`, `rsts.sb`
 (Synodal with Strong's from swmail/RST — **primary Russian gold and
 whole-Bible prior**; licence unstated → internal use only; text is a
 different 1876 edition, ~6 % real diffs vs `russyn`; rebuildable via
@@ -705,7 +705,7 @@ cross-check, zero-tolerance mismatches). Reader API:
 ### semantic-vec (built 2026-10-20; recall gate — owner decision pending)
 
 ```
-py -3.11 -m venv D:\StudyBible-data\work\strongs\semantic\venv
+py -3.11 -m venv C:\StudyBible-data\work\strongs\semantic\venv
 venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 venv\Scripts\python -m pip install -r tools\strongs\semantic\requirements.txt
 py tools\strongs\semantic\step01_corpus.py                                   # corpus.tsv + vocab.tsv + tmpl.tsv
@@ -714,7 +714,7 @@ venv\Scripts\python -u tools\strongs\semantic\step02_fast.py --skip-verses   # t
 venv\Scripts\python -u tools\strongs\semantic\step03_build_module.py --dim 256 --drop-d 3
 py    tools\strongs\semantic\step04_gold.py                                  # Nave → eval_topics.tsv
 cargo run -q -p studybible-cli --bin studybible -- module check|rehash|pack <semantic-vec.sb>
-STUDYBIBLE_DATA=D:\StudyBible-data cargo test -p studybible_flutter_bridge --lib api::semantic -- --nocapture
+STUDYBIBLE_DATA=C:\StudyBible-data cargo test -p studybible_flutter_bridge --lib api::semantic -- --nocapture
 # SEMANTIC_GATE_STRICT=1 makes the recall test assert (default: report-only)
 ```
 - Eval: recall@50 vs Nave = **0.394** (raw Nave gold is lexical; lex-OR

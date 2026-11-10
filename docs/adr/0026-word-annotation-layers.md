@@ -66,7 +66,7 @@ CREATE TABLE annotations(
    (`word=-1`); `noent` — `{…}` name has no resolved dStrong target
    yet (awaits the knowledge-graph entity link).
 
-5. **Builder**: `D:\StudyBible-data\work\bab\build_bab.py` —
+5. **Builder**: `C:\StudyBible-data\work\bab\build_bab.py` —
    parses `bab.txt`, aligns BAB base words to module words via LCS
    (same routine as the Strong's rebind), anchors each mark to the
    last word ending at/before the mark position, splits `<…>` into
