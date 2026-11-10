@@ -57,7 +57,7 @@ android {
             // Одна подпись везде: и debug подписываем release-ключом,
             // чтобы любая сборка ставилась поверх любой (решение:
             // key.properties с путём к jks кладётся на каждой машине —
-            // на Windows D:\..., в WSL ~/StudyBible-keys/...).
+            // на Windows C:\StudyBible-tools\keys\..., в WSL ~/StudyBible-keys/...).
             if (keystoreProperties.getProperty("storeFile") != null) {
                 signingConfig = signingConfigs.getByName("release")
             }

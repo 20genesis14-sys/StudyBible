@@ -7,8 +7,8 @@
 /// пересборками. Кэш отключается компиляционным флагом — поведение
 /// как до ADR 0030:
 ///
-///   STUDYBIBLE_DATA=D:/StudyBible-data flutter test test/render_bench_test.dart
-///   STUDYBIBLE_DATA=D:/StudyBible-data flutter test \
+///   STUDYBIBLE_DATA=C:/StudyBible-data flutter test test/render_bench_test.dart
+///   STUDYBIBLE_DATA=C:/StudyBible-data flutter test \
 ///     --dart-define=STUDYBIBLE_NO_RENDER_CACHE=true test/render_bench_test.dart
 ///
 /// Абсолютные числа — свойства тестовой среды (FakeAsync-кадры, без
