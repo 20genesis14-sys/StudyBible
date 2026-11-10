@@ -564,9 +564,16 @@ extension _ReaderController on ReaderPaneController {
             if (gen == _seekGen) _seekTarget = null;
             return;
           }
-          pos.jumpTo(
-            (pos.pixels + y - _readingLine).clamp(0.0, pos.maxScrollExtent),
+          final target = (pos.pixels + y - _readingLine).clamp(
+            0.0,
+            pos.maxScrollExtent,
           );
+          // Near a chapter edge the clamped jump cannot move further.
+          if ((target - pos.pixels).abs() < 1) {
+            if (gen == _seekGen) _seekTarget = null;
+            return;
+          }
+          pos.jumpTo(target);
           continue;
         }
         // Якоря нет: находим край построенного диапазона стихов.
@@ -677,6 +684,10 @@ extension _ReaderController on ReaderPaneController {
               0.0,
               pos.maxScrollExtent,
             );
+            if (y != null && (target - pos.pixels).abs() < 1) {
+              if (gen == _seekGen) _seekTarget = null;
+              return;
+            }
             pos.jumpTo(target);
           }
           if (y != null && anchorY != null && (y - anchorY).abs() < 1) {

@@ -358,15 +358,24 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// стартует с позиции первой (или из снимка стека — _restoreSplit).
   /// Ручное переключение — не пресет: выбор раскладки сбрасывается.
   void _toggleSplit() {
+    final kept = panes[_split ? 0 : activePane];
+    final place = kept._visiblePosition();
     setState(() {
       _activePresetId = null;
       if (_split) {
         _closeSplit();
       } else {
-        _openSplit();
+        _openSplit(chapter: place?.chapter, verse: place?.verse);
       }
     });
+    _keepPlace(kept, place);
     _scheduleWorkspaceSave();
+  }
+
+  /// A width change reflows the text; pixel offsets would show another verse.
+  void _keepPlace(ReaderPaneController pane, _VersePosition? place) {
+    if (place == null || !panes.contains(pane)) return;
+    pane._scrollToVerse(place.verse, chapter: place.chapter);
   }
 
   /// Применить пресет раскладки (B10 этап 2):
@@ -388,6 +397,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // pane gets the second translation at the mapped passage.
     final ref = activePane;
     final p0 = panes[ref];
+    final place = p0._visiblePosition();
     final second = id == 'comparing'
         ? (p0._compareModuleIdOrNull ??
               installedModules.keys.firstWhere(
@@ -436,6 +446,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
       }
       if (!_ratioTouched) splitRatio = 0.5;
     });
+    _keepPlace(p0, place);
     if (id == 'comparing') _alignPane(1 - ref, ref);
     _scheduleWorkspaceSave();
   }

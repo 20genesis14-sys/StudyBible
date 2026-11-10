@@ -503,6 +503,36 @@ void main() {
     }, skip: !hasSb);
   }
 
+  testWidgets('audit: opening two panes keeps the reference verse visible', (
+    tester,
+  ) async {
+    await _bootReader(tester, const Size(1000, 700));
+    final dynamic screen = tester.state(find.byType(ReadingScreen));
+    final List<ReaderPaneController> controllers = screen.panes;
+    controllers.first.applyLocation(
+      Location.verse(moduleId: 'russyn', book: 'GEN', chapter: 1, verse: 30),
+    );
+    await _settleSync(tester);
+    final before = _readingVerse(tester, 0);
+    expect(before, isNotNull);
+    // Reveal the hidden top bar with a margin tap, then open the second pane.
+    await tester.tapAt(const Offset(10, 400));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byIcon(Icons.splitscreen));
+    await tester.pump();
+    await _settleSync(tester);
+    await _settleSync(tester);
+    // Reflow may move the line by a verse, never back into the chapter.
+    final after = _readingVerse(tester, 0);
+    expect(after, isNotNull);
+    expect((after! - before!).abs(), lessThanOrEqualTo(1));
+    final peer = _readingVerse(tester, 1);
+    expect(peer, isNotNull);
+    expect((peer! - after).abs(), lessThanOrEqualTo(1));
+  }, skip: !hasSb);
+
   testWidgets('широкий экран: включение — две панели, выключение — одна', (
     tester,
   ) async {
