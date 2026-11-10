@@ -2814,3 +2814,34 @@ The plan preserves end-to-end scenarios, independent source checks, frozen
 search comparisons, worst-case/cold resource measurements, upgrade/recovery
 checks and measurable start conditions for v2 and studybible-text. These are
 future acceptance work, not claims that checks ran or features shipped.
+
+## Comparison/pane investigation and completion proposal (2026-11-10)
+
+Owner authorized investigation and documentation only. Findings and the
+first-delivery plan are in [PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md);
+[ADR 0034](adr/0034-comparison-pane-completion.md) is proposed, not accepted.
+
+Source inspection of checkout `13c84d2` found reachable Two panes and
+Layout -> Comparison/Places controls, link toggles, ratio adjustment and
+workspace persistence. This is distinct from the hidden legacy `_compare`
+renderer; "unhide column comparison" is not an accurate complete work item.
+Source-observed gaps include percentage rather than verse scroll sync,
+flag-only rejoin, incomplete asynchronous intent/snapshot handling and no
+compact two-pane projection. Existing split tests mainly exercise same-module
+chapters, not complete cross-versification restoration or device readiness.
+
+Recommended design: complete the existing two logical reader panes, use
+mapped visible anchors and truthful range/no-match state, align the joining
+pane without moving its peer, preserve full state across compact/wide views,
+and retain one workspace history and one pane-owned TTS queue. The proposed
+shared-stack treatment of detached navigation amends ADR 0019 only after
+approval; old historical behavior is not silently made normative. OQ 65 records
+selection of investigation; OQ 66 remains the owner approval gate. OQ 36 stays
+excluded. No source, dependencies, test code or release version was changed.
+
+Validation status: targeted existing Flutter tests were attempted but stopped
+before execution on unavailable D: package-cache references in local metadata.
+The process-local SDK Git ownership exception made no global config change.
+No test PASS, device run, performance or publication claim follows from this
+investigation. Repairing environment metadata and reproducing G1-G10 precede
+future implementation; acceptance A1-A15 applies to the final artifact.

@@ -9,6 +9,9 @@ are written together with the test fixture of their stage.
 - [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md) — proposed delivery queue,
   acceptance checks, comparison protocols, readiness evidence and decision gates
   for the published product; no implementation authorization (ADR 0033).
+- [PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md) — inspected two-pane
+  baseline, concrete gaps, staged first-delivery proposal and acceptance
+  matrix; implementation awaits owner approval (ADR 0034).
 
 - [DECISIONS.md](DECISIONS.md) — accepted decisions (source of truth).
 - [ROADMAP.md](ROADMAP.md) — roadmap and work progress (local only, not
@@ -75,3 +78,4 @@ are written together with the test fixture of their stage.
 | [0031](adr/0031-agent-harness-improvement-loop.md) | Agent harness improvement loop: propose → probe → compare → compose; check-agent-rules in CI, evals task suite |
 | [0032](adr/0032-thin-index-and-semantic-modules.md) | Thin original-language index and semantic-search modules |
 | [0033](adr/0033-post-release-delivery-evidence.md) | Proposed post-release delivery gates, readiness evidence and English-only documentation |
+| [0034](adr/0034-comparison-pane-completion.md) | Proposed completion of existing comparison panes, mapped synchronization, restoration and compact layout |

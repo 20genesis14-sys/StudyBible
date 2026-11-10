@@ -27,7 +27,7 @@ Keep Rust/Flutter; do not start a rewrite based only on file size or aesthetics.
 
 | Order | Deliverable | Why now | Decision before starting |
 |---|---|---|---|
-| 1 | Column comparison and usable reader panes | Existing hidden code and workspace model; direct study value | Supported layouts, pane count, platforms and interlinear scope |
+| 1 | Column comparison and usable reader panes | Two-pane workspace already exposed in the inspected checkout; completion gives direct study value | Supported layouts, pane count, platforms and interlinear scope |
 | 2 | Useful entity profile cards from the text | Existing knowledge entities and mention index can yield visible value | Display-source licensing (OQ 60), minimum RU coverage |
 | 3 | Small thematic-search pilot using the existing index | Test user value before another indexing/model campaign | Pilot scope, evaluation protocol, OQ 59; OQ 61 before distribution |
 | 4 | User-folder synchronization as its own delivery track | Protect and move accumulated personal work | Merge/conflict/deletion/attachment semantics |
@@ -44,6 +44,16 @@ one release. Complete question -> action -> understandable result -> source
 context -> saved work before growing the underlying corpus again.
 
 ## 2. Comparison and reader panes
+
+Investigation update 2026-11-10: the owner selected this track for analysis
+and documentation, not code changes. The detailed
+[PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md) and ADR 0034 distinguish
+already exposed reader panes from the hidden legacy comparison renderer.
+They define source-observed gaps G1-G10, implementation steps and acceptance
+A1-A15. Existing tests were attempted but blocked before execution by stale
+local dependency paths. No runtime readiness is asserted. OQ 66 remains open
+for the proposed interaction contract, including compact pane selection and
+detached-pane history semantics.
 
 Scope: discoverable comparison entry from reading; select/remove translations;
 clear linked/independent state; detach/rejoin; persist layout and positions.
