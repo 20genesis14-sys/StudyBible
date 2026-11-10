@@ -46,6 +46,11 @@ in `docs/SPEC.md` — do not duplicate it here.
 
 ## Verification
 
+Direct Rust development uses `cargo-dev` (`scripts/cargo-dev.ps1`, ADR 0036).
+Ordinary `cargo`, CI, Flutter hooks, release APKs and F-Droid stay official.
+Never replace Cargo/rustup proxies or reuse fork-built libraries in releases.
+The Windows dev wrapper does not change Flutter debug builds or WSL.
+
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ci.ps1
 ```
