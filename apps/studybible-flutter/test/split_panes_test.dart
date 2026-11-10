@@ -86,9 +86,13 @@ Future<void> _bootLinkedKjv(
   int chapter = 22,
   int? verse,
   int activePane = 0,
+  double topInset = 0,
+  LayoutMode layoutMode = LayoutMode.paragraphs,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
+  tester.view.padding = FakeViewPadding(top: topInset);
+  addTearDown(tester.view.resetPadding);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(() async {
@@ -118,7 +122,11 @@ Future<void> _bootLinkedKjv(
   await tester.runAsync(() async {
     await settings.load();
     await rescanModules();
-    settings.update(() => settings.workspaceJson = encodeWorkspace(saved));
+    settings.update(() {
+      settings.workspaceJson = encodeWorkspace(saved);
+      settings.layoutMode = layoutMode;
+      settings.readerMode = ReaderMode.reading;
+    });
     for (var i = 0; i < 100; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       if ((await bridgeSettingsLoad())?.contains('eng-kjv2006') ?? false) break;
@@ -238,6 +246,65 @@ double? _markerY(WidgetTester tester, int index, int verse) {
   return result;
 }
 
+({int chapter, int verse})? _bookReadingPosition(
+  WidgetTester tester,
+  int index,
+) {
+  final bounds = tester.getRect(_paneList(index));
+  final probe = bounds.top + bounds.height * 0.15;
+  ({int chapter, int verse})? result;
+  var bestY = -double.infinity;
+  void visit(InlineSpan span) {
+    if (span is! TextSpan) return;
+    final number = RegExp(r' (\d+)\s*$').firstMatch(span.text ?? '');
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      if (number != null &&
+          child is WidgetSpan &&
+          child.child.key is GlobalKey) {
+        final key = child.child.key! as GlobalKey;
+        final context = key.currentContext;
+        final box = context?.findRenderObject();
+        if (context != null && box is RenderBox && box.attached) {
+          final y = box.localToGlobal(Offset.zero).dy;
+          if (y <= probe && y > bestY) {
+            int? chapter;
+            context.visitAncestorElements((element) {
+              final w = element.widget;
+              if (w is Column && w.children.isNotEmpty) {
+                var heading = w.children.first;
+                if (heading is Padding && heading.child != null) {
+                  heading = heading.child!;
+                }
+                if (heading is Text) {
+                  final match = RegExp(r'^(?:Глава|Chapter) (\d+)$')
+                      .firstMatch(heading.data ?? '');
+                  if (match != null) {
+                    chapter = int.parse(match.group(1)!);
+                    return false;
+                  }
+                }
+              }
+              return true;
+            });
+            if (chapter != null) {
+              bestY = y;
+              result = (chapter: chapter!, verse: int.parse(number.group(1)!));
+            }
+          }
+        }
+      }
+      visit(child);
+    }
+  }
+
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(of: _paneList(index), matching: find.byType(RichText)),
+  )) {
+    visit(text.text);
+  }
+  return result;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final hasSb = _hasSb();
@@ -245,6 +312,10 @@ void main() {
   // Раскладка не должна перетекать между тестами: temp-база настроек
   // общая, снимок рабочего места пишется отложенно (800 мс).
   tearDown(() async {
+    settings.update(() {
+      settings.layoutMode = LayoutMode.paragraphs;
+      settings.readerMode = ReaderMode.reading;
+    });
     if (settings.workspaceJson == null) return;
     settings.update(() => settings.workspaceJson = null);
     for (var i = 0; i < 100; i++) {
@@ -309,6 +380,88 @@ void main() {
     final bounds = tester.getRect(_paneList(0));
     expect(y, isNotNull);
     expect(y!, inInclusiveRange(bounds.top, bounds.bottom));
+  }, skip: !hasSb);
+
+  testWidgets('audit: exact verse stays inside an inset split viewport', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(
+      tester,
+      const Size(1000, 600),
+      book: 'JHN',
+      chapter: 3,
+      verse: 16,
+      topInset: 80,
+    );
+    final y = _markerY(tester, 0, 16);
+    final bounds = tester.getRect(_paneList(0));
+    expect(y, isNotNull);
+    expect(y!, greaterThanOrEqualTo(bounds.top));
+    expect(y, lessThan(bounds.bottom));
+  }, skip: !hasSb);
+
+  testWidgets('audit: book feed follows while the source drag is held', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(
+      tester,
+      const Size(1000, 600),
+      book: 'GEN',
+      chapter: 1,
+      verse: 1,
+      layoutMode: LayoutMode.book,
+    );
+    await _settleSync(tester);
+    final source = _paneScroll(tester, 0);
+    final peer = _paneScroll(tester, 1);
+    final before = peer.offset;
+    final drag = await tester.startGesture(tester.getCenter(_paneList(0)));
+    await drag.moveBy(const Offset(0, -24));
+    for (var i = 0; i < 25; i++) {
+      await drag.moveBy(const Offset(0, -12));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(source.offset, greaterThan(200));
+    expect(peer.offset, greaterThan(before + 100));
+    expect(_readingVerse(tester, 1), _readingVerse(tester, 0));
+    await drag.up();
+    await _settleSync(tester);
+  }, skip: !hasSb);
+
+  testWidgets('audit: book feed maps and saves the visible chapter', (
+    tester,
+  ) async {
+    await _bootLinkedKjv(
+      tester,
+      const Size(1000, 600),
+      book: 'GEN',
+      chapter: 1,
+      verse: 1,
+      layoutMode: LayoutMode.book,
+    );
+    await _settleSync(tester);
+    final source = _paneScroll(tester, 0);
+    for (var i = 0; i < 20; i++) {
+      source.jumpTo(
+        (source.offset + 350).clamp(0.0, source.position.maxScrollExtent),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await _settle(tester, 80);
+      if ((_bookReadingPosition(tester, 0)?.chapter ?? 0) >= 2) break;
+    }
+    await _settleSync(tester);
+    final sourcePosition = _bookReadingPosition(tester, 0);
+    expect(sourcePosition, isNotNull);
+    expect(sourcePosition!.chapter, greaterThanOrEqualTo(2));
+    expect(_bookReadingPosition(tester, 1), sourcePosition);
+    await tester.pump(const Duration(milliseconds: 900));
+    final saved = decodeWorkspace(settings.workspaceJson!)!;
+    expect(saved.panes[0].chapter, sourcePosition.chapter);
+    expect(saved.panes[0].verse, sourcePosition.verse);
   }, skip: !hasSb);
 
   testWidgets('широкий экран: включение — две панели, выключение — одна', (

@@ -290,6 +290,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
       return preset == null ? const {} : {'preset': preset};
     }
     final other = panes[index == 0 ? 1 : 0];
+    final position = other._visiblePosition();
     return {
       'split': true,
       'ratio': splitRatio,
@@ -301,8 +302,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
       'other': {
         'module': other._moduleId,
         'book': other._code,
-        'ch': other._ch,
-        'v': other._visibleVerse() ?? other._selectedVerse ?? 0,
+        'ch': position?.chapter ?? other._ch,
+        'v': position?.verse ?? other._selectedVerse ?? 0,
       },
     };
   }
@@ -448,6 +449,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final panesCfg = <PaneConfig>[];
     for (var i = 0; i < panes.length; i++) {
       final c = panes[i];
+      final position = c._visiblePosition();
       panesCfg.add(
         PaneConfig(
           id: i == 0 ? 'reader' : 'pane-$i',
@@ -455,8 +457,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
           source: c._moduleId,
           linkGroup: c.linkGroup.isEmpty ? null : c.linkGroup,
           book: c._code,
-          chapter: c._ch,
-          verse: c._visibleVerse() ?? c._selectedVerse ?? 0,
+          chapter: position?.chapter ?? c._ch,
+          verse: position?.verse ?? c._selectedVerse ?? 0,
           options: (i == 0 && _activePresetId != null)
               ? {'preset': _activePresetId!}
               : const {},
@@ -585,9 +587,16 @@ class _ReadingScreenState extends State<ReadingScreen> {
     }
     final ref = panes[reference];
     final o = panes[joining];
-    final v = ref._visibleVerse() ?? ref._selectedVerse ?? 1;
+    final position = ref._seekTarget ?? ref._visiblePosition();
+    final v = position?.verse ?? ref._selectedVerse ?? 1;
     final gen = ++_syncGen;
-    final t = await _mapBetween(ref, o, ref._code, ref._ch, v > 0 ? v : 1);
+    final t = await _mapBetween(
+      ref,
+      o,
+      ref._code,
+      position?.chapter ?? ref._ch,
+      v > 0 ? v : 1,
+    );
     if (!mounted ||
         gen != _syncGen ||
         !panes.contains(o) ||
@@ -642,7 +651,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
     if (_linked) {
       _alignPane(i, hidden);
     } else {
-      panes[i]._scrollToVerse(panes[i]._lastVisible);
+      final position = panes[i]._lastVisible;
+      panes[i]._scrollToVerse(position?.verse, chapter: position?.chapter);
     }
   }
 
@@ -997,8 +1007,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
 
   void _onPaneUserInput(int index, {bool scrolling = false}) {
     if (index >= panes.length) return;
+    final changed = activePane != index;
     _setActivePane(index);
-    panes[index]._cancelVerseSeek();
+    if (scrolling || changed) panes[index]._cancelVerseSeek();
     _syncGen++;
     if (scrolling) _navigationSyncGen++;
     _pendingScrollPane = null;
@@ -1041,12 +1052,24 @@ class _ReadingScreenState extends State<ReadingScreen> {
   Future<CvPoint?> _mapScrollVerse(
     ReaderPaneController src,
     ReaderPaneController dst,
-    int verse,
+    _VersePosition position,
   ) async {
-    final key = (src._moduleId, dst._moduleId, src._code, src._ch, verse);
+    final key = (
+      src._moduleId,
+      dst._moduleId,
+      src._code,
+      position.chapter,
+      position.verse,
+    );
     final cached = _scrollMappings[key];
     if (cached != null) return cached;
-    final mapped = await _mapBetween(src, dst, src._code, src._ch, verse);
+    final mapped = await _mapBetween(
+      src,
+      dst,
+      src._code,
+      position.chapter,
+      position.verse,
+    );
     if (mapped != null) {
       if (_scrollMappings.length >= 256) _scrollMappings.clear();
       _scrollMappings[key] = mapped;
@@ -1074,53 +1097,59 @@ class _ReadingScreenState extends State<ReadingScreen> {
         panes.contains(o) &&
         source == (src._moduleId, src._code, src._ch) &&
         targetModule == o._moduleId;
-    final t = await _mapScrollVerse(src, o, anchor.verse);
+    final t = await _mapScrollVerse(src, o, anchor.start);
     if (!valid()) return;
     if (t == null) return;
     final end = anchor.next == null
         ? null
         : await _mapScrollVerse(src, o, anchor.next!);
     if (!valid()) return;
-    if (t.book != o._code || t.chapter != o._ch) {
+    if (t.book != o._code || (!o._usesBookFeed && t.chapter != o._ch)) {
       _applyFollowingVerse(o, t);
       await o._module?.ensureChapter(t.book, t.chapter);
       if (!valid()) return;
     }
-    o._lastVisible = t.verse;
+    o._lastVisible = (chapter: t.chapter, verse: t.verse);
     if (!o._scroll.hasClients) return; // compact: retained as a logical anchor
-    if (o._verseScrollOffset(t.verse) == null) {
-      await o._seekVerseChapter(t.verse, exact: true);
+    if (o._verseScrollOffset(t.verse, chapter: t.chapter) == null) {
+      if (o._usesBookFeed) {
+        await o._module?.ensureChapter(t.book, t.chapter);
+        if (!valid()) return;
+        o.rebuild();
+        await o._seekVerseBook(t.book, t.chapter, t.verse);
+      } else {
+        await o._seekVerseChapter(t.verse);
+      }
       if (!valid()) return;
     }
     // Mapping may have awaited native work. Use the newest fraction, not
     // the pixel position captured before that await.
     final latest = src._scrollAnchor();
     if (latest == null) return;
-    if (latest.verse != anchor.verse ||
+    if (latest.start != anchor.start ||
         latest.next != anchor.next ||
         latest.tail != anchor.tail) {
       _pendingScrollPane = from;
       return;
     }
-    final start = o._verseScrollOffset(t.verse);
+    final start = o._verseScrollOffset(t.verse, chapter: t.chapter);
     if (start == null || o._scroll.positions.length != 1) return;
     var offset = start;
     if (end != null &&
         end.book == t.book &&
-        end.chapter == t.chapter &&
-        end.verse > t.verse) {
-      final finish = o._verseScrollOffset(end.verse);
+        (o._usesBookFeed || end.chapter == t.chapter) &&
+        (end.chapter > t.chapter || end.verse > t.verse)) {
+      final finish = o._verseScrollOffset(end.verse, chapter: end.chapter);
       if (finish != null && finish > start) {
         offset += latest.fraction * (finish - start);
       }
     }
     final position = o._scroll.position;
-    if (latest.tail && !o._blockKeys.keys.any((verse) => verse > t.verse)) {
-      final finish =
-          position.maxScrollExtent + position.viewportDimension * 0.15;
+    if (latest.tail && o._isTail((chapter: t.chapter, verse: t.verse))) {
+      final finish = position.maxScrollExtent + o._readingLine;
       if (finish > start) offset += latest.fraction * (finish - start);
     }
-    offset = (offset - position.viewportDimension * 0.15)
+    offset = (offset - o._readingLine)
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
     if ((position.pixels - offset).abs() < 0.25) return;
@@ -1166,6 +1195,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// У каждой колонки свой ReaderPageSwipe и свой скролл.
   Widget _paneColumn(int index, Palette p, bool wide) {
     final c = panes[index];
+    c._hasPaneHeader = _split;
     final ch = c._module?.chapter(c._code, c._ch);
     final active = _split && index == activePane;
     return Expanded(
@@ -1203,6 +1233,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
                   // Прокрутка текста прячет панель управления — только
                   // нотифаер хрома, текст главы не перестраивается (ADR 0030).
                   onNotification: (n) {
+                    if (n is ScrollStartNotification && n.dragDetails != null) {
+                      _onPaneUserInput(index, scrolling: true);
+                    }
                     if (n is UserScrollNotification &&
                         n.direction != ScrollDirection.idle &&
                         activePane != index) {
@@ -1210,6 +1243,11 @@ class _ReadingScreenState extends State<ReadingScreen> {
                     }
                     if (n is ScrollUpdateNotification && _barVisN.value) {
                       _barVisN.value = false;
+                    }
+                    if (n is ScrollEndNotification &&
+                        activePane == index &&
+                        !c._seeking) {
+                      _scheduleWorkspaceSave();
                     }
                     return false;
                   },

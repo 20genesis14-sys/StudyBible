@@ -1423,7 +1423,7 @@ extension _ChapterRenderer on ReaderPaneController {
                 controller: _scroll,
                 padding: EdgeInsets.fromLTRB(
                   wide ? 48 : 20,
-                  _topClear(context),
+                  _hasPaneHeader ? 12 : _topClear(context),
                   wide ? 48 : 20,
                   wide ? 16 : _bottomClear(context),
                 ),

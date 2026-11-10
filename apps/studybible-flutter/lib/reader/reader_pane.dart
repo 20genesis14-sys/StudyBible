@@ -45,10 +45,7 @@ extension _ReaderPane on ReaderPaneController {
         ? 720.0
         : double.infinity;
     Widget content;
-    if (settings.layoutMode == LayoutMode.book &&
-        !_interleaved &&
-        !_compare &&
-        !_study) {
+    if (_usesBookFeed) {
       // «Бесконечная книга»: вся книга одной лентой. В режиме
       // «Изучение» лента уступает построчной вёрстке главы.
       return _bookFeed(context, p, wide);
@@ -132,7 +129,9 @@ extension _ReaderPane on ReaderPaneController {
                 // Когда сверху уже стоит полоса выбора перевода
                 // (строчное сравнение / мобильный compare), отступ
                 // под панель не нужен — иначе двойной зазор.
-                _interleaved || (_compare && !wide) ? 12 : _topClear(context),
+                _hasPaneHeader || _interleaved || (_compare && !wide)
+                    ? 12
+                    : _topClear(context),
                 wide ? 48 : 20,
                 wide ? 20 : _bottomClear(context),
               ),

@@ -499,38 +499,9 @@ extension _ReaderController on ReaderPaneController {
 
   // ---------- прокрутка к стиху ----------
 
-  /// Контекст для прокрутки к стиху [v]. Якорь-ключ висит на самом
-  /// номере стиха внутри текста — обычно попадание точное. Если у
-  /// стиха контекста нет (не построен), берём ближайший построенный
-  /// стих до целевого.
-  /// [prefix] — «глава:» для книжной ленты, пусто для главы.
-  BuildContext? _ctxForVerse(
-    Map<dynamic, GlobalKey> keys,
-    String prefix,
-    int v,
-  ) {
-    BuildContext? best;
-    var bestN = -1;
-    keys.forEach((k, key) {
-      final ks = k.toString();
-      final n = prefix.isEmpty
-          ? int.tryParse(ks)
-          : (ks.startsWith(prefix)
-                ? int.tryParse(ks.substring(prefix.length))
-                : null);
-      if (n == null || n > v || n <= bestN) return;
-      final c = key.currentContext;
-      if (c != null) {
-        bestN = n;
-        best = c;
-      }
-    });
-    return best;
-  }
-
-  void _scrollToVerse(int? v) {
+  void _scrollToVerse(int? v, {int? chapter}) {
     _cancelVerseSeek();
-    _seekTarget = v;
+    _seekTarget = v == null ? null : (chapter: chapter ?? _ch, verse: v);
     _resumeVerseSeek();
   }
 
@@ -543,17 +514,18 @@ extension _ReaderController on ReaderPaneController {
       if (!_alive ||
           gen != _seekGen ||
           _seeking ||
-          location != (_moduleId, _code, _ch))
+          location != (_moduleId, _code, _ch)) {
         return;
-      if (settings.layoutMode == LayoutMode.book) {
+      }
+      if (_usesBookFeed) {
         // Лента книги ленивая — всегда через итеративный поиск,
         // даже если якорь уже построен (главы-заглушки сдвигают его).
-        _seekVerseBook(_code, _ch, v, generation: gen);
+        _seekVerseBook(_code, v.chapter, v.verse, generation: gen);
         return;
       }
       // Лента главы ленивая (вариант 1): якоря стихов вне экрана
       // не построены — ищем итеративно по индексу элемента.
-      _seekVerseChapter(v, generation: gen);
+      _seekVerseChapter(v.verse, generation: gen);
     });
   }
 
@@ -561,11 +533,7 @@ extension _ReaderController on ReaderPaneController {
   /// До построения якоря прыгаем по оценке: доля ленты по индексу
   /// строки, затем шаги на «стихов-на-экране» от ближайшего живого
   /// якоря. Когда якорь появился — точный jumpTo к его позиции.
-  Future<void> _seekVerseChapter(
-    int v, {
-    bool exact = false,
-    int? generation,
-  }) async {
+  Future<void> _seekVerseChapter(int v, {int? generation}) async {
     final gen = generation ?? ++_seekGen;
     _seeking = true;
     try {
@@ -585,23 +553,19 @@ extension _ReaderController on ReaderPaneController {
         );
         if (!_alive || gen != _seekGen || !_scroll.hasClients) return;
         final pos = _scroll.position;
-        final ctx = exact
-            ? _blockKeys[v]?.currentContext
-            : _ctxForVerse(_blockKeys, '', v);
+        final ctx = _blockKeys[v]?.currentContext;
         if (ctx != null && ctx.mounted) {
-          final ro = ctx.findRenderObject();
-          final y = ro is RenderBox ? ro.localToGlobal(Offset.zero).dy : null;
+          final y = _localMarkerY(ctx);
           if (y == null) return;
           // Комфортная зона 10–60% высоты — как в _seekVerseBook.
-          if (y >= pos.viewportDimension * 0.10 &&
-              y <= pos.viewportDimension * 0.6) {
+          final band = _readingBand;
+          if (y >= band.top + band.height * 0.10 &&
+              y <= band.top + band.height * 0.6) {
+            if (gen == _seekGen) _seekTarget = null;
             return;
           }
           pos.jumpTo(
-            (pos.pixels + y - pos.viewportDimension * 0.15).clamp(
-              0.0,
-              pos.maxScrollExtent,
-            ),
+            (pos.pixels + y - _readingLine).clamp(0.0, pos.maxScrollExtent),
           );
           continue;
         }
@@ -691,34 +655,34 @@ extension _ReaderController on ReaderPaneController {
           onTimeout: () {},
         );
         if (!_alive || gen != _seekGen || !_scroll.hasClients) return;
-        if (_code != code || _ch != ch) return; // ушли на другую главу
+        if (_code != code) return;
         final pos = _scroll.position;
-        final ctx = _ctxForVerse(_bookVerseKeys, '$ch:', v);
+        final ctx = _bookVerseKeys['$ch:$v']?.currentContext;
         if (ctx != null && ctx.mounted) {
           // Якорь построен и развёрнут. Его позиция ещё может плыть:
           // главы выше догружаются и раздвигают ленту — докручиваем,
           // пока экранная позиция не устоится (пара кадров без сдвига).
-          final ro = ctx.findRenderObject();
-          final y = ro is RenderBox ? ro.localToGlobal(Offset.zero).dy : null;
+          final y = _localMarkerY(ctx);
+          final band = _readingBand;
           // Комфортная зона 10–60% высоты: выше — якорь уплывает
           // под стеклянную панель, ниже — за нижнюю панель/экран.
           if (y == null ||
-              y < pos.viewportDimension * 0.10 ||
-              y > pos.viewportDimension * 0.6) {
+              y < band.top + band.height * 0.10 ||
+              y > band.top + band.height * 0.6) {
             // ensureVisible здесь не срабатывает: его анимация
             // тикает по кадрам, а кадры во время догрузки ленты
             // редкие (~2 fps) — анимация замирает на старте.
             // Докручиваем напрямую: позиция якоря известна точно.
-            final target =
-                (pos.pixels + (y ?? 0) - pos.viewportDimension * 0.15).clamp(
-                  0.0,
-                  pos.maxScrollExtent,
-                );
+            final target = (pos.pixels + (y ?? 0) - _readingLine).clamp(
+              0.0,
+              pos.maxScrollExtent,
+            );
             pos.jumpTo(target);
           }
           if (y != null && anchorY != null && (y - anchorY).abs() < 1) {
             stable++;
             if (stable >= 2) {
+              if (gen == _seekGen) _seekTarget = null;
               return; // позиция устоялась
             }
           } else {
@@ -749,7 +713,28 @@ extension _ReaderController on ReaderPaneController {
           // Целевая глава рядом: индексная оценка уже врёт
           // (главы неравномерны и пинг-понгят прыжки) — идём
           // экран за экраном, пока её якоря не оживут.
-          target = pos.pixels + (ch - nearest).sign * pos.viewportDimension;
+          // Jump past the measured edge of the live neighbouring chapter:
+          // a long chapter otherwise costs one frame per viewport.
+          final edges = <double>[
+            for (final e in _bookVerseKeys.entries)
+              if (e.value.currentContext != null &&
+                  ((int.tryParse(e.key.split(':').first) ?? 0) - ch).sign ==
+                      (nearest - ch).sign)
+                ?_keyScrollOffset(e.value),
+          ];
+          if (ch > nearest) {
+            target = math.max(
+              pos.pixels + pos.viewportDimension,
+              edges.isEmpty ? 0.0 : edges.reduce(math.max),
+            );
+          } else {
+            target = math.min(
+              pos.pixels - pos.viewportDimension,
+              edges.isEmpty
+                  ? double.infinity
+                  : edges.reduce(math.min) - pos.viewportDimension,
+            );
+          }
         } else {
           // Далеко или живых глав нет: прыжок к оценочной
           // позиции — доля ленты по индексу главы. Оценка
@@ -893,7 +878,7 @@ extension _ReaderController on ReaderPaneController {
     _code = book;
     _ch = chapter;
     _selectedVerse = null;
-    _lastVisible = verse > 0 ? verse : null;
+    _lastVisible = verse > 0 ? (chapter: chapter, verse: verse) : null;
     _blockKeys.clear();
     _bookVerseKeys.clear();
     rebuild();

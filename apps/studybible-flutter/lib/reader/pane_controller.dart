@@ -1,5 +1,7 @@
 part of '../screens/reading_screen.dart';
 
+typedef _VersePosition = ({int chapter, int verse});
+
 /// Контроллер панели чтения (B10 этап 1, ADR 0014): панечно-волатильное
 /// состояние — позиция, записи пользователя, кэши рендера, скролл —
 /// покидает `_ReadingScreenState`; рендер следует за контроллером.
@@ -32,7 +34,9 @@ class ReaderPaneController extends ChangeNotifier {
   }) : _code = bookCode,
        _ch = chapter,
        _moduleId = moduleId ?? mainModuleId(),
-       _seekTarget = initialVerse;
+       _seekTarget = initialVerse == null
+           ? null
+           : (chapter: chapter, verse: initialVerse);
 
   /// Пустая надстройка снимка — значение по умолчанию: снимок остаётся
   /// прежним в одной панели.
@@ -66,7 +70,7 @@ class ReaderPaneController extends ChangeNotifier {
   bool get _alive => isAlive() && !_disposed;
 
   /// Current destination. Loading may resume it, never restore an older seed.
-  int? _seekTarget;
+  _VersePosition? _seekTarget;
 
   /// Хук экранного уровня: единый переход на позицию стека
   /// (`_applyLocation`) — стек рабочего места остаётся на экране.
@@ -253,7 +257,14 @@ class ReaderPaneController extends ChangeNotifier {
 
   /// Last known top verse: kept while the pane is hidden (compact layout)
   /// or its chapter is still loading, so restore and rejoin have an anchor.
-  int? _lastVisible;
+  _VersePosition? _lastVisible;
+  bool _hasPaneHeader = false;
+
+  bool get _usesBookFeed =>
+      settings.layoutMode == LayoutMode.book &&
+      !_interleaved &&
+      !_compare &&
+      !_study;
 
   RenderBox? get _scrollViewport {
     if (!_scroll.hasClients || _scroll.positions.length != 1) return null;
@@ -262,55 +273,119 @@ class ReaderPaneController extends ChangeNotifier {
   }
 
   /// Exact, measured content offset, never an estimate from chapter length.
-  double? _verseScrollOffset(int verse) {
+  double? _keyScrollOffset(GlobalKey? key) {
     final view = _scrollViewport;
-    final ro = _blockKeys[verse]?.currentContext?.findRenderObject();
+    final ro = key?.currentContext?.findRenderObject();
     if (view == null || ro is! RenderBox || !ro.attached || !ro.hasSize) {
       return null;
     }
     return _scroll.offset +
-        ro.localToGlobal(Offset.zero).dy -
-        view.localToGlobal(Offset.zero).dy;
+        view.globalToLocal(ro.localToGlobal(Offset.zero)).dy;
+  }
+
+  double? _verseScrollOffset(int verse, {int? chapter}) => _keyScrollOffset(
+    _usesBookFeed
+        ? _bookVerseKeys['${chapter ?? _ch}:$verse']
+        : (chapter == null || chapter == _ch ? _blockKeys[verse] : null),
+  );
+
+  Iterable<(_VersePosition, GlobalKey)> get _anchors sync* {
+    if (_usesBookFeed) {
+      for (final e in _bookVerseKeys.entries) {
+        final parts = e.key.split(':');
+        yield (
+          (chapter: int.parse(parts[0]), verse: int.parse(parts[1])),
+          e.value,
+        );
+      }
+    } else {
+      for (final e in _blockKeys.entries) {
+        yield ((chapter: _ch, verse: e.key), e.value);
+      }
+    }
+  }
+
+  bool _isTail(_VersePosition position) =>
+      (!_usesBookFeed ||
+          position.chapter == (_module?.bookByCode(_code)?.chapters ?? _ch)) &&
+      !_anchors.any(
+        (e) =>
+            e.$1.chapter > position.chapter ||
+            (e.$1.chapter == position.chapter && e.$1.verse > position.verse),
+      );
+
+  ({double top, double height}) get _readingBand {
+    final view = _scrollViewport;
+    if (view == null) return (top: 0, height: 0);
+    final context = _scroll.position.context.storageContext;
+    final media = MediaQuery.of(context);
+    final height = _scroll.position.viewportDimension;
+    final top = (media.padding.top + 56 - view.localToGlobal(Offset.zero).dy)
+        .clamp(0.0, height)
+        .toDouble();
+    final bottom = media.size.width < 700 ? _bottomClear(context) : 0.0;
+    return (
+      top: top,
+      height: (height - top - bottom).clamp(0.0, height).toDouble(),
+    );
+  }
+
+  double get _readingLine {
+    final band = _readingBand;
+    return band.top + band.height * 0.15;
+  }
+
+  double? _localMarkerY(BuildContext context) {
+    final view = _scrollViewport;
+    final ro = context.findRenderObject();
+    if (view == null || ro is! RenderBox || !ro.attached || !ro.hasSize) {
+      return null;
+    }
+    return view.globalToLocal(ro.localToGlobal(Offset.zero)).dy;
   }
 
   /// Progress between the rendered verse markers around the reading line.
   /// Several verse numbers can share one text line: skip zero-height spans.
-  ({int verse, int? next, double fraction, bool tail})? _scrollAnchor() {
+  ({_VersePosition start, _VersePosition? next, double fraction, bool tail})?
+  _scrollAnchor() {
     if (_scrollViewport == null) return null;
-    final offsets = <({int verse, double offset})>[];
-    for (final verse in _blockKeys.keys) {
-      final offset = _verseScrollOffset(verse);
-      if (offset != null) offsets.add((verse: verse, offset: offset));
+    final offsets = <({_VersePosition position, double offset})>[];
+    for (final (position, key) in _anchors) {
+      final offset = _keyScrollOffset(key);
+      if (offset != null) offsets.add((position: position, offset: offset));
     }
     if (offsets.isEmpty) return null;
     offsets.sort((a, b) {
       final order = a.offset.compareTo(b.offset);
-      return order != 0 ? order : a.verse.compareTo(b.verse);
+      if (order != 0) return order;
+      final chapter = a.position.chapter.compareTo(b.position.chapter);
+      return chapter != 0
+          ? chapter
+          : a.position.verse.compareTo(b.position.verse);
     });
-    final probe = _scroll.offset + _scroll.position.viewportDimension * 0.15;
+    final probe = _scroll.offset + _readingLine;
     var start = offsets.first;
     for (final anchor in offsets) {
       if (anchor.offset > probe) break;
       start = anchor;
     }
-    ({int verse, double offset})? end;
+    ({_VersePosition position, double offset})? end;
     for (final anchor in offsets) {
-      if (anchor.verse > start.verse && anchor.offset > start.offset + 0.5) {
+      if ((anchor.position.chapter > start.position.chapter ||
+              (anchor.position.chapter == start.position.chapter &&
+                  anchor.position.verse > start.position.verse)) &&
+          anchor.offset > start.offset + 0.5) {
         end = anchor;
         break;
       }
     }
-    final tail =
-        end == null && !_blockKeys.keys.any((verse) => verse > start.verse);
+    final tail = end == null && _isTail(start.position);
     final finish =
         end?.offset ??
-        (tail
-            ? _scroll.position.maxScrollExtent +
-                  _scroll.position.viewportDimension * 0.15
-            : start.offset);
+        (tail ? _scroll.position.maxScrollExtent + _readingLine : start.offset);
     return (
-      verse: start.verse,
-      next: end?.verse,
+      start: start.position,
+      next: end?.position,
       fraction: finish <= start.offset
           ? 0.0
           : (probe - start.offset) / (finish - start.offset),
@@ -320,8 +395,12 @@ class ReaderPaneController extends ChangeNotifier {
 
   /// Verse at the reading line, or the saved anchor while hidden/loading.
   int? _visibleVerse() {
+    return _visiblePosition()?.verse;
+  }
+
+  _VersePosition? _visiblePosition() {
     final anchor = _scrollAnchor();
-    if (anchor != null) _lastVisible = anchor.verse;
+    if (anchor != null) _lastVisible = anchor.start;
     return _lastVisible;
   }
 
@@ -375,7 +454,7 @@ class ReaderPaneController extends ChangeNotifier {
   /// Единый отступ контента под плавающей верхней панелью:
   /// строка состояния + прогресс (2) + ряд кнопок (~48) + зазор.
   double _topClear(BuildContext context) =>
-      MediaQuery.of(context).padding.top + 56;
+      _hasPaneHeader ? 0 : MediaQuery.of(context).padding.top + 56;
 
   /// Отступ контента над нижней панелью кнопок (узкий экран).
   double _bottomClear(BuildContext context) =>
