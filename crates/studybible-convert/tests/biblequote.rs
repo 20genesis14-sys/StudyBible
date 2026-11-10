@@ -247,7 +247,7 @@ fn commentary_sections_to_first_verse() {
 #[test]
 fn henry_zip_real() {
     let p =
-        std::path::Path::new(r"D:\StudyBible-data\sources\biblequote\Commentary_Russian_Henry.zip");
+        std::path::Path::new(r"C:\StudyBible-data\sources\biblequote\Commentary_Russian_Henry.zip");
     if !p.exists() {
         eprintln!("SKIPPED: нет {p:?}");
         return;

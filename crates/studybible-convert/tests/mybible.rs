@@ -326,7 +326,7 @@ fn corrupted_file_is_error() {
 /// Стронга, сноски <f>. SKIPPED, если источника нет.
 #[test]
 fn rst_plus_real() {
-    let dir = std::path::Path::new(r"D:\StudyBible-data\sources\mybible");
+    let dir = std::path::Path::new(r"C:\StudyBible-data\sources\mybible");
     let f = dir.join("RST+.SQLite3");
     if !f.exists() {
         eprintln!("SKIPPED: нет {f:?}");

@@ -45,7 +45,7 @@ fn rstplus_vs_legacy() {
     let tmp = std::env::temp_dir().join("sb-accept");
     let Some((n, o)) = cmp(
         &tmp.join("rstplus-new.sb"),
-        std::path::Path::new(r"D:\StudyBible-data\modules\rstplus.sbz"),
+        std::path::Path::new(r"C:\StudyBible-data\modules\rstplus.sbz"),
     ) else {
         eprintln!("SKIPPED: нет собранного rstplus-new.sb или исходного rstplus.sbz");
         return;
@@ -70,7 +70,7 @@ fn henry_vs_legacy() {
     let tmp = std::env::temp_dir().join("sb-accept");
     let Some((n, o)) = cmp(
         &tmp.join("comm-henry-new.sb"),
-        std::path::Path::new(r"D:\StudyBible-data\modules\comm-henry.sbz"),
+        std::path::Path::new(r"C:\StudyBible-data\modules\comm-henry.sbz"),
     ) else {
         eprintln!("SKIPPED: нет собранного comm-henry-new.sb или исходного comm-henry.sbz");
         return;
