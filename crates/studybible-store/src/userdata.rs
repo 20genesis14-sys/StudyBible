@@ -235,9 +235,10 @@ fn new_id() -> String {
 impl UserData {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
+        conn.execute_batch("PRAGMA journal_mode=WAL;")?;
+        let migration = conn.unchecked_transaction()?;
         conn.execute_batch(
-            "PRAGMA journal_mode=WAL;
-             CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS entries(
                  id TEXT PRIMARY KEY,
                  module TEXT NOT NULL,
@@ -273,6 +274,7 @@ impl UserData {
                 params![SCHEMA_VERSION],
             )?,
             Some(SCHEMA_VERSION) => 0,
+            Some("3") => 0,
             // Миграция 1→3 / 2→3: поля перепривязки и канонического
             // диапазона добавляются пустыми, затем canon восполняется
             // по записанной `vrs` у всех живых записей.
@@ -397,6 +399,7 @@ impl UserData {
                 params![now()],
             )?;
         }
+        migration.commit()?;
         Ok(Self { conn, device })
     }
 
@@ -687,6 +690,7 @@ impl UserData {
             .get("entries")
             .and_then(|v| v.as_array())
             .unwrap_or(&empty);
+        let transaction = self.conn.unchecked_transaction()?;
         for v in list {
             let e: Entry = serde_json::from_value(v.clone())
                 .map_err(|e| UserError::BadFormat(e.to_string()))?;
@@ -696,6 +700,7 @@ impl UserData {
                 Merge::Skipped => stats.skipped += 1,
             }
         }
+        transaction.commit()?;
         Ok(stats)
     }
 
