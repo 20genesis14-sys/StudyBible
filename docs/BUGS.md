@@ -5,6 +5,21 @@ If the agent could have caught or prevented the bug, add a
 `harness-gap:` line naming the missing rule/check/skill — it feeds
 the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
+## 2026-11-19
+
+- **Android settings did not survive a restart** — after an app restart the
+  Settings screen showed defaults, and changes such as word highlight or the
+  module cache size were lost. Cause: settings, progress and workspace load in
+  parallel at startup; each first call opened its own `userdata.db`
+  connection, and the migrating opens raced on the write lock. The loser got
+  "database is locked", the bridge guard swallowed it, and Settings fell back
+  to defaults. The race was older (opens always wrote), but the transactional
+  migration open (98093be) widened it. Fix: the bridge opens a path once under
+  the cache lock, and `UserData::open` sets a 5 s busy timeout. Regression:
+  `concurrent_first_opens_share_one_connection` failed with "database is
+  locked" before the fix and passes after it; device check below.
+  `harness-gap:` bridge errors go to stderr only, so the in-app error log
+  showed "no errors"; record-level tests never opened userdata concurrently.
 ## 2026-11-10
 
 - **Linked reader stays still during Android scrolling, then jumps** —

@@ -76,6 +76,17 @@ worst-case reading still need device measurement (M3). Finding: the
 installed `semantic-vec.sbz` is a raw zstd frame without the `SBZ1` header,
 so neither path opens it as `.sbz`; not changed here (data outside repo).
 
+## Device check 2026-11-19 (OPPO PKJ110, Android 17 / API 37, release arm64)
+
+APK SHA-256 `45852B87…887701`, installed over 1.1.1 with data kept. Settings
+shows "Module cache 400 MB"; 50 is rejected, 650 persists across a forced
+restart (after the userdata open-race fix, BUGS 2026-11-19), reset to 400.
+`dumpsys meminfo` reading one translation (Synodal, 1 Kings 3): TOTAL PSS
+355 MB, RSS 489 MB; native heap 43 MB, Unknown (Dart/engine) 48 MB, graphics
+62 MB, Other mmap 88 MB almost entirely private clean (file pages the kernel
+may reclaim). Home screen: PSS 219 MB. No same-device baseline of the
+in-memory build was taken, so the saving is not measured on the phone; the
+cache directory size is not readable from adb on a release build.
 ## Consequences
 
 Disk use grows by the unpacked size of recently used modules, bounded by the
