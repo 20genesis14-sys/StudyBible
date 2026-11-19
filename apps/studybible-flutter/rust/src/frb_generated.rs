@@ -2043,11 +2043,13 @@ impl SseDecode for crate::api::module::ModuleInfo {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_language = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
         let mut var_path = <String>::sse_decode(deserializer);
         return crate::api::module::ModuleInfo {
             id: var_id,
             title: var_title,
             language: var_language,
+            kind: var_kind,
             path: var_path,
         };
     }
@@ -2496,6 +2498,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::module::ModuleInfo {
             self.id.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
             self.language.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
             self.path.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -2961,6 +2964,7 @@ impl SseEncode for crate::api::module::ModuleInfo {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.language, serializer);
+        <String>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.path, serializer);
     }
 }

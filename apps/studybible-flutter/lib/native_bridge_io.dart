@@ -165,9 +165,8 @@ String? _testUserdataPath;
 /// или прошлого запуска ломают дедуп истории и дефолты настроек.
 String _userdataPath() {
   if (Platform.environment['FLUTTER_TEST'] == 'true') {
-    return _testUserdataPath ??= '${Directory.systemTemp
-            .createTempSync('studybible-test-')
-            .path}${Platform.pathSeparator}userdata.db';
+    return _testUserdataPath ??=
+        '${Directory.systemTemp.createTempSync('studybible-test-').path}${Platform.pathSeparator}userdata.db';
   }
   return '${dataDir()}${Platform.pathSeparator}userdata.db';
 }
@@ -184,6 +183,7 @@ Future<List<SbModuleInfo>> bridgeListModules() async {
           title: m.title,
           language: m.language,
           path: m.path,
+          kind: m.kind,
         ),
     ];
   } catch (_) {
@@ -238,20 +238,20 @@ Future<void> bridgeSetXrefPanel(bool enabled) => _guard('xrefPanel', () async {
 /// Цели консенсусного слоя главы с типами связи (`xrefs_meta`):
 /// метки уже в версификации модуля, в OSIS-профиле имён (клиент
 /// локализует `localizeRefs`). Для фильтров UI по типу связи.
-Future<List<XrefMeta>> bridgeXrefsMeta(
-  String path,
-  String book,
-  int chapter,
-) =>
-    _guard('xrefsMeta',
-            () => api_module.chapterXrefsMeta(
-                path: path, book: book, chapter: chapter))
-        .then((v) => [
-              for (final x in v ?? const <api_module.XrefMetaItem>[])
-                XrefMeta(x.verse.toInt(), x.label,
-                    [for (final k in x.kinds.split(',')) if (k.isNotEmpty) k],
-                    x.score.toInt())
-            ]);
+Future<List<XrefMeta>> bridgeXrefsMeta(String path, String book, int chapter) =>
+    _guard(
+      'xrefsMeta',
+      () =>
+          api_module.chapterXrefsMeta(path: path, book: book, chapter: chapter),
+    ).then(
+      (v) => [
+        for (final x in v ?? const <api_module.XrefMetaItem>[])
+          XrefMeta(x.verse.toInt(), x.label, [
+            for (final k in x.kinds.split(','))
+              if (k.isNotEmpty) k,
+          ], x.score.toInt()),
+      ],
+    );
 
 /// Панельные ссылки главы модуля [path] (версификация модуля).
 Future<List<PanelRef>> bridgeXrefsPanel(
@@ -259,11 +259,16 @@ Future<List<PanelRef>> bridgeXrefsPanel(
   String book,
   int chapter,
 ) =>
-    _guard('xrefsPanel',
-            () => api_module.chapterXrefsPanel(
-                path: path, book: book, chapter: chapter))
-        .then((v) =>
-            [for (final x in v ?? const []) PanelRef(x.verse.toInt(), x.refs)]);
+    _guard(
+      'xrefsPanel',
+      () => api_module.chapterXrefsPanel(
+        path: path,
+        book: book,
+        chapter: chapter,
+      ),
+    ).then(
+      (v) => [for (final x in v ?? const []) PanelRef(x.verse.toInt(), x.refs)],
+    );
 
 /// JSON-документ модуля формата export.rs (без глав).
 Future<String?> bridgeModuleDoc(String path) =>

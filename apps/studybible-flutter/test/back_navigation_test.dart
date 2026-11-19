@@ -29,9 +29,11 @@ import 'package:studybible/workspace/reader_workspace.dart';
 bool _hasSb() {
   final dir = Platform.environment['STUDYBIBLE_DATA'];
   if (dir == null) return false;
-  return File(
-    '$dir${Platform.pathSeparator}modules${Platform.pathSeparator}russyn.sb',
-  ).existsSync();
+  return ['sb', 'sbz'].any(
+    (ext) => File(
+      '$dir${Platform.pathSeparator}modules${Platform.pathSeparator}russyn.$ext',
+    ).existsSync(),
+  );
 }
 
 /// Настройки + скан модулей + дерево: сетка GEN → читалка GEN 1

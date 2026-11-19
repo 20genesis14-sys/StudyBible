@@ -1981,13 +1981,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ModuleInfo dco_decode_module_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return ModuleInfo(
       id: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
       language: dco_decode_String(arr[2]),
-      path: dco_decode_String(arr[3]),
+      kind: dco_decode_String(arr[3]),
+      path: dco_decode_String(arr[4]),
     );
   }
 
@@ -2492,11 +2493,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_title = sse_decode_String(deserializer);
     var var_language = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
     var var_path = sse_decode_String(deserializer);
     return ModuleInfo(
       id: var_id,
       title: var_title,
       language: var_language,
+      kind: var_kind,
       path: var_path,
     );
   }
@@ -3010,6 +3013,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.title, serializer);
     sse_encode_String(self.language, serializer);
+    sse_encode_String(self.kind, serializer);
     sse_encode_String(self.path, serializer);
   }
 

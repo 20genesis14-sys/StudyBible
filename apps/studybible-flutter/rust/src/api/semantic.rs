@@ -547,12 +547,10 @@ pub(crate) fn search_ranked(
         {
             for tok in nq.split_whitespace() {
                 toks.push(tok.to_string());
-                if let Ok(mut rows) =
-                    st_alias.query_map([tok], |r| r.get::<_, String>(0))
+                if let Ok(mut rows) = st_alias.query_map([tok], |r| r.get::<_, String>(0))
+                    && let Some(Ok(t)) = rows.next()
                 {
-                    if let Some(Ok(t)) = rows.next() {
-                        toks.extend(t.split_whitespace().map(str::to_string));
-                    }
+                    toks.extend(t.split_whitespace().map(str::to_string));
                 }
             }
         } else {

@@ -127,11 +127,9 @@ extension _ReaderPane on ReaderPaneController {
               padding: EdgeInsets.fromLTRB(
                 wide ? 48 : 20,
                 // Когда сверху уже стоит полоса выбора перевода
-                // (строчное сравнение / мобильный compare), отступ
+                // (строчное сравнение), отступ
                 // под панель не нужен — иначе двойной зазор.
-                _hasPaneHeader || _interleaved || (_compare && !wide)
-                    ? 12
-                    : _topClear(context),
+                _hasPaneHeader || _interleaved ? 12 : _topClear(context),
                 wide ? 48 : 20,
                 wide ? 20 : _bottomClear(context),
               ),
@@ -176,68 +174,6 @@ extension _ReaderPane on ReaderPaneController {
             ),
           ),
           Expanded(child: content),
-        ],
-      );
-    }
-    if (_compare && !wide) {
-      // мобильная: переключатель перевода сверху
-      final secondMod = _mods[_compareModuleId];
-      return Column(
-        children: [
-          Padding(
-            // Ниже верхней панели и строки состояния.
-            padding: EdgeInsets.only(
-              left: 8,
-              right: 8,
-              top: _topClear(context),
-              bottom: 8,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment(
-                        value: 'main',
-                        label: Text(tr('Основной', 'Primary')),
-                      ),
-                      ButtonSegment(
-                        value: 'second',
-                        label: Text(
-                          _shortModuleName(_compareModuleId),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    selected: {_mobilePane},
-                    onSelectionChanged: (s) {
-                      _mobilePane = s.first;
-                      rebuild();
-                    },
-                  ),
-                ),
-                // Выбор второго перевода для сравнения.
-                IconButton(
-                  tooltip: tr(
-                    'Выбрать второй перевод',
-                    'Choose second translation',
-                  ),
-                  icon: Icon(
-                    Icons.library_books_outlined,
-                    size: 20,
-                    color: p.muted,
-                  ),
-                  onPressed: () => _pickCompareModule(context),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _mobilePane == 'second'
-                ? _compareColumn(secondMod, p)
-                : content,
-          ),
         ],
       );
     }
@@ -300,40 +236,6 @@ extension _ReaderPane on ReaderPaneController {
     final i = n.indexOf(' (');
     final base = i > 0 ? n.substring(0, i) : n;
     return base.length > 22 ? '${base.substring(0, 22)}…' : base;
-  }
-
-  /// Выбор второго перевода сравнения на телефоне (нижний лист).
-  void _pickCompareModule(BuildContext context) {
-    final p = context.palette;
-    showModalBottomSheet(
-      context: context,
-      builder: (_) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final e in installedModules.entries)
-              if (e.key != _moduleId)
-                ListTile(
-                  dense: true,
-                  leading: e.key == _compareModuleId
-                      ? Icon(Icons.check, size: 18, color: p.accent)
-                      : const SizedBox(width: 18),
-                  title: Text(e.value),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    _compareModuleId = e.key;
-                    rebuild();
-                    _load(e.key);
-                    final m = _mods[e.key];
-                    if (m != null) _ensureChapter(m, _code, _ch);
-                    _mobilePane = 'second';
-                    rebuild();
-                  },
-                ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// Выбор второго перевода для сравнения — любой модуль из каталога.
@@ -501,161 +403,6 @@ extension _ReaderPane on ReaderPaneController {
           setSheet(() {});
         }
       },
-    );
-  }
-
-  Widget _compareBody(Palette p) {
-    final secondMod = _mods[_compareModuleId];
-    return Container(
-      width: 460,
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: p.edge)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            color: p.card,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: _comparePicker(p),
-          ),
-          Expanded(child: _compareColumn(secondMod, p, _compareScroll)),
-        ],
-      ),
-    );
-  }
-
-  /// Колонка сравнения: каждый стих второго перевода — под
-  /// соответствующим ему стихом основного (сопоставление через
-  /// версификацию, вопрос 8). Стихи без соответствия во второй
-  /// главе дописываются в конец со своими номерами.
-  Widget _compareColumn(
-    ModuleDoc? secondMod,
-    Palette p, [
-    ScrollController? controller,
-  ]) {
-    if (secondMod == null) {
-      return Center(
-        child: Text(
-          tr('не выгружена', 'not available'),
-          style: TextStyle(color: p.muted),
-        ),
-      );
-    }
-    _ensureConv();
-    final second = secondMod.chapter(_code, _ch);
-    if (second == null) {
-      _ensureChapter(secondMod, _code, _ch);
-      return Center(
-        child: Text(
-          tr('не выгружена', 'not available'),
-          style: TextStyle(color: p.muted),
-        ),
-      );
-    }
-    final plainCache = <String, Map<int, String>>{
-      '$_code:$_ch': _plainVerses(second),
-    };
-    final numStyle = TextStyle(
-      fontSize: 11 * settings.fontScale,
-      color: p.muted,
-    );
-    final textStyle = TextStyle(
-      fontFamily: readingFontFamily(settings.readingFont),
-      fontSize: 14 * settings.fontScale,
-      color: p.ink,
-      height: 1.55,
-    );
-    Widget row(String num, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text.rich(
-        TextSpan(
-          style: textStyle,
-          children: [
-            if (num.isNotEmpty) TextSpan(text: '$num ', style: numStyle),
-            TextSpan(text: text),
-          ],
-        ),
-      ),
-    );
-
-    final used = <String>{};
-    final rows = <Widget>[];
-    // Надписание (стих 0) — отдельной строкой с подписью (вопрос 9).
-    final sup = _secondTexts(secondMod, plainCache, _targetsOf(0));
-    final mainCh = _module?.chapter(_code, _ch);
-    final mainHas0 = mainCh != null && _plainVerses(mainCh).containsKey(0);
-    if (sup.isNotEmpty || mainHas0) {
-      for (final t in sup) {
-        used.add('${t.point.book}:${t.point.chapter}:${t.point.verse}');
-      }
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('надписание', 'superscription'),
-                style: TextStyle(
-                  fontSize: 10 * settings.fontScale,
-                  color: p.muted,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                ),
-              ),
-              Text(
-                sup.isEmpty ? '—' : [for (final t in sup) t.text].join(' '),
-                style: textStyle.copyWith(fontStyle: FontStyle.italic),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    // Стихи основного → соответствия во втором (номер префиксом,
-    // при другой главе — «глава:стих»).
-    if (mainCh != null) {
-      final mv = _plainVerses(mainCh).keys.toList()
-        ..sort()
-        ..remove(0);
-      for (final v in mv) {
-        for (final it in _secondTexts(secondMod, plainCache, _targetsOf(v))) {
-          used.add('${it.point.book}:${it.point.chapter}:${it.point.verse}');
-          rows.add(
-            row(
-              it.point.chapter == _ch && it.point.verse == v
-                  ? '${it.point.verse}'
-                  : '${it.point.chapter}:${it.point.verse}',
-              it.text,
-            ),
-          );
-        }
-      }
-    }
-    // Стихи второй главы, оставшиеся без соответствия, — в конец.
-    for (final e
-        in (plainCache['$_code:$_ch']!.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key)))) {
-      if (e.key == 0) continue;
-      if (used.contains('$_code:$_ch:${e.key}')) continue;
-      rows.add(row('${e.key}', e.value));
-    }
-    if (rows.isEmpty) {
-      return Center(
-        child: Text(
-          tr('не выгружена', 'not available'),
-          style: TextStyle(color: p.muted),
-        ),
-      );
-    }
-    return _pinchZoom(
-      ListView.builder(
-        controller: controller,
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        itemCount: rows.length,
-        itemBuilder: (_, i) => rows[i],
-      ),
     );
   }
 

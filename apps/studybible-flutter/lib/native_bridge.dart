@@ -7,12 +7,14 @@ class SbModuleInfo {
   final String title;
   final String language;
   final String path;
+  final String kind;
 
   const SbModuleInfo({
     required this.id,
     required this.title,
     required this.language,
     required this.path,
+    this.kind = 'bible',
   });
 }
 

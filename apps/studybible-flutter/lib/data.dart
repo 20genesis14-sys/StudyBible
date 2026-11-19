@@ -421,6 +421,13 @@ Map<String, String> get installedModules => {
       id: moduleName(id),
 };
 
+/// Metadata-backed automatic comparison candidates, without opening chapters.
+Map<String, String> get installedBibleModules => {
+  for (final e in installedModules.entries)
+    if (_moduleKinds[e.key] == 'bible' || _moduleKinds[e.key] == '')
+      e.key: e.value,
+};
+
 /// Основной перевод пользователя: настройка или первый
 /// установленный модуль (защита от id, которого нет на устройстве).
 String mainModuleId() {
@@ -436,6 +443,7 @@ final Map<String, ModuleDoc> _cache = {};
 
 /// id модуля -> путь к .sb (из скана каталога данных).
 final Map<String, String> _sbPaths = {};
+final Map<String, String> _moduleKinds = {};
 
 /// Путь к .sb модуля, если он найден в каталоге данных (нужен поиску).
 String? modulePathOf(String id) => _sbPaths[id];
@@ -456,6 +464,7 @@ Future<void>? _scan;
 Future<void> _scanModules() => _scan ??= () async {
   for (final m in await bridgeListModules()) {
     _sbPaths[m.id] = m.path;
+    _moduleKinds[m.id] = m.kind;
     if (m.title.isNotEmpty) {
       kModules[m.id] = m.title;
     } else {
@@ -473,6 +482,7 @@ Future<void> rescanModules() async {
   _scan = null;
   _cache.clear();
   _sbPaths.clear();
+  _moduleKinds.clear();
   try {
     await _scanModules();
   } catch (e, st) {

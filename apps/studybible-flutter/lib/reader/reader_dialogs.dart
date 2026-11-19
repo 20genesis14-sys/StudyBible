@@ -1002,8 +1002,7 @@ void showStrongCard(
                                 ),
                               // lex_lxx (аддитивная таблица словаря):
                               // греческие эквиваленты еврейской базы.
-                              if ((ee['lxx'] as List? ?? const [])
-                                  .isNotEmpty)
+                              if ((ee['lxx'] as List? ?? const []).isNotEmpty)
                                 _strongLine(
                                   p,
                                   tr(
@@ -1013,11 +1012,9 @@ void showStrongCard(
                                   (ee['lxx'] as List)
                                       .cast<Map<String, dynamic>>()
                                       .map((x) {
-                                        final lm = '${x['lemma'] ?? ''}'
-                                            .trim();
+                                        final lm = '${x['lemma'] ?? ''}'.trim();
                                         final g = '${x['g'] ?? ''}'.trim();
-                                        final gl = '${x['gloss'] ?? ''}'
-                                            .trim();
+                                        final gl = '${x['gloss'] ?? ''}'.trim();
                                         final head = lm.isEmpty
                                             ? g
                                             : (g.isEmpty ? lm : '$lm ($g)');

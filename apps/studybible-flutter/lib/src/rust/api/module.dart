@@ -385,6 +385,9 @@ class ModuleInfo {
   /// BCP 47 (`ru`, `en`, `he`, `grc`).
   final String language;
 
+  /// Module kind from metadata; empty legacy kinds are Bible modules.
+  final String kind;
+
   /// Абсолютный путь к файлу .sb.
   final String path;
 
@@ -392,12 +395,17 @@ class ModuleInfo {
     required this.id,
     required this.title,
     required this.language,
+    required this.kind,
     required this.path,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ title.hashCode ^ language.hashCode ^ path.hashCode;
+      id.hashCode ^
+      title.hashCode ^
+      language.hashCode ^
+      kind.hashCode ^
+      path.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -407,6 +415,7 @@ class ModuleInfo {
           id == other.id &&
           title == other.title &&
           language == other.language &&
+          kind == other.kind &&
           path == other.path;
 }
 

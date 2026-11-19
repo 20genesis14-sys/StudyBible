@@ -24,6 +24,8 @@ pub struct ModuleInfo {
     pub title: String,
     /// BCP 47 (`ru`, `en`, `he`, `grc`).
     pub language: String,
+    /// Module kind from metadata; empty legacy kinds are Bible modules.
+    pub kind: String,
     /// Абсолютный путь к файлу .sb.
     pub path: String,
 }
@@ -288,6 +290,7 @@ pub async fn list_modules(dir: String) -> Result<Vec<ModuleInfo>> {
                 id: meta.id.clone(),
                 title: meta.title.clone(),
                 language: meta.language.clone(),
+                kind: meta.kind.clone(),
                 path: path.to_string_lossy().to_string(),
             });
         }
@@ -309,6 +312,7 @@ pub async fn list_modules(dir: String) -> Result<Vec<ModuleInfo>> {
                         id: meta.id.clone(),
                         title: meta.title.clone(),
                         language: meta.language.clone(),
+                        kind: meta.kind.clone(),
                         path: p.to_string_lossy().to_string(),
                     });
                 }

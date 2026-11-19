@@ -352,30 +352,6 @@ extension _ReaderController on ReaderPaneController {
     }
   }
 
-  /// Прокрутить follower пропорционально leader (оба направления
-  /// прикрыты флагом от зацикливания). Синхронизация плавная:
-  /// короткая анимация вместо jumpTo — вторая колонка «тянется»
-  /// за первой, а не дёргается рывками.
-  void _syncScroll(ScrollController leader, ScrollController follower) {
-    if (!_compare || _syncingScroll) return;
-    if (!leader.hasClients || !follower.hasClients) return;
-    // Кадр перестройки режима: контроллер может быть у двух Scrollable.
-    if (leader.positions.length != 1 || follower.positions.length != 1) return;
-    final max = leader.position.maxScrollExtent;
-    final fmax = follower.position.maxScrollExtent;
-    if (max <= 0 || fmax <= 0) return;
-    final target = (leader.offset / max * fmax).clamp(0.0, fmax);
-    if ((follower.offset - target).abs() < 2) return;
-    _syncingScroll = true;
-    follower
-        .animateTo(
-          target,
-          duration: const Duration(milliseconds: 90),
-          curve: Curves.linear,
-        )
-        .whenComplete(() => _syncingScroll = false);
-  }
-
   /// Перечитать выделения и заметки текущей главы из userdata.db
   /// одним индексным запросом `entries_chapter`.
   Future<void> _loadVerseEntries() async {

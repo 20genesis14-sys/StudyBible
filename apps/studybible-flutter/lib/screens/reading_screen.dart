@@ -330,12 +330,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
     p1._scroll.addListener(() => _onPaneScrolled(1));
     p1._load(p1._moduleId);
     p1._loadVerseEntries();
-    // Синхронная прокрутка колонок сравнения — как у первой панели
-    // (см. initState).
-    p1._scroll.addListener(() => p1._syncScroll(p1._scroll, p1._compareScroll));
-    p1._compareScroll.addListener(
-      () => p1._syncScroll(p1._compareScroll, p1._scroll),
-    );
   }
 
   /// Закрыть вторую панель: контроллер disposable только после кадра —
@@ -400,7 +394,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final place = p0._visiblePosition();
     final second = id == 'comparing'
         ? (p0._compareModuleIdOrNull ??
-              installedModules.keys.firstWhere(
+              installedBibleModules.keys.firstWhere(
                 (id2) => id2 != p0._moduleId,
                 orElse: () => '',
               ))
@@ -759,13 +753,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
         pane: pane._paneSnapshot(),
       ),
     );
-    // Синхронная прокрутка: основная колонка ведёт колонку сравнения и обратно.
-    pane._scroll.addListener(
-      () => pane._syncScroll(pane._scroll, pane._compareScroll),
-    );
-    pane._compareScroll.addListener(
-      () => pane._syncScroll(pane._compareScroll, pane._scroll),
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       progress.markRead(pane._code, pane._ch);
       progress.setPosition(pane._code, pane._ch);
@@ -943,7 +930,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
     _crossSyncing = true;
     try {
       if (p._scroll.hasClients) p._scroll.jumpTo(0);
-      if (p._compareScroll.hasClients) p._compareScroll.jumpTo(0);
     } finally {
       _crossSyncing = false;
     }
@@ -1288,8 +1274,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
                             child: c._readingBody(context, ch, p, wide),
                           ),
                         ),
-                        if (c._compare && wide && !c._interleaved)
-                          c._compareBody(p),
                       ],
                     ),
                   ),

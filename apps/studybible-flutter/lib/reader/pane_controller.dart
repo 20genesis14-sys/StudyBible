@@ -112,7 +112,6 @@ class ReaderPaneController extends ChangeNotifier {
   String _moduleId;
   String _code;
   int _ch;
-  bool _compare = false;
 
   /// Строчное сравнение: под каждым стихом основного перевода —
   /// тот же стих второго перевода (макет будущего подстрочника).
@@ -135,8 +134,12 @@ class ReaderPaneController extends ChangeNotifier {
   /// (явного выбора нет, а установлен единственный модуль).
   String? get _compareModuleIdOrNull {
     final explicit = _compareModuleIdExplicit;
-    if (explicit != null) return explicit;
-    for (final id in installedModules.keys) {
+    if (explicit != null &&
+        explicit != _moduleId &&
+        installedBibleModules.containsKey(explicit)) {
+      return explicit;
+    }
+    for (final id in installedBibleModules.keys) {
       if (id != _moduleId) return id;
     }
     return null;
@@ -152,8 +155,6 @@ class ReaderPaneController extends ChangeNotifier {
 
   set _compareModuleId(String v) => _compareModuleIdExplicit = v;
 
-  final ScrollController _compareScroll = ScrollController();
-
   /// Кэши конверсии версификаций по каждому модулю сравнения:
   /// targetId -> карта «стих основного -> координаты в target»
   /// (вопрос 8). null-значение — одинаковые версификации или ещё
@@ -162,9 +163,6 @@ class ReaderPaneController extends ChangeNotifier {
 
   /// Ключи кэшей конверсии: targetId -> 'книга:глава:основной->target'.
   final Map<String, String> _convKeys = {};
-
-  /// Защита от обратного вызова при синхронной прокрутке колонок.
-  bool _syncingScroll = false;
 
   /// verse -> ключ блока, где стих начинается (для прокрутки).
   final Map<int, GlobalKey> _blockKeys = {};
@@ -240,9 +238,6 @@ class ReaderPaneController extends ChangeNotifier {
   /// (раньше навигация переписывала глобальную настройку).
   String? _interleavedOverride;
 
-  /// Панечная раскладка мобильного сравнения: «основной»/«второй».
-  String _mobilePane = 'main';
-
   /// Поиск стиха в ленте книги уже идёт (ленивый ListView).
   bool _seeking = false;
 
@@ -261,10 +256,7 @@ class ReaderPaneController extends ChangeNotifier {
   bool _hasPaneHeader = false;
 
   bool get _usesBookFeed =>
-      settings.layoutMode == LayoutMode.book &&
-      !_interleaved &&
-      !_compare &&
-      !_study;
+      settings.layoutMode == LayoutMode.book && !_interleaved && !_study;
 
   RenderBox? get _scrollViewport {
     if (!_scroll.hasClients || _scroll.positions.length != 1) return null;
@@ -477,7 +469,6 @@ class ReaderPaneController extends ChangeNotifier {
     _lineRecs.clear();
     _chapterCache.dispose();
     _scroll.dispose();
-    _compareScroll.dispose();
     super.dispose();
   }
 }

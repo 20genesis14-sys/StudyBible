@@ -94,7 +94,6 @@ extension _ReaderChrome on _ReadingScreenState {
         ),
         onPressed: () {
           pane._interleaved = !pane._interleaved;
-          if (pane._interleaved) pane._compare = false;
           pane.rebuild();
           if (pane._interleaved) pane._initCompareModules();
           workspace.updateSnapshot(pane._paneSnapshot());
@@ -520,7 +519,7 @@ extension _ReaderChrome on _ReadingScreenState {
               btn(
                 Icons.layers_outlined,
                 tr('Слои', 'Layers'),
-                pane._compare || pane._interleaved,
+                pane._interleaved,
                 _layersSheet,
               ),
               btn(
@@ -645,7 +644,6 @@ extension _ReaderChrome on _ReadingScreenState {
                   (v) {
                     pane._interleaved = v;
                     if (v) {
-                      pane._compare = false;
                       pane._initCompareModules();
                     }
                     workspace.updateSnapshot(pane._paneSnapshot());
@@ -664,20 +662,6 @@ extension _ReaderChrome on _ReadingScreenState {
                         ),
                         const SizedBox(height: 6),
                         pane._interleavedPicker(context, p),
-                      ],
-                    ),
-                  )
-                else if (pane._compare)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        Text(
-                          tr('Второй перевод:', 'Second translation:'),
-                          style: TextStyle(fontSize: 13, color: p.muted),
-                        ),
-                        const SizedBox(width: 12),
-                        pane._comparePicker(p),
                       ],
                     ),
                   ),
