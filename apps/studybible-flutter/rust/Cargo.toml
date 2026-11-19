@@ -11,6 +11,12 @@ publish.workspace = true
 # cdylib — для flutter_rust_bridge на нативных платформах,
 # staticlib/rlib — для iOS и тестов на Rust-стороне.
 crate-type = ["cdylib", "staticlib", "rlib"]
+doctest = false
+
+[[bin]]
+name = "stem_dump"
+path = "src/bin/stem_dump.rs"
+test = false
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
