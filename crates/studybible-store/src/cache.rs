@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use crate::sbz::{self, Codec, HEADER_LEN, MAX_UNPACKED, SbzError};
 
 /// Default budget of one cache directory.
-pub const DEFAULT_BUDGET: u64 = 256 << 20;
+pub const DEFAULT_BUDGET: u64 = 400 << 20;
 
 /// Temporary files of crashed writers older than this are removed.
 const STALE_TMP: Duration = Duration::from_secs(3600);
