@@ -1,5 +1,12 @@
 # Reader audit repairs
 
+> **Current status (2026-11-19, appended).** Layout-reference preservation
+> landed in `3e4d428`; the commentary-selection defect was fixed in `6e42699`.
+> 243/243 below is historical; ADR 0042 reduced coverage, so removed
+> gesture/layout scenarios need manual checks. Web is paused (ADR 0038). The
+> cache build was installed on the phone on 2026-11-19; a complete R1–R7
+> device retest is recorded separately when done.
+
 Owner approved implementation on 2026-11-10. Decision: ADR 0037.
 This extends the existing pane implementation, not the reader architecture.
 

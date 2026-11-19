@@ -1,5 +1,14 @@
 # Comparison and reader panes: first complete delivery
 
+> **Current status (2026-11-19, appended).** Implementation landed; the
+> unreachable legacy column was removed in `6e42699`; commentaries are
+> excluded from Comparison by module kind. Web/browser acceptance is deferred
+> (ADR 0038) and does not gate native delivery. Reader fixtures accept
+> `russyn.sb` or `.sbz`. ADR 0042 deleted most cited tests (held-drag, fling,
+> close-peer and others no longer run); seven retained scenarios live in
+> `test/split_panes/`. Final-artifact device acceptance is tracked
+> separately; widget evidence below is historical.
+
 > Test layout note (2026-11-19, ADR 0042/0043): `split_panes_test.dart` and
 > `back_navigation_test.dart` are now one scenario per file under
 > `test/split_panes/` and `test/back_navigation/`; many tests cited below were

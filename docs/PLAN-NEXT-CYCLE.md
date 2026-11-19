@@ -1,5 +1,25 @@
 # Next-cycle execution plan (agent playbook)
 
+> **Current status (2026-11-19, appended; text below is the dated plan).**
+> M1 landed (`6e42699`: kind-based Comparison, legacy column removed,
+> SB/SBZ fixtures). M2 landed (ADR 0039): cache at
+> `<module dir>/.sbcache/<stem>-<key>.sb`, key = first 128 bits of whole-file
+> SHA-256, default 400 MiB, native Settings 100–2000 MiB, pinned entries may
+> overflow; session opens prefer the disk cache with memory fallback, scans
+> stay in memory; v2/VFS decisions unchanged. M3: cache build installed on
+> the phone; partial device evidence only (no same-device baseline, full
+> matrix pending). P1: README refreshed, inventory local. P2: schema-3 and
+> atomic record restore repaired (`98093be`); record ZIP excludes settings,
+> last position and attachments; ADR 0040 sync is proposed only. P3: 40
+> synthetic review queries + validator
+> (`tools/strongs/semantic/validate_pilot_queries.py`); no approved freeze,
+> held-out set, baseline or alias tuning; never alias clinical depression to
+> sadness/grief. Tests: most cited cases were deleted (ADR 0042); reader
+> scenarios live in `test/split_panes/` and `test/back_navigation/`, Rust
+> integration tests in `<crate>/tests/it/` (ADR 0043), e.g.
+> `cargo test -p studybible-store --test it userdata_upgrade_restore`.
+> Benchmarks are manual, not automated tests.
+
 > Test layout note (2026-11-19, ADR 0042/0043): `split_panes_test.dart` and
 > `back_navigation_test.dart` are now one scenario per file under
 > `test/split_panes/` and `test/back_navigation/`; many tests cited below were

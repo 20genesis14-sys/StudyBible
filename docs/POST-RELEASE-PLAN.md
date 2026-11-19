@@ -1,5 +1,14 @@
 # Post-release delivery and evaluation plan
 
+> **Current status (2026-11-19, appended).** Historical parent plan. Comparison
+> and audit repairs and the next cycle were authorized and largely
+> implemented (ADRs 0034, 0037, 0041); OQ 66's interaction decision is closed,
+> release acceptance is incomplete. Parallel work follows ADR 0041 (one
+> coordinator; builds and measurements serial). Schema-3 opening and atomic
+> record restore were repaired (`98093be`); full backup/transfer remains open;
+> sync ADR 0040 is proposed. Search pilot: synthetic draft only. Knowledge
+> cards: factual-only passports proposed; descriptions need separate rights.
+
 Date: 2026-11-05. Status: recorded for owner planning; not an implementation command.
 
 ## Purpose and authority
