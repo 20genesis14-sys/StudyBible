@@ -43,19 +43,17 @@ fn anchor_at<'a>(module: &'a str, book: &str, chapter: i64, verse: i64) -> Resul
 
 fn open_cached(path: &str) -> Result<Arc<Mutex<UserData>>> {
     let key = PathBuf::from(path);
-    {
-        let map = USERDATA
-            .lock()
-            .map_err(|_| anyhow!("userdata cache poisoned"))?;
-        if let Some(u) = map.get(&key) {
-            return Ok(u.clone());
-        }
+    // The open stays under the map lock: parallel first calls at startup
+    // (settings, progress, workspace) otherwise race two migrating
+    // connections, and the loser fails with "database is locked".
+    let mut map = USERDATA
+        .lock()
+        .map_err(|_| anyhow!("userdata cache poisoned"))?;
+    if let Some(u) = map.get(&key) {
+        return Ok(u.clone());
     }
     let u = Arc::new(Mutex::new(UserData::open(&key)?));
-    USERDATA
-        .lock()
-        .map_err(|_| anyhow!("userdata cache poisoned"))?
-        .insert(key, u.clone());
+    map.insert(key, u.clone());
     Ok(u)
 }
 
@@ -522,5 +520,43 @@ mod tests {
         assert!(resolve_module("/nonexistent/userdata.db", "").is_none());
         assert!(resolve_module("/nonexistent/userdata.db", "*").is_none());
         assert!(resolve_module("/nonexistent/userdata.db", "settings").is_none());
+    }
+
+    #[test]
+    fn concurrent_first_opens_share_one_connection() {
+        for round in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("userdata.db");
+            {
+                let ud = UserData::open(&path).unwrap();
+                ud.meta_set("settings", "{\"voiceWords\":true}").unwrap();
+            }
+            let path = path.to_string_lossy().into_owned();
+            let barrier = std::sync::Barrier::new(8);
+            let results: Vec<_> = std::thread::scope(|s| {
+                let handles: Vec<_> = (0..8)
+                    .map(|_| {
+                        s.spawn(|| {
+                            barrier.wait();
+                            let ud = open_cached(&path)?;
+                            let v = lock_ud(&ud)?.meta_get("settings")?;
+                            anyhow::Ok((ud, v))
+                        })
+                    })
+                    .collect();
+                handles.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            let mut first: Option<Arc<Mutex<UserData>>> = None;
+            for r in results {
+                let (ud, v) = r.unwrap_or_else(|e| panic!("round {round}: {e:#}"));
+                assert_eq!(v.as_deref(), Some("{\"voiceWords\":true}"));
+                if let Some(f) = &first {
+                    assert!(Arc::ptr_eq(f, &ud), "round {round}: second connection");
+                } else {
+                    first = Some(ud);
+                }
+            }
+            USERDATA.lock().unwrap().remove(&PathBuf::from(&path));
+        }
     }
 }
