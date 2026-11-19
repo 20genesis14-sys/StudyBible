@@ -5,6 +5,14 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
+# cargo-deny updates its advisory DB with git; after a tools move the DB
+# directory can be owned by another account, which git rejects. Trust only
+# that directory, for this process only.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+$env:GIT_CONFIG_COUNT = '1'
+$env:GIT_CONFIG_KEY_0 = 'safe.directory'
+$env:GIT_CONFIG_VALUE_0 = ((Join-Path $cargoHome 'advisory-dbs') -replace '\\', '/') + '/*'
+
 $steps = @(
     @('fmt',    'cargo', @('fmt', '--all', '--', '--check')),
     @('clippy', 'cargo', @('clippy', '--workspace', '--all-targets', '--', '-D', 'warnings')),
