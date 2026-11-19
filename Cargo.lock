@@ -1992,7 +1992,6 @@ dependencies = [
  "studybible-store",
  "tempfile",
  "tts",
- "zip",
  "zstd",
 ]
 

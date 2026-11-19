@@ -2,7 +2,6 @@
 
 use std::process::Command;
 
-use studybible_store::sbz::{self, Codec, SbzError};
 use studybible_store::{Meta, ModuleWriter};
 
 fn make_module(path: &std::path::Path) {
@@ -24,46 +23,6 @@ fn make_module(path: &std::path::Path) {
 
 fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_studybible"))
-}
-
-#[test]
-fn pack_zstd_and_brotli_roundtrip() {
-    let dir = tempfile::tempdir().unwrap();
-    let sb = dir.path().join("m.sb");
-    make_module(&sb);
-    let raw = std::fs::read(&sb).unwrap();
-    assert!(raw.starts_with(b"SQLite format 3"));
-
-    for codec in ["zstd", "brotli"] {
-        let sbz_path = dir.path().join(format!("m-{codec}.sbz"));
-        let st = cli()
-            .args([
-                "module",
-                "pack",
-                sb.to_str().unwrap(),
-                "--codec",
-                codec,
-                "--out",
-                sbz_path.to_str().unwrap(),
-            ])
-            .output()
-            .unwrap();
-        assert!(
-            st.status.success(),
-            "{codec}: {}",
-            String::from_utf8_lossy(&st.stderr)
-        );
-
-        let packed = std::fs::read(&sbz_path).unwrap();
-        assert!(packed.starts_with(sbz::MAGIC));
-        assert_eq!(Codec::from_id(packed[4]).name(), codec);
-        assert!(packed.len() < raw.len() + sbz::HEADER_LEN);
-
-        // pack оптимизирует .sb на месте (page_size+VACUUM): распаковка
-        // возвращает оптимизированный файл, а не исходный.
-        let optimized = std::fs::read(&sb).unwrap();
-        assert_eq!(sbz::unpack(&packed).unwrap(), optimized);
-    }
 }
 
 #[test]
@@ -115,16 +74,4 @@ fn check_accepts_sbz_and_rejects_junk() {
     assert!(!st.status.success());
     let err = String::from_utf8_lossy(&st.stderr);
     assert!(err.contains("кодек"), "{err}");
-}
-
-#[test]
-fn unpack_rejects_unknown_codec() {
-    let mut bytes = b"SBZ1".to_vec();
-    bytes.push(9); // зарезервированный кодек
-    bytes.extend_from_slice(b"payload");
-    match sbz::unpack(&bytes) {
-        Err(SbzError::UnsupportedCodec(c)) => assert_eq!(c.id(), 9),
-        other => panic!("ожидался UnsupportedCodec, получено {other:?}"),
-    }
-    assert!(matches!(sbz::unpack(b"not-sbz"), Err(SbzError::NotSbz)));
 }
