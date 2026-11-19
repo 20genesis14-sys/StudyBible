@@ -209,6 +209,16 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// 0.25–0.75; тянется за границей. Едет в снимке позиции ('ratio').
   double splitRatio = 0.5;
 
+  /// Последняя увиденная вёрстка: смена пересоздаёт список прокрутки
+  /// панели (лента книги — другой ListView), и позиция чтения без
+  /// возврата терялась (BUGS 2026-11-19).
+  LayoutMode? _layoutWatch;
+
+  /// Глава, нарисованная сейчас на метке панели: в ленте книги метка
+  /// следует за видимой главой, а не за позицией навигации (`_ch`).
+  /// Кэш для «позиция сменилась с прошлого кадра?» в конце прокрутки.
+  final Map<int, int> _labelChapter = {};
+
   /// Извещение шины записей пользователя (B8): перечитать главы
   /// панелей, когда область мутации совпадает с ними — или область
   /// не указана. Раздача на все панели (B10 этап 2); события
@@ -507,6 +517,29 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// откладывается (панель ушла на новую позицию).
   void _onWorkspaceChanged() => _scheduleWorkspaceSave();
 
+  /// Смена вёрстки («Ещё» → «Вёрстка», экран настроек): список
+  /// прокрутки панели пересоздаётся (лента книги — другой ListView),
+  /// и без возврата позиция чтения сбрасывалась на начало (BUGS
+  /// 2026-11-19). Нотификация приходит после мутации, но до кадра
+  /// перестройки — старые скроллы ещё живы: позиции панелей снимаем
+  /// сейчас, к стихам возвращаемся после кадра с новыми списками
+  /// (ленивые поиски [_scrollToVerse] сами дожидаются клиентов).
+  void _onLayoutChanged() {
+    if (settings.layoutMode == _layoutWatch) return;
+    _layoutWatch = settings.layoutMode;
+    if (panes.isEmpty) return;
+    final saved = [for (final p in panes) p._visiblePosition()];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (var i = 0; i < panes.length && i < saved.length; i++) {
+        final pos = saved[i];
+        if (pos != null) {
+          panes[i]._scrollToVerse(pos.verse, chapter: pos.chapter);
+        }
+      }
+    });
+  }
+
   /// Кнопка связи в шапке панели (B10 этап 2): переключает группу
   /// панели [index] между 'main' (связанная — ходит за навигацией
   /// других панелей группы) и '' (отвязанная — живёт своей позицией).
@@ -707,6 +740,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
     // Запись рабочего места: шаги стека и переходы коалицируются
     // в отложенную запись настроек (B10 этап 2).
     workspace.addListener(_onWorkspaceChanged);
+    // Смена вёрстки пересоздаёт список прокрутки панелей (BUGS
+    // 2026-11-19): следим за layoutMode, чтобы вернуть позицию чтения.
+    _layoutWatch = settings.layoutMode;
+    settings.addListener(_onLayoutChanged);
     _ttsService = ReaderTtsService(
       isActive: () => mounted,
       onChanged: () {
@@ -759,8 +796,13 @@ class _ReadingScreenState extends State<ReadingScreen> {
       // Явно заданный стих или последний открытый — к нему и
       // прокручиваем. Восстановленной второй панели стих задаёт
       // initialVerse (её прокрутка — в _load).
+      // «Лента книги»: без сохранённого стиха — начало запрошенной
+      // главы, иначе лента открывается с 1-й главы книги (BUGS
+      // 2026-11-19).
       pane._scrollToVerse(
-        widget.verse ?? progress.lastVerse['${pane._code}:${pane._ch}'],
+        widget.verse ??
+            progress.lastVerse['${pane._code}:${pane._ch}'] ??
+            (pane._usesBookFeed ? 1 : null),
       );
     });
   }
@@ -806,6 +848,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   void dispose() {
     userDataBus.removeListener(_onUserDataChanged);
     workspace.removeListener(_onWorkspaceChanged);
+    settings.removeListener(_onLayoutChanged);
     // Незакрытую отложенную запись рабочего места дописываем сразу —
     // контроллеры панелей ещё живы (B10 этап 2).
     _wsSaveTimer?.cancel();
@@ -1241,10 +1284,17 @@ class _ReadingScreenState extends State<ReadingScreen> {
                     if (n is ScrollUpdateNotification && _barVisN.value) {
                       _barVisN.value = false;
                     }
-                    if (n is ScrollEndNotification &&
-                        activePane == index &&
-                        !c._seeking) {
-                      _scheduleWorkspaceSave();
+                    if (n is ScrollEndNotification && !c._seeking) {
+                      if (activePane == index) _scheduleWorkspaceSave();
+                      // «Лента книги»: видимая глава меняется прокруткой
+                      // без смены _ch — догоняем метку колонки (BUGS
+                      // 2026-11-19). Пересборка только на границе глав.
+                      if (c._usesBookFeed) {
+                        final vis = c._visiblePosition()?.chapter;
+                        if (vis != null && vis != _labelChapter[index]) {
+                          setState(() {});
+                        }
+                      }
                     }
                     return false;
                   },
@@ -1342,9 +1392,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// shortened, the passage must stay visible (the user compares places).
   Widget _paneLabel(int i, Palette p, {bool center = false}) {
     final c = panes[i];
-    final passage = '${bookShort(c._code, c._titleOf(c._code))} ${c._ch}';
+    // «Лента книги»: глава под линией чтения, а не позиция последнего
+    // перехода (_ch) — прокрутка ленты меняет главу без навигации
+    // (BUGS 2026-11-19). Скрытой панели (нет клиентов) отвечает _ch.
+    final chNum =
+        (c._usesBookFeed ? c._visiblePosition()?.chapter : null) ?? c._ch;
+    _labelChapter[i] = chNum;
+    final passage = '${bookShort(c._code, c._titleOf(c._code))} $chNum';
     return Semantics(
-      label: '${moduleName(c._moduleId)} · ${c._titleOf(c._code)} ${c._ch}',
+      label: '${moduleName(c._moduleId)} · ${c._titleOf(c._code)} $chNum',
       excludeSemantics: true,
       child: Column(
         key: ValueKey('pane-label-$i'),
