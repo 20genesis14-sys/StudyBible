@@ -5,6 +5,7 @@
 //! FTS-индекс — локальный кэш (`search.rs`); у модуля с таблицей `fts`
 //! (ADR 0016) поиск идёт прямо по ней.
 
+pub mod cache;
 mod derive;
 mod hash;
 pub mod module;

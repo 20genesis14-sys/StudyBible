@@ -1108,8 +1108,18 @@ pub struct Variant {
 
 impl Module {
     pub fn open(path: &Path) -> Result<Self> {
-        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        Self::finish(conn, path.to_path_buf())
+        Self::open_as(path, path)
+    }
+
+    /// Open the SQLite file `file` while reporting `logical` as the module
+    /// path: a disk-cache copy of a `.sbz` keeps the identity of its source
+    /// (`.idx` caches and diagnostics follow `path()`, ADR 0039).
+    pub fn open_as(file: &Path, logical: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        // Pages are read on demand through the OS cache; builds without
+        // mmap support simply ignore the pragma.
+        let _ = conn.execute_batch("PRAGMA mmap_size = 67108864");
+        Self::finish(conn, logical.to_path_buf())
     }
 
     /// Открыть модуль из байтов в памяти (`sqlite3_deserialize`, read-only).
