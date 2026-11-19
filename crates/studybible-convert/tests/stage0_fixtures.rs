@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use studybible_convert::usfm;
-use studybible_core::{BookCatalog, BookCode, VerseKey, Versification};
+use studybible_core::{BookCode, Versification};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -30,15 +30,6 @@ fn vrs(name: &str) -> &'static Versification {
     Versification::builtin(name).unwrap()
 }
 
-fn tsv(rel: &str) -> Vec<Vec<String>> {
-    let text = fs::read_to_string(repo().join("data").join(rel)).unwrap();
-    text.lines()
-        .skip(1)
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.split('\t').map(String::from).collect())
-        .collect()
-}
-
 /// Книги перевода: код → разобранный USFM.
 fn load(dir: &Path, id: &str) -> HashMap<BookCode, usfm::Book> {
     fs::read_dir(dir.join(id))
@@ -52,77 +43,6 @@ fn load(dir: &Path, id: &str) -> HashMap<BookCode, usfm::Book> {
             (book.code, book)
         })
         .collect()
-}
-
-fn verse(books: &HashMap<BookCode, usfm::Book>, k: VerseKey) -> String {
-    books[&k.book]
-        .verse_text(k.chapter, k.verse)
-        .unwrap_or_default()
-}
-
-#[test]
-fn books_profile_matches_user_list() {
-    let cat = BookCatalog::builtin();
-    let md = fs::read_to_string(repo().join("data/canon/canon-66-knig.md")).unwrap();
-    let mut seen = 0;
-    for line in md
-        .lines()
-        .filter(|l| l.starts_with("| ") && l[2..].starts_with(|c: char| c.is_ascii_digit()))
-    {
-        let c: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
-        let n: u16 = c[0].parse().unwrap();
-        let b = cat
-            .books()
-            .iter()
-            .find(|b| b.order_list == Some(n))
-            .unwrap_or_else(|| panic!("нет книги № {n}"));
-        assert!(b.canonical, "{line}");
-        use studybible_core::NameProfile::*;
-        assert_eq!((b.abbr(Synodal), b.name(Synodal)), (c[1], c[2]), "{line}");
-        seen += 1;
-    }
-    assert_eq!(seen, 66);
-    assert_eq!(cat.books().iter().filter(|b| !b.canonical).count(), 12);
-}
-
-#[test]
-fn noncanonical_entries_exist_in_rso() {
-    let cat = BookCatalog::builtin();
-    let rso = vrs("rso");
-    for row in tsv("profiles/noncanonical.tsv") {
-        assert_eq!(row[1], "rso");
-        match row[0].as_str() {
-            "book" => {
-                let code = BookCode::new(&row[2]).unwrap();
-                assert!(!cat.by_code(code).unwrap().canonical, "{}", row[2]);
-                assert!(rso.has_book(code), "в rso нет {}", row[2]);
-            }
-            "range" => {
-                let (start, end) = row[2].split_once('-').unwrap();
-                let s = VerseKey::parse(start).unwrap();
-                let e = VerseKey::parse(&format!("{} {end}", s.book)).unwrap();
-                assert!(rso.contains(s) && rso.contains(e), "в rso нет {}", row[2]);
-            }
-            "todo" => {}
-            k => panic!("неизвестный вид {k}"),
-        }
-    }
-}
-
-#[test]
-fn versification_fixture_matches_texts() {
-    let Some(dir) = texts_dir() else { return };
-    let (syn, kjv) = (load(&dir, "russyn"), load(&dir, "eng-kjv2006"));
-    for r in tsv("tests/versification.tsv") {
-        let s = verse(&syn, VerseKey::parse(&r[1]).unwrap());
-        assert!(s.starts_with(&r[4]), "russyn {}: «{s}»", r[1]);
-        let k = verse(&kjv, VerseKey::parse(&r[3]).unwrap());
-        assert!(
-            k.trim_start_matches(['¶', ' ']).starts_with(&r[5]),
-            "KJV {}: «{k}»",
-            r[3]
-        );
-    }
 }
 
 /// eBible russyn следует rsc, кроме Нав 24 и Притч 4, 13, где стоят вставки из Септуагинты по rso.

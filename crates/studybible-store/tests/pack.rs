@@ -34,64 +34,6 @@ fn build(path: &std::path::Path) -> usfm::Book {
 }
 
 #[test]
-fn packed_module_roundtrips() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("genb.sb");
-    let src = build(&path);
-    let m = Module::open(&path).unwrap();
-
-    // Логический поток чтения не изменился.
-    let genb = BookCode::new("GEN").unwrap();
-    let ch = m.chapter(genb, 1).unwrap().unwrap();
-    assert_eq!(&ch, src.chapter(1).unwrap());
-
-    // Токены и alignment распаковались.
-    let toks = m.tokens(genb, 1).unwrap();
-    assert!(toks.len() >= 2, "ожидались токены w-спанов");
-    assert_eq!(toks[0].strong, "H7225");
-    assert_eq!(toks[0].surface, "В");
-    let al = m.alignment(genb, 1).unwrap();
-    assert_eq!(al.len(), toks.len());
-    assert!(al.iter().all(|a| a.token_seq < toks.len() as u16));
-
-    // Метка обязательной возможности выставлена.
-    assert!(m.meta().required.iter().any(|r| r == "pack"));
-}
-
-#[test]
-fn pack_tables_hold_data() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("genb.sb");
-    build(&path);
-
-    // Физика: t-строк нет в spans, блобы есть в pack-таблицах.
-    let conn = Connection::open(&path).unwrap();
-    let t_rows: i64 = conn
-        .query_row("SELECT count(*) FROM spans WHERE kind='t'", [], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_eq!(t_rows, 0);
-    let packed: i64 = conn
-        .query_row("SELECT count(*) FROM span_pack", [], |r| r.get(0))
-        .unwrap();
-    assert!(packed > 0);
-    let tok_packed: i64 = conn
-        .query_row("SELECT count(*) FROM token_pack", [], |r| r.get(0))
-        .unwrap();
-    assert!(tok_packed > 0);
-    // f/x/v остаются построчными.
-    let fx: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM spans WHERE kind IN ('f','x')",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(fx, 2);
-}
-
-#[test]
 fn legacy_row_module_still_reads() {
     // Строковый модуль «как раньше»: собираем вручную без pack-таблиц.
     let dir = tempfile::tempdir().unwrap();

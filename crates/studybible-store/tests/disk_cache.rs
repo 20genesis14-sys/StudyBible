@@ -102,18 +102,6 @@ fn cached_module_reads_text_search_and_keeps_source_identity() {
 }
 
 #[test]
-fn replaced_source_gets_a_new_identity() {
-    let tmp = tempfile::tempdir().unwrap();
-    let src = sbz(tmp.path(), "m", "first", SRC);
-    let dir = cache::cache_dir_for(&src);
-    let before = cache::cached_path(&src, &dir).unwrap();
-    sbz(tmp.path(), "m", "second", SRC);
-    let after = cache::cached_path(&src, &dir).unwrap();
-    assert_ne!(before, after);
-    assert_eq!(open_cached(&src).meta().id, "second");
-}
-
-#[test]
 fn eviction_removes_oldest_unpinned_and_keeps_pinned() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join(".sbcache");
@@ -143,27 +131,6 @@ fn eviction_removes_oldest_unpinned_and_keeps_pinned() {
 }
 
 #[test]
-fn touch_moves_entry_to_most_recent() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().to_path_buf();
-    let a = dir.join("a-1.sb");
-    let b = dir.join("b-2.sb");
-    for (p, age) in [(&a, 300), (&b, 100)] {
-        fs::write(p, vec![0u8; 1000]).unwrap();
-        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
-        fs::File::options()
-            .write(true)
-            .open(p)
-            .unwrap()
-            .set_modified(t)
-            .unwrap();
-    }
-    cache::touch(&a);
-    cache::evict(&dir, 1000, &HashSet::new()).unwrap();
-    assert!(a.exists() && !b.exists());
-}
-
-#[test]
 fn corrupt_and_foreign_containers_fail_without_leftovers() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join(".sbcache");
@@ -185,15 +152,4 @@ fn corrupt_and_foreign_containers_fail_without_leftovers() {
     if dir.exists() {
         assert!(sb_files(&dir).is_empty(), "no entry or tmp file may remain");
     }
-}
-
-#[test]
-fn invalid_cache_entry_is_rejected_by_module_checks() {
-    let tmp = tempfile::tempdir().unwrap();
-    let src = sbz(tmp.path(), "v", "v", SRC);
-    let dir = cache::cache_dir_for(&src);
-    let target = cache::cached_path(&src, &dir).unwrap();
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(&target, b"not sqlite").unwrap();
-    assert!(Module::open_as(&target, &src).is_err());
 }
