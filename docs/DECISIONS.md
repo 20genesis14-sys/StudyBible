@@ -2934,3 +2934,12 @@ and read the file with SQLite mmap; any cache failure falls back to
 the in-memory open. Kept only if fresh-process measurements show benefit;
 the 150 MB one-translation requirement and v2/VFS decisions are unchanged.
 
+## Small critical test suite (2026-11-19, ADR 0042)
+
+The owner reduced the automated suite to about 20% of the tests: only
+expensive, hard-to-notice regressions stay covered (user data, migrations
+and restore, versification mapping, untrusted modules, disk cache, reader
+navigation and linked panes, core search, key converter and CLI paths).
+Benchmarks and slow real-data gates leave the automated run;
+`bench_test.dart` is a manual tool. New tests only for reproduced bugs or
+critical paths. Release, F-Droid and reproducibility are unchanged.
