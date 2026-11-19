@@ -53,6 +53,7 @@ are written together with the test fixture of their stage.
 
 Execution clarification: [0041](adr/0041-next-cycle-execution.md) records
 next-cycle authorization, parallel ownership and evidence boundaries.
+Disk cache for unpacked modules: [0039](adr/0039-disk-lru-sb-mmap-cache.md).
 
 | № | Decision |
 |---|---|

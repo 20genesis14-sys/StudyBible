@@ -2925,3 +2925,11 @@ restore (8/10 tests passed). Repair the documented compatibility contract:
 recognize schema 3 and transact migration/import, retaining timestamp merge
 semantics. Record ZIP is not a complete metadata/attachment backup (ADR 0041).
 
+## Disk cache for unpacked modules (2026-11-19)
+
+ADR 0039: native `.sbz` opens stream into a bounded LRU `.sbcache` next to
+the module (SHA-256 identity, atomic writes, pinned open entries, 256 MiB
+budget) and read the file with SQLite mmap; any cache failure falls back to
+the in-memory open. Kept only if fresh-process measurements show benefit;
+the 150 MB one-translation requirement and v2/VFS decisions are unchanged.
+
