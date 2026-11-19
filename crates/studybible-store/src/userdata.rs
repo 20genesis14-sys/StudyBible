@@ -235,6 +235,9 @@ fn new_id() -> String {
 impl UserData {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
+        // Another connection (backup tool, second process) may hold the
+        // write lock briefly; wait instead of failing the open.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;
         let migration = conn.unchecked_transaction()?;
         conn.execute_batch(
