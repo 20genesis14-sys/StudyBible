@@ -6,6 +6,13 @@
 > gesture/layout scenarios need manual checks. Web is paused (ADR 0038). The
 > cache build was installed on the phone on 2026-11-19; a complete R1–R7
 > device retest is recorded separately when done.
+>
+> **Device pass 2026-11-19** (compact phone, same APK): PASS R1, R3, R4
+> following, R6, R7 (compact); R2 not tested; R5 not applicable. **New
+> defects:** (1) switching text layout Paragraphs <-> Book feed loses the
+> reading position (3Цар 3:9 -> 1:1, back from 1:35 -> 1:1); (2) in Book feed
+> pane 0's selector label stays stale ("3Цар 3" while showing chapter 1)
+> until a later update. Not fixed yet.
 
 Owner approved implementation on 2026-11-10. Decision: ADR 0037.
 This extends the existing pane implementation, not the reader architecture.

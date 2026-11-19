@@ -8,6 +8,14 @@
 > close-peer and others no longer run); seven retained scenarios live in
 > `test/split_panes/`. Final-artifact device acceptance is tracked
 > separately; widget evidence below is historical.
+>
+> **Device pass 2026-11-19** (OPPO PKJ110, API 37, APK `CB572EA0…6E175E73`,
+> evidence `tmp/device-pass/`, local): PASS A1 (Comparison picks a Bible;
+> no commentary installed, exclusion itself not exercised), A2, A3 (Пс 22 ->
+> Ps 23), A4 (result only), A5, A7, A8, A11 focus (closing the owner pane not
+> tested); A6, A9, A10, A12, A13, A15 not tested; no crashes, Diagnostics
+> empty. Open: Reading preset kept pane 0's translation when KJV was active —
+> confirm intended behaviour.
 
 > Test layout note (2026-11-19, ADR 0042/0043): `split_panes_test.dart` and
 > `back_navigation_test.dart` are now one scenario per file under
