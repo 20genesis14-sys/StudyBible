@@ -22,5 +22,8 @@ brotli-decompressor = "6.0.1"
 studybible-convert.workspace = true
 tempfile = "3"
 
+[lib]
+doctest = false
+
 [lints]
 workspace = true

@@ -21,7 +21,7 @@ fn vrs(name: &str) -> &'static Versification {
 fn references() {
     let cat = BookCatalog::builtin();
     let org = vrs("org");
-    for r in rows(include_str!("../../../data/tests/references.tsv")) {
+    for r in rows(include_str!("../../../../data/tests/references.tsv")) {
         let (input, names, v, expect, expect_org) = (r[0], r[1], r[2], r[3], r[4]);
         let profile = match names {
             "syn" => NameProfile::Synodal,
@@ -43,7 +43,7 @@ fn references() {
 #[test]
 fn versification_mappings() {
     let eng = vrs("eng");
-    for r in rows(include_str!("../../../data/tests/versification.tsv")) {
+    for r in rows(include_str!("../../../../data/tests/versification.tsv")) {
         let v = vrs(r[0]);
         let src = VerseKey::parse(r[1]).unwrap();
         let org: BTreeSet<VerseKey> = r[2]

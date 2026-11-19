@@ -21,5 +21,9 @@ zip = "9.0.2"
 tempfile = "3"
 studybible-store.workspace = true
 
+[lib]
+test = false
+doctest = false
+
 [lints]
 workspace = true

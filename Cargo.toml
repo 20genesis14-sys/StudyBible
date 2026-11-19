@@ -23,5 +23,9 @@ studybible-core = { path = "crates/studybible-core" }
 studybible-convert = { path = "crates/studybible-convert" }
 studybible-store = { path = "crates/studybible-store" }
 
+# Dev/test only (ADR 0043): faster links; release and F-Droid unaffected.
+[profile.dev]
+debug = "line-tables-only"
+
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
