@@ -200,6 +200,16 @@ class Settings extends ChangeNotifier {
   /// kPaperTones, theme.dart); тёмными темами игнорируется.
   int paperTone = 0;
 
+  /// Native unpacked-module disk cache, in MiB (UI: MB).
+  int moduleCacheMb = 400;
+  static const minModuleCacheMb = 100;
+  static const maxModuleCacheMb = 2000;
+
+  Future<void> setModuleCacheMb(int mb) async {
+    update(() => moduleCacheMb = mb.clamp(minModuleCacheMb, maxModuleCacheMb));
+    await bridgeSetModuleCacheBudget(moduleCacheMb);
+  }
+
   /// Действующая тема с учётом автоночного режима — то, что
   /// показывает MaterialApp; выбор пользователя хранит [theme].
   AppTheme get effectiveTheme {
@@ -397,6 +407,10 @@ class Settings extends ChangeNotifier {
         nightEnd = j['nightEnd'] as int? ?? 7 * 60;
         nightTheme = AppTheme.values[j['nightTheme'] as int? ?? 1];
         paperTone = (j['paperTone'] as num? ?? 0).toInt().clamp(0, 2);
+        moduleCacheMb = (j['moduleCacheMb'] as num? ?? 400).toInt().clamp(
+          minModuleCacheMb,
+          maxModuleCacheMb,
+        );
         fontScale = (j['fontScale'] as num? ?? 1.0).toDouble();
         fontWeightStep = (j['fontWeightStep'] as num? ?? 0).toInt().clamp(
           0,
@@ -451,6 +465,7 @@ class Settings extends ChangeNotifier {
       errorLog.logError('settings.load', e, st);
     }
     _loaded = true;
+    await bridgeSetModuleCacheBudget(moduleCacheMb);
     _syncNightTimer();
     notifyListeners();
   }
@@ -464,6 +479,7 @@ class Settings extends ChangeNotifier {
       'nightEnd': nightEnd,
       'nightTheme': nightTheme.index,
       'paperTone': paperTone,
+      'moduleCacheMb': moduleCacheMb,
       'fontScale': fontScale,
       'fontWeightStep': fontWeightStep,
       'footScale': footScale,

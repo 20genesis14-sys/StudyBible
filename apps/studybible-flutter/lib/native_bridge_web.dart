@@ -460,6 +460,9 @@ List<_PackedSpan> _decodeSpans(Uint8List blob) {
 /// `openbible-xrefs.sb`).
 bool _xrefLayerOn = true;
 
+// Native unpacked-module disk cache is not used by Web.
+Future<void> bridgeSetModuleCacheBudget(int mb) async {}
+
 /// Включить/выключить общий слой параллельных мест.
 Future<void> bridgeSetXrefLayer(bool enabled) async {
   _xrefLayerOn = enabled;
@@ -506,12 +509,15 @@ Future<List<XrefMeta>> bridgeXrefsMeta(
         for (final it in arr) {
           final tb = '${it['tb']}';
           final seg = (it['s'] ?? 0) as int;
-          final kinds = [
-            for (final k in (it['k'] as List? ?? const [])) '$k'
-          ];
+          final kinds = [for (final k in (it['k'] as List? ?? const [])) '$k'];
           final score = (it['v'] ?? 0) as int;
           for (final tk in cvt(
-            VerseKey(tb, (it['tc'] as num).toInt(), (it['tv'] as num).toInt(), seg),
+            VerseKey(
+              tb,
+              (it['tc'] as num).toInt(),
+              (it['tv'] as num).toInt(),
+              seg,
+            ),
           )) {
             out.add(XrefMeta(mk.verse, _xrefLabel(tk), kinds, score));
           }
@@ -641,7 +647,9 @@ Map<int, List<String>>? _layerPackedRefs(
     for (final r in rows) {
       final targets = _decodeXrefs(r['blob'] as Uint8List);
       if (targets == null) continue;
-      for (final mk in cvt(VerseKey(book, chapter, (r['verse'] as num).toInt()))) {
+      for (final mk in cvt(
+        VerseKey(book, chapter, (r['verse'] as num).toInt()),
+      )) {
         if (mk.book != book || mk.chapter != chapter) continue;
         final vs = byVerse.putIfAbsent(mk.verse, () => []);
         for (final e in targets) {
@@ -652,7 +660,9 @@ Map<int, List<String>>? _layerPackedRefs(
             );
             if (ends.isNotEmpty) ek = ends.last;
           }
-          for (final tk in cvt(VerseKey(e.toBook, e.toChapter, e.toVerse, e.toSeg))) {
+          for (final tk in cvt(
+            VerseKey(e.toBook, e.toChapter, e.toVerse, e.toSeg),
+          )) {
             final label = _xrefLabel(tk, ek);
             if (!vs.contains(label)) vs.add(label);
           }
@@ -682,7 +692,9 @@ Map<int, List<String>> _layerTextRefs(
   );
   final byVerse = <int, List<String>>{};
   for (final r in rows) {
-    for (final mk in cvt(VerseKey(book, chapter, (r['verse'] as num).toInt()))) {
+    for (final mk in cvt(
+      VerseKey(book, chapter, (r['verse'] as num).toInt()),
+    )) {
       if (mk.book == book && mk.chapter == chapter) {
         byVerse.putIfAbsent(mk.verse, () => []).add('${r['text']}');
       }
@@ -713,8 +725,7 @@ Future<List<PanelRef>> bridgeXrefsPanel(
         _layerPackedRefs(layer, lbid, book, chapter, cvt) ??
         _layerTextRefs(layer, lbid, book, chapter, cvt);
     return [
-      for (final e in byVerse.entries)
-        PanelRef(e.key, e.value.join('; ')),
+      for (final e in byVerse.entries) PanelRef(e.key, e.value.join('; ')),
     ]..sort((a, b) => a.verse.compareTo(b.verse));
   } catch (_) {
     return const [];
@@ -1454,10 +1465,12 @@ List<SearchHit> _strongScan(CommonDatabase db, Set<String> keys, int limit) {
   }
 
   final hasPack =
-      (db.select(
-            "SELECT count(*) AS n FROM sqlite_master "
-            "WHERE name='span_pack' AND type='table'",
-          ).first['n']
+      (db
+              .select(
+                "SELECT count(*) AS n FROM sqlite_master "
+                "WHERE name='span_pack' AND type='table'",
+              )
+              .first['n']
           as num) >
       0;
   if (hasPack) {
@@ -1496,11 +1509,8 @@ List<SearchHit> _strongScan(CommonDatabase db, Set<String> keys, int limit) {
         chapter: c.chapter,
         verse: c.verse,
         snippet: normForIndex(
-          '${db.select(
-                'SELECT v.text AS t FROM verses v JOIN books b ON b.book_id=v.book_id '
-                'WHERE b.code=? AND v.chapter=? AND v.verse=?',
-                [c.book, c.chapter, c.verse],
-              ).firstOrNull?['t'] ?? ''}',
+          '${db.select('SELECT v.text AS t FROM verses v JOIN books b ON b.book_id=v.book_id '
+              'WHERE b.code=? AND v.chapter=? AND v.verse=?', [c.book, c.chapter, c.verse]).firstOrNull?['t'] ?? ''}',
         ),
       ),
   ];
@@ -1561,9 +1571,8 @@ Set<String> _strongUwAltKeys(Set<String> keys) {
 
 /// Список номеров через пробел (`strong` в attrs) содержит хотя бы
 /// один из ключей запроса.
-bool _strongListHit(String list, Set<String> keys) => list
-    .split(RegExp(r'\s+'))
-    .any((c) {
+bool _strongListHit(String list, Set<String> keys) =>
+    list.split(RegExp(r'\s+')).any((c) {
       final k = _strongKey(c);
       return k != null && keys.any((q) => _strongEq(q, k));
     });

@@ -17,6 +17,56 @@ import '../state.dart';
 import '../theme.dart';
 import 'licenses_screen.dart';
 
+/// Edit the native module disk-cache budget (MB, 100–2000).
+Future<void> editModuleCacheBudget(BuildContext context) async {
+  final form = GlobalKey<FormState>();
+  var value = settings.moduleCacheMb.toString();
+  final mb = await showDialog<int>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Размер кэша модулей', 'Module cache size')),
+      content: Form(
+        key: form,
+        child: TextFormField(
+          key: const ValueKey('module-cache-input'),
+          initialValue: value,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: tr('МБ (100–2000)', 'MB (100–2000)'),
+            helperText: tr('По умолчанию: 400 МБ', 'Default: 400 MB'),
+          ),
+          onChanged: (v) => value = v,
+          validator: (v) {
+            final n = int.tryParse(v ?? '');
+            return n == null ||
+                    n < Settings.minModuleCacheMb ||
+                    n > Settings.maxModuleCacheMb
+                ? tr('Введите число от 100 до 2000', 'Enter 100 to 2000')
+                : null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(tr('Отмена', 'Cancel')),
+        ),
+        TextButton(
+          onPressed: () {
+            if (form.currentState!.validate()) {
+              Navigator.of(context).pop(int.parse(value));
+            }
+          },
+          child: Text(tr('Сохранить', 'Save')),
+        ),
+      ],
+    ),
+  );
+  if (mb != null) await settings.setModuleCacheMb(mb);
+}
+
 /// Настройки прототипа: темы, шрифт, вёрстка, колонка, выбор стиха.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -664,6 +714,33 @@ class SettingsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (!kIsWeb) ...[
+                        _section(p, tr('Хранилище', 'Storage')),
+                        _card(
+                          p,
+                          ListTile(
+                            key: const ValueKey('module-cache-setting'),
+                            title: Text(tr('Кэш модулей', 'Module cache')),
+                            subtitle: Text(
+                              tr(
+                                'Распакованные копии, 1 МБ = 1 048 576 байт. '
+                                    'Открытые модули могут превышать лимит. '
+                                    'Установленные модули и заметки не удаляются.',
+                                'Unpacked copies, 1 MB = 1,048,576 bytes. '
+                                    'Open modules may exceed the limit. '
+                                    'Installed modules and notes are not deleted.',
+                              ),
+                            ),
+                            trailing: Text(
+                              tr(
+                                '${settings.moduleCacheMb} МБ',
+                                '${settings.moduleCacheMb} MB',
+                              ),
+                            ),
+                            onTap: () => editModuleCacheBudget(context),
+                          ),
+                        ),
+                      ],
                       _section(p, tr('Прогресс', 'Progress')),
                       _card(
                         p,

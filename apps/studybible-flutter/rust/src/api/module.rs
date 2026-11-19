@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use anyhow::{Context, Result, anyhow};
@@ -238,6 +239,72 @@ pub(crate) fn lock_module(m: &Mutex<Module>) -> Result<std::sync::MutexGuard<'_,
 static CACHE_PINNED: LazyLock<Mutex<HashSet<PathBuf>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
 
+static CACHE_BUDGET: AtomicU64 = AtomicU64::new(studybible_store::cache::DEFAULT_BUDGET);
+
+fn cache_budget_bytes(mb: i64) -> u64 {
+    (mb.clamp(100, 2000) as u64) << 20
+}
+
+/// Set the native disk-cache budget in MiB; open entries remain pinned.
+/// Inactive directories are trimmed on their next open.
+pub fn module_cache_budget_set(mb: i64) {
+    let budget = cache_budget_bytes(mb);
+    CACHE_BUDGET.store(budget, Ordering::Relaxed);
+    let keep = CACHE_PINNED.lock().unwrap_or_else(|e| e.into_inner());
+    let dirs: HashSet<_> = keep.iter().filter_map(|p| p.parent()).collect();
+    for dir in dirs {
+        let _ = studybible_store::cache::evict(dir, budget, &keep);
+    }
+}
+
+#[cfg(test)]
+mod cache_budget_tests {
+    use super::*;
+
+    #[test]
+    fn lowering_budget_trims_unused_entries_and_pins_survive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pinned = tmp.path().join("pinned.sb");
+        let unused = tmp.path().join("unused.sb");
+        for path in [&pinned, &unused] {
+            std::fs::File::create(path)
+                .unwrap()
+                .set_len(120 << 20)
+                .unwrap();
+        }
+        module_cache_budget_set(400);
+        pin_and_trim_cache(pinned.clone());
+        assert!(unused.exists());
+        module_cache_budget_set(100);
+        assert!(!unused.exists(), "setting must trim without another open");
+        assert!(pinned.exists(), "pinned overflow must survive");
+        // Same helper is used on warm hits as well as cold opens.
+        std::fs::File::create(&unused)
+            .unwrap()
+            .set_len(120 << 20)
+            .unwrap();
+        pin_and_trim_cache(pinned.clone());
+        assert!(!unused.exists(), "a warm hit must also trim");
+        CACHE_PINNED.lock().unwrap().remove(&pinned);
+        module_cache_budget_set(400);
+    }
+
+    #[test]
+    fn default_and_bounds() {
+        assert_eq!(studybible_store::cache::DEFAULT_BUDGET, 400 * 1_048_576);
+        for (input, expected) in [
+            (i64::MIN, 100),
+            (100, 100),
+            (400, 400),
+            (777, 777),
+            (2000, 2000),
+            (i64::MAX, 2000),
+        ] {
+            assert_eq!(super::cache_budget_bytes(input), expected * 1_048_576);
+        }
+    }
+}
+
 /// Session open (ADR 0039): a `.sbz` is read from a bounded disk cache of
 /// unpacked copies; any cache failure falls back to the in-memory open.
 pub(crate) fn open_module(path: &Path) -> Result<Module> {
@@ -264,7 +331,7 @@ fn open_via_disk_cache(path: &Path) -> Result<Module> {
         match Module::open_as(&target, path) {
             Ok(m) => {
                 cache::touch(&target);
-                pin_cache_file(target);
+                pin_and_trim_cache(target);
                 return Ok(m);
             }
             // An invalid entry is rebuilt once from the source.
@@ -275,15 +342,16 @@ fn open_via_disk_cache(path: &Path) -> Result<Module> {
     }
     cache::unpack_to(path, &target)?;
     let m = Module::open_as(&target, path)?;
-    let keep = pin_cache_file(target);
-    let _ = cache::evict(&dir, cache::DEFAULT_BUDGET, &keep);
+    pin_and_trim_cache(target);
     Ok(m)
 }
 
-fn pin_cache_file(target: PathBuf) -> HashSet<PathBuf> {
+fn pin_and_trim_cache(target: PathBuf) {
     let mut g = CACHE_PINNED.lock().unwrap_or_else(|e| e.into_inner());
-    g.insert(target);
-    g.clone()
+    g.insert(target.clone());
+    if let Some(dir) = target.parent() {
+        let _ = studybible_store::cache::evict(dir, CACHE_BUDGET.load(Ordering::Relaxed), &g);
+    }
 }
 
 fn is_sbz_file(path: &Path) -> Result<bool> {

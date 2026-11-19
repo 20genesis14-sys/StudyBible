@@ -216,6 +216,12 @@ String _findLayerFile(List<String> ids) {
   return '';
 }
 
+/// Native unpacked-module cache budget, in MiB.
+Future<void> bridgeSetModuleCacheBudget(int mb) =>
+    _guard('moduleCacheBudget', () async {
+      await api_module.moduleCacheBudgetSet(mb: mb);
+    }).then((_) {});
+
 /// Общий слой параллельных мест (ADR 0023): файл `xrefs-consensus`
 /// в каталоге модулей (фолбэк — старый `openbible-xrefs`). Мост
 /// подмешивает его ссылки модулям без собственных `x`-спанов;

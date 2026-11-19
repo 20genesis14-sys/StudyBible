@@ -38,6 +38,8 @@ Future<void> bridgeSettingsSave(String json) async {
 /// Общий слой параллельных (ADR 0023) — в стабе нет.
 Future<void> bridgeSetXrefLayer(bool enabled) async {}
 
+Future<void> bridgeSetModuleCacheBudget(int mb) async {}
+
 /// Второй ярус ссылок — в стабе нет.
 Future<void> bridgeSetXrefPanel(bool enabled) async {}
 
@@ -46,16 +48,14 @@ Future<List<XrefMeta>> bridgeXrefsMeta(
   String path,
   String book,
   int chapter,
-) async =>
-    const [];
+) async => const [];
 
 /// Панельные ссылки главы — в стабе пусто.
 Future<List<PanelRef>> bridgeXrefsPanel(
   String path,
   String book,
   int chapter,
-) async =>
-    const [];
+) async => const [];
 
 /// Прогресс — на web только в памяти.
 Future<String?> bridgeProgressLoad() => Future.value(null);
