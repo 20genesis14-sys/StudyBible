@@ -73,6 +73,16 @@ dependency_overrides:
   native_toolchain_rust:
     path: third_party/native_toolchain_rust
 
+# Native Android uses the Rust bridge's SQLite, not package:sqlite3.
+# Avoid downloading/bundling an unused prebuilt library in F-Droid APKs.
+# Keep the existing desktop hook behavior; web loads its own wasm asset.
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        android: system
+        default: sqlite3
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
