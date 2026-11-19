@@ -2928,8 +2928,9 @@ semantics. Record ZIP is not a complete metadata/attachment backup (ADR 0041).
 ## Disk cache for unpacked modules (2026-11-19)
 
 ADR 0039: native `.sbz` opens stream into a bounded LRU `.sbcache` next to
-the module (SHA-256 identity, atomic writes, pinned open entries, 256 MiB
-budget) and read the file with SQLite mmap; any cache failure falls back to
+the module (SHA-256 identity, atomic writes, pinned open entries, 400 MiB
+default budget, user-settable from 100 to 2000 MiB in native Settings)
+and read the file with SQLite mmap; any cache failure falls back to
 the in-memory open. Kept only if fresh-process measurements show benefit;
 the 150 MB one-translation requirement and v2/VFS decisions are unchanged.
 

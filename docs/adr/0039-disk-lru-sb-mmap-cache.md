@@ -26,7 +26,13 @@ long-term options; this change tests a cheaper step first.
   (application_id, schema); a failing entry is deleted and rebuilt once.
 - Identity of the module is preserved: `Module::path()` reports the original
   `.sbz` path, so `.idx` caches, diagnostics and layer lookup are unchanged.
-- Budget: 256 MiB per cache directory, LRU by file modification time
+- Budget: 400 MiB per cache directory by default (owner amendment).
+  Native Settings exposes an integer size from 100 to 2000 MiB, persisted
+  across restarts and applied before module loading. Reducing it evicts
+  unused entries immediately in active cache directories; other directories
+  are trimmed on the next open, including warm hits. The UI calls these MB
+  (one unit = 1,048,576 bytes), and explains pinned overflow.
+  LRU by file modification time
   (touched on every hit). Entries used by open modules in this process are
   pinned and never evicted; if pinned entries alone exceed the budget, the
   cache overflows rather than failing an open. Stale temporary files older
