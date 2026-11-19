@@ -2951,3 +2951,16 @@ targets are disabled; integration tests are one binary per crate
 (`tests/it`); reader-booting Flutter tests run one scenario per file in
 parallel. Release, F-Droid and reproducibility are unchanged. `rust-lld`
 and optimized test dependencies were measured and not adopted.
+
+## Dependency security updates (2026-11-19)
+
+The owner asked to fix the RustSec advisories found once `cargo deny` could
+refresh its DB (ADR 0043): semver-compatible updates of ctutils, zip, zstd,
+zstd-safe and zstd-sys, and `rusqlite` 0.32 -> 0.43 (bundled
+`libsqlite3-sys` 0.40, SQLite >= 3.54). Release APKs and the F-Droid recipe
+keep building from the committed `Cargo.lock`; reproducibility is re-checked
+after the change. The Dart `sqlite3` package (web code only, but its
+`libsqlite3.so` ships in the APK) goes 3.7.0 -> 3.9.1 (SQLite 3.53.4 ->
+3.54). Incremental Windows release builds kept a stale `libsqlite3.so` in
+`build/app/intermediates/.../native_assets`; after native dependency
+changes run `flutter clean` before a release build (F-Droid builds clean).
