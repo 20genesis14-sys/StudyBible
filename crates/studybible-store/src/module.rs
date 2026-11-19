@@ -687,7 +687,7 @@ impl ModuleWriter {
                 .conn
                 .prepare_cached("INSERT INTO align_pack VALUES(?1, ?2, ?3, ?4)")?;
             for (seq, b) in ch.blocks.iter().enumerate() {
-                bs.execute(params![book_id, ch.number, seq, b.marker])?;
+                bs.execute(params![book_id, ch.number, seq as i64, b.marker])?;
             }
             // ADR 0022: `t`-спаны уходят в блоб блока, прочие — построчно.
             let mut packs: BTreeMap<usize, Vec<crate::pack::PackedSpan>> = BTreeMap::new();
@@ -717,7 +717,7 @@ impl ModuleWriter {
                 sp.execute(params![
                     book_id,
                     ch.number,
-                    block,
+                    block as i64,
                     crate::pack::encode_spans(&entries)
                 ])?;
                 wrote_pack = true;
@@ -822,7 +822,8 @@ impl ModuleWriter {
             .conn
             .prepare_cached("INSERT INTO witnesses VALUES(?1, ?2)")?;
         for (seq, rd) in readings.iter().enumerate() {
-            let rid: i64 = rs.query_row(params![vid, seq, rd.text, rd.is_base], |r| r.get(0))?;
+            let rid: i64 =
+                rs.query_row(params![vid, seq as i64, rd.text, rd.is_base], |r| r.get(0))?;
             for sig in &rd.witnesses {
                 ws.execute(params![rid, sig])?;
             }
@@ -1872,6 +1873,9 @@ impl Module {
             .replace('\\', "\\\\")
             .replace('%', "\\%")
             .replace('_', "\\_");
+        // SQLite integers are i64; past i64::MAX the page is unbounded/empty.
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let offset = i64::try_from(offset).unwrap_or(i64::MAX);
         let rows = st.query_map(params![pat, limit, offset], |r| {
             Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?))
         })?;

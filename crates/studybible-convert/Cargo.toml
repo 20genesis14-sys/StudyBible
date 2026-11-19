@@ -12,7 +12,7 @@ publish.workspace = true
 encoding_rs = "0.8.35"
 flate2 = "1"
 quick-xml = "0.42.0"
-rusqlite = { version = "0.32", features = ["bundled", "serialize"] }
+rusqlite = { version = "0.43", features = ["bundled", "serialize"] }
 serde_json = "1"
 studybible-core.workspace = true
 zip = "9.0.2"
