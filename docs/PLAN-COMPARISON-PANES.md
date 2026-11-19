@@ -1,5 +1,10 @@
 # Comparison and reader panes: first complete delivery
 
+> Test layout note (2026-11-19, ADR 0042/0043): `split_panes_test.dart` and
+> `back_navigation_test.dart` are now one scenario per file under
+> `test/split_panes/` and `test/back_navigation/`; many tests cited below were
+> deleted. File/line references are historical evidence of that date.
+
 Date: 2026-11-10. Investigated checkout: `13c84d2` plus the owner's
 pre-existing OQ 64 working-tree addition. Status: owner approved implementation
 2026-11-10; release acceptance remains pending. Parent: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
@@ -196,7 +201,7 @@ Run from `apps/studybible-flutter` with a working pinned SDK/package config and
 
 ```text
 flutter analyze
-flutter test test/workspace_model_test.dart test/workspace_presets_test.dart test/settings_workspace_test.dart test/split_panes_test.dart test/back_navigation_test.dart test/vrs_test.dart test/vrs_golden_test.dart
+flutter test test/workspace_presets_test.dart test/settings_workspace_test.dart test/split_panes test/back_navigation test/vrs_test.dart test/vrs_golden_test.dart
 ```
 
 Then run the complete relevant Flutter suite and repository `scripts/ci.ps1`.

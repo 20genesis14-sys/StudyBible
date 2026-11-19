@@ -2943,3 +2943,11 @@ navigation and linked panes, core search, key converter and CLI paths).
 Benchmarks and slow real-data gates leave the automated run;
 `bench_test.dart` is a manual tool. New tests only for reproduced bugs or
 critical paths. Release, F-Droid and reproducibility are unchanged.
+
+## Fast development builds and checks (2026-11-19, ADR 0043)
+
+Dev/test builds use `debug = "line-tables-only"`; empty test and doc-test
+targets are disabled; integration tests are one binary per crate
+(`tests/it`); reader-booting Flutter tests run one scenario per file in
+parallel. Release, F-Droid and reproducibility are unchanged. `rust-lld`
+and optimized test dependencies were measured and not adopted.

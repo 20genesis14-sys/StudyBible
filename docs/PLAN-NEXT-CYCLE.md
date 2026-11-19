@@ -1,5 +1,10 @@
 # Next-cycle execution plan (agent playbook)
 
+> Test layout note (2026-11-19, ADR 0042/0043): `split_panes_test.dart` and
+> `back_navigation_test.dart` are now one scenario per file under
+> `test/split_panes/` and `test/back_navigation/`; many tests cited below were
+> deleted. File/line references are historical evidence of that date.
+
 Date: 2026-11-19. Status: execution authorized by owner; conditional acceptance
 and external-action gates remain. Parent: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
 (ADR 0033), [PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md) (ADR 0034),
@@ -165,7 +170,7 @@ flowchart LR
 - **Verification commands** (PowerShell 5.1):
   ```powershell
   cd C:\StudyBible; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ci.ps1
-  cd C:\StudyBible\apps\studybible-flutter; $env:STUDYBIBLE_DATA = 'C:\StudyBible-data'; C:\StudyBible-tools\flutter\bin\flutter analyze; C:\StudyBible-tools\flutter\bin\flutter test test\split_panes_test.dart test\back_navigation_test.dart
+  cd C:\StudyBible\apps\studybible-flutter; $env:STUDYBIBLE_DATA = 'C:\StudyBible-data'; C:\StudyBible-tools\flutter\bin\flutter analyze; C:\StudyBible-tools\flutter\bin\flutter test test\split_panes test\back_navigation
   cd C:\StudyBible\apps\studybible-flutter; $env:STUDYBIBLE_DATA = 'C:\StudyBible-data'; C:\StudyBible-tools\flutter\bin\flutter test
   ```
 - **Done criteria**:
