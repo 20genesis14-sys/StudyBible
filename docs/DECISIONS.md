@@ -2964,3 +2964,8 @@ after the change. The Dart `sqlite3` package (web code only, but its
 3.54). Incremental Windows release builds kept a stale `libsqlite3.so` in
 `build/app/intermediates/.../native_assets`; after native dependency
 changes run `flutter clean` before a release build (F-Droid builds clean).
+The hook then stops shipping that library on Android: `pubspec.yaml`
+`hooks.user_defines.sqlite3.source` = `android: system`, `default: sqlite3`
+(desktop unchanged, web uses its wasm asset). Android native code reads
+SQLite only through the Rust bridge; any future native use of Dart `sqlite3`
+must revisit this. APK without `libsqlite3.so`: arm64 `86E43556…2BA40BE`.
