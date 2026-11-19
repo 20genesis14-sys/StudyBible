@@ -8,9 +8,36 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+# No unit tests in binaries (ADR 0043).
 [[bin]]
 name = "studybible"
 path = "src/main.rs"
+test = false
+
+[[bin]]
+name = "xref_layer"
+path = "src/bin/xref_layer.rs"
+test = false
+
+[[bin]]
+name = "strongs_layer"
+path = "src/bin/strongs_layer.rs"
+test = false
+
+[[bin]]
+name = "inject_xrefs"
+path = "src/bin/inject_xrefs.rs"
+test = false
+
+[[bin]]
+name = "export"
+path = "src/bin/export.rs"
+test = false
+
+[[bin]]
+name = "build_lexicon"
+path = "src/bin/build_lexicon.rs"
+test = false
 
 [dependencies]
 studybible-core.workspace = true
