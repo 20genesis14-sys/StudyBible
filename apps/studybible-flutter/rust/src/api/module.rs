@@ -4,7 +4,7 @@
 //! `apps/studybible-cli/src/bin/export.rs` — Dart-сторона разбирает его
 //! теми же моделями (`lib/models.dart`), что и предвыгруженные JSON-ассеты.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -30,9 +30,9 @@ pub struct ModuleInfo {
     pub path: String,
 }
 
-/// Открыть модуль `.sb` или `.sbz` (ADR 0016/0018): `.sb` читается файлом;
-/// `.sbz` распаковывается в память и открывается `sqlite3_deserialize` —
-/// распакованной копии на диске нет.
+/// Открыть модуль `.sb` или `.sbz` (ADR 0016/0018/0039): `.sb` читается
+/// файлом; `.sbz` сессии — через ограниченный дисковый кэш распакованных
+/// копий (`open_module`), скан и фолбэк — в памяти (`open_any`).
 /// Открытые модули сессии: соединение SQLite держится один раз на
 /// путь. Без кэша каждый вызов читал весь файл и открывал базу заново
 /// — карточка с десятком параллельных делала десяток полных чтений
@@ -221,7 +221,7 @@ pub(crate) fn open_cached(path: &Path) -> Result<Arc<Mutex<Module>>> {
             return Ok(m.clone());
         }
     }
-    let m = Arc::new(Mutex::new(open_any(path)?));
+    let m = Arc::new(Mutex::new(open_module(path)?));
     MODULES
         .lock()
         .map_err(|_| anyhow!("module cache poisoned"))?
@@ -234,6 +234,66 @@ pub(crate) fn lock_module(m: &Mutex<Module>) -> Result<std::sync::MutexGuard<'_,
     m.lock().map_err(|_| anyhow!("module cache poisoned"))
 }
 
+/// Cache files of modules opened in this process: pinned against eviction.
+static CACHE_PINNED: LazyLock<Mutex<HashSet<PathBuf>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// Session open (ADR 0039): a `.sbz` is read from a bounded disk cache of
+/// unpacked copies; any cache failure falls back to the in-memory open.
+pub(crate) fn open_module(path: &Path) -> Result<Module> {
+    if !is_sbz_file(path)? {
+        return Ok(Module::open(path)?);
+    }
+    match open_via_disk_cache(path) {
+        Ok(m) => Ok(m),
+        Err(e) => {
+            eprintln!(
+                "{}: disk cache unavailable, opening in memory: {e:#}",
+                path.display()
+            );
+            open_any(path)
+        }
+    }
+}
+
+fn open_via_disk_cache(path: &Path) -> Result<Module> {
+    use studybible_store::cache;
+    let dir = cache::cache_dir_for(path);
+    let target = cache::cached_path(path, &dir)?;
+    if target.exists() {
+        match Module::open_as(&target, path) {
+            Ok(m) => {
+                cache::touch(&target);
+                pin_cache_file(target);
+                return Ok(m);
+            }
+            // An invalid entry is rebuilt once from the source.
+            Err(_) => {
+                let _ = std::fs::remove_file(&target);
+            }
+        }
+    }
+    cache::unpack_to(path, &target)?;
+    let m = Module::open_as(&target, path)?;
+    let keep = pin_cache_file(target);
+    let _ = cache::evict(&dir, cache::DEFAULT_BUDGET, &keep);
+    Ok(m)
+}
+
+fn pin_cache_file(target: PathBuf) -> HashSet<PathBuf> {
+    let mut g = CACHE_PINNED.lock().unwrap_or_else(|e| e.into_inner());
+    g.insert(target);
+    g.clone()
+}
+
+fn is_sbz_file(path: &Path) -> Result<bool> {
+    let mut head = [0u8; 4];
+    let mut f =
+        std::fs::File::open(path).with_context(|| format!("не читается {}", path.display()))?;
+    Ok(f.read_exact(&mut head).is_ok() && studybible_store::sbz::is_sbz(&head))
+}
+
+/// In-memory open (`sqlite3_deserialize`): module scans and the fallback.
 pub(crate) fn open_any(path: &Path) -> Result<Module> {
     // Сниффинг .sbz по первым байтам заголовка — раньше ради этого
     // читался весь файл целиком.
