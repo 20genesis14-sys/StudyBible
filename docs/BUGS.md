@@ -7,6 +7,27 @@ the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
 ## 2026-11-19
 
+- **Switching the text layout lost the reading position; the Book feed
+  label went stale** — found in the device pass (compact phone, two panes).
+  (1) Paragraphs ↔ Book feed replaces the pane's scroll view (the feed is a
+  different `ListView`), so the scroll position reset and the feed opened at
+  chapter 1. Fix: the reading screen watches `settings.layoutMode`; on a
+  change it snapshots every pane's visible position (the notification fires
+  before the rebuild frame, while the old scrolls are still attached) and
+  seeks the panes back after the new lists build. (2) In the Book feed the
+  pane label showed the navigation chapter (`_ch`), which only updates on
+  tap, so scrolling left the label on an old chapter. Fix: in feed mode the
+  label shows the chapter at the reading line, refreshed once per chapter
+  boundary on scroll end. Regressions: `test/layout_switch_test.dart`,
+  `test/book_feed_label_test.dart`. Related, recorded not fixed: "Unknown"
+  private dirty grows ~16 -> ~134 MB over an active session; app-side
+  collections are bounded by design (chapter LRU 512/module, note prefetch
+  ~300 chapters, history 250) — the residue is Dart-VM heap retention;
+  needs on-device profiling before any change.
+  `harness-gap:` the deleted layout-switch coverage (ADR 0042) was the only
+  test that changed `layoutMode` while a reader was mounted; keep a
+  layout-switch regression whenever reader boot tests exist.
+
 - **Android settings did not survive a restart** — after an app restart the
   Settings screen showed defaults, and changes such as word highlight or the
   module cache size were lost. Cause: settings, progress and workspace load in
