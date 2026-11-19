@@ -14,6 +14,10 @@ are written together with the test fixture of their stage.
   matrix; implementation approved, acceptance pending (ADR 0034).
 - [PLAN-READER-AUDIT-REPAIRS.md](PLAN-READER-AUDIT-REPAIRS.md) — approved
   navigation, viewport, Book feed and pane-header repairs (ADR 0037).
+- [PLAN-NEXT-CYCLE.md](PLAN-NEXT-CYCLE.md) — proposed next-cycle execution
+  playbook (reader tails, disk LRU mmap cache, device pass, scratch inventory,
+  backup/sync ADR, frozen queries, lightweight topical search and factual
+  knowledge cards; execution authorized, conditional gates retained, ADR 0041).
 
 - [DECISIONS.md](DECISIONS.md) — accepted decisions (source of truth).
 - [ROADMAP.md](ROADMAP.md) — roadmap and work progress (local only, not
@@ -32,7 +36,7 @@ are written together with the test fixture of their stage.
 |---|---|---|---|
 | 01 | Vision | DECISIONS: "Goals", "Principles" | approved |
 | 02 | Requirements | DECISIONS: "Measurable requirements" | approved |
-| 03 | Architecture | DECISIONS: "Platforms and technologies"; ADR 0001, 0011 | implemented |
+| 03 | Architecture | DECISIONS: "Platforms and technologies", "Web moved to backlog…"; ADR 0001, 0011, 0038 | implemented |
 | 04 | Data model and coordinates | DECISIONS: "Data and modules"; ADR 0004, 0005, 0006 | implemented |
 | 05 | Module format | [spec/05-module-format-v1.md](spec/05-module-format-v1.md) ([English](spec/en/05-module-format-v1.md)); DECISIONS: "Module format v1"; ADR 0003, 0007, 0016 | v1 schema implemented; compact revision (`book_id`, single verse text, span slices); semantics C-1…C-20 fixed 2026-10-12 |
 | 06 | User data | [spec/06-user-data.md](spec/06-user-data.md); DECISIONS: "Synchronization"; ADR 0008 | v1 implemented |
@@ -46,6 +50,9 @@ are written together with the test fixture of their stage.
 | 14 | Voice and accessibility | DECISIONS: "Voice and accessibility"; ADR 0010, 0017 | per-verse TTS, media session; voice engine implemented (system/neural backends, RUAccent, packages); audio Bibles — after 1.0 |
 
 ## ADRs
+
+Execution clarification: [0041](adr/0041-next-cycle-execution.md) records
+next-cycle authorization, parallel ownership and evidence boundaries.
 
 | № | Decision |
 |---|---|
@@ -86,3 +93,4 @@ are written together with the test fixture of their stage.
 | [0035](adr/0035-web-original-occurrences.md) | Web original-index occurrences with native pagination/conversion and explicit fallback |
 | [0036](adr/0036-development-cargo-fork.md) | Explicit development-only Cargo fork; official Cargo for releases and F-Droid |
 | [0037](adr/0037-reader-navigation-and-viewport-repairs.md) | Incoming navigation priority, current seek targets and viewport/pane repairs |
+| [0038](adr/0038-web-backlog-delayed-parity.md) | Web target moved to backlog; delayed full parity |

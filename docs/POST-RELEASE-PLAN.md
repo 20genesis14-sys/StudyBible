@@ -189,7 +189,7 @@ protocol in a dedicated decision. Preserve the local/offline/no-account model.
 | Themes / custom fonts | A bounded independent release when users request it; test contrast, unsupported glyphs, persistence and safe fallback. | Not a prerequisite for study features. |
 | Plans / local reading statistics | Prioritize on recorded reader demand; define session/read semantics and privacy, avoid treating an opened chapter as proof of reading. | No remote analytics or new telemetry permission. |
 | Audio Bibles / STT / own voice / SWORD | Keep existing roadmap; choose a concrete user need, source rights, supported device and bounded acceptance cases before starting. | No new model/backend downloads or training now. |
-| Plugins / other corpora / iOS / Linux / web parity | Use demonstrated demand and platform prerequisites; state supported functionality per platform. | No requirement to complete every platform or generalization before the next useful release. |
+| Plugins / other corpora / iOS / Linux / web parity | Use demonstrated demand and platform prerequisites; state supported functionality per platform. Web is explicitly paused in the backlog with delayed full parity (ADR 0038) and does not gate native deliveries. | No requirement to complete every platform or generalization before the next useful release. |
 
 ## 7. Readiness, evidence and release checklist
 

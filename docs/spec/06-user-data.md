@@ -5,6 +5,12 @@ Decisions — ADR 0008 (data on device only), DECISIONS: "Synchronization".
 
 ## Database
 
+Next-cycle repair contract (ADR 0041): opening schema 3 must reach migration
+3->4. Schema/service migration and ZIP record merging are atomic: an error
+rolls back all database changes made by that operation. ZIP record export
+does not include settings metadata, last position, attachment index or files;
+full backup/restore needs separate application-level verification.
+
 A separate SQLite (`userdata.db` in the data root, `--db` overrides),
 `journal_mode=WAL`, schema version in `meta` (`schema = 4`) — migrations
 are added, not rewritten (1→3: `vrs`, `module_ver`, `canon_*`; 2→3: only

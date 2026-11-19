@@ -2894,3 +2894,34 @@ Split clearance has one owner, and both wide/compact pane headers keep module
 and passage identifiable. Preserve lazy rendering, conversion, data formats,
 manual takeover and pane-owned TTS. Installation on the owner's phone remains
 a separate permission, not implied by implementation approval.
+
+## Web moved to backlog; delayed full parity (2026-11-19)
+
+Owner decision (ADR 0038): pause active Web development and move the Web
+target to the backlog. Full feature parity with native platforms remains the
+future target, delivered with a deliberate lag once resumed rather than in
+lockstep with every native change.
+
+- Native deliveries, study features and release acceptance are no longer
+  blocked on Web bridge ports or browser verification while Web is in the
+  backlog.
+- Existing Web code stays in the repository (no removal), and the ADR 0011
+  foundation remains enforced (`studybible-core` without `std::fs`/blocking
+  and the `wasm32-unknown-unknown` compile check in `scripts/ci.ps1`) so
+  future parity can reuse the Rust core cleanly.
+- Open Web items (OQ 24, OQ 31, OQ 43) and pending browser acceptance checks
+  stay deferred until Web work resumes.
+
+## Next-cycle execution authorization (2026-11-19)
+
+The owner authorized PLAN-NEXT-CYCLE.md with useful parallel subagents.
+ADR 0041 records shared-file/build ownership and corrections to unverified
+planning assumptions. Start M1 with independent P1/P2. Preserve scratch items
+in place and OQ64. Real query evaluation, source rights, phone installation and
+publication retain their separate gates; proposed sync remains documentation.
+
+P2 baseline reproduced schema-3 rejection and partial commits on failed ZIP
+restore (8/10 tests passed). Repair the documented compatibility contract:
+recognize schema 3 and transact migration/import, retaining timestamp merge
+semantics. Record ZIP is not a complete metadata/attachment backup (ADR 0041).
+
