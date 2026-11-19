@@ -1,0 +1,3 @@
+tags:
+  bench:
+    skip: "manual benchmark: flutter test --run-skipped -t bench"

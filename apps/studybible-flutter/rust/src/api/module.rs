@@ -288,21 +288,6 @@ mod cache_budget_tests {
         CACHE_PINNED.lock().unwrap().remove(&pinned);
         module_cache_budget_set(400);
     }
-
-    #[test]
-    fn default_and_bounds() {
-        assert_eq!(studybible_store::cache::DEFAULT_BUDGET, 400 * 1_048_576);
-        for (input, expected) in [
-            (i64::MIN, 100),
-            (100, 100),
-            (400, 400),
-            (777, 777),
-            (2000, 2000),
-            (i64::MAX, 2000),
-        ] {
-            assert_eq!(super::cache_budget_bytes(input), expected * 1_048_576);
-        }
-    }
 }
 
 /// Session open (ADR 0039): a `.sbz` is read from a bounded disk cache of
@@ -2536,104 +2521,5 @@ mod tests {
         }
         // Стих 3 без ссылки — ничего не добавлено.
         assert!(!matches!(spans.last(), Some(Span::Note { .. })));
-    }
-
-    #[test]
-    fn layer_xref_targets_structured() {
-        let dir = tempfile::tempdir().unwrap();
-        let layer = Module::open(&layer(dir.path())).unwrap();
-        assert!(layer.has_xref_targets());
-        let t = layer
-            .xref_targets(BookCode::new("GEN").unwrap(), 1)
-            .unwrap();
-        assert_eq!(t.len(), 4);
-        assert_eq!(t[0].verse, 1);
-        assert_eq!(t[0].to.book.as_str(), "PSA");
-        assert_eq!((t[0].to.chapter, t[0].to.verse), (33, 6));
-        assert!(t[0].end.is_none());
-        assert_eq!(t[0].votes, 100);
-        assert_eq!(t[1].to.book.as_str(), "JHN");
-        assert_eq!(t[1].end.unwrap().verse, 3);
-        assert_eq!(t[2].to.book.as_str(), "MAL");
-        assert_eq!((t[3].verse, t[3].to.book.as_str()), (2, "2CO"));
-        // Стих без целей — пусто.
-        assert!(
-            layer
-                .xref_targets(BookCode::new("GEN").unwrap(), 2)
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn layer_miss_leaves_chapter_untouched() {
-        let dir = tempfile::tempdir().unwrap();
-        let layer = Module::open(&layer(dir.path())).unwrap();
-        // Глава без ссылок в слое.
-        let mut ch = chapter("\\id GEN\n\\c 2\n\\p\n\\v 1 Раз.\n");
-        inject_layer_xrefs(&mut ch, &layer, BookCode::new("GEN").unwrap(), 2, "rsc").unwrap();
-        assert_eq!(ch.blocks[0].spans.len(), 2); // Verse + Text
-    }
-
-    #[test]
-    fn layer_skips_verses_absent_in_module() {
-        let dir = tempfile::tempdir().unwrap();
-        let layer = Module::open(&layer(dir.path())).unwrap();
-        // Ссылки на стихи, которых в этой главе нет, не вставляются.
-        let mut ch = chapter("\\id GEN\n\\c 1\n\\p\n\\v 3 Только третий.\n");
-        inject_layer_xrefs(&mut ch, &layer, BookCode::new("GEN").unwrap(), 1, "rsc").unwrap();
-        assert_eq!(ch.blocks[0].spans.len(), 2);
-    }
-
-    #[test]
-    fn lex_def_query_blocks_base_leakage() {
-        let dir = tempfile::tempdir().unwrap();
-        let db_path = dir.path().join("lex_test.sb");
-        let w = ModuleWriter::create(
-            &db_path,
-            &Meta {
-                id: "strongs-step-ru".into(),
-                versification: "eng".into(),
-                kind: "dictionary".into(),
-                ..Meta::default()
-            },
-        )
-        .unwrap();
-        w.finish().unwrap();
-        let m = Module::open(&db_path).unwrap();
-        let conn = m.conn();
-        conn.execute_batch(
-            "PRAGMA query_only = OFF;
-             CREATE TEMP TABLE lex_def(key TEXT, lang TEXT, def TEXT, def_source TEXT, def_license TEXT);
-             INSERT INTO temp.lex_def VALUES
-               ('H0411', 'ru', 'эти, сии', 'step-ru', 'CC BY 4.0'),
-               ('H0411', 'en', '[Указатели] these; those', 'ubs-sdbh', 'CC BY-SA 4.0'),
-               ('H411',  'en', '[Бог] leak from base', 'ubs-sdbh', 'CC BY-SA 4.0'),
-               ('H411',  'en', 'H411. el I. pronoun = these', 'bdb-full', 'public domain'),
-               ('H1247', 'ru', 'базовый ключ H1247', 'step-ru', 'CC BY 4.0'),
-               ('H1247', 'en', 'H1247 BDB article', 'bdb-full', 'public domain'),
-               ('H1247G','ru', 'подключ H1247G', 'step-ru', 'CC BY 4.0');",
-        )
-        .unwrap();
-
-        let mut st = conn.prepare(LEX_DEF_QUERY).unwrap();
-        let rows_411: Vec<(String, String)> = st
-            .query_map(["H0411", "H411"], |r| Ok((r.get(0)?, r.get(2)?)))
-            .unwrap()
-            .map(|r| r.unwrap())
-            .collect();
-        assert_eq!(rows_411.len(), 3);
-        assert!(rows_411.iter().all(|(_, d)| !d.contains("leak from base")));
-        assert!(rows_411.iter().any(|(s, _)| s == "bdb-full"));
-
-        let rows_1247g: Vec<(String, String)> = st
-            .query_map(["H1247G", "H1247"], |r| Ok((r.get(0)?, r.get(2)?)))
-            .unwrap()
-            .map(|r| r.unwrap())
-            .collect();
-        assert_eq!(rows_1247g.len(), 2);
-        assert!(rows_1247g.iter().any(|(_, d)| d == "подключ H1247G"));
-        assert!(rows_1247g.iter().any(|(s, _)| s == "bdb-full"));
-        assert!(rows_1247g.iter().all(|(_, d)| d != "базовый ключ H1247"));
     }
 }

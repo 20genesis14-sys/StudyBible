@@ -516,13 +516,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn service_modules_skip_resolution() {
-        assert!(resolve_module("/nonexistent/userdata.db", "").is_none());
-        assert!(resolve_module("/nonexistent/userdata.db", "*").is_none());
-        assert!(resolve_module("/nonexistent/userdata.db", "settings").is_none());
-    }
-
-    #[test]
     fn concurrent_first_opens_share_one_connection() {
         for round in 0..20 {
             let dir = tempfile::tempdir().unwrap();

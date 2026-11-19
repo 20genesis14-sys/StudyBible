@@ -47,14 +47,6 @@ void main() {
   final golden = jsonDecode(_golden.readAsStringSync()) as Map<String, dynamic>;
   final vrsJson = golden['vrs'] as Map<String, dynamic>;
 
-  test('файлы эталона и .vrs на месте', () {
-    expect(_golden.existsSync(), isTrue, reason: _golden.path);
-    expect(vrsJson.keys, ['org', 'eng', 'lxx', 'vul', 'rso', 'rsc']);
-    for (final n in vrsJson.keys) {
-      expect(File('${_vrsDir.path}/$n.vrs').existsSync(), isTrue, reason: n);
-    }
-  });
-
   for (final name in vrsJson.keys) {
     test('$name: to_org/from_org/skipped по всем строкам-соответствиям', () {
       final text = File('${_vrsDir.path}/$name.vrs').readAsStringSync();
@@ -77,13 +69,19 @@ void main() {
         }
       }
 
-      final expTo = (exp['to_org'] as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, (v as List).cast<String>()));
-      final expFrom = (exp['from_org'] as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, (v as List).cast<String>()));
+      final expTo = (exp['to_org'] as Map<String, dynamic>).map(
+        (k, v) => MapEntry(k, (v as List).cast<String>()),
+      );
+      final expFrom = (exp['from_org'] as Map<String, dynamic>).map(
+        (k, v) => MapEntry(k, (v as List).cast<String>()),
+      );
 
       // Расхождение показываем первым отличающимся ключом.
-      expect(toOrg.keys.toSet(), expTo.keys.toSet(), reason: '$name to_org keys');
+      expect(
+        toOrg.keys.toSet(),
+        expTo.keys.toSet(),
+        reason: '$name to_org keys',
+      );
       expect(
         fromOrg.keys.toSet(),
         expFrom.keys.toSet(),

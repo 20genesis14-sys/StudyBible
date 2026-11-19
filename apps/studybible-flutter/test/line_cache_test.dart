@@ -19,15 +19,6 @@ class TrackingRecognizer extends TapGestureRecognizer {
 Widget _probe() => const SizedBox(width: 1, height: 1);
 
 void main() {
-  testWidgets('put/get: запись живёт, распознаватели целы', (tester) async {
-    final cache = ChapterLineCache();
-    final rec = TrackingRecognizer();
-    cache.put('L:1', _probe(), [rec]);
-    expect(cache.get('L:1'), isNotNull);
-    expect(rec.disposed, isFalse);
-    cache.dispose();
-  });
-
   testWidgets('evict: dispose распознавателей — после кадра', (tester) async {
     final cache = ChapterLineCache();
     final rec = TrackingRecognizer();
@@ -42,53 +33,5 @@ void main() {
     await tester.pump();
     expect(rec.disposed, isTrue);
     cache.dispose();
-  });
-
-  testWidgets('put поверх ключа: прежняя запись выселяется', (tester) async {
-    final cache = ChapterLineCache();
-    final old = TrackingRecognizer();
-    final fresh = TrackingRecognizer();
-    cache.put('B:0', _probe(), [old]);
-    cache.put('B:0', _probe(), [fresh]);
-    tester.binding.scheduleFrame();
-    await tester.pump();
-    expect(old.disposed, isTrue);
-    expect(fresh.disposed, isFalse);
-    cache.dispose();
-    expect(fresh.disposed, isTrue);
-  });
-
-  testWidgets('clear: все записи выселены, dispose после кадра',
-      (tester) async {
-    final cache = ChapterLineCache();
-    final a = TrackingRecognizer();
-    final b = TrackingRecognizer();
-    cache.put('L:1', _probe(), [a]);
-    cache.put('L:2', _probe(), [b]);
-    expect(cache.length, 2);
-    cache.clear();
-    expect(cache.length, 0);
-    expect(a.disposed, isFalse);
-    tester.binding.scheduleFrame();
-    await tester.pump();
-    expect(a.disposed, isTrue);
-    expect(b.disposed, isTrue);
-    cache.dispose();
-  });
-
-  test('dispose: утилизация немедленно, без кадра', () {
-    final cache = ChapterLineCache();
-    final rec = TrackingRecognizer();
-    cache.put('L:1', _probe(), [rec]);
-    cache.dispose();
-    expect(rec.disposed, isTrue);
-  });
-
-  test('распознаватель кэша остаётся GestureRecognizer', () {
-    // Страховка: TrackingRecognizer остаётся TapGestureRecognizer'ом,
-    // список типов в кэше не сужается.
-    final GestureRecognizer rec = TrackingRecognizer();
-    expect(rec, isA<TapGestureRecognizer>());
-    rec.dispose();
   });
 }

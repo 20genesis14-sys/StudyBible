@@ -6,6 +6,7 @@
 ///   STUDYBIBLE_DATA=~/StudyBible-data flutter test test/bench_test.dart
 ///
 /// Без каталога данных замеры пропускаются.
+@Tags(['bench'])
 library;
 
 import 'dart:io';
@@ -34,8 +35,8 @@ void _report(String what, List<int> samplesMs) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final hasSb = _dataDir.isNotEmpty &&
-      File('${_modulePath('russyn')}').existsSync();
+  final hasSb =
+      _dataDir.isNotEmpty && File('${_modulePath('russyn')}').existsSync();
 
   test('замеры: модуль / глава / поиск (№ 11, № 22)', () async {
     // --- Холодный путь: сначала изолированный init моста ---
@@ -47,7 +48,9 @@ void main() {
     s = Stopwatch()..start();
     final syn = await loadModule('russyn');
     s.stop();
-    print('BENCH module-open russyn (каталог+схема): ${s.elapsedMilliseconds}ms');
+    print(
+      'BENCH module-open russyn (каталог+схема): ${s.elapsedMilliseconds}ms',
+    );
 
     // --- Открытие главы: несколько книг, включая самую длинную ---
     // PSA 119 — 176 стихов; GEN 1 — короткая; ISA 53 — средняя.

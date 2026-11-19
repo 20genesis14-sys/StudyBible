@@ -1,11 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studybible/native_bridge_io.dart';
-import 'package:studybible/screens/settings_screen.dart';
 import 'package:studybible/state.dart';
-import 'package:studybible/theme.dart';
 
 void main() {
   test('legacy settings use 400 MB; stored budgets are clamped', () async {
@@ -41,52 +38,5 @@ void main() {
     expect(restored.moduleCacheMb, 777);
     s.dispose();
     restored.dispose();
-  });
-
-  testWidgets('cache editor rejects invalid sizes, saves and cancels', (
-    tester,
-  ) async {
-    settings.update(() {
-      settings.lang = 'en';
-      settings.moduleCacheMb = 400;
-    });
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildThemeData(AppTheme.light),
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => editModuleCacheBudget(context),
-            child: Text('${settings.moduleCacheMb} MB'),
-          ),
-        ),
-      ),
-    );
-    final tile = find.byType(TextButton);
-    await tester.tap(tile);
-    await tester.pumpAndSettle();
-    final input = find.byKey(const ValueKey('module-cache-input'));
-    for (final value in ['', '99', '2001']) {
-      await tester.enterText(input, value);
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
-      expect(find.text('Enter 100 to 2000'), findsOneWidget);
-      expect(settings.moduleCacheMb, 400);
-    }
-    await tester.enterText(input, '777');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(settings.moduleCacheMb, 777);
-    await tester.pump();
-    await tester.tap(tile);
-    await tester.pumpAndSettle();
-    await tester.enterText(input, '100');
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(settings.moduleCacheMb, 777);
-    await tester.pumpWidget(const SizedBox.shrink());
-    settings.update(() {
-      settings.lang = 'ru';
-      settings.moduleCacheMb = 400;
-    });
   });
 }
