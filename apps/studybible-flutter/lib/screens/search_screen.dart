@@ -14,6 +14,7 @@ import '../refs.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'reading_screen.dart';
+import 'topic_search_screen.dart';
 import '../routes.dart';
 
 /// Раздел Библии для быстрой фильтрации выдачи поиска.
@@ -99,6 +100,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// Раскрытые книги в режиме «По книгам».
   final Set<String> _expanded = {};
+
+  /// Режим поиска: точный текст (FTS) или тематический (пилот F1,
+  /// ADR 0044). Переключатель под полем запроса.
+  bool _topicMode = false;
 
   /// Область поиска: текст стихов или сноски/параллельные места.
   bool _notes = false;
@@ -397,6 +402,57 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
         title: Text(tr('Поиск', 'Search')),
       ),
+      body: _topicMode ? _topicBody() : _textBody(p, hasBook),
+      );
+  }
+
+  /// Тематический режим (пилот F1, ADR 0044): свой экран с полем
+  /// запроса и результатами; точка входа — общий переключатель режима.
+  Widget _topicBody() {
+    return Column(
+      children: [
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: _modeToggle(),
+        ),
+      ),
+      Expanded(
+        child: TopicSearchScreen(
+          moduleId: widget.moduleId,
+          onOpenVerse: widget.onOpenVerse,
+        ),
+      ),
+      ],
+    );
+  }
+
+  /// Переключатель режима «Текст / По теме» — общий для обоих тел.
+  Widget _modeToggle() {
+    return SegmentedButton<bool>(
+      key: const Key('search-mode'),
+      segments: [
+      ButtonSegment(
+        value: false,
+        icon: const Icon(Icons.search, size: 16),
+        label: Text(tr('Текст', 'Text')),
+      ),
+      ButtonSegment(
+        value: true,
+        icon: const Icon(Icons.auto_awesome, size: 16),
+        label: Text(tr('По теме', 'Topic')),
+      ),
+      ],
+      selected: {_topicMode},
+      onSelectionChanged: (s) => setState(() => _topicMode = s.first),
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+    );
+  }
+
+  /// Текстовый режим — обычный FTS-поиск по модулю.
+  Widget _textBody(Palette p, bool hasBook) {
+    return Scaffold(
       body: Column(
         children: [
           Padding(
@@ -453,6 +509,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        _modeToggle(),
                         _scopeChip(tr('Все', 'All'), _SearchScope.all),
                         _scopeChip(tr('ВЗ', 'OT'), _SearchScope.ot),
                         _scopeChip(tr('НЗ', 'NT'), _SearchScope.nt),
