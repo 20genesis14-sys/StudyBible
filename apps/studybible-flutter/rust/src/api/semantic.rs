@@ -701,4 +701,92 @@ mod tests {
             "vid {vid} → '{term}' (ожидался Aaron*) — съехавшая нумерация"
         );
     }
+
+    /// Дым-проверка тематических запросов против реального индекса:
+    /// печатает топ-5 (score, книга, глава, стих) для каждого запроса
+    /// и требует непустую выдачу на большинстве. Прогон:
+    /// `cargo test -p studybible_flutter_bridge semantic_probe -- --nocapture`.
+    #[test]
+    fn semantic_probe() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let idx = lock_module(&arc).expect("lock");
+        let conn = idx.conn();
+        let codes: HashMap<i64, String> = conn
+            .prepare("SELECT book_id, code FROM books")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap()
+            .into_iter()
+            .collect();
+        let queries = [
+            "anxiety over tomorrow",
+            "verses about forgiveness",
+            "anger during a disagreement",
+            "comfort after death in the family",
+            "loyal friend",
+            "wise man built his house on the rock",
+            "гнев",
+            "прощение",
+        ];
+        let mut nonempty = 0usize;
+        for q in queries {
+            let hits = search_ranked(&idx, None, q).expect("rank");
+            println!("== {q} — {} hits", hits.len());
+            for (score, _vno, bid, ch, vs) in hits.iter().take(5) {
+                let code = codes.get(bid).cloned().unwrap_or_default();
+                println!("   {score:.3}  {code} {ch}:{vs}");
+            }
+            if !hits.is_empty() {
+                nonempty += 1;
+            }
+        }
+        assert!(nonempty >= 6, "тематическая выдача пуста почти везде");
+    }
+
+    /// Проверка боевого пути приложения: модуль ищется от пути
+    /// перевода в `modules/` (`find_aux_module`), открывается именно
+    /// `.sbz` (сжатый), реранк идёт с переводной координатной
+    /// привязкой engbsb. Прогон:
+    /// `cargo test -p studybible_flutter_bridge semantic_runtime_path -- --nocapture`.
+    #[test]
+    fn semantic_runtime_path() {
+        let data = std::env::var_os("STUDYBIBLE_DATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(4)
+                    .unwrap()
+                    .join("StudyBible-data")
+            });
+        let translation = data.join("modules").join("engbsb.sbz");
+        if !translation.exists() {
+            eprintln!("SKIPPED: нет engbsb.sbz");
+            return;
+        }
+        let idx_path = find_aux_module(&translation, IDX_SUBDIR, IDX_NAME)
+            .expect("semantic-vec не найден от пути перевода");
+        println!("idx: {}", idx_path.display());
+        assert!(
+            idx_path.extension().is_some_and(|e| e == "sbz"),
+            "боевой путь должен поднимать .sbz из modules/"
+        );
+        let arc = open_cached(&idx_path).expect("open idx sbz");
+        let idx = lock_module(&arc).expect("lock idx");
+        let t_arc = open_cached(&translation).expect("open translation");
+        let tm = lock_module(&t_arc).expect("lock translation");
+        for q in ["anxiety over tomorrow", "прощение", "loyal friend"] {
+            let hits = search_ranked(&idx, Some(&tm), q).expect("rank");
+            println!("== {q} — {} hits (с переводом)", hits.len());
+            for (score, _vno, bid, ch, vs) in hits.iter().take(3) {
+                println!("   {score:.3}  book#{bid} {ch}:{vs}");
+            }
+            assert!(!hits.is_empty(), "пустая выдача на '{q}'");
+        }
+    }
 }
