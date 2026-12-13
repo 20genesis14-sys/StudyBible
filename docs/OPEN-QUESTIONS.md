@@ -13,8 +13,32 @@ Post-release planning: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
 | 68 | Thematic pilot: query set/rubric/held-out split, baseline, top-5 usefulness and misleading-result acceptance rules. Freeze thresholds before judging. OQ 59 strategy, tag/alias review and OQ 61 distribution rights remain separate gates. | Before tuning/pilot evaluation; rights before distribution |
 | 69 | Synchronization contract: concurrent edits, deletions, conflict preservation, clock skew, repeated/out-of-order exchange, attachments and recovery; choose a safe exchange protocol rather than copying a live database. Verify transfer/restore first. | Before sync implementation |
 | 70 | Owner approved the seven reader audit repairs on 2026-11-10: incoming-reference priority, current seek lifetime, viewport geometry, Book feed following, wide/compact identification and single-owner clearance ([plan](PLAN-READER-AUDIT-REPAIRS.md), ADR 0037). Installed phone APK remains the older control; updating it needs separate permission. | Decision closed; implementation and new-build verification pending |
+| 71 | Owner paused active Web development on 2026-11-19 and moved Web to the backlog (ADR 0038): full feature parity with native remains the future goal, delivered with a deliberate lag; native work is not gated on Web parity or browser checks; `studybible-core` wasm32 checks and existing Web code stay intact. | Decision closed; Web track paused in backlog (OQ 24, 31, 43 deferred with it) |
 
 ## Existing questions and recorded resolutions
+
+Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`
+reports seven RustSec advisories (ADR 0043). Upgrading libsqlite3-sys needs a
+rusqlite major bump; zip/zstd/ctutils are semver-compatible updates. Owner
+asked to fix them; open until F-Droid reproducibility is re-verified.
+
+Test suite: the owner reduced automated tests to ~20% (ADR 0042). Coverage
+of non-critical UI, voice, plans and converter edge cases is no longer
+automated; find such regressions by review/device passes.
+
+Cache amendment: the owner selected a 400 MiB default and a persisted
+manual size in native Settings (ADR 0039). Installing the new APK on the
+connected phone is authorized; device acceptance and memory evidence remain
+pending, not inferred from desktop tests.
+
+Execution update 2026-11-19 (ADR 0041): the owner authorized the next-cycle
+plan and useful parallel subagents. OQ68 still requires approved real queries
+and independent relevance criteria; OQ60/61 source rights and OQ69 sync
+contract are not closed by general implementation authorization.
+
+P2 baseline: schema-3 upgrade and atomic restore tests failed; repairs are
+in scope. Full metadata/attachment backup and real-device upgrade verification
+remain open and must not be inferred from passing record tests.
 
 | # | Question | When to resolve |
 |---|---|---|
@@ -101,3 +125,4 @@ Post-release planning: [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md)
 | 61 | `semantic-vec` v0.4 licensing of derived indexes: `post_topic` now includes numeric `(term_vid, vno, weight)` postings derived from **Dictionary of Bible Themes** (Manser/McGrath/Packer, copyrighted) and **Tyndale Open Bible Dictionary** (Aquifer, licensed) — no source prose ships, only derived numbers, but distribution of a derived index may still be contested. Nave/Torrey stay public domain and release-profile-only. Options: (a) keep and attribute, (b) restrict to a permissive subset (KJV/USFM + Strong's concordance + key_references, which are project-owned/public-domain), (c) treat them as build-time-only inputs and regenerate the released index from permissive sources | Open — affects public release of `semantic-vec` |
 | 62 | `knowledge.sb` content coverage gap: only 2,487 `AquiferOpenBibleDictionary` + 557 `BiblicaStudyNotesKeyTerms` + 72 `FIAKeyTerms` + 559 fauna/flora/realia articles reached the graph, while **3,643 concept/realia articles of Tyndale OBD** remain only as zips in `sources/strongs/aquifer-obd/`; RU articles number 1,495 (`Door43-ru_tw`) versus 3,747 EN. Options: import the remaining OBD articles as knowledge entries (subject to OQ 60 licensing), or use them build-time-only (as `semantic-vec` now does) and keep display text to permissive sources | Open — affects `knowledge.sb` phase, not `semantic-vec` |
 | 63 | Non-commercial build-time sources: CATSS (CCAT UPenn terms — non-commercial, no republication) and the LXX-Rahlfs-1935 tagged text (eliranwong, CC BY-NC-SA) are used internally only — the `work/xrefs` pipeline consumes them for `catss_pairs`/`lxx_equiv` scoring and the shipped `lex_lxx` table in `strongs-step*` carries derived numeric pairs + attribution, no source text is redistributed. All downstream uses must be revisited if the project's status ever turns commercial | If the project goes commercial / before any commercial distribution |
+| 64 | Bible-wide cross-reference index — a browse surface over the whole `xrefs-consensus` graph rather than per-verse popups. Discussed 2026-10-24, **deferred by owner — revisit later**. Feasibility noted: (a) index by link kind (all quotes/parallels/prophecies/typology) is cheap — `xrefs_meta` holds the full graph in one table; add a build-time `xref_index` or a whole-table scan, needs score cutoffs (verbal/thematic mass is unreadable flat) and `weak-1fam` exclusion; (b) index by anchor word (dStrong) needs a pipeline-inverted table (`pairs.ds_shared`/`kinfo` exist); (c) named-topic index has no data — options are Nave's/Torrey (public domain) import or semantic-vec concept tags. Chapter-wide kind filtering (lifting `_LayerXrefs` chips to `NotesSheet`) was also considered and deferred together | Deferred — return after higher-priority tracks; revisit when a decision on the semantic-vec screen is made (shared browse surface) |
