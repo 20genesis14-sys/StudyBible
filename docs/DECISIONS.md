@@ -2969,3 +2969,35 @@ The hook then stops shipping that library on Android: `pubspec.yaml`
 (desktop unchanged, web uses its wasm asset). Android native code reads
 SQLite only through the Rust bridge; any future native use of Dart `sqlite3`
 must revisit this. APK without `libsqlite3.so`: arm64 `86E43556…2BA40BE`.
+
+## Thematic-search and sync owner decisions (2026-12-13)
+
+Owner decisions on OQ 59-62, 68 and 69, recorded per-question in
+OPEN-QUESTIONS:
+
+- OQ 59: ML quality work on `semantic-vec` (contrastive fine-tuning on gold
+  pairs, teacher swap to `bge-m3`, threshold re-calibration) is deferred.
+  The next step is the thematic-search pilot in the app; quality is improved
+  later from real user feedback. Owner review of LLM tags and the
+  `term_alias` thesaurus remains mandatory before public release.
+- OQ 60: entity descriptions use a hybrid source — public-domain
+  dictionaries (Easton's, Hitchcock's, Smith's, ISBE) as the English base
+  plus LLM generation for the gaps and for Russian, with selective owner
+  review. ACAI (CC BY-SA) texts are not used as user-facing content;
+  build-time input use is unchanged per the 2026-10-20 licence decision.
+- OQ 62: the 3,643 Tyndale Open Bible Dictionary articles are build-time
+  only (pipeline input / quality evaluation); they are not imported as
+  displayed content and are never shown to users.
+- OQ 61: the derived-index licensing decision is deferred behind an
+  experiment — measure the recall@50 loss when the index is rebuilt from
+  permissive sources only (without Manser DBT and Tyndale OBD) against the
+  frozen 0.6292/0.3935 baseline; the final choice among options a/b/c
+  follows the numbers.
+- OQ 68: owner review of the 40 synthetic pilot queries is deferred until
+  the thematic-search pilot is ready in the app UI. Approved real queries
+  and independent relevance criteria remain required gates.
+- OQ 69: ADR 0040 is approved as the synchronization direction (status
+  accepted). Implementation starts only after backup/transfer completion;
+  the ADR's subquestions (membership/retirement, payload limits,
+  portable-settings scope, provider compatibility, encryption/key
+  management, compaction) remain design gates before implementation.

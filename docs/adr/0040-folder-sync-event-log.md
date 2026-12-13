@@ -1,7 +1,10 @@
 # 0040. Folder sync through immutable event batches
 
-Status: proposed; awaiting owner approval under OQ 69. No sync implementation
-is authorized by this ADR.
+Status: accepted by owner 2026-12-13 as the synchronization direction
+(OQ 69). Implementation starts only after backup/transfer completion; the
+design gates listed below (membership/retirement, payload limits,
+portable-settings scope, provider compatibility, encryption/key management,
+compaction) must be settled before implementation.
 
 ## Context and current boundary
 
