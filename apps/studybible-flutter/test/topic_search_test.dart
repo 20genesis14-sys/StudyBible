@@ -255,5 +255,47 @@ void main() {
       // поведенчески проверяем, что обход корректно завершается.
       expect(semanticVecInstalled('/nonexistent-xyz-q/eng.sb'), isFalse);
     });
+
+    group('parentOfForTest — прямое зеркало Path::parent()', () {
+      test('базовые случаи', () {
+        expect(parentOfForTest('/a/b'), '/a');
+        expect(parentOfForTest('/a'), '/');
+        expect(parentOfForTest('/'), isNull);
+        expect(parentOfForTest('a/b'), 'a');
+        expect(parentOfForTest('eng.sb'), '');
+        expect(parentOfForTest(''), isNull);
+      });
+
+      test('/. — только корень, родителя нет', () {
+        expect(parentOfForTest('/.'), isNull);
+      });
+
+      test('a/./b — средний . игнорируется, родитель a', () {
+        expect(parentOfForTest('a/./b'), 'a');
+        expect(parentOfForTest('a/b/.'), 'a');
+        expect(parentOfForTest('a//b///'), 'a');
+      });
+
+      test(r'на POSIX обратный слэш — обычный символ', () {
+        expect(parentOfForTest(r'a\eng.sb'), '');
+      }, skip: Platform.isWindows
+          ? 'на Windows обратный слэш — разделитель'
+          : false);
+    });
+
+    group('joinPathForTest — зеркало Path::join', () {
+      test('без дублирования разделителя', () {
+        expect(joinPathForTest('/', 'modules/x'), '/modules/x');
+        expect(joinPathForTest('a/', 'modules/x'), 'a/modules/x');
+        expect(joinPathForTest('a', 'modules/x'), 'a/modules/x');
+        expect(joinPathForTest('', 'modules/x'), 'modules/x');
+      });
+
+      test(r'на POSIX a\ — не разделитель, слэш добавляется', () {
+        expect(joinPathForTest(r'a\', 'modules/x'), r'a\/modules/x');
+      }, skip: Platform.isWindows
+          ? 'на Windows обратный слэш — разделитель'
+          : false);
+    });
   });
 }

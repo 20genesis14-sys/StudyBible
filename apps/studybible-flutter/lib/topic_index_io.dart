@@ -11,60 +11,70 @@ library;
 
 import 'dart:io';
 
-/// Родитель каталога пути — зеркало `std::path::Path::parent()` в Rust:
-/// `/a/b` → `/a`, `/a` → `/`, `/` → null, `a/b` → `a`, `eng.sb` → `''`
-/// (относительный путь без разделителя: родитель — текущий каталог),
-/// `''` → null. Нормализация как у `Path::components()`: разделитель на
+bool _isSep(int cu) => cu == 0x2f || (Platform.isWindows && cu == 0x5c);
+
+/// Родитель каталога пути — зеркало `std::path::Path::parent()` в Rust.
+/// Разбор идёт по компонентам, как `Path::components()`: разделитель на
 /// POSIX — только `/` (на Windows — `/` и `\`), повторяющиеся разделители
-/// схлопываются (`a//b///` → родитель `a`), хвостовые компоненты `.`
-/// отбрасываются (`a/b/.` → родитель `a`).
+/// схлопываются, компоненты `.` игнорируются (кроме ведущего `.` у
+/// относительного пути). После отбрасывания последнего компонента
+/// родитель собирается заново из оставшихся:
+/// `/a/b` → `/a`, `/a` → `/`, `/` → null, `/.` → null, `a/b` → `a`,
+/// `a/./b` → `a`, `a//b///` → `a`, `a/b/.` → `a`, `eng.sb` → `''`,
+/// `''` → null.
 String? _parentOf(String path) {
   if (path.isEmpty) return null;
-  bool isSep(String ch) =>
-      ch == '/' || (Platform.isWindows && ch == '\\');
 
-  // Конец значащей части: хвостовые разделители и компоненты `.` не
-  // участвуют (кроме единственного корневого разделителя).
-  var end = path.length;
-  for (;;) {
-    while (end > 1 && isSep(path[end - 1])) {
-      end--;
+  final comps = <String>[];
+  var i = 0;
+  final rooted = _isSep(path.codeUnitAt(0));
+  if (rooted) {
+    while (i < path.length && _isSep(path.codeUnitAt(i))) {
+      i++;
     }
-    // Путь из одних разделителей — корень, родителя нет.
-    if (end == 1 && isSep(path[0])) return null;
-    // Хвостовой компонент `.` — отбросить вместе с разделителями.
-    var i = end - 1;
-    while (i >= 0 && !isSep(path[i])) {
-      i--;
+  }
+  var first = true;
+  while (i < path.length) {
+    var j = i;
+    while (j < path.length && !_isSep(path.codeUnitAt(j))) {
+      j++;
     }
-    if (path.substring(i + 1, end) == '.' && i >= 0) {
-      end = i;
-      continue;
+    final comp = path.substring(i, j);
+    // `.` сохраняется только как ведущий компонент относительного пути.
+    if (comp != '.' || (first && !rooted)) {
+      comps.add(comp);
     }
-    break;
+    first = false;
+    while (j < path.length && _isSep(path.codeUnitAt(j))) {
+      j++;
+    }
+    i = j;
   }
 
-  // Шаг назад через последний компонент и серию разделителей.
-  var i = end - 1;
-  while (i >= 0 && !isSep(path[i])) {
-    i--;
+  if (comps.isEmpty) return null; // '/', '/.', '//' — родителя нет
+  comps.removeLast();
+  if (comps.isEmpty) {
+    // Стало пусто: у корня родителя нет, у голого имени — текущий каталог.
+    return rooted ? '/' : '';
   }
-  if (i < 0) return ''; // голое имя — родитель текущий каталог
-  while (i >= 0 && isSep(path[i])) {
-    i--;
-  }
-  if (i < 0) return path.substring(0, 1); // корень '/' (или '\' на Win)
-  return path.substring(0, i + 1);
+  final joined = comps.join('/');
+  return rooted ? '/$joined' : joined;
 }
 
 /// Склейка каталога и относительного пути — зеркало `Path::join`:
 /// для `dir == ''` результат остаётся относительным; разделитель не
 /// дублируется, если `dir` уже оканчивается на него (`/` → `/modules/…`).
+/// На POSIX `\` — обычный символ, разделителем не считается.
 String _join(String dir, String rel) {
   if (dir.isEmpty) return rel;
-  if (dir.endsWith('/') || dir.endsWith('\\')) return '$dir$rel';
+  if (_isSep(dir.codeUnitAt(dir.length - 1))) return '$dir$rel';
   return '$dir/$rel';
 }
+
+/// Тестовые прокси приватных хелперов (точное зеркало Rust проверяется
+/// напрямую — файловые кейсы на Linux не различают `a/` и `a//`).
+String? parentOfForTest(String path) => _parentOf(path);
+String joinPathForTest(String dir, String rel) => _join(dir, rel);
 
 bool _exists(String path) =>
     File(path).existsSync() || Directory(path).existsSync();
