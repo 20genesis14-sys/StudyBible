@@ -210,5 +210,50 @@ void main() {
       File('${tmp.path}${sep}semantic-vec.sbz').writeAsBytesSync(const [0]);
       expect(semanticVecInstalled(mod), isTrue);
     });
+
+    test(r'на POSIX обратный слэш — не разделитель (a\eng.sb)', () {
+      // Rust на Linux: Path::new(r'a\eng.sb').parent() == Some('') —
+      // индекс ищется в cwd, а не в каталоге 'a'.
+      final sep = Platform.pathSeparator;
+      final prev = Directory.current;
+      Directory.current = tmp.path;
+      try {
+        File('a${sep}modules${sep}semantic-vec.sb')
+            .createSync(recursive: true);
+        expect(semanticVecInstalled(r'a\eng.sb'), isFalse);
+        File('modules${sep}semantic-vec.sb').createSync(recursive: true);
+        expect(semanticVecInstalled(r'a\eng.sb'), isTrue);
+      } finally {
+        Directory.current = prev;
+      }
+    }, skip: Platform.isWindows
+        ? 'на Windows обратный слэш — разделитель'
+        : false);
+
+    test('повторные разделители схлопываются (a//b/// → a)', () {
+      final sep = Platform.pathSeparator;
+      final a = '${tmp.path}${sep}a';
+      Directory('$a${sep}b').createSync(recursive: true);
+      // Индекс — только соседний файл уровня 'a': находится лишь
+      // если родитель 'a//b///' нормализуется в 'a'.
+      File('$a${sep}semantic-vec.sb').writeAsBytesSync(const [0]);
+      expect(semanticVecInstalled('$a$sep${sep}b$sep$sep$sep'), isTrue);
+    });
+
+    test('хвостовой компонент . отбрасывается (a/b/. → a)', () {
+      final sep = Platform.pathSeparator;
+      final a = '${tmp.path}${sep}a';
+      Directory('$a${sep}b').createSync(recursive: true);
+      File('$a${sep}semantic-vec.sb').writeAsBytesSync(const [0]);
+      expect(semanticVecInstalled('$a${sep}b$sep.'), isTrue);
+    });
+
+    test('join не дублирует разделитель корня (/ + modules)', () {
+      // Модуль прямо в корне: '/x/eng.sb' → родители '/x' → '/'.
+      // Уровень '/' склеивается как '/modules/…', а не '//modules/…'
+      // (на Linux эквивалентно, контракт — точное зеркало Path::join);
+      // поведенчески проверяем, что обход корректно завершается.
+      expect(semanticVecInstalled('/nonexistent-xyz-q/eng.sb'), isFalse);
+    });
   });
 }

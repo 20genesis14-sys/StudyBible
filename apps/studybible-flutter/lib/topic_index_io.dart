@@ -14,27 +14,57 @@ import 'dart:io';
 /// Родитель каталога пути — зеркало `std::path::Path::parent()` в Rust:
 /// `/a/b` → `/a`, `/a` → `/`, `/` → null, `a/b` → `a`, `eng.sb` → `''`
 /// (относительный путь без разделителя: родитель — текущий каталог),
-/// `''` → null. Хвостовые разделители отбрасываются (оба слэша — пути
-/// модулей могут быть Windows- или POSIX-формы).
+/// `''` → null. Нормализация как у `Path::components()`: разделитель на
+/// POSIX — только `/` (на Windows — `/` и `\`), повторяющиеся разделители
+/// схлопываются (`a//b///` → родитель `a`), хвостовые компоненты `.`
+/// отбрасываются (`a/b/.` → родитель `a`).
 String? _parentOf(String path) {
   if (path.isEmpty) return null;
-  var p = path;
-  while (p.length > 1 && (p.endsWith('/') || p.endsWith('\\'))) {
-    p = p.substring(0, p.length - 1);
+  bool isSep(String ch) =>
+      ch == '/' || (Platform.isWindows && ch == '\\');
+
+  // Конец значащей части: хвостовые разделители и компоненты `.` не
+  // участвуют (кроме единственного корневого разделителя).
+  var end = path.length;
+  for (;;) {
+    while (end > 1 && isSep(path[end - 1])) {
+      end--;
+    }
+    // Путь из одних разделителей — корень, родителя нет.
+    if (end == 1 && isSep(path[0])) return null;
+    // Хвостовой компонент `.` — отбросить вместе с разделителями.
+    var i = end - 1;
+    while (i >= 0 && !isSep(path[i])) {
+      i--;
+    }
+    if (path.substring(i + 1, end) == '.' && i >= 0) {
+      end = i;
+      continue;
+    }
+    break;
   }
-  if (p == '/' || p == '\\') return null;
-  final i = p.lastIndexOf('/');
-  final j = p.lastIndexOf('\\');
-  final cut = i > j ? i : j;
-  if (cut < 0) return ''; // голое имя — родитель текущий каталог
-  if (cut == 0) return p.substring(0, 1); // корень '/' или '\'
-  return p.substring(0, cut);
+
+  // Шаг назад через последний компонент и серию разделителей.
+  var i = end - 1;
+  while (i >= 0 && !isSep(path[i])) {
+    i--;
+  }
+  if (i < 0) return ''; // голое имя — родитель текущий каталог
+  while (i >= 0 && isSep(path[i])) {
+    i--;
+  }
+  if (i < 0) return path.substring(0, 1); // корень '/' (или '\' на Win)
+  return path.substring(0, i + 1);
 }
 
-/// Склейка каталога и относительного пути: для `dir == ''` (текущий
-/// каталог в терминах Rust `parent()` = `Some("")`) результат остаётся
-/// относительным — как `Path::new("").join(rel)` в Rust.
-String _join(String dir, String rel) => dir.isEmpty ? rel : '$dir/$rel';
+/// Склейка каталога и относительного пути — зеркало `Path::join`:
+/// для `dir == ''` результат остаётся относительным; разделитель не
+/// дублируется, если `dir` уже оканчивается на него (`/` → `/modules/…`).
+String _join(String dir, String rel) {
+  if (dir.isEmpty) return rel;
+  if (dir.endsWith('/') || dir.endsWith('\\')) return '$dir$rel';
+  return '$dir/$rel';
+}
 
 bool _exists(String path) =>
     File(path).existsSync() || Directory(path).existsSync();
