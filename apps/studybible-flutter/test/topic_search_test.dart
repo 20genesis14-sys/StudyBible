@@ -179,5 +179,36 @@ void main() {
       final mod = fakeModule(['data', 'modules']);
       expect(semanticVecInstalled(mod), isFalse);
     });
+
+    test('относительный путь eng.sb — проверяется текущий каталог', () {
+      // Зеркало Rust: Path::new("eng.sb").parent() == Some(""),
+      // то есть индекс ищется и в cwd (modules/semantic-vec.sb).
+      final sep = Platform.pathSeparator;
+      final prev = Directory.current;
+      Directory.current = tmp.path;
+      try {
+        expect(semanticVecInstalled('eng.sb'), isFalse);
+        File('modules${sep}semantic-vec.sb').createSync(recursive: true);
+        expect(semanticVecInstalled('eng.sb'), isTrue);
+      } finally {
+        Directory.current = prev;
+      }
+    });
+
+    test('подъём до POSIX-корня завершается без зацикливания', () {
+      // /nonexistent…/eng.sb: родители …/ → / → null; обход не
+      // пропускает корень и не зависает на нём.
+      expect(
+        semanticVecInstalled('/nonexistent-dir-xyz/deep/eng.sb'),
+        isFalse,
+      );
+    });
+
+    test('подъём через несколько уровней к индексу у корня дерева', () {
+      final sep = Platform.pathSeparator;
+      final mod = fakeModule(['a', 'b', 'c', 'd']);
+      File('${tmp.path}${sep}semantic-vec.sbz').writeAsBytesSync(const [0]);
+      expect(semanticVecInstalled(mod), isTrue);
+    });
   });
 }
