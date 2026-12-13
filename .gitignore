@@ -28,3 +28,11 @@ apps/studybible-flutter/android/build/
 # IDE/agent state — локально, никогда не пушить на GitHub.
 /.zcode/
 /.devin/
+.worktrees/
+
+# Большие данные конвейеров и кэши — не в репозитории.
+*.sqlite
+/.dsh-ops/
+/.wrangler/
+/nul
+/.empryo/
