@@ -1,31 +1,24 @@
 /// Тематический поиск (пилот F1, ADR 0044): переключатель режима
-/// «Текст / По теме» в экране поиска и end-to-end проход моста
-/// bridgeSemanticSearch при наличии STUDYBIBLE_DATA с semantic-vec.
-///
-/// Запуск end-to-end части:
-///   STUDYBIBLE_DATA=~/StudyBible-data flutter test test/topic_search_test.dart
+/// «Текст / По теме» в экране поиска, ветки наличия/отсутствия индекса,
+/// гонка повторных запросов и зеркало порядка find_aux_module.
+/// End-to-end прогон моста — отдельный изолят topic_search_e2e_test.dart.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:studybible/data.dart';
-import 'package:studybible/native_bridge_io.dart';
+import 'package:studybible/native_bridge.dart' show SearchHit;
 import 'package:studybible/screens/search_screen.dart';
 import 'package:studybible/screens/topic_search_screen.dart';
 import 'package:studybible/theme.dart';
+import 'package:studybible/topic_index_io.dart';
 
 Widget _wrap(Widget child) =>
     MaterialApp(theme: buildThemeData(AppTheme.light), home: child);
 
-bool _hasIndex() {
-  final dir = Platform.environment['STUDYBIBLE_DATA'];
-  if (dir == null) return false;
-  return File(
-    '$dir${Platform.pathSeparator}modules${Platform.pathSeparator}semantic-vec.sbz',
-  ).existsSync();
-}
+
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,45 +45,139 @@ void main() {
   testWidgets('индекс не установлен — карточка-пояснение вместо ввода', (
     tester,
   ) async {
-    // Без STUDYBIBLE_DATA каталог пуст (или ~/.StudyBible-data без
-    // индекса); карточка рисуется только когда файла нет — тест
-    // проверяет обе ветки: либо карточка, либо поле активно.
+    // Ветка «индекса нет» — через внедрённую проверку, не зависит
+    // от файловой системы тестовой машины.
     await tester.pumpWidget(
-      _wrap(const Scaffold(body: TopicSearchScreen())),
+      _wrap(Scaffold(body: TopicSearchScreen(checkIndex: (_) => false))),
     );
     await tester.pumpAndSettle();
-    final installed = _hasIndex();
-    if (installed) {
-      expect(find.text('Тематический индекс не установлен'), findsNothing);
-    } else {
-      expect(find.text('Тематический индекс не установлен'), findsOneWidget);
-    }
+    expect(find.text('Тематический индекс не установлен'), findsOneWidget);
+    // Поле выключено — поиск заблокирован.
+    final field = tester.widget<TextField>(find.byKey(const Key('topic-query')));
+    expect(field.enabled, isFalse);
   });
 
-  test('bridgeSemanticSearch end-to-end: RU-запрос «гнев» даёт стихи', () async {
-    await rescanModules();
-    final path = modulePathOf(mainModuleId())!;
-    final hits = await bridgeSemanticSearch(path, 'гнев', limit: 10);
-    expect(hits, isNotEmpty);
-    // Сниппет — текст стиха в открытом переводе, ссылка — канон.
-    expect(hits.first.book, matches(RegExp(r'^[A-Z0-9]{2,4}$')));
-    expect(hits.first.chapter, greaterThan(0));
-    expect(hits.first.verse, greaterThan(0));
-  }, skip: _hasIndex() ? false : 'нет STUDYBIBLE_DATA/modules/semantic-vec.sbz');
+  testWidgets('индекс установлен — карточки нет, поле активно', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(Scaffold(body: TopicSearchScreen(checkIndex: (_) => true))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Тематический индекс не установлен'), findsNothing);
+    final field = tester.widget<TextField>(find.byKey(const Key('topic-query')));
+    expect(field.enabled, isTrue);
+  });
 
-  test('bridgeSemanticSearch end-to-end: EN-запрос про мудреца на камне', () async {
-    final path = modulePathOf(mainModuleId())!;
-    final hits = await bridgeSemanticSearch(
-      path,
-      'wise man built his house on the rock',
-      limit: 5,
+  testWidgets('гонка запросов A→B с завершением B→A: выдача только B', (
+    tester,
+  ) async {
+    // Запросы управляются комплитерами: B завершается первым, A —
+    // устаревшим. Старый ответ не должен перезаписать новую выдачу
+    // (монотонный счётчик seq в экране).
+    final completers = <String, Completer<List<SearchHit>>>{};
+    Future<List<SearchHit>> fakeSearch(
+      String path,
+      String query, {
+      int limit = 20,
+    }) {
+      final c = Completer<List<SearchHit>>();
+      completers[query] = c;
+      return c.future;
+    }
+
+    const hitA = SearchHit(book: 'GEN', chapter: 1, verse: 1, snippet: 'aaaa');
+    const hitB = SearchHit(book: 'EXO', chapter: 2, verse: 2, snippet: 'bbbb');
+
+    await tester.pumpWidget(
+      _wrap(
+        Scaffold(
+          body: TopicSearchScreen(
+            checkIndex: (_) => true,
+            searchFn: fakeSearch,
+          ),
+        ),
+      ),
     );
-    expect(hits, isNotEmpty);
-    // Мф 7:24 — классический эталон качества движка.
-    expect(
-      hits.any((h) => h.book == 'MAT' && h.chapter == 7 && h.verse == 24),
-      isTrue,
-      reason: 'ожидался Мф 7:24 в топ-5: ${hits.map((h) => '${h.book} ${h.chapter}:${h.verse}').join(', ')}',
-    );
-  }, skip: _hasIndex() ? false : 'нет STUDYBIBLE_DATA/modules/semantic-vec.sbz');
+    await tester.pumpAndSettle();
+
+    Future<void> submit(String q) async {
+      await tester.enterText(find.byKey(const Key('topic-query')), q);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+    }
+
+    await submit('A');
+    await submit('B');
+    expect(completers.keys, containsAll(['A', 'B']));
+
+    // B завершается первым — его выдача показана.
+    completers['B']!.complete([hitB]);
+    await tester.pumpAndSettle();
+    expect(find.text('bbbb'), findsOneWidget);
+
+    // Устаревший A приходит позже — выдача B не перезаписывается.
+    completers['A']!.complete([hitA]);
+    await tester.pumpAndSettle();
+    expect(find.text('aaaa'), findsNothing);
+    expect(find.text('bbbb'), findsOneWidget);
+  });
+
+  // End-to-end прогоны моста живут в topic_search_e2e_test.dart:
+  // widget-тесты гоняются в FakeAsync-зоне, где реальные вызовы
+  // flutter_rust_bridge не выполняются; мемоизованный init моста,
+  // начатый в фейковой зоне (touchSearch в _run), никогда не
+  // завершается — поэтому нативный e2e нельзя мешать с widget-тестами
+  // в одном изоляте (см. back_navigation/helpers.dart).
+
+  group('semanticVecInstalled — зеркало find_aux_module', () {
+    late Directory tmp;
+
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('topic-idx-test-');
+    });
+    tearDown(() {
+      tmp.deleteSync(recursive: true);
+    });
+
+    String fakeModule(List<String> rel) {
+      // Путь открытого перевода глубоко в дереве — поиск идёт вверх.
+      final dir = Directory([tmp.path, ...rel].join(Platform.pathSeparator))
+        ..createSync(recursive: true);
+      final f = File('${dir.path}${Platform.pathSeparator}eng.sb')
+        ..writeAsBytesSync(const [0]);
+      return f.path;
+    }
+
+    test('находит индекс в <parent>/modules/semantic-vec.sbz', () {
+      final sep = Platform.pathSeparator;
+      final mod = fakeModule(['data', 'modules']);
+      File('${tmp.path}${sep}data${sep}modules${sep}semantic-vec.sbz')
+          .writeAsBytesSync(const [0]);
+      expect(semanticVecInstalled(mod), isTrue);
+    });
+
+    test('находит индекс в <parent>/work/strongs/semantic/', () {
+      final sep = Platform.pathSeparator;
+      final mod = fakeModule(['data', 'modules']);
+      File(
+        '${tmp.path}${sep}data${sep}work${sep}strongs${sep}semantic${sep}semantic-vec.sb',
+      ).createSync(recursive: true);
+      expect(semanticVecInstalled(mod), isTrue);
+    });
+
+    test('находит соседний semantic-vec.sb рядом с переводом', () {
+      final sep = Platform.pathSeparator;
+      final mod = fakeModule(['mods']);
+      File(
+        '${tmp.path}${sep}mods${sep}semantic-vec.sb',
+      ).writeAsBytesSync(const [0]);
+      expect(semanticVecInstalled(mod), isTrue);
+    });
+
+    test('пустое дерево — индекса нет', () {
+      final mod = fakeModule(['data', 'modules']);
+      expect(semanticVecInstalled(mod), isFalse);
+    });
+  });
 }

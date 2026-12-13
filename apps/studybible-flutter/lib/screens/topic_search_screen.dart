@@ -1,5 +1,3 @@
-import 'dart:io' show File, Platform;
-
 import 'package:flutter/material.dart';
 
 import '../l10n.dart';
@@ -8,10 +6,21 @@ import '../native_bridge.dart' show SearchHit;
 import '../native_bridge_stub.dart'
     if (dart.library.io) '../native_bridge_io.dart'
     if (dart.library.js_interop) '../native_bridge_web.dart';
+import '../topic_index_stub.dart'
+    if (dart.library.io) '../topic_index_io.dart';
 import '../routes.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'reading_screen.dart';
+
+/// Функция поиска — сигнатура bridgeSemanticSearch; инжектируется
+/// в тестах, дефолт — настоящий мост.
+typedef TopicSearchFn =
+    Future<List<SearchHit>> Function(String modulePath, String query, {int limit});
+
+/// Проверка наличия индекса по пути открытого перевода; инжектируется
+/// в тестах, дефолт — файловая проверка порядка find_aux_module.
+typedef TopicIndexCheck = bool Function(String modulePath);
 
 /// Тематический поиск «стихи о X» — пилот F1 (ADR 0044).
 /// Тонкий экран поверх bridgeSemanticSearch: движок не меняется,
@@ -24,6 +33,8 @@ class TopicSearchScreen extends StatefulWidget {
     this.moduleId,
     this.initialQuery,
     this.onOpenVerse,
+    this.searchFn,
+    this.checkIndex,
   });
 
   /// Модуль-перевод для сниппетов (основной по умолчанию).
@@ -34,6 +45,11 @@ class TopicSearchScreen extends StatefulWidget {
 
   /// Встроенный режим: тап по результату идёт через стек читалки.
   final OpenVerse? onOpenVerse;
+
+  /// Тестовые точки внедрения: поиск и проверка индекса.
+  /// В продакшене null — настоящие мост и файловая проверка.
+  final TopicSearchFn? searchFn;
+  final TopicIndexCheck? checkIndex;
 
   @override
   State<TopicSearchScreen> createState() => _TopicSearchScreenState();
@@ -49,17 +65,24 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
   bool _searched = false;
   String? _notice;
 
-  /// Индекс semantic-vec установлен? Тот же порядок поиска, что у
-  /// Rust find_aux_module: каталог данных `modules/semantic-vec.{sbz,sb}`.
-  /// Проверка на Dart-стороне, потому что мост отдаёт пустой список
-  /// и при отсутствии модуля, и при отсутствии совпадений (ADR 0044).
+  /// Монотонный счётчик запросов: ответ принимает только последний
+  /// запущенный поиск. Enter не блокируется кнопкой — без seq старый
+  /// ответ перезаписывал бы новый (и сбрасывал _busy на живом запросе).
+  int _reqSeq = 0;
+
+  /// Индекс semantic-vec установлен? Порядок поиска — точное зеркало
+  /// Rust find_aux_module (topic_index_io.dart): от пути открытого
+  /// перевода вверх по родителям, кандидаты modules/, work/strongs/
+  /// semantic/ и соседний файл. Проверка на Dart-стороне, потому что
+  /// мост отдаёт пустой список и при отсутствии модуля, и при
+  /// отсутствии совпадений (ADR 0044). На web файлового индекса нет —
+  /// стаб возвращает false, экран честно показывает «не установлен».
   bool get _indexInstalled {
-    if (Platform.environment['FLUTTER_TEST'] == 'true') return true;
-    final base = appDataDir();
-    if (base.isEmpty) return false;
-    final dir = '$base${Platform.pathSeparator}modules';
-    return File('$dir${Platform.pathSeparator}semantic-vec.sbz').existsSync() ||
-        File('$dir${Platform.pathSeparator}semantic-vec.sb').existsSync();
+    final path = modulePathOf(_moduleId);
+    final check = widget.checkIndex;
+    if (check != null) return check(path ?? '');
+    if (path == null) return false;
+    return semanticVecInstalled(path);
   }
 
   @override
@@ -81,13 +104,18 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
   Future<void> _run() async {
     final q = _query.text.trim();
     if (q.isEmpty) return;
+    // Последний запрос — единственный актуальный: устаревшие ответы
+    // отбрасываются целиком, включая сброс _busy.
+    final seq = ++_reqSeq;
     history.touchSearch(q);
     setState(() {
       _busy = true;
       _notice = null;
     });
     final path = modulePathOf(_moduleId);
-    if (path == null) {
+    final search = widget.searchFn;
+    if (search == null && path == null) {
+      if (!mounted || seq != _reqSeq) return;
       setState(() {
         _busy = false;
         _hits = const [];
@@ -98,8 +126,9 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
       });
       return;
     }
-    final hits = await bridgeSemanticSearch(path, q, limit: _limit);
-    if (!mounted) return;
+    final fn = search ?? bridgeSemanticSearch;
+    final hits = await fn(path ?? '', q, limit: _limit);
+    if (!mounted || seq != _reqSeq) return;
     setState(() {
       _busy = false;
       _searched = true;

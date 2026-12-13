@@ -32,11 +32,22 @@ No screen called the bridge, so the engine was invisible to users.
   carries no numeric score in `SearchHitInfo`; the pilot shows rank
   order (position badge `#1..#N`) and does not invent percentages.
   A real score surface is F1 follow-on work if the owner wants it.
-- The "index not installed" state is detected in Dart by probing
-  `semantic-vec.sbz`/`semantic-vec.sb` in the data modules directory
-  (same lookup order as `find_aux_module`), because the bridge
-  returns an empty list both for "no module" and "no hits" and the
-  pilot must not change the bridge API.
+- The "index not installed" state is detected in Dart by exactly
+  mirroring the `find_aux_module` lookup order
+  (`rust/src/api/module.rs`): starting at the open translation's
+  path and climbing parents, probing `<dir>/modules/`,
+  `<dir>/work/strongs/semantic/` and the sibling file for
+  `semantic-vec.{sbz,sb}` (`lib/topic_index_io.dart`; web/stub
+  always reports "not installed"). The mirror exists because the
+  bridge returns an empty list both for "no module" and "no hits"
+  and the pilot must not change the bridge API.
+- Repeat-submit races are ordered by a monotonically increasing
+  request counter: only the latest started search updates state,
+  so stale responses neither overwrite newer hits nor clear the
+  busy flag of a live request.
+- Test seams are explicit constructor injections (`searchFn`,
+  `checkIndex`); production code contains no `FLUTTER_TEST`
+  environment checks and no `dart:io` on the web path.
 - Both Russian and English queries work out of the box — the engine
   handles language internally; the UI passes the raw query.
 - Tap on a result reuses the exact verse navigation of the FTS
