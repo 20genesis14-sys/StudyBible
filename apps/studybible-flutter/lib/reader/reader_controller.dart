@@ -449,10 +449,16 @@ extension _ReaderController on ReaderPaneController {
   }
 
   /// Подгрузить текущую главу для модуля и перерисоваться.
-  void _ensureChapter(ModuleDoc m, String code, int ch) {
-    m.ensureChapter(code, ch).then((_) {
-      if (_alive) rebuild();
-      if (code == _code && ch == _ch) _prefetchNotes(m);
+  /// Пересборка — только когда глава материализовалась: ответ null
+    /// («главы нет в модуле», ugnt без Бытия) с rebuild запускал бы
+    /// загрузку заново каждый кадр — бесконечная петля запросов моста
+    /// без действий пользователя (ревью 15.12.2026). Самовосстановление
+    /// после вытеснения из LRU не затронуто: вытесненная глава
+    /// загружается успешно, а отсутствующей в кэше не бывает вовсе.
+    void _ensureChapter(ModuleDoc m, String code, int ch) {
+      m.ensureChapter(code, ch).then((doc) {
+      if (doc != null && _alive) rebuild();
+      if (doc != null && code == _code && ch == _ch) _prefetchNotes(m);
       // Глава основного модуля догрузилась — возможно, ждёт
       // возобновление чтения вслух (переход при игре).
       if (m.id == _moduleId && code == _code && ch == _ch) {
@@ -465,10 +471,21 @@ extension _ReaderController on ReaderPaneController {
   /// Фоновый прогрев сносок открытой главы (только основного
   /// модуля): пока пользователь читает, тексты параллельных мест
   /// уже лежат в кэше — карточка открывается без лага.
+  ///
+    /// Гард — по КЛЮЧУ главы, а не по экземпляру ChapterDoc: флаг
+    /// notesPrefetchDone живёт в объекте, и при вытеснении главы из
+    /// LRU (потолок 64) перезагрузка создавала НОВЫЙ объект со
+    /// сброшенным флагом — прогрев перезапускался и вытеснял главы
+    /// соседних панелей: петля «вытеснение → перезагрузка → прогрев →
+  /// вытеснение» не давала двухпанельной раскладке отрисоваться
+  /// (регрессия restore_snapshot при потолке 64).
+  static final Set<String> _notesPrefetched = {};
+
   void _prefetchNotes(ModuleDoc m) {
     if (m.id != _moduleId) return;
     final ch = m.chapter(_code, _ch);
-    if (ch != null) {
+    if (ch != null &&
+        _notesPrefetched.add('${m.id}|$_code|$_ch')) {
       prefetchChapterNotes(ch, fromVrs: m.versification, openModule: m.id);
     }
   }

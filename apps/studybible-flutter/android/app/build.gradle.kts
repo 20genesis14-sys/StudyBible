@@ -70,6 +70,13 @@ android {
             else
                 signingConfigs.getByName("debug")
         }
+        getByName("profile") {
+            // Profile-замеры ставятся поверх установленного приложения —
+            // подпись должна совпадать с release/debug сборками владельца.
+            if (keystoreProperties.getProperty("storeFile") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     // F-Droid: не вшивать Dependency metadata в signing block APK

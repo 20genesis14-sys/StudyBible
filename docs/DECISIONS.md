@@ -2104,6 +2104,76 @@ useful.
   module's ~1200 resident chapters. An evicted `ChapterDoc` takes its
   caches with it and reloads on demand.
 
+## Mobile memory bounds (2026-12-14, owner-approved leak fix)
+
+The 512-chapter LRU was correct as an upper bound for the Ps 119 footnote
+flood, but too loose as a memory policy: on PKJ110 a start + scroll +
+14 chapter switches grew TOTAL PSS from ~300 MB to 553 MB (Unknown 255.5,
+Native Heap 108, Dart heap 83.8 after GC). The bounded-memory contract is:
+
+- `ModuleDoc` keeps at most **64 lazily loaded chapters per module**
+  (`kChapterLruCap`). This covers the open chapter, its neighbours and
+  two comparison panes. Footnote prefetch remains one-shot per chapter,
+  but its transient target chapters are cache entries, not permanent
+  residents; a rare re-open costs one bridge query.
+- Verse text memoization is access-order bounded at **1024 single-verse
+  texts per module**; entries are tiny and chapter eviction is not
+  required to know their keys.
+- `ChapterLineCache` entries are access-order bounded at **512 lines per
+  pane**. The line signature already clears the cache on chapter changes;
+  the entry cap is a defensive ceiling for long chapters, comparison rows
+  and recognizer-owning widgets. Evicted recognizers still retire only
+  after the frame.
+- The native `MODULES` connection cache keeps at most **6 recently used
+  module connections**. In-flight callers keep their `Arc`; eviction only
+  drops the cached handle, so two Bible panes plus strongs/knowledge/xref
+  auxiliary modules remain hot, while older connections close.
+- File-backed SQLite modules use **8 MiB `mmap_size`** instead of 64 MiB
+  and **2 MiB page cache (`cache_size = -2000`)** per connection. This is
+  a memory ceiling, not a disk-cache policy; correctness must be covered
+  by Rust regressions and reading speed rechecked in the normal suite.
+
+Device proof is mandatory: repeat the same PKJ110 scenario before/after
+and record `dumpsys meminfo` plus VM-service heap values in `docs/BUGS.md`.
+
+Eviction safety (2026-12-14, same track): the 64-chapter cap exposed a
+live-lock — the footnote-prefetch flood can evict the ACTIVE chapter, and
+nothing ever re-requested it: pane rebuilds show the spinner, but the
+chapter load was only triggered by navigation or module-load completion,
+neither of which recurs (restore of a two-pane workspace stayed blank
+forever; `restore_snapshot` caught it, `layout_switch` caught the same in
+the book feed). Three rules now hold: (1) a pane PINS its active chapter
+in the module (`ModuleDoc.pinChapter/unpinChapter`, reference-counted,
+maintained in `rebuild` and dropped in `dispose`); eviction skips pinned
+keys, so a displayed chapter can never be evicted at all; (2) a pane whose
+chapter is missing though present in the module re-requests it at build
+time (`_readingBody`) — covers feed-neighbour and comparison chapters,
+which are intentionally not pinned so the memory bound still applies to
+them: eviction costs one bridge query and self-heals on the next rebuild;
+(3) the notes prefetch is one-shot per chapter KEY (`module|book|chapter`
+in a static set), not per `ChapterDoc` object — an evicted-then-reloaded
+chapter is a new object and a per-object flag restarted the flood,
+amplifying the eviction loop.
+
+Review round 1 follow-ups (2026-12-15, same track): (4) `ensureChapter`
+keeps a negative cache of definitively-absent chapters — definitive means
+the book is outside the module canon or the chapter number is outside the
+metadata range (ugnt has no GEN); a null for an in-range chapter may be a
+transient bridge failure under load and is never cached. (5) callers
+rebuild only when a chapter materializes — a null result must not trigger
+a rebuild, or every rebuild re-requests the absent chapter forever.
+(6) `ReaderLine` reuses gesture recognizers of the previous generation
+(same type, first-free order — span order is stable across rebuilds of a
+line) and only rewrites their callbacks; recreating every recognizer on
+each rebuild was the measured regression of the redesign (A/B harness,
+same machine load: book-feed line p50 2281–2456 → 1487 µs, scroll line
+1910–1974 → 1374 µs with reuse; verse lines are dominated by span
+construction and stay ~95 µs). Retired recognizers are
+disposed post-frame, never synchronously in pointer callbacks: Listener
+hit-test callbacks run before PointerRouter delivery, so disposing in
+onPointerUp killed the recognizer before it received that very Up and the
+tap was lost when the line rebuilt mid-gesture.
+
 ## Panes to code — stage 1 architecture (2026-10-18, B10 / ADR 0014)
 
 Implementation order confirmed: pane controller → ReaderPane widget →

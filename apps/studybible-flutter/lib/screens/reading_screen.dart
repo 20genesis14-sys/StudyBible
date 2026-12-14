@@ -46,6 +46,7 @@ part '../reader/pane_controller.dart';
 part '../reader/reader_chrome.dart';
 part '../reader/reader_controller.dart';
 part '../reader/reader_pane.dart';
+part '../reader/reader_line.dart';
 
 /// Экран чтения главы: вёрстка абзацами/построчно, свайпы через границы
 /// книг, сноски, слова Иисуса, номера Стронга, сравнение переводов.
@@ -1314,6 +1315,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                       }
                     },
                     onCommit: c._go,
+                    onSettle: c._clearPeekCache,
                     child: Row(
                       children: [
                         Expanded(

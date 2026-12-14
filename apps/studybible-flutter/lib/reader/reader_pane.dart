@@ -56,6 +56,14 @@ extension _ReaderPane on ReaderPaneController {
       final book = _module?.bookByCode(_code);
       final absent =
           _module != null && (book == null || _ch < 1 || _ch > book.chapters);
+      // Самовосстановление после вытеснения из LRU глав (потолок 64):
+      // прогрев сносок грузит десятки глав-мишеней и может выбить
+      // активную. Без перезапроса здесь панель навсегда оставалась в
+      // спиннере: пересборки шли, а загрузку никто не повторял —
+      // живая блокировка восстановления двухпанельной раскладки
+      // (регрессия потолка 64, restore_snapshot, 14.12.2026).
+      final m = _module;
+      if (!absent && m != null) _ensureChapter(m, _code, _ch);
       content = Center(
         child: absent
             ? Column(
@@ -417,47 +425,50 @@ extension _ReaderPane on ReaderPaneController {
   ) {
     final doc = _module?.chapter(code, chapter);
     final maxW = settings.columnWidth == ColumnWidth.reading && wide
-        ? 720.0
-        : double.infinity;
+          ? 720.0
+          : double.infinity;
     Widget inner;
     if (doc == null) {
-      inner = Padding(
+        inner = Padding(
         padding: const EdgeInsets.only(top: 160),
-        child: Center(
-          child: SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
-          ),
+          child: Center(
+            child: SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
+            ),
         ),
-      );
-    } else {
-      final items = <Widget>[
-        _chapterHeader(code, chapter, p),
-        ...(settings.layoutMode == LayoutMode.book
-            ? _bookBlocks(context, doc, p, chapter, true)
-            : _buildChapter(context, doc, p, true)),
-      ];
-      // Peek тоже ленивая лента: под свайпом строятся только
-      // видимые строки входящей главы, а не все ~20 тыс. объектов.
+        );
+      } else {
+        // Рецепты peek — в своём кэше: записи живой главы не вытесняются,
+        // сигнатура привязана к целевым книге/главе (редизайн ADR 0030).
+        _syncPeekCache(p, code, chapter);
+        final items = <Widget>[
+          _chapterHeader(code, chapter, p),
+          ...(settings.layoutMode == LayoutMode.book
+              ? _bookBlocks(context, doc, p, chapter, true, code)
+              : _buildChapter(context, doc, p, true, chapter, code)),
+        ];
+        // Peek тоже ленивая лента: под свайпом строятся только
+        // видимые строки входящей главы, а не все ~20 тыс. объектов.
       inner = ListView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          wide ? 48 : 20,
-          _topClear(context),
-          wide ? 48 : 20,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            wide ? 48 : 20,
+            _topClear(context),
+            wide ? 48 : 20,
           wide ? 20 : _bottomClear(context),
-        ),
-        itemCount: items.length,
-        itemBuilder: (_, i) => Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxW),
-            child: SizedBox(width: double.infinity, child: items[i]),
           ),
-        ),
-      );
+          itemCount: items.length,
+          itemBuilder: (_, i) => Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxW),
+              child: SizedBox(width: double.infinity, child: items[i]),
+          ),
+          ),
+        );
+      }
+      return Container(color: p.background, child: inner);
     }
-    return Container(color: p.background, child: inner);
-  }
 }

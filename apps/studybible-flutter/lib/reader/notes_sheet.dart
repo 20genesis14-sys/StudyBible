@@ -574,8 +574,12 @@ typedef NoteTextItems =
 
 /// Кэш готовых/идущих загрузок текстов сносок: ключ — перевод,
 /// версификация источника и сам текст сноски. Карточка и фоновый
-/// прогрев делят один Future — повторный тап мгновенный.
+/// прогрев делят один Future — повторный тап мгновенный. Потолок
+/// жёсткий: прогрев большой главы не должен удерживать сотни
+/// объектов ссылок и результатов бесконечно (2026-12-14,
+/// DECISIONS «Mobile memory bounds»).
 final Map<String, Future<NoteTextItems>> _noteTextsCache = {};
+const int _kNoteTextsLruCap = 256;
 
 /// Тексты ссылок сноски [note]: по умолчанию — из открытого перевода
 /// [openModule], при выбранном settings.xrefModule — из него; без
@@ -587,11 +591,20 @@ Future<NoteTextItems> _noteTexts(
 }) {
   final mid = settings.xrefModule.isEmpty ? openModule : settings.xrefModule;
   final fb = mainModuleId();
-  return _noteTextsCache.putIfAbsent(
-    // Язык и раскладка — в ключе: подписи ссылок локализуются.
-    '$mid\x00$fb\x00$fromVrs\x00${settings.lang}\x00${settings.bookNames}\x00${note.text}',
-    () => _loadNoteTexts(note, fromVrs, mid, fb),
-  );
+  // Язык и раскладка — в ключе: подписи ссылок локализуются.
+  final key =
+      '$mid\x00$fb\x00$fromVrs\x00${settings.lang}\x00${settings.bookNames}\x00${note.text}';
+  final hit = _noteTextsCache.remove(key);
+  if (hit != null) {
+    _noteTextsCache[key] = hit;
+    return hit;
+  }
+  final fut = _loadNoteTexts(note, fromVrs, mid, fb);
+  _noteTextsCache[key] = fut;
+  while (_noteTextsCache.length > _kNoteTextsLruCap) {
+    _noteTextsCache.remove(_noteTextsCache.keys.first);
+  }
+  return fut;
 }
 
 /// Фоновый прогрев главы (открытие главы → до тапа по маркеру):

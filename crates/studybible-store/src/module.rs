@@ -1118,8 +1118,12 @@ impl Module {
     pub fn open_as(file: &Path, logical: &Path) -> Result<Self> {
         let conn = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         // Pages are read on demand through the OS cache; builds without
-        // mmap support simply ignore the pragma.
-        let _ = conn.execute_batch("PRAGMA mmap_size = 67108864");
+        // mmap support simply ignore the pragma. 8 MiB of mmap plus a
+        // 2 MiB page cache cap the per-connection memory ceiling: the
+        // reader opens several module/layer connections at once, and a
+        // 64 MiB mapping each translated chapter switching into process
+        // memory growth on Android (2026-12-14 memory bounds).
+        let _ = conn.execute_batch("PRAGMA mmap_size = 8388608; PRAGMA cache_size = -2000");
         Self::finish(conn, logical.to_path_buf())
     }
 

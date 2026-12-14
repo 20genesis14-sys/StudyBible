@@ -209,7 +209,13 @@ class ReaderPaneController extends ChangeNotifier {
   /// со стихами (копируется текстом с номерами стихов).
   String? _selectedText;
 
-  final _tapRecognizers = <GestureRecognizer>{};
+  /// Приёмник recognizer'ов текущей строящейся строки (ReaderLine):
+  /// `_tap`/`_longPress` кладут их только сюда — владение строковое,
+  /// никаких покадровых ротаций и наборов панели (редизайн ADR 0030).
+  /// Вне строки — null: assert в `_tap` показывает в debug каждое
+  /// пропущенное место построения спанов.
+  _ReaderLineState? _recSink;
+
   Map<String, LexiconEntry>? _lex;
 
   /// Кэш построенных строк главы (ADR 0030): строки стихов (`L:`),
@@ -220,18 +226,45 @@ class ReaderPaneController extends ChangeNotifier {
   final ChapterLineCache _chapterCache = ChapterLineCache();
   String _lineSig = '';
 
-  /// Партия распознавателей текущей строки: открытая партия собирает
-  /// их для записи кэша, закрытая уходит во временную ротацию
-  /// (ADR 0030).
-  final _lineRecs = <GestureRecognizer>[];
-  bool _recsOpen = false;
+  /// Отдельный кэш рецептов peek-страниц листания: старт свайпа не
+  /// сбрасывает кэш основной панели (защита от рывка), записи peek
+  /// не вытесняют строки живой главы. Очищается при завершении
+  /// свайпа и смене своей сигнатуры.
+  final ChapterLineCache _peekCache = ChapterLineCache(128);
+  String _peekSig = '';
 
-  /// Распознаватели тапов прошлого кадра: динамические строки и
-  /// заголовки пересоздаются при каждом build, старые recognizer'ы
-  /// надо dispose'ить после кадра (на длинных главах в «Изучении»
-  /// иначе копятся сотни).
-  final _tapRecognizersOld = <GestureRecognizer>{};
-  bool _tapGcQueued = false;
+  /// Сигнатура peek-кэша: как у основного, но книга/глава — цели
+  /// свайпа (не текущей панели). Peek недолговечен, сигнатура —
+  /// страховка от смешения рецептов при смене направления drag.
+  void _syncPeekCache(Palette p, String code, int chapter) {
+      final sig = [
+      code,
+        chapter,
+        _moduleId,
+        settings.fontScale,
+        settings.fontWeightStep,
+        _study,
+        settings.layoutMode.index,
+        settings.interlinearMode.index,
+        settings.layerStrongs,
+        settings.layerFootnotes,
+      settings.layerXrefs,
+        settings.readingFont.index,
+        _lex != null,
+        Object.hash(p.ink, p.muted, p.accent, p.jesus),
+      ].join('|');
+      if (sig != _peekSig) {
+        _peekCache.clear();
+        _peekSig = sig;
+    }
+    }
+
+    /// Свайп завершён: peek-страница размонтирована, её рецепты
+    /// больше не нужны (следующий свайп — другая цель).
+    void _clearPeekCache() {
+      _peekCache.clear();
+      _peekSig = '';
+    }
 
   /// Список модулей строчного сравнения из снимка позиции стека
   /// (ADR 0019): перекрывает настройку на время позиции и не пишет её
@@ -440,7 +473,31 @@ class ReaderPaneController extends ChangeNotifier {
   /// выполняется перед нотификацией.
   void rebuild([VoidCallback? fn]) {
     if (fn != null) fn();
+    _syncChapterPin();
     notifyListeners();
+  }
+
+  /// Закреплённая активная глава: (модуль, книга, глава) — то, что
+  /// панель показывает прямо сейчас. Вытеснение LRU глав такие ключи
+  /// не трогает (живая блокировка вытеснения, DECISIONS 14.12.2026);
+  /// поддержка — здесь, в точке-воротах всех пересборок: смена
+  /// позиции, догрузка модуля, смена перевода проходят через rebuild.
+  (ModuleDoc, String, int)? _chapterPin;
+
+  void _syncChapterPin() {
+    final prev = _chapterPin;
+    final curMod = _mods[_moduleId];
+    if (prev != null &&
+        (curMod == null || prev.$1 != curMod || prev.$2 != _code || prev.$3 != _ch)) {
+      // Модуль храним в самой записи: при смене перевода старый
+      // экземпляр может уйти из _mods раньше снятия закрепления.
+      prev.$1.unpinChapter(prev.$2, prev.$3);
+      _chapterPin = null;
+    }
+    if (_chapterPin == null && curMod != null) {
+      curMod.pinChapter(_code, _ch);
+      _chapterPin = (curMod, _code, _ch);
+    }
   }
 
   /// Единый отступ контента под плавающей верхней панелью:
@@ -455,20 +512,12 @@ class ReaderPaneController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    for (final r in _tapRecognizers) {
-      r.dispose();
-    }
-    _tapRecognizers.clear();
-    for (final r in _tapRecognizersOld) {
-      r.dispose();
-    }
-    _tapRecognizersOld.clear();
-    for (final r in _lineRecs) {
-      r.dispose();
-    }
-    _lineRecs.clear();
-    _chapterCache.dispose();
     _scroll.dispose();
-    super.dispose();
-  }
+      final pin = _chapterPin;
+      if (pin != null) {
+        pin.$1.unpinChapter(pin.$2, pin.$3);
+        _chapterPin = null;
+      }
+      super.dispose();
+    }
 }

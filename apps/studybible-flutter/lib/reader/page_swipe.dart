@@ -14,6 +14,7 @@ class ReaderPageSwipe<T> extends StatefulWidget {
     required this.canStart,
     required this.onTap,
     required this.onCommit,
+    this.onSettle,
   });
 
   final Widget child;
@@ -35,6 +36,10 @@ class ReaderPageSwipe<T> extends StatefulWidget {
 
   /// Завершить переход в направлении [dir].
   final void Function(int dir) onCommit;
+
+  /// Жест завершён полностью (и подтверждённый, и отменённый): peek-
+  /// страница больше не нужна — время освободить её временные ресурсы.
+  final VoidCallback? onSettle;
 
   @override
   State<ReaderPageSwipe<T>> createState() => _ReaderPageSwipeState<T>();
@@ -119,6 +124,9 @@ class _ReaderPageSwipeState<T> extends State<ReaderPageSwipe<T>>
       _target = null;
       // onCommit сам перерисует: входящая страница стала текущей.
       if (commit) widget.onCommit(dir);
+      // В обоих исходах peek-страница размонтирована этой пересборкой
+      // (отмена) или заменена полным построением панели (commit).
+      widget.onSettle?.call();
     });
   }
 

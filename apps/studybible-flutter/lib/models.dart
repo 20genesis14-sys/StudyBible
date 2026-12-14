@@ -54,15 +54,29 @@ class ModuleDoc {
   /// 'code:n' -> идущий запрос (чтобы не грузить одну главу дважды).
   final Map<String, Future<ChapterDoc?>> _pending = {};
 
-  /// Потолок кэша глав ленивого модуля (B9, DECISIONS 18.10.2026).
-  /// Выбран с запасом над прогревом сносок: prefetchChapterNotes для
-  /// самой большой главы (Пс 119) грузит ~300 глав-мишеней одним
-  /// залпом между сборками, и потолок 48 вытеснял активную главу
-  /// (замер render_bench). 512 меньше целой Библии (~1200 глав), уже
-  /// живущей в памяти у предвыгруженного JSON-модуля, — т.е. ленивый
-  /// модуль остаётся экономнее статус-кво; 3 перевода × 512 глав —
-  /// худший случай сравнения.
-  static const int kChapterLruCap = 512;
+  /// Главы, которых в модуле нет (лоадер вернул null). Ключи живут до
+  /// конца жизни документа модуля: отсутствие — свойство модуля.
+  final Set<String> _absentChapters = {};
+
+  /// Негативный кэш — только для ДЕФИНИТИВНОГО отсутствия (книга не
+  /// входит в канон модуля или номер главы вне диапазона по метаданным):
+  /// ugnt без Бытия. Null на главу внутри диапазона может быть
+  /// транзиентным (мост занят под нагрузкой) — его кэшировать нельзя,
+  /// иначе временная неудача становилась бы постоянной (прогон прочих
+  /// probe-файлов параллельно с peek, 15.12.2026).
+  void _markAbsentIfDefinitive(String key, String code, int n) {
+    final book = bookByCode(code);
+    if (book == null || n < 1 || n > book.chapters) {
+      _absentChapters.add(key);
+    }
+  }
+
+  /// Потолок кэша глав ленивого модуля (2026-12-14, DECISIONS
+  /// «Mobile memory bounds»). 64 покрывает активную главу, соседей
+  /// и двухпанельное сравнение; прогретые главы-мишени сносок —
+  /// временные записи кэша, а не постоянные жильцы. Вытесненная
+  /// глава перезагружается одним запросом моста.
+  static const int kChapterLruCap = 64;
 
   /// Ключи глав в порядке доступа (LRU): прикосновение — чтение из
   /// кэша в [chapter] или загрузка в [ensureChapter] — переносит ключ
@@ -137,12 +151,45 @@ class ModuleDoc {
     _chapterLru.add(key);
   }
 
-  /// Вытеснить самые старые главы сверх [kChapterLruCap]. Вытесненная
-  /// глава самовосстанавливается: следующий [ensureChapter] загрузит
-  /// её через лоадер заново.
+  /// Главы, открытые в панелях чтения прямо сейчас (счётчик — одну
+  /// главу могут держать две панели). Вытеснение их не трогает:
+  /// выбитая прогревом сносок активная глава давала живую блокировку —
+  /// пересборки панели шли, а повторную загрузку никто не запускал,
+  /// панель навсегда оставалась в спиннере (восстановление двух
+  /// панелей и лента книги при потолке 64, 14.12.2026).
+  final Map<String, int> _pinnedChapters = {};
+
+  /// Закрепить главу за открытой панелью; вытеснение пропускает
+  /// закреплённые ключи.
+  void pinChapter(String code, int n) {
+    final key = '$code:$n';
+    _pinnedChapters[key] = (_pinnedChapters[key] ?? 0) + 1;
+  }
+
+  /// Снять закрепление (панель ушла с главы или размонтирована).
+  void unpinChapter(String code, int n) {
+    final key = '$code:$n';
+    final c = (_pinnedChapters[key] ?? 0) - 1;
+    if (c <= 0) {
+      _pinnedChapters.remove(key);
+    } else {
+      _pinnedChapters[key] = c;
+    }
+  }
+
+  /// Вытеснить самые старые незакреплённые главы сверх [kChapterLruCap].
+  /// Вытесненная глава самовосстанавливается: следующий [ensureChapter]
+  /// загрузит её через лоадер заново.
   void _evictOldChapters() {
     while (_chapterLru.length > kChapterLruCap) {
-      final oldest = _chapterLru.first;
+      String? oldest;
+      for (final key in _chapterLru) {
+        if (!_pinnedChapters.containsKey(key)) {
+          oldest = key;
+          break;
+        }
+      }
+      if (oldest == null) return;
       _chapterLru.remove(oldest);
       chapters.remove(oldest);
     }
@@ -150,7 +197,34 @@ class ModuleDoc {
 
   /// Тексты уже вычитанных стихов («код:глава:стих» → текст) —
   /// соседние сноски со ссылкой на один стих не режут главу заново.
+  /// LinkedHashMap хранит порядок вставки; [cachedVerseText] и
+  /// [rememberVerseText] поддерживают access-order LRU с жёстким
+  /// потолком [kVerseTextLruCap], чтобы прогрев сносок не удерживал
+  /// бесконечный шлейф строк.
   final Map<String, String> verseTextCache = {};
+
+  /// Потолок мемоизации текстов одиночных стихов на модуль
+  /// (2026-12-14, DECISIONS «Mobile memory bounds»). Запись — одна
+  /// строка стиха; 1024 достаточно для прогрева карточек главы,
+  /// а шлейф глав не превращается в долговременную память.
+  static const int kVerseTextLruCap = 1024;
+
+  /// Текст стиха из LRU-мемоизации; попадание переносится в MRU.
+  String? cachedVerseText(String key) {
+    final text = verseTextCache.remove(key);
+    if (text == null) return null;
+    verseTextCache[key] = text;
+    return text;
+  }
+
+  /// Запомнить текст стиха и выселить самые старые сверх потолка.
+  void rememberVerseText(String key, String text) {
+    verseTextCache.remove(key);
+    verseTextCache[key] = text;
+    while (verseTextCache.length > kVerseTextLruCap) {
+      verseTextCache.remove(verseTextCache.keys.first);
+    }
+  }
 
   /// Подгрузить главу из источника, если её ещё нет в [chapters].
   /// Для JSON-документов завершается сразу. Повторные вызовы
@@ -162,6 +236,11 @@ class ModuleDoc {
       if (_lazyChapters) _touchChapter(key);
       return Future.value(cached);
     }
+    // Негативный кэш: «главы нет в модуле» — это свойство модуля, не
+    // LRU (вытесненная глава сюда не попадает — материализовалась она
+    // успешно). Без него каждая пересборка панели со стихом сравнения
+    // повторяла запрос моста для отсутствующей главы (ugnt без Бытия).
+    if (_absentChapters.contains(key)) return Future.value(null);
     if (_pending.containsKey(key)) return _pending[key]!;
     final typed = typedChapterLoader;
     if (typed != null) {
@@ -171,6 +250,8 @@ class ModuleDoc {
           chapters[key] = ch;
           _touchChapter(key);
           _evictOldChapters();
+        } else {
+          _markAbsentIfDefinitive(key, code, n);
         }
         return ch;
       });
@@ -181,7 +262,10 @@ class ModuleDoc {
     if (loader == null) return Future.value(null);
     final fut = loader(code, n).then((raw) {
       _pending.remove(key);
-      if (raw == null) return null;
+      if (raw == null) {
+        _markAbsentIfDefinitive(key, code, n);
+        return null;
+      }
       final ch = ChapterDoc.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       chapters[key] = ch;
       _touchChapter(key);

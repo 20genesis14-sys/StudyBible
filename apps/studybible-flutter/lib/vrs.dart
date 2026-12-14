@@ -40,12 +40,12 @@ Future<String?> convertedVerseText(ModuleDoc m, List<CvPoint> targets) async {
   final multi = targets.length > 1;
   for (final t in targets) {
     final key = '${t.book}:${t.chapter}:${t.verse}';
-    var txt = multi ? null : m.verseTextCache[key];
+    var txt = multi ? null : m.cachedVerseText(key);
     if (txt == null) {
       final ch = await m.ensureChapter(t.book, t.chapter);
       if (ch == null) continue;
       txt = verseText(ch, t.verse).trim();
-      if (!multi && txt.isNotEmpty) m.verseTextCache[key] = txt;
+      if (!multi && txt.isNotEmpty) m.rememberVerseText(key, txt);
     }
     if (txt.isEmpty) continue;
     parts.add(multi ? '${t.chapter}:${t.verse} $txt' : txt);
