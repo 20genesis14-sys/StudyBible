@@ -432,78 +432,25 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   /// Диалог создания/правки заметки: название + текст.
-  Future<void> _noteDialog({NoteItem? n}) async {
-    final p = context.palette;
-    final title = TextEditingController(text: n?.title ?? '');
-    final body = TextEditingController(text: n?.text ?? '');
-    final action = await showDialog<String>(
+  /// Контроллеры живут в State самого диалога — dispose по жизненному
+    /// циклу виджета: иначе dispose снаружи попадает в анимацию закрытия
+    /// (красный экран _dependents.isEmpty) либо вообще не случается.
+    Future<void> _noteDialog({NoteItem? n}) async {
+    final action = await showDialog<(String, String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Заметка', 'Note')),
-        scrollable: true,
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: title,
-                decoration: InputDecoration(
-                  hintText: tr('Название…', 'Title…'),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: body,
-                autofocus: true,
-                maxLines: 6,
-                minLines: 3,
-                decoration: InputDecoration(
-                  hintText: tr('Текст заметки…', 'Note text…'),
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (n != null)
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop('delete'),
-              child: Text(
-                tr('Удалить', 'Delete'),
-                style: TextStyle(color: p.accent),
-              ),
-            ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Отмена', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop('save'),
-            child: Text(tr('Сохранить', 'Save')),
-          ),
-        ],
-      ),
-    );
-    // Контроллеры освобождаем сразу после закрытия диалога, до
-      // мутаций: исключение в notes.add/edit/remove не должно их утекать.
-      final titleText = title.text;
-      final bodyText = body.text;
-      title.dispose();
-      body.dispose();
-    if (action == 'save') {
-      if (n == null) {
-          await notes.add(titleText, bodyText);
+      builder: (_) => _NoteEditDialog(note: n),
+      );
+      if (action == null) return;
+      if (action.$1 == 'save') {
+        if (n == null) {
+          await notes.add(action.$2, action.$3);
         } else {
-          await notes.edit(n, titleText, bodyText);
+          await notes.edit(n, action.$2, action.$3);
         }
-    } else if (action == 'delete' && n != null) {
-      await notes.remove(n);
+      } else if (action.$1 == 'delete' && n != null) {
+        await notes.remove(n);
+      }
     }
-  }
 
   Widget _noteTile(NoteItem n, Palette p) {
     return ListTile(
@@ -718,4 +665,87 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     child: Text(text, style: TextStyle(color: p.muted, fontSize: 13)),
   );
+}
+
+/// Диалог заметки как StatefulWidget: контроллеры dispose'нутся вместе
+/// с виджетом после анимации закрытия. Результат — запись
+/// (действие, название, текст).
+class _NoteEditDialog extends StatefulWidget {
+  const _NoteEditDialog({this.note});
+
+  final NoteItem? note;
+
+  @override
+  State<_NoteEditDialog> createState() => _NoteEditDialogState();
+}
+
+class _NoteEditDialogState extends State<_NoteEditDialog> {
+  late final TextEditingController _title = TextEditingController(
+    text: widget.note?.title ?? '',
+  );
+  late final TextEditingController _body = TextEditingController(
+    text: widget.note?.text ?? '',
+  );
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AlertDialog(
+      title: Text(tr('Заметка', 'Note')),
+      scrollable: true,
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _title,
+              decoration: InputDecoration(
+                hintText: tr('Название…', 'Title…'),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _body,
+              autofocus: true,
+              maxLines: 6,
+              minLines: 3,
+              decoration: InputDecoration(
+                hintText: tr('Текст заметки…', 'Note text…'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.note != null)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(('delete', '', '')),
+            child: Text(
+              tr('Удалить', 'Delete'),
+              style: TextStyle(color: p.accent),
+            ),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(tr('Отмена', 'Cancel')),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(('save', _title.text, _body.text)),
+          child: Text(tr('Сохранить', 'Save')),
+        ),
+      ],
+    );
+  }
 }
