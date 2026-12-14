@@ -1444,6 +1444,10 @@ extension _ChapterRenderer on ReaderPaneController {
   /// Одна глава внутри ленты книги: заголовок «Глава N» + её блоки.
   /// Загружается через ensureChapter — до загрузки короткий спейсер.
   Widget _bookChapter(BuildContext context, int n, Palette p) {
+    // Лента книги минует _buildChapter: ротация recognizer'ов динамических
+    // и overflow-строк запускается здесь (первая глава кадра ставит её в
+    // очередь, повторные вызовы глав того же кадра — no-op по _tapGcQueued).
+    _rotateTapRecognizers();
     final m = _module;
     final ch = m?.chapter(_code, n);
     if (ch == null) {
@@ -1501,6 +1505,9 @@ extension _ChapterRenderer on ReaderPaneController {
       }
     }
     final out = <Widget>[];
+    // Peek-лента вызывает _bookBlocks напрямую, минуя _bookChapter:
+    // ротация нужна и здесь (за кадр срабатывает один раз — _tapGcQueued).
+    _rotateTapRecognizers();
     // Сигнатура рендера: лента книги минует _buildChapter — кэш должен
     // инвалидироваться и здесь (ADR 0030).
     _syncLineCache(p, const []);
