@@ -157,9 +157,9 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
       if (b.tier != 1 || checked >= 5) continue;
       final p = probe.paragraphFor(b);
       final flt = p.maxIntrinsicWidth;
-      final pct = b.width == 0 ? 0.0 : (flt - b.width) / b.width * 100;
+      final pct = b.wordWidth == 0 ? 0.0 : (flt - b.wordWidth) / b.wordWidth * 100;
       if (pct.abs() < 0.5) continue;
-      diffs.add('${b.text}: rust ${b.width.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
+      diffs.add('${b.text}: rust ${b.wordWidth.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
       checked++;
     }
     // ignore: avoid_print

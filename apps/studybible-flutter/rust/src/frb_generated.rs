@@ -2010,6 +2010,7 @@ impl SseDecode for crate::api::experimental::ExpWordBox {
         let mut var_x = <f64>::sse_decode(deserializer);
         let mut var_y = <f64>::sse_decode(deserializer);
         let mut var_width = <f64>::sse_decode(deserializer);
+        let mut var_wordWidth = <f64>::sse_decode(deserializer);
         let mut var_tier = <u8>::sse_decode(deserializer);
         let mut var_fontId = <u32>::sse_decode(deserializer);
         let mut var_size = <f64>::sse_decode(deserializer);
@@ -2025,6 +2026,7 @@ impl SseDecode for crate::api::experimental::ExpWordBox {
             x: var_x,
             y: var_y,
             width: var_width,
+            word_width: var_wordWidth,
             tier: var_tier,
             font_id: var_fontId,
             size: var_size,
@@ -2825,6 +2827,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::experimental::ExpWordBox {
             self.x.into_into_dart().into_dart(),
             self.y.into_into_dart().into_dart(),
             self.width.into_into_dart().into_dart(),
+            self.word_width.into_into_dart().into_dart(),
             self.tier.into_into_dart().into_dart(),
             self.font_id.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
@@ -3182,6 +3185,7 @@ impl SseEncode for crate::api::experimental::ExpWordBox {
         <f64>::sse_encode(self.x, serializer);
         <f64>::sse_encode(self.y, serializer);
         <f64>::sse_encode(self.width, serializer);
+        <f64>::sse_encode(self.word_width, serializer);
         <u8>::sse_encode(self.tier, serializer);
         <u32>::sse_encode(self.font_id, serializer);
         <f64>::sse_encode(self.size, serializer);

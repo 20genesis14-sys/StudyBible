@@ -89,6 +89,9 @@ class ExpWordBox {
   final double y;
   final double width;
 
+  /// Ширина собственного текста бокса (не колонки).
+  final double wordWidth;
+
   /// 0 — перевод, 1 — подстрочник, 2 — номер стиха.
   final int tier;
   final int fontId;
@@ -106,6 +109,7 @@ class ExpWordBox {
     required this.x,
     required this.y,
     required this.width,
+    required this.wordWidth,
     required this.tier,
     required this.fontId,
     required this.size,
@@ -124,6 +128,7 @@ class ExpWordBox {
       x.hashCode ^
       y.hashCode ^
       width.hashCode ^
+      wordWidth.hashCode ^
       tier.hashCode ^
       fontId.hashCode ^
       size.hashCode ^
@@ -144,6 +149,7 @@ class ExpWordBox {
           x == other.x &&
           y == other.y &&
           width == other.width &&
+          wordWidth == other.wordWidth &&
           tier == other.tier &&
           fontId == other.fontId &&
           size == other.size &&

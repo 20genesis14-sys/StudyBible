@@ -45,6 +45,9 @@ pub struct WordBox {
     pub x: f32,
     pub y: f32,
     pub width: f32,
+    /// Ширина собственного текста бокса (не колонки) — для проверки
+    /// паритета шейпинга Rust/harfrust vs Flutter/Skia.
+    pub word_width: f32,
     pub tier: Tier,
     pub font_id: u32,
     pub size: f32,
@@ -195,6 +198,7 @@ pub fn layout_chapter(
                 x,
                 y,
                 width: w,
+                word_width: w,
                 tier: Tier::VerseNum,
                 font_id: cfg.translation_font,
                 size: cfg.verse_num_size,
@@ -249,6 +253,7 @@ pub fn layout_chapter(
                 x,
                 y,
                 width,
+                word_width: t_w,
                 tier: Tier::Translation,
                 font_id: t_font,
                 size: t_size,
@@ -268,6 +273,7 @@ pub fn layout_chapter(
                 x,
                 y: y + cfg.translation_size * 1.25 + cfg.tier_gap,
                 width,
+                word_width: o_w,
                 tier: Tier::Interlinear,
                 font_id: o_font,
                 size: cfg.interlinear_size,

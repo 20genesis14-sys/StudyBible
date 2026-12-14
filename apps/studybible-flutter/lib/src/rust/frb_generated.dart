@@ -2070,23 +2070,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExpWordBox dco_decode_exp_word_box(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return ExpWordBox(
       tokenIds: dco_decode_list_prim_u_32_strict(arr[0]),
       text: dco_decode_String(arr[1]),
       x: dco_decode_f_64(arr[2]),
       y: dco_decode_f_64(arr[3]),
       width: dco_decode_f_64(arr[4]),
-      tier: dco_decode_u_8(arr[5]),
-      fontId: dco_decode_u_32(arr[6]),
-      size: dco_decode_f_64(arr[7]),
-      chapter: dco_decode_u_32(arr[8]),
-      verse: dco_decode_u_32(arr[9]),
-      strong: dco_decode_String(arr[10]),
-      lemma: dco_decode_String(arr[11]),
-      morph: dco_decode_String(arr[12]),
-      rtl: dco_decode_bool(arr[13]),
+      wordWidth: dco_decode_f_64(arr[5]),
+      tier: dco_decode_u_8(arr[6]),
+      fontId: dco_decode_u_32(arr[7]),
+      size: dco_decode_f_64(arr[8]),
+      chapter: dco_decode_u_32(arr[9]),
+      verse: dco_decode_u_32(arr[10]),
+      strong: dco_decode_String(arr[11]),
+      lemma: dco_decode_String(arr[12]),
+      morph: dco_decode_String(arr[13]),
+      rtl: dco_decode_bool(arr[14]),
     );
   }
 
@@ -2570,6 +2571,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_x = sse_decode_f_64(deserializer);
     var var_y = sse_decode_f_64(deserializer);
     var var_width = sse_decode_f_64(deserializer);
+    var var_wordWidth = sse_decode_f_64(deserializer);
     var var_tier = sse_decode_u_8(deserializer);
     var var_fontId = sse_decode_u_32(deserializer);
     var var_size = sse_decode_f_64(deserializer);
@@ -2585,6 +2587,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       x: var_x,
       y: var_y,
       width: var_width,
+      wordWidth: var_wordWidth,
       tier: var_tier,
       fontId: var_fontId,
       size: var_size,
@@ -3227,6 +3230,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.x, serializer);
     sse_encode_f_64(self.y, serializer);
     sse_encode_f_64(self.width, serializer);
+    sse_encode_f_64(self.wordWidth, serializer);
     sse_encode_u_8(self.tier, serializer);
     sse_encode_u_32(self.fontId, serializer);
     sse_encode_f_64(self.size, serializer);

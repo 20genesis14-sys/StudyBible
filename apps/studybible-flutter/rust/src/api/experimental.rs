@@ -6,7 +6,7 @@
 use std::sync::{LazyLock, Mutex};
 
 use studybible_text::shape::{FontSet, Shaper};
-use studybible_text::{LayoutConfig, layout_chapter, parse_usfm};
+use studybible_text::{layout_chapter, parse_usfm, LayoutConfig};
 
 static BOOK: LazyLock<Mutex<Option<studybible_text::Book>>> = LazyLock::new(|| Mutex::new(None));
 static FONTS: LazyLock<Mutex<FontSet>> = LazyLock::new(|| Mutex::new(FontSet::new()));
@@ -37,6 +37,8 @@ pub struct ExpWordBox {
     pub x: f64,
     pub y: f64,
     pub width: f64,
+    /// Ширина собственного текста бокса (не колонки).
+    pub word_width: f64,
     /// 0 — перевод, 1 — подстрочник, 2 — номер стиха.
     pub tier: u8,
     pub font_id: u32,
@@ -101,6 +103,7 @@ pub fn exp_layout_chapter(
                 x: f64::from(b.x),
                 y: f64::from(b.y),
                 width: f64::from(b.width),
+                word_width: f64::from(b.word_width),
                 tier: match b.tier {
                     studybible_text::Tier::Translation => 0,
                     studybible_text::Tier::Interlinear => 1,
