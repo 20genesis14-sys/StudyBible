@@ -87,16 +87,19 @@ class ChapterLineCache {
   }
 
   /// Положить строку вместе с её распознавателями (владение переходит
-  /// кэшу; прежняя запись с тем же ключом выселяется).
-  void put(String key, Widget widget, List<GestureRecognizer> recognizers) {
+  /// кэшу; прежняя запись с тем же ключом выселяется). Возвращает false,
+  /// если кэш уже полон и вставка нового ключа потребовала бы выселить
+  /// живую строку текущего кадра: такая строка остаётся некэшируемой,
+  /// а её распознаватели уходят в обычную покадровую ротацию.
+  bool tryPut(String key, Widget widget, List<GestureRecognizer> recognizers) {
     final old = _lines.remove(key);
     if (old != null) _retired.add(old);
-    _lines[key] = CachedLine(widget, List.of(recognizers));
-    while (_lines.length > kLineLruCap) {
-      final evicted = _lines.remove(_lines.keys.first);
-      if (evicted != null) _retired.add(evicted);
+    if (old == null && _lines.length >= kLineLruCap) {
+      return false;
     }
+    _lines[key] = CachedLine(widget, List.of(recognizers));
     _scheduleRetire();
+    return true;
   }
 
   /// Выселить запись (стих стал динамическим, запись устарела).

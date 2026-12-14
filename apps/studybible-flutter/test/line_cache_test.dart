@@ -22,7 +22,7 @@ void main() {
   testWidgets('evict: dispose распознавателей — после кадра', (tester) async {
     final cache = ChapterLineCache();
     final rec = TrackingRecognizer();
-    cache.put('L:1', _probe(), [rec]);
+    cache.tryPut('L:1', _probe(), [rec]);
     cache.evict('L:1');
     expect(cache.get('L:1'), isNull);
     // До конца кадра распознаватель жив (виджет мог быть в прошлом
@@ -35,26 +35,28 @@ void main() {
     cache.dispose();
   });
 
-  testWidgets('сверх LRU-потолка старейшая строка выселяется', (
+  testWidgets('сверх потолка строка не кэшируется, первая не dispose\'ится', (
     tester,
   ) async {
     final cache = ChapterLineCache();
     final first = TrackingRecognizer();
-    cache.put('L:oldest', _probe(), [first]);
-    // Читаем вторую запись позже первой: oldest остаётся единственной
-    // жертвой при переполнении.
-    cache.put('L:hot', _probe(), [TrackingRecognizer()]);
-    expect(cache.get('L:hot'), isNotNull);
+    expect(cache.tryPut('L:first', _probe(), [first]), isTrue);
     for (var i = 0; i < ChapterLineCache.kLineLruCap - 1; i++) {
-      cache.put('L:$i', _probe(), [TrackingRecognizer()]);
+      expect(cache.tryPut('L:$i', _probe(), [TrackingRecognizer()]), isTrue);
     }
     expect(cache.length, ChapterLineCache.kLineLruCap);
-    expect(cache.get('L:oldest'), isNull);
-    expect(first.disposed, isFalse);
+
+    // Новая строка сверх потолка не принимается: выселение живой строки
+    // текущего кадра дало бы use-after-dispose её recognizer'ов.
+    final overflow = TrackingRecognizer();
+    expect(cache.tryPut('L:overflow', _probe(), [overflow]), isFalse);
+    expect(cache.length, ChapterLineCache.kLineLruCap);
+    expect(cache.get('L:first'), isNotNull);
+    expect(cache.get('L:overflow'), isNull);
     tester.binding.scheduleFrame();
     await tester.pump();
-    expect(first.disposed, isTrue);
-    expect(cache.get('L:hot'), isNotNull);
+    expect(first.disposed, isFalse);
+    expect(overflow.disposed, isFalse);
     cache.dispose();
   });
 }

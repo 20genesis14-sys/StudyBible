@@ -1124,9 +1124,13 @@ extension _ChapterRenderer on ReaderPaneController {
     _lineRecs.clear();
     final widget = build();
     _recsOpen = false;
-    if (cacheable && !kRenderCacheDisabled) {
-      _chapterCache.put(key, widget, _lineRecs);
+    if (cacheable &&
+        !kRenderCacheDisabled &&
+        _chapterCache.tryPut(key, widget, _lineRecs)) {
+      // Владение распознавателями перешло записи кэша.
     } else {
+      // Некэшируемая или переполненная строка: распознаватели — в
+      // покадровую ротацию, иначе кэш dispose'нул бы их у живого виджета.
       _tapRecognizers.addAll(_lineRecs);
     }
     _lineRecs.clear();
