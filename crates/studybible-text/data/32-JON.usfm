@@ -1,0 +1,944 @@
+\id JON EN_ROB ru_Русский_ltr Russian Open Bible Thu Jun 17 2021 23:10:15 GMT+0300 (Восточная Европа, летнее время) tc
+\usfm 3.0
+\ide UTF-8
+\h Ионы
+\toc1 Книга пророка Ионы
+\toc2 Ионы
+\toc3 Jon
+\mt1 Ионы
+
+\cl Глава
+\c 1
+\p
+\v 1 \zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w К|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֥ה"\*\w Ионе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H1121a" x-lemma="בֵּן" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="בֶן"\*\w сыну|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0573" x-lemma="אֲמִתַּי" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="אֲמִתַּ֖י"\*\w Амафии|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H1961" x-lemma="הָיָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠יְהִי֙"\*\w было|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1697" x-lemma="דָּבָר" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="דְּבַר"\*\w слово|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֔ה"\*\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: 
+\v 2 «\zaln-s | x-strong="H6965b" x-lemma="קוּם" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="ק֠וּם"\*\w Встань|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3212" x-lemma="יָלַךְ" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="לֵ֧ךְ"\*\w пойди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w в|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1419a" x-lemma="גָּדוֹל" x-morph="He,Td:Aafsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠גְּדוֹלָ֖ה"\*\w большой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H5892b" x-lemma="עִיר" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠עִ֥יר"\*\w город|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5210" x-lemma="נִינְוֵה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="נִֽינְוֵ֛ה"\*\w Ниневию|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7121" x-lemma="קָרָא" x-morph="He,C:Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="וּ⁠קְרָ֣א"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w проповедуй|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="עָלֶ֑י⁠הָ"\*\w в|x-occurrence="2" x-occurrences="2"\w*
+\w нём|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּֽי"\*\w потому|x-occurrence="1" x-occurrences="1"\w*
+\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7451c" x-lemma="רַע" x-morph="He,Ncfsc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="רָעָתָ֖⁠ם"\*\w его|x-occurrence="1" x-occurrences="1"\w*
+\w злые|x-occurrence="1" x-occurrences="1"\w*
+\w дела|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5927" x-lemma="עָלָה" x-morph="He,Vqp3fs" x-occurrence="1" x-occurrences="1" x-content="עָלְתָ֥ה"\*\w дошли|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H6440" x-lemma="פָּנִים" x-morph="He,R:Ncbpc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="לְ⁠פָנָֽ⁠י"\*\w до|x-occurrence="1" x-occurrences="1"\w*
+\w Меня|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*». 
+\v 3 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָה֙"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H6965b" x-lemma="קוּם" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יָּ֤קָם"\*\w встал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H1272" x-lemma="בָּרַח" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לִ⁠בְרֹ֣חַ"\*\w чтобы|x-occurrence="1" x-occurrences="2"\w*
+\w бежать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:l:H6440" x-lemma="פָּנִים" x-morph="He,R:R:Ncbpc" x-occurrence="1" x-occurrences="2" x-content="מִ⁠לִּ⁠פְנֵ֖י"\*\w от|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֑ה"\*\w Господа|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H8659" x-lemma="תַּרְשִׁישׁ" x-morph="He,Np:Sd" x-occurrence="1" x-occurrences="2" x-content="תַּרְשִׁ֔ישָׁ⁠ה"\*\w в|x-occurrence="1" x-occurrences="4"\w*
+\w Фарсис|x-occurrence="1" x-occurrences="3"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3381" x-lemma="יָרַד" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֨רֶד"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w пришёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3305" x-lemma="יָפוֹ" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יָפ֜וֹ"\*\w в|x-occurrence="2" x-occurrences="4"\w*
+\w Иоппию|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="c:H4672" x-lemma="מָצָא" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּמְצָ֥א"\*\w Там|x-occurrence="1" x-occurrences="1"\w*
+\w он|x-occurrence="1" x-occurrences="1"\w*
+\w нашёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0591" x-lemma="אֳנִיָּה" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="אָנִיָּ֣ה"\*\w корабль|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0935" x-lemma="בּוֹא" x-morph="He,Vqrfsa" x-occurrence="1" x-occurrences="1" x-content="בָּאָ֣ה"\*\w отправлявшийся|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8659" x-lemma="תַּרְשִׁישׁ" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="תַרְשִׁ֗ישׁ"\*\w в|x-occurrence="3" x-occurrences="4"\w*
+\w Фарсис|x-occurrence="2" x-occurrences="3"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5414" x-lemma="נָתַן" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּתֵּ֨ן"\*\w отдал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7939" x-lemma="שָׂכָר" x-morph="He,Ncmsc:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="שְׂכָרָ֜⁠הּ"\*\w плату|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3381" x-lemma="יָרַד" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֤רֶד"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w зашёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b" x-lemma="" x-morph="He,R:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="בָּ⁠הּ֙"\*\w на|x-occurrence="1" x-occurrences="1"\w*
+\w него|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H0935" x-lemma="בּוֹא" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לָ⁠ב֤וֹא"\*\w чтобы|x-occurrence="2" x-occurrences="2"\w*
+\w плыть|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5973a" x-lemma="עִם" x-morph="He,R:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="עִמָּ⁠הֶם֙"\*\w с|x-occurrence="1" x-occurrences="1"\w*
+\w ними|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8659" x-lemma="תַּרְשִׁישׁ" x-morph="He,Np:Sd" x-occurrence="2" x-occurrences="2" x-content="תַּרְשִׁ֔ישָׁ⁠ה"\*\w в|x-occurrence="4" x-occurrences="4"\w*
+\w Фарсис|x-occurrence="3" x-occurrences="3"\w*\zaln-e\*
+\zaln-s | x-strong="m:l:H6440" x-lemma="פָּנִים" x-morph="He,R:R:Ncbpc" x-occurrence="2" x-occurrences="2" x-content="מִ⁠לִּ⁠פְנֵ֖י"\*\w от|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָֽה"\*\w Господа|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*. 
+\v 4 \zaln-s | x-strong="c:H3068" x-lemma="יְהֹוָה" x-morph="He,C:Np" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠יהוָ֗ה"\*\w Но|x-occurrence="1" x-occurrences="1"\w*
+\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2904" x-lemma="טוּל" x-morph="He,Vhp3ms" x-occurrence="1" x-occurrences="1" x-content="הֵטִ֤יל"\*\w навёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w на|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֔ם"\*\w море|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="גְּדוֹלָה֙"\*\w сильный|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7307" x-lemma="רוּחַ" x-morph="He,Ncbsa" x-occurrence="1" x-occurrences="1" x-content="רֽוּחַ"\*\w ветер|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H1961" x-lemma="הָיָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְהִ֥י"\*\w поднялась|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aamsa" x-occurrence="1" x-occurrences="1" x-content="גָּד֖וֹל"\*\w большая|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5591a" x-lemma="סַעַר" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="סַֽעַר"\*\w буря|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:d:H0591" x-lemma="אֳנִיָּה" x-morph="He,C:Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠הָ֣⁠אֳנִיָּ֔ה"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w корабль|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2803" x-lemma="חָשַׁב" x-morph="He,Vpp3fs" x-occurrence="1" x-occurrences="1" x-content="חִשְּׁבָ֖ה"\*\w был|x-occurrence="1" x-occurrences="1"\w*
+\w готов|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H7665" x-lemma="שָׁבַר" x-morph="He,R:VNc" x-occurrence="1" x-occurrences="1" x-content="לְ⁠הִשָּׁבֵֽר"\*\w разбиться|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 5 \zaln-s | x-strong="d:H4419" x-lemma="מַלָּח" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠מַּלָּחִ֗ים"\*\w Моряки|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3372" x-lemma="יָרֵא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּֽירְא֣וּ"\*\w испугались|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H2199" x-lemma="זָעַק" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠יִּזְעֲקוּ֮"\*\w кричали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0376" x-lemma="אִישׁ" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="אִ֣ישׁ"\*\w все|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="3" x-content="אֶל"\*\w к|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהָי⁠ו֒"\*\w своим|x-occurrence="1" x-occurrences="1"\w*
+\w богам|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H2904" x-lemma="טוּל" x-morph="He,C:Vhw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יָּטִ֨לוּ"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w стали|x-occurrence="1" x-occurrences="1"\w*
+\w бросать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="2" x-occurrences="3" x-content="אֶל"\*\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֔ם"\*\w море|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3627" x-lemma="כְּלִי" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠כֵּלִ֜ים"\*\w груз|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\w с|x-occurrence="1" x-occurrences="1"\w*
+\w корабля|x-occurrence="1" x-occurrences="2"\w*,
+\zaln-s | x-strong="l:H7043" x-lemma="קָלַל" x-morph="He,R:Vhc" x-occurrence="1" x-occurrences="1" x-content="לְ⁠הָקֵ֖ל"\*\w чтобы|x-occurrence="1" x-occurrences="1"\w*
+\w облегчить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H0591" x-lemma="אֳנִיָּה" x-morph="He,Rd:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="בָּֽ⁠אֳנִיָּה֙"\*\w корабль|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H5921a" x-lemma="עַל" x-morph="He,R:R:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="מֵֽ⁠עֲלֵי⁠הֶ֑ם"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w него|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="c:H3124" x-lemma="יוֹנָה" x-morph="He,C:Np" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יוֹנָ֗ה"\*\w А|x-occurrence="1" x-occurrences="1"\w*
+\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3381" x-lemma="יָרַד" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="יָרַד֙"\*\w спустился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="3" x-occurrences="3" x-content="אֶל"\*\zaln-s | x-strong="H3411" x-lemma="יְרֵכָה" x-morph="He,Ncfdc" x-occurrence="1" x-occurrences="1" x-content="יַרְכְּתֵ֣י"\*\w внутрь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="d:H5600" x-lemma="סְפִינָה" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠סְּפִינָ֔ה"\*\w корабля|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H7901" x-lemma="שָׁכַב" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּשְׁכַּ֖ב"\*\w лёг|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7290" x-lemma="רָדַם" x-morph="He,C:VNw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּרָדַֽם"\*\w и|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\w крепко|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="c:H7290" x-lemma="רָדַם" x-morph="He,C:VNw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּרָדַֽם"\*\w уснул|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 6 \zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֵלָי⁠ו֙"\*\w К|x-occurrence="1" x-occurrences="1"\w*
+\w нему|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7126" x-lemma="קָרַב" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּקְרַ֤ב"\*\w пришёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7227b" x-lemma="רַב" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="רַ֣ב"\*\zaln-s | x-strong="d:H2259" x-lemma="חֹבֵל" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠חֹבֵ֔ל"\*\w капитан|x-occurrence="1" x-occurrences="1"\w*
+\w корабля|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֥אמֶר"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="ל֖⁠וֹ"\*\w ему|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H4100" x-lemma="מָה" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מַה"\*\w Что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="לְּ⁠ךָ֣"\*\w ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7290" x-lemma="רָדַם" x-morph="He,VNrmsa" x-occurrence="1" x-occurrences="1" x-content="נִרְדָּ֑ם"\*\w спишь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?
+\zaln-s | x-strong="H6965b" x-lemma="קוּם" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="ק֚וּם"\*\w Встань|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H7121" x-lemma="קָרָא" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="קְרָ֣א"\*\w обратись|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w к|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהֶ֔י⁠ךָ"\*\w твоему|x-occurrence="1" x-occurrences="1"\w*
+\w Богу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="H0194" x-lemma="אוּלַי" x-morph="He,D" x-occurrence="1" x-occurrences="1" x-content="אוּלַ֞י"\*\w Может|x-occurrence="1" x-occurrences="1"\w*
+\w быть|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="d:H0430" x-lemma="אֱלֹהִים" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֱלֹהִ֛ים"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6245b" x-lemma="עָשַׁת" x-morph="He,Vti3ms" x-occurrence="1" x-occurrences="1" x-content="יִתְעַשֵּׁ֧ת"\*\w вспомнит|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp1cp" x-occurrence="1" x-occurrences="1" x-content="לָ֖⁠נוּ"\*\w о|x-occurrence="1" x-occurrences="1"\w*
+\w нас|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֥א"\*\w и|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqi1cp" x-occurrence="1" x-occurrences="1" x-content="נֹאבֵֽד"\*\w мы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֥א"\*\w не|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqi1cp" x-occurrence="1" x-occurrences="1" x-content="נֹאבֵֽד"\*\w погибнем|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*!» 
+\v 7 \zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמְר֞וּ"\*\w Они|x-occurrence="1" x-occurrences="1"\w*
+\w сказали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0376" x-lemma="אִישׁ" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="אִ֣ישׁ"\*\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\zaln-s | x-strong="H7453" x-lemma="רֵעַ" x-morph="He,Ncmsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="רֵעֵ֗⁠הוּ"\*\w друг|x-occurrence="1" x-occurrences="1"\w*
+\w другу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*\zaln-e\*: «\zaln-s | x-strong="H3212" x-lemma="יָלַךְ" x-morph="He,Vqv2mp" x-occurrence="1" x-occurrences="1" x-content="לְכוּ֙"\*\w Пойдём|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5307" x-lemma="נָפַל" x-morph="He,C:Vhh1cp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נַפִּ֣ילָה"\*\w бросим|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1486" x-lemma="גּוֹרָל" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="גֽוֹרָל֔וֹת"\*\w жребий|x-occurrence="1" x-occurrences="3"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3045" x-lemma="יָדַע" x-morph="He,C:Vqh1cp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נֵ֣דְעָ֔ה"\*\w чтобы|x-occurrence="1" x-occurrences="1"\w*
+\w узнать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="b:s:l:H4310" x-lemma="מִי" x-morph="He,R:Tr:R:Ti" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠שֶׁ⁠לְּ⁠מִ֛י"\*\w из|x-occurrence="1" x-occurrences="1"\w*-\w за|x-occurrence="1" x-occurrences="1"\w*
+\w кого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp1cp" x-occurrence="1" x-occurrences="1" x-content="לָ֑⁠נוּ"\*\w постигает|x-occurrence="1" x-occurrences="1"\w*
+\w нас|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H2063" x-lemma="זֹאת" x-morph="He,Td:Pdxfs" x-occurrence="1" x-occurrences="1" x-content="הַ⁠זֹּ֖את"\*\w это|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7451c" x-lemma="רַע" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠רָעָ֥ה"\*\w бедствие|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*».
+\zaln-s | x-strong="c:H5307" x-lemma="נָפַל" x-morph="He,C:Vhw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּפִּ֨לוּ֙"\*\w Бросили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1486" x-lemma="גּוֹרָל" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="גּֽוֹרָל֔וֹת"\*\w жребий|x-occurrence="2" x-occurrences="3"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5307" x-lemma="נָפַל" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּפֹּ֥ל"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1486" x-lemma="גּוֹרָל" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠גּוֹרָ֖ל"\*\w жребий|x-occurrence="3" x-occurrences="3"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5307" x-lemma="נָפַל" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּפֹּ֥ל"\*\w выпал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַל"\*\w на|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָֽה"\*\w Иону|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 8 \zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמְר֣וּ"\*\w Тогда|x-occurrence="1" x-occurrences="1"\w*
+\w спросили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֵלָ֔י⁠ו"\*\w его|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H5046" x-lemma="נָגַד" x-morph="He,Vhv2ms:Sh" x-occurrence="1" x-occurrences="1" x-content="הַגִּידָ⁠ה"\*\w Скажи|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp1cp" x-occurrence="1" x-occurrences="1" x-content="לָ֔⁠נוּ"\*\w нам|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="b:H0834b" x-lemma="אֲשֶׁר" x-morph="He,R:Tr" x-occurrence="1" x-occurrences="1" x-content="בַּ⁠אֲשֶׁ֛ר"\*\zaln-s | x-strong="l:H4310" x-lemma="מִי" x-morph="He,R:Ti" x-occurrence="1" x-occurrences="1" x-content="לְ⁠מִי"\*\w из|x-occurrence="1" x-occurrences="2"\w*-\w за|x-occurrence="1" x-occurrences="1"\w*
+\w кого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp1cp" x-occurrence="1" x-occurrences="1" x-content="לָ֑⁠נוּ"\*\w нас|x-occurrence="1" x-occurrences="1"\w*
+\w постигло|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H2063" x-lemma="זֹאת" x-morph="He,Td:Pdxfs" x-occurrence="1" x-occurrences="1" x-content="הַ⁠זֹּ֖את"\*\w это|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7451c" x-lemma="רַע" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠רָעָ֥ה"\*\w бедствие|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?
+\zaln-s | x-strong="H4100" x-lemma="מָה" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מַה"\*\w Чем|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4399" x-lemma="מְלָאכָה" x-morph="He,Ncfsc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="מְּלַאכְתְּ⁠ךָ֙"\*\w ты|x-occurrence="1" x-occurrences="2"\w*
+\w занимаешься|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:m:H0370" x-lemma="אַיִן" x-morph="He,C:R:Ti" x-occurrence="1" x-occurrences="1" x-content="וּ⁠מֵ⁠אַ֣יִן"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w откуда|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0935" x-lemma="בּוֹא" x-morph="He,Vqi2ms" x-occurrence="1" x-occurrences="1" x-content="תָּב֔וֹא"\*\w идёшь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?
+\zaln-s | x-strong="H4100" x-lemma="מָה" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מָ֣ה"\*\w Где|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0776" x-lemma="אֶרֶץ" x-morph="He,Ncbsc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="אַרְצֶ֔⁠ךָ"\*\w твоя|x-occurrence="1" x-occurrences="1"\w*
+\w страна|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0335" x-lemma="אַי" x-morph="He,C:Ti" x-occurrence="1" x-occurrences="1" x-content="וְ⁠אֵֽי"\*\zaln-s | x-strong="m:H2088" x-lemma="זֶה" x-morph="He,R:Pdxms" x-occurrence="1" x-occurrences="1" x-content="מִ⁠זֶּ֥ה"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w из|x-occurrence="2" x-occurrences="2"\w*
+\w какого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H0859a" x-lemma="אַתָּה" x-morph="He,Pp2ms" x-occurrence="1" x-occurrences="1" x-content="אָֽתָּה"\*\w ты|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H5971a" x-lemma="עַם" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="עַ֖ם"\*\w народа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?» 
+\v 9 \w Иона|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֥אמֶר"\*\w ответил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="אֲלֵי⁠הֶ֖ם"\*\w им|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H0595" x-lemma="אָנֹכִי" x-morph="He,Pp1cs" x-occurrence="1" x-occurrences="1" x-content="אָנֹ֑כִי"\*\w Я|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5680" x-lemma="עִבְרִי" x-morph="He,Ngmsa" x-occurrence="1" x-occurrences="1" x-content="עִבְרִ֣י"\*\w еврей|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3373" x-lemma="יָרֵא" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="יָרֵ֔א"\*\w чту|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֞ה"\*\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpc" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהֵ֤י"\*\w Бога|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H8064" x-lemma="שָׁמַיִם" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠שָּׁמַ֨יִם֙"\*\w небес|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁר"\*\zaln-s | x-strong="H6213a" x-lemma="עָשָׂה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="עָשָׂ֥ה"\*\w создавшего|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֖ם"\*\w море|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0853" x-lemma="אֵת" x-morph="He,C:To" x-occurrence="2" x-occurrences="2" x-content="וְ⁠אֶת"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3004" x-lemma="יַבָּשָׁה" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יַּבָּשָֽׁה"\*\w сушу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*». 
+\v 10 \zaln-s | x-strong="c:H3372" x-lemma="יָרֵא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּֽירְא֤וּ"\*\w Поэтому|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0376" x-lemma="אִישׁ" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָֽ⁠אֲנָשִׁים֙"\*\w люди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="גְדוֹלָ֔ה"\*\w очень|x-occurrence="1" x-occurrences="1"\w*
+\w сильно|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3372" x-lemma="יָרֵא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּֽירְא֤וּ"\*\w испугались|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמְר֥וּ"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w сказали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֵלָ֖י⁠ו"\*\w ему|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H4100" x-lemma="מָה" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מַה"\*\w Зачем|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6213a" x-lemma="עָשָׂה" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="עָשִׂ֑יתָ"\*\w ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2063" x-lemma="זֹאת" x-morph="He,Pdxfs" x-occurrence="1" x-occurrences="1" x-content="זֹּ֣את"\*\w так|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6213a" x-lemma="עָשָׂה" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="עָשִׂ֑יתָ"\*\w поступил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?»
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="2" x-content="כִּֽי"\*\w Ведь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0376" x-lemma="אִישׁ" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֲנָשִׁ֗ים"\*\w они|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3045" x-lemma="יָדַע" x-morph="He,Vqp3cp" x-occurrence="1" x-occurrences="1" x-content="יָדְע֣וּ"\*\w узнали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="2" x-occurrences="2" x-content="כִּֽי"\*\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1931" x-lemma="הוּא" x-morph="He,Pp3ms" x-occurrence="1" x-occurrences="1" x-content="ה֣וּא"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1272" x-lemma="בָּרַח" x-morph="He,Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="בֹרֵ֔חַ"\*\w бежит|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:l:H6440" x-lemma="פָּנִים" x-morph="He,R:R:Ncbpc" x-occurrence="1" x-occurrences="1" x-content="מִ⁠לִּ⁠פְנֵ֤י"\*\w от|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָה֙"\*\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H5046" x-lemma="נָגַד" x-morph="He,Vhp3ms" x-occurrence="1" x-occurrences="1" x-content="הִגִּ֖יד"\*\w он|x-occurrence="1" x-occurrences="1"\w*
+\w сам|x-occurrence="1" x-occurrences="1"\w*
+\w рассказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="לָ⁠הֶֽם"\*\w им|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\w об|x-occurrence="1" x-occurrences="1"\w*
+\w этом|x-occurrence="1" x-occurrences="1"\w*. 
+\v 11 \zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמְר֤וּ"\*\w Они|x-occurrence="1" x-occurrences="1"\w*
+\w спросили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֵלָי⁠ו֙"\*\w Иону|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H4100" x-lemma="מָה" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מַה"\*\w Что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6213a" x-lemma="עָשָׂה" x-morph="He,Vqi1cp" x-occurrence="1" x-occurrences="1" x-content="נַּ֣עֲשֶׂה"\*\w нам|x-occurrence="1" x-occurrences="1"\w*
+\w сделать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp2fs" x-occurrence="1" x-occurrences="1" x-content="לָּ֔⁠ךְ"\*\w с|x-occurrence="1" x-occurrences="1"\w*
+\w тобой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H8367" x-lemma="שָׁתַק" x-morph="He,C:Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִשְׁתֹּ֥ק"\*\w чтобы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="2" x-content="הַ⁠יָּ֖ם"\*\w море|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="c:H8367" x-lemma="שָׁתַק" x-morph="He,C:Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִשְׁתֹּ֥ק"\*\w успокоилось|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H5921a" x-lemma="עַל" x-morph="He,R:R:Sp1cp" x-occurrence="1" x-occurrences="1" x-content="מֵֽ⁠עָלֵ֑י⁠נוּ"\*\w для|x-occurrence="1" x-occurrences="1"\w*
+\w нас|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?»
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֥י"\*\w Потому|x-occurrence="1" x-occurrences="1"\w*
+\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="2" x-occurrences="2" x-content="הַ⁠יָּ֖ם"\*\w море|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H1980" x-lemma="הָלַךְ" x-morph="He,Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="הוֹלֵ֥ךְ"\*\w не|x-occurrence="1" x-occurrences="1"\w*
+\w переставало|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5590" x-lemma="סָעַר" x-morph="He,C:Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠סֹעֵֽר"\*\w волноваться|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 12 \zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֣אמֶר"\*\w Тогда|x-occurrence="1" x-occurrences="1"\w*
+\w он|x-occurrence="1" x-occurrences="1"\w*
+\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="אֲלֵי⁠הֶ֗ם"\*\w им|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H5375" x-lemma="נָשָׂא" x-morph="He,Vqv2mp:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="שָׂא֨וּ⁠נִי֙"\*\w Возьмите|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="c:H2904" x-lemma="טוּל" x-morph="He,C:Vhv2mp:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠הֲטִילֻ֣⁠נִי"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w выбросьте|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w в|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֔ם"\*\w море|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H8367" x-lemma="שָׁתַק" x-morph="He,C:Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִשְׁתֹּ֥ק"\*\w и|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֖ם"\*\w оно|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H8367" x-lemma="שָׁתַק" x-morph="He,C:Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִשְׁתֹּ֥ק"\*\w утихнет|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H5921a" x-lemma="עַל" x-morph="He,R:R:Sp2mp" x-occurrence="1" x-occurrences="1" x-content="מֵֽ⁠עֲלֵי⁠כֶ֑ם"\*\w для|x-occurrence="1" x-occurrences="1"\w*
+\w вас|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֚י"\*\w Ведь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0589" x-lemma="אֲנִי" x-morph="He,Pp1cs" x-occurrence="1" x-occurrences="1" x-content="אָ֔נִי"\*\w я|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3045" x-lemma="יָדַע" x-morph="He,Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="יוֹדֵ֣עַ"\*\w знаю|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֣י"\*\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R:Sp2mp" x-occurrence="1" x-occurrences="1" x-content="עֲלֵי⁠כֶֽם"\*\w вы|x-occurrence="1" x-occurrences="1"\w*
+\w попали|x-occurrence="1" x-occurrences="1"\w*
+\w в|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H2088" x-lemma="זֶה" x-morph="He,Td:Pdxms" x-occurrence="1" x-occurrences="1" x-content="הַ⁠זֶּ֖ה"\*\w эту|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1419a" x-lemma="גָּדוֹל" x-morph="He,Td:Aamsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠גָּד֛וֹל"\*\w большую|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H5591a" x-lemma="סַעַר" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠סַּ֧עַר"\*\w бурю|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:s:l:H7945" x-lemma="שֶׁל" x-morph="He,R:Tr:R:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="בְ⁠שֶׁ⁠לִּ֔⁠י"\*\w из|x-occurrence="1" x-occurrences="1"\w*-\w за|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*». 
+\v 13 \zaln-s | x-strong="c:H2864" x-lemma="חָתַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּחְתְּר֣וּ"\*\w Но|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0376" x-lemma="אִישׁ" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֲנָשִׁ֗ים"\*\w эти|x-occurrence="1" x-occurrences="1"\w*
+\w люди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H2864" x-lemma="חָתַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּחְתְּר֣וּ"\*\w начали|x-occurrence="1" x-occurrences="1"\w*
+\w усиленно|x-occurrence="1" x-occurrences="1"\w*
+\w грести|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H7725" x-lemma="שׁוּב" x-morph="He,R:Vhc" x-occurrence="1" x-occurrences="1" x-content="לְ⁠הָשִׁ֛יב"\*\w чтобы|x-occurrence="1" x-occurrences="1"\w*
+\w пристать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w к|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3004" x-lemma="יַבָּשָׁה" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יַּבָּשָׁ֖ה"\*\w земле|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֣א"\*\w но|x-occurrence="1" x-occurrences="1"\w*
+\w не|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3201" x-lemma="יָכֹל" x-morph="He,Vqp3cp" x-occurrence="1" x-occurrences="1" x-content="יָכֹ֑לוּ"\*\w могли|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֣י"\*\w так|x-occurrence="1" x-occurrences="1"\w*
+\w как|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֔ם"\*\w море|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1980" x-lemma="הָלַךְ" x-morph="He,Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="הוֹלֵ֥ךְ"\*\w продолжало|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5590" x-lemma="סָעַר" x-morph="He,C:Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠סֹעֵ֖ר"\*\w бушевать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 14 \zaln-s | x-strong="c:H7121" x-lemma="קָרָא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּקְרְא֨וּ"\*\w Тогда|x-occurrence="1" x-occurrences="1"\w*
+\w они|x-occurrence="1" x-occurrences="1"\w*
+\w обратились|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w к|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֜ה"\*\w Господу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמְר֗וּ"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w сказали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H0577" x-lemma="אָנָּא" x-morph="He,Tj" x-occurrence="1" x-occurrences="1" x-content="אָנָּ֤ה"\*\w Молим|x-occurrence="1" x-occurrences="1"\w*
+\w Тебя|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָה֙"\*\w Господь|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="H0408" x-lemma="אַל" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="אַל"\*\zaln-s | x-strong="H4994" x-lemma="נָא" x-morph="He,Te" x-occurrence="1" x-occurrences="1" x-content="נָ֣א"\*\w пусть|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqh1cp" x-occurrence="1" x-occurrences="1" x-content="נֹאבְדָ֗ה"\*\w мы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0408" x-lemma="אַל" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="אַל"\*\zaln-s | x-strong="H4994" x-lemma="נָא" x-morph="He,Te" x-occurrence="1" x-occurrences="1" x-content="נָ֣א"\*\w не|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqh1cp" x-occurrence="1" x-occurrences="1" x-content="נֹאבְדָ֗ה"\*\w погибнем|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H5315" x-lemma="נֶפֶשׁ" x-morph="He,R:Ncbsc" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠נֶ֨פֶשׁ֙"\*\w за|x-occurrence="1" x-occurrences="1"\w*
+\w душу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H2088" x-lemma="זֶה" x-morph="He,Td:Pdxms" x-occurrence="1" x-occurrences="1" x-content="הַ⁠זֶּ֔ה"\*\w этого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0376" x-lemma="אִישׁ" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אִ֣ישׁ"\*\w человека|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H0408" x-lemma="אַל" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠אַל"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w пусть|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R:Sp1cp" x-occurrence="1" x-occurrences="1" x-content="עָלֵ֖י⁠נוּ"\*\w нам|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0408" x-lemma="אַל" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠אַל"\*\w не|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H5414" x-lemma="נָתַן" x-morph="He,Vqj2ms" x-occurrence="1" x-occurrences="1" x-content="תִּתֵּ֥ן"\*\w зачтётся|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5355b" x-lemma="נָקִי" x-morph="He,Aamsa" x-occurrence="1" x-occurrences="1" x-content="נָקִ֑יא"\*\w невинная|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1818" x-lemma="דָּם" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="דָּ֣ם"\*\w кровь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּֽי"\*\w Ведь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0859a" x-lemma="אַתָּה" x-morph="He,Pp2ms" x-occurrence="1" x-occurrences="1" x-content="אַתָּ֣ה"\*\w Ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֔ה"\*\w Господь|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="H6213a" x-lemma="עָשָׂה" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="עָשִֽׂיתָ"\*\w сделал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="k:H0834d" x-lemma="אֲשֶׁר" x-morph="He,R:Tr" x-occurrence="1" x-occurrences="1" x-content="כַּ⁠אֲשֶׁ֥ר"\*\w то|x-occurrence="1" x-occurrences="1"\w*,
+\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2654a" x-lemma="חָפֵץ" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="חָפַ֖צְתָּ"\*\w Тебе|x-occurrence="1" x-occurrences="1"\w*
+\w угодно|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*!» 
+\v 15 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֔ה"\*\w Иону|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5375" x-lemma="נָשָׂא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּשְׂאוּ֙"\*\w взяли|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H2904" x-lemma="טוּל" x-morph="He,C:Vhw3mp:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְטִלֻ֖⁠הוּ"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w выбросили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֑ם"\*\w море|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5975" x-lemma="עָמַד" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּעֲמֹ֥ד"\*\w и|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3220" x-lemma="יָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יָּ֖ם"\*\w море|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5975" x-lemma="עָמַד" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּעֲמֹ֥ד"\*\w успокоилось|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H2197" x-lemma="זַעַף" x-morph="He,R:Vqc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="מִ⁠זַּעְפּֽ⁠וֹ"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w своей|x-occurrence="1" x-occurrences="1"\w*
+\w ярости|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 16 \zaln-s | x-strong="d:H0376" x-lemma="אִישׁ" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֲנָשִׁ֛ים"\*\w Эти|x-occurrence="1" x-occurrences="1"\w*
+\w люди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3372" x-lemma="יָרֵא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּֽירְא֧וּ"\*\w испугались|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֑ה"\*\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="גְדוֹלָ֖ה"\*\w сильным|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3373" x-lemma="יָרֵא" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="יִרְאָ֥ה"\*\w страхом|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="c:H2076" x-lemma="זָבַח" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּֽזְבְּחוּ"\*\w Они|x-occurrence="1" x-occurrences="1"\w*
+\w принесли|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H3068" x-lemma="יְהֹוָה" x-morph="He,R:Np" x-occurrence="1" x-occurrences="1" x-content="לַֽ⁠יהוָ֔ה"\*\w Господу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2077" x-lemma="זֶבַח" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="זֶ֨בַח֙"\*\w жертву|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5087" x-lemma="נָדַר" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠יִּדְּר֖וּ"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w дали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5088" x-lemma="נֶדֶר" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="נְדָרִֽים"\*\w обеты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 17 \zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָה֙"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H4487" x-lemma="מָנָה" x-morph="He,C:Vpw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְמַ֤ן"\*\w велел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aamsa" x-occurrence="1" x-occurrences="1" x-content="גָּד֔וֹל"\*\w большому|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1709" x-lemma="דָּג" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="דָּ֣ג"\*\w киту|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H1104" x-lemma="בָּלַע" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לִ⁠בְלֹ֖עַ"\*\w проглотить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֑ה"\*\w Иону|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H1961" x-lemma="הָיָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְהִ֤י"\*\w и|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָה֙"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H1961" x-lemma="הָיָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְהִ֤י"\*\w был|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H4578" x-lemma="מֵעֶה" x-morph="He,R:Ncmpc" x-occurrence="1" x-occurrences="1" x-content="בִּ⁠מְעֵ֣י"\*\w в|x-occurrence="1" x-occurrences="1"\w*
+\w животе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1709" x-lemma="דָּג" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠דָּ֔ג"\*\w этого|x-occurrence="1" x-occurrences="1"\w*
+\w кита|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7969" x-lemma="שָׁלוֹשׁ" x-morph="He,Acmsa" x-occurrence="1" x-occurrences="1" x-content="שְׁלֹשָׁ֥ה"\*\w три|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3117" x-lemma="יוֹם" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="יָמִ֖ים"\*\w дня|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7969" x-lemma="שָׁלוֹשׁ" x-morph="He,C:Acmsa" x-occurrence="1" x-occurrences="1" x-content="וּ⁠שְׁלֹשָׁ֥ה"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w три|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3915" x-lemma="לַיִל" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="לֵילֽוֹת"\*\w ночи|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\c 2
+\p
+\v 1 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֔ה"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H6419" x-lemma="פָּלַל" x-morph="He,C:Vtw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּתְפַּלֵּ֣ל"\*\w помолился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהָ֑י⁠ו"\*\w своему|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֖ה"\*\w Господу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהָ֑י⁠ו"\*\w Богу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H4578" x-lemma="מֵעֶה" x-morph="He,R:Ncmpc" x-occurrence="1" x-occurrences="1" x-content="מִ⁠מְּעֵ֖י"\*\w из|x-occurrence="1" x-occurrences="1"\w*
+\w живота|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1710" x-lemma="דָּגָה" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠דָּגָֽה"\*\w кита|x-occurrence="1" x-occurrences="1"\w*\zaln-e\* 
+\v 2 \zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֗אמֶר"\*\w и|x-occurrence="1" x-occurrences="3"\w*
+\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H7121" x-lemma="קָרָא" x-morph="He,Vqp1cs" x-occurrence="1" x-occurrences="1" x-content="קָ֠רָאתִי"\*\w Я|x-occurrence="1" x-occurrences="2"\w*
+\w обратился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w к|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֖ה"\*\w Господу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H6869b" x-lemma="צָרָה" x-morph="He,R:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="מִ⁠צָּ֥רָה"\*\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="לִ֛⁠י"\*\w моей|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H6869b" x-lemma="צָרָה" x-morph="He,R:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="מִ⁠צָּ֥רָה"\*\w скорби|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H6030b" x-lemma="עָנָה" x-morph="He,C:Vqw3ms:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠יַּעֲנֵ֑⁠נִי"\*\w и|x-occurrence="2" x-occurrences="3"\w*
+\w Он|x-occurrence="1" x-occurrences="1"\w*
+\w услышал|x-occurrence="1" x-occurrences="2"\w*
+\w меня|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="H7768" x-lemma="שָׁוַע" x-morph="He,Vpp1cs" x-occurrence="1" x-occurrences="1" x-content="שִׁוַּ֖עְתִּי"\*\w Я|x-occurrence="2" x-occurrences="2"\w*
+\w закричал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H0990" x-lemma="בֶּטֶן" x-morph="He,R:Ncfsc" x-occurrence="1" x-occurrences="1" x-content="מִ⁠בֶּ֧טֶן"\*\w изнутри|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7585" x-lemma="שְׁאוֹל" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="שְׁא֛וֹל"\*\w преисподней|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H8085" x-lemma="שָׁמַע" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="שָׁמַ֥עְתָּ"\*\w и|x-occurrence="3" x-occurrences="3"\w*
+\w Ты|x-occurrence="1" x-occurrences="1"\w*
+\w услышал|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H6963a" x-lemma="קוֹל" x-morph="He,Ncmsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="קוֹלִֽ⁠י"\*\w мой|x-occurrence="1" x-occurrences="1"\w*
+\w голос|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 3 \zaln-s | x-strong="c:H7993" x-lemma="שָׁלַךְ" x-morph="He,C:Vhw2ms:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תַּשְׁלִיכֵ֤⁠נִי"\*\w Ты|x-occurrence="1" x-occurrences="1"\w*
+\w бросил|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H4688" x-lemma="מְצוֹלָה" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="מְצוּלָה֙"\*\w в|x-occurrence="1" x-occurrences="2"\w*
+\w глубину|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="b:H3824" x-lemma="לֵבָב" x-morph="He,R:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="בִּ⁠לְבַ֣ב"\*\w в|x-occurrence="2" x-occurrences="2"\w*
+\w сердце|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3220" x-lemma="יָם" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="יַמִּ֔ים"\*\w моря|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5104" x-lemma="נָהָר" x-morph="He,R:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נָהָ֖ר"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w потоки|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5437" x-lemma="סָבַב" x-morph="He,Vmi3ms:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="יְסֹבְבֵ֑⁠נִי"\*\w окружили|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*.
+\zaln-s | x-strong="H3605" x-lemma="כֹּל" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="כָּל"\*\w Все|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4867" x-lemma="מִשְׁבָּר" x-morph="He,Ncmpc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="מִשְׁבָּרֶ֥י⁠ךָ"\*\w Твои|x-occurrence="1" x-occurrences="2"\w*
+\w воды|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H1530" x-lemma="גַּל" x-morph="He,C:Ncmpc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠גַלֶּ֖י⁠ךָ"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w Твои|x-occurrence="2" x-occurrences="2"\w*
+\w волны|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5674a" x-lemma="עָבַר" x-morph="He,Vqp3cp" x-occurrence="1" x-occurrences="1" x-content="עָבָֽרוּ"\*\w проходили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="עָלַ֥⁠י"\*\w надо|x-occurrence="1" x-occurrences="1"\w*
+\w мной|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 4 \zaln-s | x-strong="c:H0589" x-lemma="אֲנִי" x-morph="He,C:Pp1cs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠אֲנִ֣י"\*\w Я|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H0559" x-lemma="אָמַר" x-morph="He,Vqp1cs" x-occurrence="1" x-occurrences="1" x-content="אָמַ֔רְתִּי"\*\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: "\zaln-s | x-strong="H1644" x-lemma="גָּרַשׁ" x-morph="He,VNp1cs" x-occurrence="1" x-occurrences="1" x-content="נִגְרַ֖שְׁתִּי"\*\w Я|x-occurrence="2" x-occurrences="2"\w*
+\w изгнан|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H5048" x-lemma="נֶגֶד" x-morph="He,R:R" x-occurrence="1" x-occurrences="1" x-content="מִ⁠נֶּ֣גֶד"\*\w от|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5869a" x-lemma="עַיִן" x-morph="He,Ncbdc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="עֵינֶ֑י⁠ךָ"\*\w Твоих|x-occurrence="1" x-occurrences="1"\w*
+\w глаз|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0389" x-lemma="אַךְ" x-morph="He,Ta" x-occurrence="1" x-occurrences="1" x-content="אַ֚ךְ"\*\w однако|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3254" x-lemma="יָסַף" x-morph="He,Vhi1cs" x-occurrence="1" x-occurrences="1" x-content="אוֹסִ֣יף"\*\w я|x-occurrence="1" x-occurrences="1"\w*
+\w опять|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H5027" x-lemma="נָבַט" x-morph="He,R:Vhc" x-occurrence="1" x-occurrences="1" x-content="לְ⁠הַבִּ֔יט"\*\w увижу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6944" x-lemma="קֹדֶשׁ" x-morph="He,Ncmsc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="קָדְשֶֽׁ⁠ךָ"\*\w Твой|x-occurrence="1" x-occurrences="1"\w*
+\w святой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1964" x-lemma="הֵיכָל" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="הֵיכַ֖ל"\*\w храм|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 5 \zaln-s | x-strong="H0661" x-lemma="אָפַף" x-morph="He,Vqp3cp:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="אֲפָפ֤וּ⁠נִי"\*\w Охватили|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H4325" x-lemma="מַיִם" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="מַ֨יִם֙"\*\w воды|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5704" x-lemma="עַד" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַד"\*\w до|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\w моей|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="H5315" x-lemma="נֶפֶשׁ" x-morph="He,Ncbsa" x-occurrence="1" x-occurrences="1" x-content="נֶ֔פֶשׁ"\*\w души|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H8415" x-lemma="תְּהוֹם" x-morph="He,Ncbsa" x-occurrence="1" x-occurrences="1" x-content="תְּה֖וֹם"\*\w бездна|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5437" x-lemma="סָבַב" x-morph="He,Vmi3ms:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="יְסֹבְבֵ֑⁠נִי"\*\w окружила|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H7218a" x-lemma="רֹאשׁ" x-morph="He,R:Ncmsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="לְ⁠רֹאשִֽׁ⁠י"\*\w моя|x-occurrence="1" x-occurrences="1"\w*
+\w голова|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2280" x-lemma="חָבַשׁ" x-morph="He,Vqsmsa" x-occurrence="1" x-occurrences="1" x-content="חָב֥וּשׁ"\*\w была|x-occurrence="1" x-occurrences="1"\w*
+\w обвита|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5488" x-lemma="סוּף" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="ס֖וּף"\*\w водорослями|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 6 \zaln-s | x-strong="H3381" x-lemma="יָרַד" x-morph="He,Vqp1cs" x-occurrence="1" x-occurrences="1" x-content="יָרַ֔דְתִּי"\*\w Я|x-occurrence="1" x-occurrences="1"\w*
+\w спустился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H7095" x-lemma="קֶצֶב" x-morph="He,R:Ncmpc" x-occurrence="1" x-occurrences="1" x-content="לְ⁠קִצְבֵ֤י"\*\w до|x-occurrence="1" x-occurrences="1"\w*
+\w основания|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2022" x-lemma="הַר" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָרִים֙"\*\w гор|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="d:H0776" x-lemma="אֶרֶץ" x-morph="He,Td:Ncbsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אָ֛רֶץ"\*\w земля|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1280" x-lemma="בְּרִיחַ" x-morph="He,Ncmpc:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="בְּרִחֶ֥י⁠הָ"\*\w своими|x-occurrence="1" x-occurrences="1"\w*
+\w затворами|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H5769" x-lemma="עוֹלָם" x-morph="He,R:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="לְ⁠עוֹלָ֑ם"\*\w навсегда|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1157" x-lemma="בְּעַד" x-morph="He,R:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="בַעֲדִ֖⁠י"\*\w загородила|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5927" x-lemma="עָלָה" x-morph="He,C:Vhw2ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תַּ֧עַל"\*\w но|x-occurrence="1" x-occurrences="1"\w*
+\w Ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֥ה"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהָֽ⁠י"\*\w мой|x-occurrence="1" x-occurrences="1"\w*
+\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5927" x-lemma="עָלָה" x-morph="He,C:Vhw2ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תַּ֧עַל"\*\w выведешь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2416e" x-lemma="חַי" x-morph="He,Ncmpc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="חַיַּ֖⁠י"\*\w мою|x-occurrence="1" x-occurrences="1"\w*
+\w душу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H7845" x-lemma="שַׁחַת" x-morph="He,R:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="מִ⁠שַּׁ֛חַת"\*\w из|x-occurrence="1" x-occurrences="1"\w*
+\w ада|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 7 \zaln-s | x-strong="b:H5848c" x-lemma="עָטַף" x-morph="He,R:Vtc" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠הִתְעַטֵּ֤ף"\*\w Когда|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5315" x-lemma="נֶפֶשׁ" x-morph="He,Ncbsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="נַפְשִׁ֔⁠י"\*\w моя|x-occurrence="1" x-occurrences="2"\w*
+\w душа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H5848c" x-lemma="עָטַף" x-morph="He,R:Vtc" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠הִתְעַטֵּ֤ף"\*\w ослабела|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="עָלַ⁠י֙"\*\w во|x-occurrence="1" x-occurrences="1"\w*
+\w мне|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H2142" x-lemma="זָכַר" x-morph="He,Vqp1cs" x-occurrence="1" x-occurrences="1" x-content="זָכָ֑רְתִּי"\*\w я|x-occurrence="1" x-occurrences="1"\w*
+\w вспомнил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0853" x-lemma="אֵת" x-morph="He,To" x-occurrence="1" x-occurrences="1" x-content="אֶת"\*\w о|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֖ה"\*\w Господе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H0935" x-lemma="בּוֹא" x-morph="He,C:Vqw3fs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תָּב֤וֹא"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8605" x-lemma="תְּפִלָּה" x-morph="He,Ncfsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="תְּפִלָּתִ֔⁠י"\*\w моя|x-occurrence="2" x-occurrences="2"\w*
+\w молитва|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0935" x-lemma="בּוֹא" x-morph="He,C:Vqw3fs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תָּב֤וֹא"\*\w дошла|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="אֵלֶ֨י⁠ךָ֙"\*\w до|x-occurrence="1" x-occurrences="2"\w*
+\w Тебя|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w до|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H6944" x-lemma="קֹדֶשׁ" x-morph="He,Ncmsc:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="קָדְשֶֽׁ⁠ךָ"\*\w Твоего|x-occurrence="1" x-occurrences="1"\w*
+\w святого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1964" x-lemma="הֵיכָל" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="הֵיכַ֖ל"\*\w храма|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 8 \zaln-s | x-strong="H8104" x-lemma="שָׁמַר" x-morph="He,Vprmpa" x-occurrence="1" x-occurrences="1" x-content="מְשַׁמְּרִ֖ים"\*\w Почитающие|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1892" x-lemma="הֶבֶל" x-morph="He,Ncmpc" x-occurrence="1" x-occurrences="1" x-content="הַבְלֵי"\*\w пустых|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7723" x-lemma="שָׁוְא" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="שָׁ֑וְא"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w ложных|x-occurrence="1" x-occurrences="1"\w*
+\w богов|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5800a" x-lemma="עָזַב" x-morph="He,Vqi3mp" x-occurrence="1" x-occurrences="1" x-content="יַעֲזֹֽבוּ"\*\w оставили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2617a" x-lemma="חֶסֶד" x-morph="He,Ncmsc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="חַסְדָּ֖⁠ם"\*\w своего|x-occurrence="1" x-occurrences="1"\w*
+\w Милосердного|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*, 
+\v 9 \zaln-s | x-strong="c:H0589" x-lemma="אֲנִי" x-morph="He,C:Pp1cs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠אֲנִ֗י"\*\w а|x-occurrence="1" x-occurrences="1"\w*
+\w я|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2076" x-lemma="זָבַח" x-morph="He,Vqh1cs" x-occurrence="1" x-occurrences="1" x-content="אֶזְבְּחָה"\*\w принесу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp2fs" x-occurrence="1" x-occurrences="1" x-content="לָּ֔⁠ךְ"\*\w Тебе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2076" x-lemma="זָבַח" x-morph="He,Vqh1cs" x-occurrence="1" x-occurrences="1" x-content="אֶזְבְּחָה"\*\w жертву|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H6963a" x-lemma="קוֹל" x-morph="He,R:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠ק֤וֹל"\*\w словами|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8426" x-lemma="תּוֹדָה" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="תּוֹדָה֙"\*\w благодарности|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁ֥ר"\*\w Что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5087" x-lemma="נָדַר" x-morph="He,Vqp1cs" x-occurrence="1" x-occurrences="1" x-content="נָדַ֖רְתִּי"\*\w обещал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H7999a" x-lemma="שָׁלַם" x-morph="He,Vph1cs" x-occurrence="1" x-occurrences="1" x-content="אֲשַׁלֵּ֑מָה"\*\w исполню|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="l:H3068" x-lemma="יְהֹוָה" x-morph="He,R:Np" x-occurrence="1" x-occurrences="1" x-content="לַ⁠יהוָֽה"\*\w У|x-occurrence="1" x-occurrences="1"\w*
+\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3444" x-lemma="יְשׁוּעָה" x-morph="He,Ncfsa:Sh" x-occurrence="1" x-occurrences="1" x-content="יְשׁוּעָ֖תָ⁠ה"\*\w спасение|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*!"» 
+\v 10 \zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֖ה"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֥אמֶר"\*\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H1709" x-lemma="דָּג" x-morph="He,Rd:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="לַ⁠דָּ֑ג"\*\w киту|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H6958" x-lemma="קוֹא" x-morph="He,C:Vhw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יָּקֵ֥א"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w он|x-occurrence="1" x-occurrences="1"\w*
+\w выплюнул|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֖ה"\*\w Иону|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w на|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3004" x-lemma="יַבָּשָׁה" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠יַּבָּשָֽׁה"\*\w сушу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 11 Господь сказал киту, и он выплюнул Иону на сушу.
+\c 3
+\p
+\v 1 \zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w К|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֖ה"\*\w Ионе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H1961" x-lemma="הָיָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְהִ֧י"\*\w было|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1697" x-lemma="דָּבָר" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="דְבַר"\*\w слово|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֛ה"\*\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8145" x-lemma="שֵׁנִי" x-morph="He,Aofsa" x-occurrence="1" x-occurrences="1" x-content="שֵׁנִ֥ית"\*\w во|x-occurrence="1" x-occurrences="1"\w*
+\w второй|x-occurrence="1" x-occurrences="1"\w*
+\w раз|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: 
+\v 2 «\zaln-s | x-strong="H6965b" x-lemma="קוּם" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="ק֛וּם"\*\w Встань|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3212" x-lemma="יָלַךְ" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="לֵ֥ךְ"\*\w иди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w в|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1419a" x-lemma="גָּדוֹל" x-morph="He,Td:Aafsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠גְּדוֹלָ֑ה"\*\w большой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H5892b" x-lemma="עִיר" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠עִ֣יר"\*\w город|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5210" x-lemma="נִינְוֵה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="נִֽינְוֵ֖ה"\*\w Ниневию|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7121" x-lemma="קָרָא" x-morph="He,C:Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="וִּ⁠קְרָ֤א"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w проповедуй|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="אֵלֶ֨י⁠הָ֙"\*\w в|x-occurrence="2" x-occurrences="2"\w*
+\w нём|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7150" x-lemma="קְרִיאָה" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠קְּרִיאָ֔ה"\*\w то|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁ֥ר"\*\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0595" x-lemma="אָנֹכִי" x-morph="He,Pp1cs" x-occurrence="1" x-occurrences="1" x-content="אָנֹכִ֖י"\*\w Я|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="אֵלֶֽי⁠ךָ"\*\w тебе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1696" x-lemma="דָבַר" x-morph="He,Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="דֹּבֵ֥ר"\*\w велел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*». 
+\v 3 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֗ה"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H6965b" x-lemma="קוּם" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יָּ֣קָם"\*\w встал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3212" x-lemma="יָלַךְ" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֛לֶךְ"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w пошёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5210" x-lemma="נִינְוֵה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="נִֽינְוֶ֖ה"\*\w Ниневию|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="k:H1697" x-lemma="דָּבָר" x-morph="He,R:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="כִּ⁠דְבַ֣ר"\*\w по|x-occurrence="1" x-occurrences="1"\w*
+\w слову|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֑ה"\*\w Господа|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="c:H5210" x-lemma="נִינְוֵה" x-morph="He,C:Np" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נִֽינְוֵ֗ה"\*\w А|x-occurrence="1" x-occurrences="1"\w*
+\w Ниневия|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1961" x-lemma="הָיָה" x-morph="He,Vqp3fs" x-occurrence="1" x-occurrences="1" x-content="הָיְתָ֤ה"\*\w была|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="גְּדוֹלָה֙"\*\w большим|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5892b" x-lemma="עִיר" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="עִיר"\*\w городом|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H0430" x-lemma="אֱלֹהִים" x-morph="He,R:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="לֵֽ⁠אלֹהִ֔ים"\*\w у|x-occurrence="1" x-occurrences="1"\w*
+\w Бога|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H4109" x-lemma="מַהֲלָךְ" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="מַהֲלַ֖ךְ"\*\w на|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7969" x-lemma="שָׁלוֹשׁ" x-morph="He,Acmsc" x-occurrence="1" x-occurrences="1" x-content="שְׁלֹ֥שֶׁת"\*\w три|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3117" x-lemma="יוֹם" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="יָמִֽים"\*\w дня|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4109" x-lemma="מַהֲלָךְ" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="מַהֲלַ֖ךְ"\*\w ходьбы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 4 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָה֙"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H2490c" x-lemma="חָלַל" x-morph="He,C:Vhw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יָּ֤חֶל"\*\w начал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H0935" x-lemma="בּוֹא" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לָ⁠ב֣וֹא"\*\w ходить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H5892b" x-lemma="עִיר" x-morph="He,Rd:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="בָ⁠עִ֔יר"\*\w по|x-occurrence="1" x-occurrences="1"\w*
+\w городу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H4109" x-lemma="מַהֲלָךְ" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="מַהֲלַ֖ךְ"\*\w проходя|x-occurrence="1" x-occurrences="1"\w*
+\w столько|x-occurrence="1" x-occurrences="1"\w*,
+\w сколько|x-occurrence="1" x-occurrences="1"\w*
+\w можно|x-occurrence="1" x-occurrences="1"\w*
+\w пройти|x-occurrence="1" x-occurrences="1"\w*
+\w за|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3117" x-lemma="יוֹם" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="י֣וֹם"\*\w один|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0259" x-lemma="אֶחָד" x-morph="He,Acmsa" x-occurrence="1" x-occurrences="1" x-content="אֶחָ֑ד"\*\w день|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H7121" x-lemma="קָרָא" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּקְרָא֙"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w проповедовал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמַ֔ר"\*\w говоря|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H5750" x-lemma="עוֹד" x-morph="He,D" x-occurrence="1" x-occurrences="1" x-content="ע֚וֹד"\*\w Ещё|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0705" x-lemma="אַרְבָּעִים" x-morph="He,Acbpa" x-occurrence="1" x-occurrences="1" x-content="אַרְבָּעִ֣ים"\*\w сорок|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3117" x-lemma="יוֹם" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="י֔וֹם"\*\w дней|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5210" x-lemma="נִינְוֵה" x-morph="He,C:Np" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נִֽינְוֵ֖ה"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w Ниневия|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2015" x-lemma="הָפַךְ" x-morph="He,VNrfsa" x-occurrence="1" x-occurrences="1" x-content="נֶהְפָּֽכֶת"\*\w будет|x-occurrence="1" x-occurrences="1"\w*
+\w разрушена|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*!» 
+\v 5 \zaln-s | x-strong="H0376" x-lemma="אִישׁ" x-morph="He,Ncmpc" x-occurrence="1" x-occurrences="1" x-content="אַנְשֵׁ֥י"\*\w Жители|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5210" x-lemma="נִינְוֵה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="נִֽינְוֵ֖ה"\*\w Ниневии|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0539" x-lemma="אָמַן" x-morph="He,C:Vhw3mp" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠יַּאֲמִ֛ינוּ"\*\w поверили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H0430" x-lemma="אֱלֹהִים" x-morph="He,R:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="בֵּֽ⁠אלֹהִ֑ים"\*\w Богу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H7121" x-lemma="קָרָא" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּקְרְאוּ"\*\w объявили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6685" x-lemma="צוֹם" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="צוֹם֙"\*\w пост|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3847" x-lemma="לָבַשׁ" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּלְבְּשׁ֣וּ"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H1419a" x-lemma="גָּדוֹל" x-morph="He,R:Aamsc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="מִ⁠גְּדוֹלָ֖⁠ם"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w большого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5704" x-lemma="עַד" x-morph="He,R:R" x-occurrence="1" x-occurrences="1" x-content="וְ⁠עַד"\*\w до|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6996a" x-lemma="קָטָן" x-morph="He,Aamsc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="קְטַנָּֽ⁠ם"\*\w малого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3847" x-lemma="לָבַשׁ" x-morph="He,C:Vqw3mp" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּלְבְּשׁ֣וּ"\*\w оделись|x-occurrence="1" x-occurrences="1"\w*
+\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8242" x-lemma="שַׂק" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="שַׂקִּ֔ים"\*\w траурную|x-occurrence="1" x-occurrences="1"\w*
+\w одежду|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 6 \zaln-s | x-strong="d:H1697" x-lemma="דָּבָר" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠דָּבָר֙"\*\w Это|x-occurrence="1" x-occurrences="1"\w*
+\w слово|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5060" x-lemma="נָגַע" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּגַּ֤ע"\*\w дошло|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w до|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4428" x-lemma="מֶלֶךְ" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="מֶ֣לֶך"\*\w царя|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5210" x-lemma="נִינְוֵה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="נִֽינְוֵ֔ה"\*\w Ниневии|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="c:H6965b" x-lemma="קוּם" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יָּ֨קָם֙"\*\w Он|x-occurrence="1" x-occurrences="1"\w*
+\w встал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H3678" x-lemma="כִּסֵּא" x-morph="He,R:Ncmsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="מִ⁠כִּסְא֔⁠וֹ"\*\w со|x-occurrence="1" x-occurrences="1"\w*
+\w своего|x-occurrence="1" x-occurrences="1"\w*
+\w трона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5674a" x-lemma="עָבַר" x-morph="He,C:Vhw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּעֲבֵ֥ר"\*\w снял|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H5921a" x-lemma="עַל" x-morph="He,R:R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="מֵֽ⁠עָלָ֑י⁠ו"\*\w с|x-occurrence="1" x-occurrences="1"\w*
+\w себя|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0155" x-lemma="אַדֶּרֶת" x-morph="He,Ncfsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אַדַּרְתּ֖⁠וֹ"\*\w царскую|x-occurrence="1" x-occurrences="1"\w*
+\w одежду|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3680" x-lemma="כָּסָה" x-morph="He,C:Vpw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְכַ֣ס"\*\w оделся|x-occurrence="1" x-occurrences="1"\w*
+\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8242" x-lemma="שַׂק" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="שַׂ֔ק"\*\w траурную|x-occurrence="1" x-occurrences="1"\w*
+\w одежду|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3427" x-lemma="יָשַׁב" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֖שֶׁב"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w сел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַל"\*\w на|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0665" x-lemma="אֵפֶר" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֵֽפֶר"\*\w пепел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 7 \zaln-s | x-strong="c:H2199" x-lemma="זָעַק" x-morph="He,C:Vhw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּזְעֵ֗ק"\*\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֨אמֶר֙"\*\w Он|x-occurrence="1" x-occurrences="1"\w*
+\w приказал|x-occurrence="1" x-occurrences="1"\w*
+\w объявить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="b:H5210" x-lemma="נִינְוֵה" x-morph="He,R:Np" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠נִֽינְוֵ֔ה"\*\w в|x-occurrence="1" x-occurrences="1"\w*
+\w Ниневии|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H2940" x-lemma="טַעַם" x-morph="He,R:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="מִ⁠טַּ֧עַם"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w имени|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H4428" x-lemma="מֶלֶךְ" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠מֶּ֛לֶךְ"\*\w царя|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H1419a" x-lemma="גָּדוֹל" x-morph="He,C:Aampc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="וּ⁠גְדֹלָ֖י⁠ו"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w его|x-occurrence="1" x-occurrences="1"\w*
+\w чиновников|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H0559" x-lemma="אָמַר" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לֵ⁠אמֹ֑ר"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w сказать|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H0408" x-lemma="אַל" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="אַֽל"\*\w Чтобы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0120" x-lemma="אָדָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אָדָ֨ם"\*\w ни|x-occurrence="1" x-occurrences="4"\w*
+\w люди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:d:H0929" x-lemma="בְּהֵמָה" x-morph="He,C:Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠הַ⁠בְּהֵמָ֜ה"\*\w ни|x-occurrence="2" x-occurrences="4"\w*
+\w скот|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="d:H1241" x-lemma="בָּקָר" x-morph="He,Td:Ncbsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠בָּקָ֣ר"\*\w ни|x-occurrence="3" x-occurrences="4"\w*
+\w волы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:d:H6629" x-lemma="צֹאן" x-morph="He,C:Td:Ncbsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠הַ⁠צֹּ֗אן"\*\w ни|x-occurrence="4" x-occurrences="4"\w*
+\w овцы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3972" x-lemma="מְאוּמָה" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="מְא֔וּמָה"\*\w ничего|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0408" x-lemma="אַל" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="אַֽל"\*\w не|x-occurrence="1" x-occurrences="3"\w*\zaln-e\*
+\zaln-s | x-strong="H2938" x-lemma="טָעַם" x-morph="He,Vqj3mp" x-occurrence="1" x-occurrences="1" x-content="יִטְעֲמוּ֙"\*\w ели|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0408" x-lemma="אַל" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="אַ֨ל"\*\w не|x-occurrence="2" x-occurrences="3"\w*\zaln-e\*
+\zaln-s | x-strong="H7462b" x-lemma="רָעָה" x-morph="He,Vqj3mp" x-occurrence="1" x-occurrences="1" x-content="יִרְע֔וּ"\*\w ходили|x-occurrence="1" x-occurrences="1"\w*
+\w на|x-occurrence="1" x-occurrences="1"\w*
+\w пастбище|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0408" x-lemma="אַל" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="אַל"\*\w не|x-occurrence="3" x-occurrences="3"\w*\zaln-e\*
+\zaln-s | x-strong="H8354" x-lemma="שָׁתָה" x-morph="He,Vqj3mp" x-occurrence="1" x-occurrences="1" x-content="יִשְׁתּֽוּ"\*\w пили|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H4325" x-lemma="מַיִם" x-morph="He,C:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="וּ⁠מַ֖יִם"\*\w воды|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*, 
+\v 8 \zaln-s | x-strong="c:H3680" x-lemma="כָּסָה" x-morph="He,C:Vti3mp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִתְכַּסּ֣וּ"\*\w но|x-occurrence="1" x-occurrences="1"\w*
+\w чтобы|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0120" x-lemma="אָדָם" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הָֽ⁠אָדָם֙"\*\w люди|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:d:H0929" x-lemma="בְּהֵמָה" x-morph="He,C:Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠הַ⁠בְּהֵמָ֔ה"\*\w и|x-occurrence="1" x-occurrences="3"\w*
+\w скот|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3680" x-lemma="כָּסָה" x-morph="He,C:Vti3mp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִתְכַּסּ֣וּ"\*\w были|x-occurrence="1" x-occurrences="1"\w*
+\w покрыты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8242" x-lemma="שַׂק" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="שַׂקִּ֗ים"\*\w траурной|x-occurrence="1" x-occurrences="1"\w*
+\w одеждой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="b:H2394" x-lemma="חׇזְקָה" x-morph="He,R:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠חָזְקָ֑ה"\*\w сильно|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7121" x-lemma="קָרָא" x-morph="He,C:Vqi3mp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יִקְרְא֥וּ"\*\w кричали|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0413" x-lemma="אֵל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="אֶל"\*\w к|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהִ֖ים"\*\w Богу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H7725" x-lemma="שׁוּב" x-morph="He,C:Vqi3mp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יָשֻׁ֗בוּ"\*\w и|x-occurrence="2" x-occurrences="3"\w*
+\w чтобы|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H0376" x-lemma="אִישׁ" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="אִ֚ישׁ"\*\w каждый|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7725" x-lemma="שׁוּב" x-morph="He,C:Vqi3mp" x-occurrence="1" x-occurrences="1" x-content="וְ⁠יָשֻׁ֗בוּ"\*\w отвернулся|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H1870" x-lemma="דֶּרֶךְ" x-morph="He,R:Ncbsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="מִ⁠דַּרְכּ֣⁠וֹ"\*\w от|x-occurrence="1" x-occurrences="2"\w*
+\w своего|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7451c" x-lemma="רַע" x-morph="He,Td:Aafsa" x-occurrence="1" x-occurrences="1" x-content="הָֽ⁠רָעָ֔ה"\*\w злого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H1870" x-lemma="דֶּרֶךְ" x-morph="He,R:Ncbsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="מִ⁠דַּרְכּ֣⁠וֹ"\*\w пути|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H4480a" x-lemma="מִן" x-morph="He,C:R" x-occurrence="1" x-occurrences="1" x-content="וּ⁠מִן"\*\w и|x-occurrence="3" x-occurrences="3"\w*
+\w от|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H2555" x-lemma="חָמָס" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הֶ⁠חָמָ֖ס"\*\w насилия|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H3709" x-lemma="כַּף" x-morph="He,R:Ncfdc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="בְּ⁠כַפֵּי⁠הֶֽם"\*\w своих|x-occurrence="1" x-occurrences="1"\w*
+\w рук|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 9 \zaln-s | x-strong="H4310" x-lemma="מִי" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מִֽי"\*\w Кто|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3045" x-lemma="יָדַע" x-morph="He,Vqrmsa" x-occurrence="1" x-occurrences="1" x-content="יוֹדֵ֣עַ"\*\w знает|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\w может|x-occurrence="1" x-occurrences="1"\w*
+\w быть|x-occurrence="1" x-occurrences="1"\w*,
+\zaln-s | x-strong="d:H0430" x-lemma="אֱלֹהִים" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֱלֹהִ֑ים"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7725" x-lemma="שׁוּב" x-morph="He,Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="יָשׁ֔וּב"\*\w ещё|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5162" x-lemma="נָחַם" x-morph="He,C:VNq3ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נִחַ֖ם"\*\w проявит|x-occurrence="1" x-occurrences="1"\w*
+\w милость|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H7725" x-lemma="שׁוּב" x-morph="He,C:Vqq3ms" x-occurrence="1" x-occurrences="1" x-content="וְ⁠שָׁ֛ב"\*\w отведёт|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\w от|x-occurrence="1" x-occurrences="1"\w*
+\w нас|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="H0639" x-lemma="אַף" x-morph="He,Ncmsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אַפּ֖⁠וֹ"\*\w Свой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H2740" x-lemma="חָרוֹן" x-morph="He,R:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="מֵ⁠חֲר֥וֹן"\*\w пылающий|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0639" x-lemma="אַף" x-morph="He,Ncmsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="אַפּ֖⁠וֹ"\*\w гнев|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֥א"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqi1cp" x-occurrence="1" x-occurrences="1" x-content="נֹאבֵֽד"\*\w мы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֥א"\*\w не|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqi1cp" x-occurrence="1" x-occurrences="1" x-content="נֹאבֵֽד"\*\w погибнем|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*». 
+\v 10 \zaln-s | x-strong="d:H0430" x-lemma="אֱלֹהִים" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָֽ⁠אֱלֹהִים֙"\*\w Бог|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7200" x-lemma="רָאָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּ֤רְא"\*\w увидел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4639" x-lemma="מַעֲשֶׂה" x-morph="He,Ncmpc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="מַ֣עֲשֵׂי⁠הֶ֔ם"\*\w их|x-occurrence="1" x-occurrences="1"\w*
+\w дела|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּי"\*\w что|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H7725" x-lemma="שׁוּב" x-morph="He,Vqp3cp" x-occurrence="1" x-occurrences="1" x-content="שָׁ֖בוּ"\*\w они|x-occurrence="1" x-occurrences="1"\w*
+\w отвернулись|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H1870" x-lemma="דֶּרֶךְ" x-morph="He,R:Ncbsc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="מִ⁠דַּרְכָּ֣⁠ם"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w своего|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7451c" x-lemma="רַע" x-morph="He,Td:Aafsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠רָעָ֑ה"\*\w злого|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H1870" x-lemma="דֶּרֶךְ" x-morph="He,R:Ncbsc:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="מִ⁠דַּרְכָּ֣⁠ם"\*\w пути|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5162" x-lemma="נָחַם" x-morph="He,C:VNw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּנָּ֣חֶם"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w пожалел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0430" x-lemma="אֱלֹהִים" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠אֱלֹהִ֗ים"\*\w Бог|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַל"\*\w о|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7451c" x-lemma="רַע" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠רָעָ֛ה"\*\w бедствии|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁר"\*\w о|x-occurrence="2" x-occurrences="2"\w*
+\w котором|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1696" x-lemma="דָבַר" x-morph="He,Vpp3ms" x-occurrence="1" x-occurrences="1" x-content="דִּבֶּ֥ר"\*\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H6213a" x-lemma="עָשָׂה" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לַ⁠עֲשׂוֹת"\*\w что|x-occurrence="2" x-occurrences="2"\w*
+\w наведёт|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp3mp" x-occurrence="1" x-occurrences="1" x-content="לָ⁠הֶ֖ם"\*\w на|x-occurrence="1" x-occurrences="1"\w*
+\w них|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֥א"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w не|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6213a" x-lemma="עָשָׂה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="עָשָֽׂה"\*\w навёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\c 4
+\p
+\v 1 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֖ה"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\w этим|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="גְדוֹלָ֑ה"\*\w сильно|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7489a" x-lemma="רָעַע" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֥רַע"\*\w огорчился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H2734" x-lemma="חָרָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּ֖חַר"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w был|x-occurrence="1" x-occurrences="1"\w*
+\w раздражён|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 2 \zaln-s | x-strong="c:H6419" x-lemma="פָּלַל" x-morph="He,C:Vtw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּתְפַּלֵּ֨ל"\*\w Он|x-occurrence="1" x-occurrences="1"\w*
+\w молился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֜ה"\*\w Господу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּאמַ֗ר"\*\w и|x-occurrence="1" x-occurrences="3"\w*
+\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H0577" x-lemma="אָנָּא" x-morph="He,Tj" x-occurrence="1" x-occurrences="1" x-content="אָנָּ֤ה"\*\w О|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָה֙"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*!
+\zaln-s | x-strong="i:H3808" x-lemma="לֹא" x-morph="He,Ti:Tn" x-occurrence="1" x-occurrences="1" x-content="הֲ⁠לוֹא"\*\w Разве|x-occurrence="1" x-occurrences="1"\w*
+\w не|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2088" x-lemma="זֶה" x-morph="He,Pdxms" x-occurrence="1" x-occurrences="1" x-content="זֶ֣ה"\*\w это|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1697" x-lemma="דָּבָר" x-morph="He,Ncmsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="דְבָרִ֗⁠י"\*\w я|x-occurrence="1" x-occurrences="3"\w*
+\w говорил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H5704" x-lemma="עַד" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַד"\*\w когда|x-occurrence="1" x-occurrences="1"\w*
+\w ещё|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1961" x-lemma="הָיָה" x-morph="He,Vqc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="הֱיוֹתִ⁠י֙"\*\w был|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="3" x-content="עַל"\*\w в|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H0127" x-lemma="אֲדָמָה" x-morph="He,Ncfsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="אַדְמָתִ֔⁠י"\*\w моей|x-occurrence="1" x-occurrences="1"\w*
+\w стране|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="2" x-occurrences="3" x-content="עַל"\*\zaln-s | x-strong="H3651c" x-lemma="כֵּן" x-morph="He,Tm" x-occurrence="1" x-occurrences="1" x-content="כֵּ֥ן"\*\w Поэтому|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H6923" x-lemma="קָדַם" x-morph="He,Vpp1cs" x-occurrence="1" x-occurrences="1" x-content="קִדַּ֖מְתִּי"\*\zaln-s | x-strong="l:H1272" x-lemma="בָּרַח" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לִ⁠בְרֹ֣חַ"\*\w я|x-occurrence="2" x-occurrences="3"\w*
+\w и|x-occurrence="2" x-occurrences="3"\w*
+\w побежал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H8659" x-lemma="תַּרְשִׁישׁ" x-morph="He,Np:Sd" x-occurrence="1" x-occurrences="1" x-content="תַּרְשִׁ֑ישָׁ⁠ה"\*\w в|x-occurrence="2" x-occurrences="2"\w*
+\w Фарсис|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֣י"\*\w ведь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3045" x-lemma="יָדַע" x-morph="He,Vqp1cs" x-occurrence="1" x-occurrences="1" x-content="יָדַ֗עְתִּי"\*\w я|x-occurrence="3" x-occurrences="3"\w*
+\w знал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֤י"\*\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0859a" x-lemma="אַתָּה" x-morph="He,Pp2ms" x-occurrence="1" x-occurrences="1" x-content="אַתָּה֙"\*\w Ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\* —
+\zaln-s | x-strong="H0410" x-lemma="אֵל" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="אֵֽל"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2587" x-lemma="חַנּוּן" x-morph="He,Aamsa" x-occurrence="1" x-occurrences="1" x-content="חַנּ֣וּן"\*\w добрый|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H7349" x-lemma="רַחוּם" x-morph="He,C:Aamsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠רַח֔וּם"\*\w милосердный|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0750" x-lemma="אָרֵךְ" x-morph="He,Aamsc" x-occurrence="1" x-occurrences="1" x-content="אֶ֤רֶךְ"\*\zaln-s | x-strong="H0639" x-lemma="אַף" x-morph="He,Ncmda" x-occurrence="1" x-occurrences="1" x-content="אַפַּ֨יִם֙"\*\w долготерпеливый|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*,
+\zaln-s | x-strong="c:H7227a" x-lemma="רַב" x-morph="He,C:Aamsc" x-occurrence="1" x-occurrences="1" x-content="וְ⁠רַב"\*\w богатый|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2617a" x-lemma="חֶסֶד" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="חֶ֔סֶד"\*\w милостью|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5162" x-lemma="נָחַם" x-morph="He,C:VNrmsa" x-occurrence="1" x-occurrences="1" x-content="וְ⁠נִחָ֖ם"\*\w и|x-occurrence="3" x-occurrences="3"\w*
+\w сожалеешь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="3" x-occurrences="3" x-content="עַל"\*\w о|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7451c" x-lemma="רַע" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠רָעָֽה"\*\w бедствии|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 3 \zaln-s | x-strong="c:H6258" x-lemma="עַתָּה" x-morph="He,C:D" x-occurrence="1" x-occurrences="1" x-content="וְ⁠עַתָּ֣ה"\*\w И|x-occurrence="1" x-occurrences="1"\w*
+\w теперь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֔ה"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3947" x-lemma="לָקַח" x-morph="He,Vqv2ms" x-occurrence="1" x-occurrences="1" x-content="קַח"\*\w забери|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4480a" x-lemma="מִן" x-morph="He,R:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מִמֶּ֑⁠נִּי"\*\w у|x-occurrence="1" x-occurrences="1"\w*
+\w меня|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5315" x-lemma="נֶפֶשׁ" x-morph="He,Ncbsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="נַפְשִׁ֖⁠י"\*\w мою|x-occurrence="1" x-occurrences="1"\w*
+\w душу|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3588a" x-lemma="כִּי" x-morph="He,C" x-occurrence="1" x-occurrences="1" x-content="כִּ֛י"\*\w потому|x-occurrence="1" x-occurrences="1"\w*
+\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4194" x-lemma="מָוֶת" x-morph="He,Ncmsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מוֹתִ֖⁠י"\*\w мне|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2896a" x-lemma="טוֹב" x-morph="He,Aamsa" x-occurrence="1" x-occurrences="1" x-content="ט֥וֹב"\*\w лучше|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4194" x-lemma="מָוֶת" x-morph="He,Ncmsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מוֹתִ֖⁠י"\*\w умереть|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="m:H2416e" x-lemma="חַי" x-morph="He,R:Ncmpc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מֵ⁠חַיָּֽ⁠י"\*\w чем|x-occurrence="1" x-occurrences="1"\w*
+\w жить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 4 \zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֔ה"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֣אמֶר"\*\w спросил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="d:H3190" x-lemma="יָטַב" x-morph="He,Ti:Vha" x-occurrence="1" x-occurrences="1" x-content="הַ⁠הֵיטֵ֖ב"\*\w Неужели|x-occurrence="1" x-occurrences="1"\w*
+\w это|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2734" x-lemma="חָרָה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="חָ֥רָה"\*\w так|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\w сильно|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="H2734" x-lemma="חָרָה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="חָ֥רָה"\*\w огорчило|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp2fs" x-occurrence="1" x-occurrences="1" x-content="לָֽ⁠ךְ"\*\w тебя|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?» 
+\v 5 \zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָה֙"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3318" x-lemma="יָצָא" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּצֵ֤א"\*\w вышел|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4480a" x-lemma="מִן" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="מִן"\*\w из|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H5892b" x-lemma="עִיר" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠עִ֔יר"\*\w города|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3427" x-lemma="יָשַׁב" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֖שֶׁב"\*\w сел|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="l:H5892b" x-lemma="עִיר" x-morph="He,Rd:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="לָ⁠עִ֑יר"\*\w у|x-occurrence="1" x-occurrences="1"\w*
+\w города|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="m:H6924a" x-lemma="קֶדֶם" x-morph="He,R:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="מִ⁠קֶּ֣דֶם"\*\w с|x-occurrence="1" x-occurrences="2"\w*
+\w восточной|x-occurrence="1" x-occurrences="1"\w*
+\w стороны|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H6213a" x-lemma="עָשָׂה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּעַשׂ֩"\*\w сделал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="ל֨⁠וֹ"\*\w себе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5521" x-lemma="סֻכָּה" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="סֻכָּ֗ה"\*\w шалаш|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3427" x-lemma="יָשַׁב" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֖שֶׁב"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3427" x-lemma="יָשַׁב" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֵּ֤שֶׁב"\*\w сел|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H8478" x-lemma="תַּחַת" x-morph="He,R:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="תַּחְתֶּ֨י⁠הָ֙"\*\w под|x-occurrence="1" x-occurrences="1"\w*
+\w него|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H6738" x-lemma="צֵל" x-morph="He,Rd:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="בַּ⁠צֵּ֔ל"\*\w в|x-occurrence="1" x-occurrences="1"\w*
+\w тени|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H5704" x-lemma="עַד" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַ֚ד"\*\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁ֣ר"\*\w чтобы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H7200" x-lemma="רָאָה" x-morph="He,Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="יִרְאֶ֔ה"\*\w увидеть|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H4100" x-lemma="מָה" x-morph="He,Ti" x-occurrence="1" x-occurrences="1" x-content="מַה"\*\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1961" x-lemma="הָיָה" x-morph="He,Vqi3ms" x-occurrence="1" x-occurrences="1" x-content="יִּהְיֶ֖ה"\*\w будет|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H5892b" x-lemma="עִיר" x-morph="He,Rd:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="בָּ⁠עִֽיר"\*\w с|x-occurrence="2" x-occurrences="2"\w*
+\w городом|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 6 \zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָֽה"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="אֱ֠לֹהִים"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H4487" x-lemma="מָנָה" x-morph="He,C:Vpw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְמַ֣ן"\*\w вырастил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7021" x-lemma="קִיקָיוֹן" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="קִיקָי֞וֹן"\*\w растение|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="c:H5927" x-lemma="עָלָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יַּ֣עַל"\*\w Оно|x-occurrence="1" x-occurrences="1"\w*
+\w поднялось|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H5921a" x-lemma="עַל" x-morph="He,R:R" x-occurrence="1" x-occurrences="1" x-content="מֵ⁠עַ֣ל"\*\w над|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="l:H3124" x-lemma="יוֹנָה" x-morph="He,R:Np" x-occurrence="1" x-occurrences="1" x-content="לְ⁠יוֹנָ֗ה"\*\w Ионой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H1961" x-lemma="הָיָה" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לִֽ⁠הְי֥וֹת"\*\w чтобы|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="2" x-content="עַל"\*\w над|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H7218a" x-lemma="רֹאשׁ" x-morph="He,Ncmsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="רֹאשׁ֔⁠וֹ"\*\w его|x-occurrence="1" x-occurrences="2"\w*
+\w головой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H1961" x-lemma="הָיָה" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לִֽ⁠הְי֥וֹת"\*\w была|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6738" x-lemma="צֵל" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="צֵל֙"\*\w тень|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="l:H5337" x-lemma="נָצַל" x-morph="He,R:Vhc" x-occurrence="1" x-occurrences="1" x-content="לְ⁠הַצִּ֥יל"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w чтобы|x-occurrence="2" x-occurrences="2"\w*
+\w избавить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="ל֖⁠וֹ"\*\w его|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="m:H7451c" x-lemma="רַע" x-morph="He,R:Ncfsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="מֵ⁠רָֽעָת֑⁠וֹ"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w огорчения|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*.
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֛ה"\*\w Иона|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H1419a" x-lemma="גָּדוֹל" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="גְדוֹלָֽה"\*\w очень|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H8055" x-lemma="שָׂמַח" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּשְׂמַ֥ח"\*\w обрадовался|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7021" x-lemma="קִיקָיוֹן" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠קִּֽיקָי֖וֹן"\*\w этому|x-occurrence="1" x-occurrences="1"\w*
+\w растению|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 7 \zaln-s | x-strong="c:H4487" x-lemma="מָנָה" x-morph="He,C:Vpw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְמַ֤ן"\*\w Но|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H0430" x-lemma="אֱלֹהִים" x-morph="He,Td:Ncmpa" x-occurrence="1" x-occurrences="1" x-content="הָֽ⁠אֱלֹהִים֙"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H4487" x-lemma="מָנָה" x-morph="He,C:Vpw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְמַ֤ן"\*\w устроил|x-occurrence="1" x-occurrences="1"\w*
+\w так|x-occurrence="1" x-occurrences="1"\w*,
+\w что|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H4283" x-lemma="מׇחֳרָת" x-morph="He,Rd:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="לַֽ⁠מָּחֳרָ֑ת"\*\w на|x-occurrence="1" x-occurrences="1"\w*
+\w другой|x-occurrence="1" x-occurrences="1"\w*
+\w день|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="b:H5927" x-lemma="עָלָה" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="בַּ⁠עֲל֥וֹת"\*\w при|x-occurrence="1" x-occurrences="1"\w*
+\w появлении|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7837" x-lemma="שַׁחַר" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠שַּׁ֖חַר"\*\w зари|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H8438b" x-lemma="תּוֹלָע" x-morph="He,Ncfsa" x-occurrence="1" x-occurrences="1" x-content="תּוֹלַ֔עַת"\*\w червь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5221" x-lemma="נָכָה" x-morph="He,C:Vhw3fs" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תַּ֥ךְ"\*\w подточил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7021" x-lemma="קִיקָיוֹן" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠קִּֽיקָי֖וֹן"\*\w растение|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H3001" x-lemma="יָבֵשׁ" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּיבָֽשׁ"\*\w и|x-occurrence="1" x-occurrences="1"\w*
+\w оно|x-occurrence="1" x-occurrences="1"\w*
+\w засохло|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 8 \zaln-s | x-strong="c:H1961" x-lemma="הָיָה" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְהִ֣י"\*\w А|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="k:H2224" x-lemma="זָרַח" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="כִּ⁠זְרֹ֣חַ"\*\w когда|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H8121" x-lemma="שֶׁמֶשׁ" x-morph="He,Td:Ncbsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠שֶּׁ֗מֶשׁ"\*\w солнце|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="k:H2224" x-lemma="זָרַח" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="כִּ⁠זְרֹ֣חַ"\*\w взошло|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהִ֜ים"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H4487" x-lemma="מָנָה" x-morph="He,C:Vpw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יְמַ֨ן"\*\w навёл|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2759" x-lemma="חֲרִישִׁי" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="חֲרִישִׁ֔ית"\*\w знойный|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H6921" x-lemma="קָדִים" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="קָדִים֙"\*\w восточный|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7307" x-lemma="רוּחַ" x-morph="He,Ncbsc" x-occurrence="1" x-occurrences="1" x-content="ר֤וּחַ"\*\w ветер|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H5221" x-lemma="נָכָה" x-morph="He,C:Vhw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תַּ֥ךְ"\*\w и|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="d:H8121" x-lemma="שֶׁמֶשׁ" x-morph="He,Td:Ncbsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠שֶּׁ֛מֶשׁ"\*\w солнце|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5221" x-lemma="נָכָה" x-morph="He,C:Vhw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠תַּ֥ךְ"\*\w стало|x-occurrence="1" x-occurrences="1"\w*
+\w палить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7218a" x-lemma="רֹאשׁ" x-morph="He,Ncmsc" x-occurrence="1" x-occurrences="1" x-content="רֹ֥אשׁ"\*\w голову|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֖ה"\*\w Ионы|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H5968" x-lemma="עָלַף" x-morph="He,C:Vtw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּתְעַלָּ֑ף"\*\w так|x-occurrence="1" x-occurrences="1"\w*,
+\w что|x-occurrence="1" x-occurrences="1"\w*
+\w он|x-occurrence="1" x-occurrences="1"\w*
+\w обессилил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H7592" x-lemma="שָׁאַל" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יִּשְׁאַ֤ל"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w просил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5315" x-lemma="נֶפֶשׁ" x-morph="He,Ncbsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="נַפְשׁ⁠וֹ֙"\*\w себе|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H4191" x-lemma="מוּת" x-morph="He,R:Vqc" x-occurrence="1" x-occurrences="1" x-content="לָ⁠מ֔וּת"\*\w смерти|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֕אמֶר"\*\w говоря|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H2896a" x-lemma="טוֹב" x-morph="He,Aamsa" x-occurrence="1" x-occurrences="1" x-content="ט֥וֹב"\*\w Лучше|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4191" x-lemma="מוּת" x-morph="He,Ncmsc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מוֹתִ֖⁠י"\*\w мне|x-occurrence="1" x-occurrences="1"\w*
+\w умереть|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="m:H2416e" x-lemma="חַי" x-morph="He,R:Ncmpc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מֵ⁠חַיָּֽ⁠י"\*\w чем|x-occurrence="1" x-occurrences="1"\w*
+\w жить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*». 
+\v 9 \zaln-s | x-strong="H0430" x-lemma="אֱלֹהִים" x-morph="He,Ncmpa" x-occurrence="1" x-occurrences="1" x-content="אֱלֹהִים֙"\*\w Бог|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֤אמֶר"\*\w спросил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3124" x-lemma="יוֹנָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יוֹנָ֔ה"\*\w Иону|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="d:H3190" x-lemma="יָטַב" x-morph="He,Ti:Vha" x-occurrence="1" x-occurrences="1" x-content="הַ⁠הֵיטֵ֥ב"\*\zaln-s | x-strong="H2734" x-lemma="חָרָה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="חָרָֽה"\*\w Неужели|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="l" x-lemma="" x-morph="He,R:Sp2ms" x-occurrence="1" x-occurrences="1" x-content="לְ⁠ךָ֖"\*\w ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H3190" x-lemma="יָטַב" x-morph="He,Ti:Vha" x-occurrence="1" x-occurrences="1" x-content="הַ⁠הֵיטֵ֥ב"\*\zaln-s | x-strong="H2734" x-lemma="חָרָה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="חָרָֽה"\*\w так|x-occurrence="1" x-occurrences="1"\w*
+\w сильно|x-occurrence="1" x-occurrences="1"\w*
+\w огорчился|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַל"\*\w из|x-occurrence="1" x-occurrences="1"\w*-\w за|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7021" x-lemma="קִיקָיוֹן" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠קִּֽיקָי֑וֹן"\*\w растения|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?»
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֕אמֶר"\*\w Он|x-occurrence="1" x-occurrences="1"\w*
+\w ответил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H3190" x-lemma="יָטַב" x-morph="He,Vha" x-occurrence="1" x-occurrences="1" x-content="הֵיטֵ֥ב"\*\zaln-s | x-strong="H2734" x-lemma="חָרָה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="חָֽרָה"\*\w Очень|x-occurrence="1" x-occurrences="1"\w*
+\w огорчился|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*\zaln-e\*,
+\zaln-s | x-strong="H5704" x-lemma="עַד" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַד"\*\w даже|x-occurrence="1" x-occurrences="1"\w*
+\w до|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H4194" x-lemma="מָוֶת" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="מָֽוֶת"\*\w смерти|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*». 
+\v 10 \zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֣אמֶר"\*\w Тогда|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3068" x-lemma="יְהֹוָה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="יְהוָ֔ה"\*\w Господь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0559" x-lemma="אָמַר" x-morph="He,C:Vqw3ms" x-occurrence="1" x-occurrences="1" x-content="וַ⁠יֹּ֣אמֶר"\*\w сказал|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*: «\zaln-s | x-strong="H0859a" x-lemma="אַתָּה" x-morph="He,Pp2ms" x-occurrence="1" x-occurrences="1" x-content="אַתָּ֥ה"\*\w Ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H2347" x-lemma="חוּס" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="חַ֨סְתָּ֙"\*\w сожалеешь|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5921a" x-lemma="עַל" x-morph="He,R" x-occurrence="1" x-occurrences="1" x-content="עַל"\*\w о|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H7021" x-lemma="קִיקָיוֹן" x-morph="He,Td:Ncmsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠קִּ֣יקָי֔וֹן"\*\w растении|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="b" x-lemma="" x-morph="He,R:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="בּ֖⁠וֹ"\*\w над|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁ֛ר"\*\w которым|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5998" x-lemma="עָמַל" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="עָמַ֥לְתָּ"\*\w ты|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3808" x-lemma="לֹא" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="לֹא"\*\w не|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H5998" x-lemma="עָמַל" x-morph="He,Vqp2ms" x-occurrence="1" x-occurrences="1" x-content="עָמַ֥לְתָּ"\*\w трудился|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H3808" x-lemma="לֹא" x-morph="He,C:Tn" x-occurrence="1" x-occurrences="1" x-content="וְ⁠לֹ֣א"\*\w и|x-occurrence="1" x-occurrences="2"\w*
+\w которого|x-occurrence="1" x-occurrences="1"\w*
+\w не|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H1431" x-lemma="גָּדַל" x-morph="He,Vpp2ms:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="גִדַּלְתּ֑⁠וֹ"\*\w растил|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="s:H1121a" x-lemma="בֵּן" x-morph="He,Tr:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="שֶׁ⁠בִּן"\*\w которое|x-occurrence="1" x-occurrences="1"\w*
+\w в|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3915" x-lemma="לַיִל" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="2" x-content="לַ֥יְלָה"\*\w одну|x-occurrence="1" x-occurrences="2"\w*
+\w ночь|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H1961" x-lemma="הָיָה" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="הָיָ֖ה"\*\w выросло|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H1121a" x-lemma="בֵּן" x-morph="He,C:Ncmsc" x-occurrence="1" x-occurrences="1" x-content="וּ⁠בִן"\*\w и|x-occurrence="2" x-occurrences="2"\w*
+\w в|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3915" x-lemma="לַיִל" x-morph="He,Ncmsa" x-occurrence="2" x-occurrences="2" x-content="לַ֥יְלָה"\*\w одну|x-occurrence="2" x-occurrences="2"\w*
+\w ночь|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H0006" x-lemma="אָבַד" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="אָבָֽד"\*\w погибло|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*. 
+\v 11 \w Разве|x-occurrence="1" x-occurrences="1"\w*
+\zaln-s | x-strong="c:H0589" x-lemma="אֲנִי" x-morph="He,C:Pp1cs" x-occurrence="1" x-occurrences="1" x-content="וַֽ⁠אֲנִי֙"\*\w Я|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3808" x-lemma="לֹא" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="לֹ֣א"\*\w не|x-occurrence="1" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H2347" x-lemma="חוּס" x-morph="He,Vqi1cs" x-occurrence="1" x-occurrences="1" x-content="אָח֔וּס"\*\w пожалею|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H1419a" x-lemma="גָּדוֹל" x-morph="He,Td:Aafsa" x-occurrence="1" x-occurrences="1" x-content="הַ⁠גְּדוֹלָ֑ה"\*\w большой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="d:H5892b" x-lemma="עִיר" x-morph="He,Td:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="הָ⁠עִ֣יר"\*\w город|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H5210" x-lemma="נִינְוֵה" x-morph="He,Np" x-occurrence="1" x-occurrences="1" x-content="נִינְוֵ֖ה"\*\w Ниневию|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3426" x-lemma="יֵשׁ" x-morph="He,Tm" x-occurrence="1" x-occurrences="1" x-content="יֶשׁ"\*\zaln-s | x-strong="b" x-lemma="" x-morph="He,R:Sp3fs" x-occurrence="1" x-occurrences="1" x-content="בָּ֡⁠הּ"\*\w в|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H0834a" x-lemma="אֲשֶׁר" x-morph="He,Tr" x-occurrence="1" x-occurrences="1" x-content="אֲשֶׁ֣ר"\*\w котором|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7235a" x-lemma="רָבָה" x-morph="He,Vha" x-occurrence="1" x-occurrences="1" x-content="הַרְבֵּה֩"\*\w более|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="m:H8147" x-lemma="שְׁנַיִם" x-morph="He,R:Acfda" x-occurrence="1" x-occurrences="1" x-content="מִֽ⁠שְׁתֵּים"\*\zaln-s | x-strong="H6240" x-lemma="עָשָׂר" x-morph="He,Acfsa" x-occurrence="1" x-occurrences="1" x-content="עֶשְׂרֵ֨ה"\*\w ста|x-occurrence="1" x-occurrences="1"\w*
+\w двадцати|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*\zaln-e\*
+\zaln-s | x-strong="H7239" x-lemma="רִבּוֹ" x-morph="He,Acbsa" x-occurrence="1" x-occurrences="1" x-content="רִבּ֜וֹ"\*\w тысяч|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H0120" x-lemma="אָדָם" x-morph="He,Ncmsa" x-occurrence="1" x-occurrences="1" x-content="אָדָ֗ם"\*\w человек|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="H3808" x-lemma="לֹא" x-morph="He,Tn" x-occurrence="1" x-occurrences="1" x-content="לֹֽא"\*\w не|x-occurrence="2" x-occurrences="2"\w*\zaln-e\*
+\zaln-s | x-strong="H3045" x-lemma="יָדַע" x-morph="He,Vqp3ms" x-occurrence="1" x-occurrences="1" x-content="יָדַע֙"\*\w умеющих|x-occurrence="1" x-occurrences="1"\w*
+\w отличить|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H3225" x-lemma="יָמִין" x-morph="He,Ncfsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="יְמִינ֣⁠וֹ"\*\w правой|x-occurrence="1" x-occurrences="1"\w*
+\w руки|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="l:H8040" x-lemma="שְׂמֹאול" x-morph="He,R:Ncmsc:Sp3ms" x-occurrence="1" x-occurrences="1" x-content="לִ⁠שְׂמֹאל֔⁠וֹ"\*\w от|x-occurrence="1" x-occurrences="1"\w*
+\w левой|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*,
+\zaln-s | x-strong="c:H0929" x-lemma="בְּהֵמָה" x-morph="He,R:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="וּ⁠בְהֵמָ֖ה"\*\w и|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="H7227a" x-lemma="רַב" x-morph="He,Aafsa" x-occurrence="1" x-occurrences="1" x-content="רַבָּֽה"\*\w множество|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+\zaln-s | x-strong="c:H0929" x-lemma="בְּהֵמָה" x-morph="He,R:Ncfsa" x-occurrence="1" x-occurrences="1" x-content="וּ⁠בְהֵמָ֖ה"\*\w скота|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*?»
