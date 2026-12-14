@@ -2992,7 +2992,7 @@ OPEN-QUESTIONS:
   experiment — measure the recall@50 loss when the index is rebuilt from
   permissive sources only (without Manser DBT and Tyndale OBD) against the
   frozen 0.6292/0.3935 baseline; the final choice among options a/b/c
-  follows the numbers.
+  follows the numbers. Resolved 2026-12-14 — see below.
 - OQ 68: owner review of the 40 synthetic pilot queries is deferred until
   the thematic-search pilot is ready in the app UI. Approved real queries
   and independent relevance criteria remain required gates.
@@ -3001,3 +3001,23 @@ OPEN-QUESTIONS:
   the ADR's subquestions (membership/retirement, payload limits,
   portable-settings scope, provider compatibility, encryption/key
   management, compaction) remain design gates before implementation.
+
+## OQ 61 resolution (2026-12-14)
+
+Owner decision: option (c) build-time-only, selected based on the clean
+ablation experiment (`step05_eval.py --only fused`, 70/30 holdout, ctrl
+reproduced the baseline within ±0.0003):
+
+- baseline v0.5: Nave recall@50 = 0.6292, Torrey = 0.3935
+- without Manser DBT: 0.6230 (−0.0062) / 0.3784 (−0.0151)
+- without Tyndale OBD: 0.6051 (−0.0241) / 0.3846 (−0.0089)
+- permissive-only (without both): 0.5925 (−0.0367) / 0.3715 (−0.0220),
+  module shrinks ~4.5 MB raw.
+
+Manser DBT and Tyndale OBD are excluded from any shipped release index
+and stay build-time/eval-only. Biblica key terms are dropped entirely —
+they yielded postings on only 2 articles and are not public domain. The
+~0.037 recall gap is compensated later via clean public-domain sources
+(Nave/Torrey release profile) and/or teacher fine-tuning on T4. The
+rebuild is deferred until the release-index phase; it does not block
+current device acceptance or the memory track.
