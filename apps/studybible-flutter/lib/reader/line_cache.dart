@@ -1,15 +1,4 @@
-import 'package:flutter/gestures.dart' show GestureRecognizer;
 import 'package:flutter/widgets.dart';
-
-/// Строка главы в кэше: виджет и созданные при её сборке
-/// распознаватели жестов. Распознаватели принадлежат записи —
-/// утилизируются вместе с ней (ADR 0030).
-class CachedLine {
-  CachedLine(this.widget, this.recognizers);
-
-  final Widget widget;
-  final List<GestureRecognizer> recognizers;
-}
 
 /// Отключение кэша строки: компиляционный флаг для замеров «до/после»
 /// (ADR 0030, шаг 5). Запуск:
@@ -19,27 +8,27 @@ const bool kRenderCacheDisabled = bool.fromEnvironment(
   'STUDYBIBLE_NO_RENDER_CACHE',
 );
 
-/// Кэш построенных строк главы (ADR 0030).
+/// Кэш рецептов строк главы (ADR 0030).
 ///
 /// Спаны главы пересоздавались на каждый `setState` экрана — тик слова
-/// при чтении вслух стоил пересборки тысяч спанов. Строка кэшируется по
-/// ключу (`L:стих`, `B:блок`, `I:стих`, `S:модуль:стих`…); динамические
-/// строки (выбранный/читаемый стих) строятся мимо кэша, пока активны.
-///
-/// Жизненный цикл распознавателей: распознаватели, отданные записи через
-/// [put], живут до выселения записи; выселение и очистка откладывают
-/// dispose на конец кадра — виджет мог ещё участвовать в прошлом кадре.
-/// [dispose] утилизирует всё сразу (дерево экрана разобрано).
+/// при чтении вслух стоил пересборки тысяч спанов. Запись кэша —
+/// неизменяемый рецепт (экземпляр `ReaderLine` с замыканием построения);
+/// recognizer'ами владеет State самой строки, поэтому выселение и
+/// очистка кэша ничего не утилизируют: use-after-dispose невозможен
+/// по построению. Попадание возвращает тот же экземпляр виджета —
+/// `Element.updateChild` не перестраивает строку.
 class ChapterLineCache {
+  ChapterLineCache([this.cap = kLineLruCap]);
+
   /// Жёсткий потолок записей строк на панель (2026-12-14, DECISIONS
-  /// «Mobile memory bounds»). Самая длинная глава помещается, но
-  /// виджеты и recognizer'ы старых строк не копятся бесконечно даже
-  /// при неожиданном сочетании режимов сравнения/подстрочника.
+  /// «Mobile memory bounds»). Самая длинная глава помещается; сверх
+  /// потолка выселяется самая старая запись — рецепт, не ресурс.
   static const int kLineLruCap = 512;
 
-  final Map<String, CachedLine> _lines = {};
-  final List<CachedLine> _retired = [];
-  bool _retireScheduled = false;
+  /// Потолок записей этого экземпляра (у peek-кэша свой, меньший).
+  final int cap;
+
+  final Map<String, Widget> _lines = {};
 
   int _hits = 0;
   int _misses = 0;
@@ -83,67 +72,27 @@ class ChapterLineCache {
       _misses++;
       totalMisses++;
     }
-    return line?.widget;
+    return line;
   }
 
-  /// Положить строку вместе с её распознавателями (владение переходит
-  /// кэшу; прежняя запись с тем же ключом выселяется). Возвращает false,
-  /// если кэш уже полон и вставка нового ключа потребовала бы выселить
-  /// живую строку текущего кадра: такая строка остаётся некэшируемой,
-  /// а её распознаватели уходят в обычную покадровую ротацию.
-  bool tryPut(String key, Widget widget, List<GestureRecognizer> recognizers) {
-    final old = _lines.remove(key);
-    if (old != null) _retired.add(old);
-    if (old == null && _lines.length >= kLineLruCap) {
-      return false;
+  /// Положить рецепт строки; прежняя запись с тем же ключом или самая
+  /// старая сверх потолка просто забывается (ресурсов у записи нет).
+  void put(String key, Widget widget) {
+    _lines.remove(key);
+    if (_lines.length >= cap) {
+      _lines.remove(_lines.keys.first);
     }
-    _lines[key] = CachedLine(widget, List.of(recognizers));
-    _scheduleRetire();
-    return true;
+    _lines[key] = widget;
   }
 
   /// Выселить запись (стих стал динамическим, запись устарела).
   void evict(String key) {
-    final old = _lines.remove(key);
-    if (old != null) {
-      _retired.add(old);
-      _scheduleRetire();
-    }
+    _lines.remove(key);
   }
 
-  /// Очистить весь кэш (смена сигнатуры рендера); dispose — в конце
-  /// кадра, когда выселенные виджеты гарантированно заменены.
+  /// Очистить весь кэш (смена сигнатуры рендера, завершение свайпа
+  /// для peek-кэша).
   void clear() {
-    if (_lines.isEmpty) return;
-    _retired.addAll(_lines.values);
     _lines.clear();
-    _scheduleRetire();
-  }
-
-  /// Утилизировать всё немедленно — при закрытии экрана.
-  void dispose() {
-    for (final line in _lines.values) {
-      for (final r in line.recognizers) {
-        r.dispose();
-      }
-    }
-    _lines.clear();
-    _flushRetired();
-  }
-
-  void _scheduleRetire() {
-    if (_retireScheduled || _retired.isEmpty) return;
-    _retireScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _flushRetired());
-  }
-
-  void _flushRetired() {
-    _retireScheduled = false;
-    for (final line in _retired) {
-      for (final r in line.recognizers) {
-        r.dispose();
-      }
-    }
-    _retired.clear();
   }
 }

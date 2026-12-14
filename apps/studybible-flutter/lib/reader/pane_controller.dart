@@ -209,7 +209,13 @@ class ReaderPaneController extends ChangeNotifier {
   /// со стихами (копируется текстом с номерами стихов).
   String? _selectedText;
 
-  final _tapRecognizers = <GestureRecognizer>{};
+  /// Приёмник recognizer'ов текущей строящейся строки (ReaderLine):
+  /// `_tap`/`_longPress` кладут их только сюда — владение строковое,
+  /// никаких покадровых ротаций и наборов панели (редизайн ADR 0030).
+  /// Вне строки — null: assert в `_tap` показывает в debug каждое
+  /// пропущенное место построения спанов.
+  _ReaderLineState? _recSink;
+
   Map<String, LexiconEntry>? _lex;
 
   /// Кэш построенных строк главы (ADR 0030): строки стихов (`L:`),
@@ -220,46 +226,45 @@ class ReaderPaneController extends ChangeNotifier {
   final ChapterLineCache _chapterCache = ChapterLineCache();
   String _lineSig = '';
 
-  /// Партия распознавателей текущей строки: открытая партия собирает
-  /// их для записи кэша, закрытая уходит во временную ротацию
-  /// (ADR 0030).
-  final _lineRecs = <GestureRecognizer>[];
-  bool _recsOpen = false;
+  /// Отдельный кэш рецептов peek-страниц листания: старт свайпа не
+  /// сбрасывает кэш основной панели (защита от рывка), записи peek
+  /// не вытесняют строки живой главы. Очищается при завершении
+  /// свайпа и смене своей сигнатуры.
+  final ChapterLineCache _peekCache = ChapterLineCache(128);
+  String _peekSig = '';
 
-  /// Распознаватели тапов прошлого кадра: динамические строки и
-  /// заголовки пересоздаются при каждом build, старые recognizer'ы
-  /// надо dispose'ить после кадра (на длинных главах в «Изучении»
-  /// иначе копятся сотни).
-  final _tapRecognizersOld = <GestureRecognizer>{};
-  bool _tapGcQueued = false;
+  /// Сигнатура peek-кэша: как у основного, но книга/глава — цели
+  /// свайпа (не текущей панели). Peek недолговечен, сигнатура —
+  /// страховка от смешения рецептов при смене направления drag.
+  void _syncPeekCache(Palette p, String code, int chapter) {
+      final sig = [
+      code,
+        chapter,
+        _moduleId,
+        settings.fontScale,
+        settings.fontWeightStep,
+        _study,
+        settings.layoutMode.index,
+        settings.interlinearMode.index,
+        settings.layerStrongs,
+        settings.layerFootnotes,
+      settings.layerXrefs,
+        settings.readingFont.index,
+        _lex != null,
+        Object.hash(p.ink, p.muted, p.accent, p.jesus),
+      ].join('|');
+      if (sig != _peekSig) {
+        _peekCache.clear();
+        _peekSig = sig;
+    }
+    }
 
-  /// Recognizer'ы peek-страниц листания: отдельный набор от основной
-  /// панели (BUGS 2026-12-14) — их нельзя выносить в ротацию панели
-  /// (там живые строки), но и копиться они не должны: пересборки peek
-  /// идут из page_swipe мимо _readingBody. Отставляются поколением
-  /// при каждом построении peek и целиком при завершении свайпа.
-  final _peekTapRecognizers = <GestureRecognizer>{};
-  final _peekTapRecognizersOld = <GestureRecognizer>{};
-  bool _peekGcQueued = false;
-  int _peekDepth = 0;
-
-  /// Вывести текущее поколение peek-recognizer'ов на dispose после
-  /// кадра. Вызывается в начале построения peek-страницы (заменённые
-  /// виджеты к тому моменту размонтированы) и при завершении свайпа
-  /// (отмена — peek мёртв; подтверждение — полная пересборка панели).
-  void _retirePeekRecognizers() {
-    _peekTapRecognizersOld.addAll(_peekTapRecognizers);
-    _peekTapRecognizers.clear();
-    if (_peekTapRecognizersOld.isEmpty || _peekGcQueued) return;
-    _peekGcQueued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final r in _peekTapRecognizersOld) {
-        r.dispose();
-      }
-      _peekTapRecognizersOld.clear();
-      _peekGcQueued = false;
-    });
-  }
+    /// Свайп завершён: peek-страница размонтирована, её рецепты
+    /// больше не нужны (следующий свайп — другая цель).
+    void _clearPeekCache() {
+      _peekCache.clear();
+      _peekSig = '';
+    }
 
   /// Список модулей строчного сравнения из снимка позиции стека
   /// (ADR 0019): перекрывает настройку на время позиции и не пишет её
@@ -483,28 +488,7 @@ class ReaderPaneController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    for (final r in _tapRecognizers) {
-      r.dispose();
-    }
-    _tapRecognizers.clear();
-    for (final r in _tapRecognizersOld) {
-      r.dispose();
-    }
-    _tapRecognizersOld.clear();
-    for (final r in _lineRecs) {
-      r.dispose();
-    }
-    _lineRecs.clear();
-    for (final r in _peekTapRecognizers) {
-      r.dispose();
-    }
-    _peekTapRecognizers.clear();
-    for (final r in _peekTapRecognizersOld) {
-      r.dispose();
-    }
-    _peekTapRecognizersOld.clear();
-    _chapterCache.dispose();
     _scroll.dispose();
-    super.dispose();
-  }
+      super.dispose();
+    }
 }

@@ -1,13 +1,13 @@
-/// Проба бага 1 (протухшие ключи кэша при peek): ключи строк кэша
-/// обязаны быть главозависимыми. Сценарий с реальной читалкой:
-/// отменённый свайп вправо (peek GEN 1), затем свайп влево (peek GEN 3).
-/// До фикса ключи 'p|B:$i' не зависели от главы: второй peek брал из
-/// кэша блоки GEN 1 вместо GEN 3. После фикса во втором peek виден
-/// текст GEN 3 («Змей»), а не GEN 1.
+/// Пробы peek-свайпов и строкового владения recognizer'ами
+/// (редизайн ADR 0030: владелец — State строки ReaderLine, кэш хранит
+/// только рецепты). Сценарии с реальной читалкой: построение peek
+/// главы, серия отменённых свайпов, баланс созданных/освобождённых
+/// recognizer'ов после ухода с экрана.
 ///
 /// Запуск: STUDYBIBLE_DATA=~/StudyBible-data flutter test test/peek_probes
 library;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:studybible/screens/reading_screen.dart';
 
@@ -35,8 +35,12 @@ void main() {
     final g1 = await tester.startGesture(center);
     await g1.moveBy(const Offset(-160, 0));
     await tester.runAsync(() => Future.delayed(const Duration(seconds: 1)));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    // Ленивая лента peek монтирует строки по кадрам: рецепт ReaderLine
+    // строится в State.build при первой компоновке — одним кадром
+    // после реальной догрузки главы не обойтись.
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
     expect(
       find.textContaining('Так совершены небо и земля', findRichText: true),
       findsWidgets,
@@ -83,5 +87,41 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     expect(find.byType(ReadingScreen), findsOneWidget);
+  }, skip: !hasSb);
+
+  testWidgets('recognizer-ы строк освобождаются с экраном: баланс ноль', (
+    tester,
+  ) async {
+    resetLineRecStats();
+    await bootWithReader(tester);
+    expect(find.byType(ReadingScreen), findsOneWidget);
+    await tester.runAsync(() => Future.delayed(const Duration(seconds: 1)));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Номера стихов — tap-recognizer'ы: в главе они точно есть.
+    expect(
+      debugLineRecsCreated,
+      greaterThan(0),
+      reason: 'строки главы обязаны собирать recognizer-ы в State',
+    );
+    expect(tester.takeException(), isNull);
+
+    // Уход со страницы чтения: все строки размонтированы — каждый
+    // созданный recognizer обязан быть освобождён своей строкой.
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.runAsync(
+      () => Future.delayed(const Duration(milliseconds: 800)),
+    );
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(ReadingScreen), findsNothing);
+    expect(
+      debugLineRecsCreated - debugLineRecsDisposed,
+      0,
+      reason: 'утечка recognizer-ов: создано $debugLineRecsCreated, '
+          'освобождено $debugLineRecsDisposed',
+    );
   }, skip: !hasSb);
 }

@@ -41,14 +41,6 @@ extension _ReaderPane on ReaderPaneController {
     Palette p,
     bool wide,
   ) {
-    // Ротация recognizer'ов — ровно один раз за полную пересборку панели,
-    // до любого построения строк (включая book-ленту, которая минует
-    // _buildChapter). Безопасность: при пересборке панели sliver с новым
-    // делегатом перестраивает каждый живой элемент в cacheExtent
-    // (SliverMultiBoxAdaptorElement.performRebuild вызывает itemBuilder
-    // заново), поэтому все живые динамические строки получают свежие
-    // recognizer'ы до пост-кадрового dispose прежнего поколения.
-    _rotateTapRecognizers();
     final maxW = settings.columnWidth == ColumnWidth.reading && wide
         ? 720.0
         : double.infinity;
@@ -423,58 +415,52 @@ extension _ReaderPane on ReaderPaneController {
     String code,
     int chapter,
   ) {
-    // Peek пересобирается из page_swipe мимо _readingBody: прежнее
-    // поколение overflow-recognizer'ов отставляется здесь, виджеты
-      // прошлого кадра к моменту dispose уже заменены.
-      _retirePeekRecognizers();
     final doc = _module?.chapter(code, chapter);
     final maxW = settings.columnWidth == ColumnWidth.reading && wide
-        ? 720.0
-        : double.infinity;
+          ? 720.0
+          : double.infinity;
     Widget inner;
-    _peekDepth++;
-    try {
-      if (doc == null) {
-      inner = Padding(
+    if (doc == null) {
+        inner = Padding(
         padding: const EdgeInsets.only(top: 160),
-        child: Center(
-          child: SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
-          ),
+          child: Center(
+            child: SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
+            ),
         ),
-      );
-    } else {
-      final items = <Widget>[
-        _chapterHeader(code, chapter, p),
-        ...(settings.layoutMode == LayoutMode.book
-            ? _bookBlocks(context, doc, p, chapter, true)
-            : _buildChapter(context, doc, p, true, chapter)),
-      ];
-      // Peek тоже ленивая лента: под свайпом строятся только
-      // видимые строки входящей главы, а не все ~20 тыс. объектов.
+        );
+      } else {
+        // Рецепты peek — в своём кэше: записи живой главы не вытесняются,
+        // сигнатура привязана к целевым книге/главе (редизайн ADR 0030).
+        _syncPeekCache(p, code, chapter);
+        final items = <Widget>[
+          _chapterHeader(code, chapter, p),
+          ...(settings.layoutMode == LayoutMode.book
+              ? _bookBlocks(context, doc, p, chapter, true, code)
+              : _buildChapter(context, doc, p, true, chapter, code)),
+        ];
+        // Peek тоже ленивая лента: под свайпом строятся только
+        // видимые строки входящей главы, а не все ~20 тыс. объектов.
       inner = ListView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          wide ? 48 : 20,
-          _topClear(context),
-          wide ? 48 : 20,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            wide ? 48 : 20,
+            _topClear(context),
+            wide ? 48 : 20,
           wide ? 20 : _bottomClear(context),
-        ),
-        itemCount: items.length,
-        itemBuilder: (_, i) => Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxW),
-            child: SizedBox(width: double.infinity, child: items[i]),
           ),
-        ),
-      );
+          itemCount: items.length,
+          itemBuilder: (_, i) => Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxW),
+              child: SizedBox(width: double.infinity, child: items[i]),
+          ),
+          ),
+        );
+      }
+      return Container(color: p.background, child: inner);
     }
-    } finally {
-        _peekDepth--;
-    }
-    return Container(color: p.background, child: inner);
-  }
 }
