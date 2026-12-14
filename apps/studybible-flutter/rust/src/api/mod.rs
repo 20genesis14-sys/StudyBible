@@ -3,6 +3,7 @@
 //! `module` — чтение модулей .sb (каталог, книги, главы);
 //! `userdata` — прогресс чтения и последняя позиция через store::UserData.
 
+pub mod experimental;
 pub mod module;
 pub mod orig_idx;
 pub mod semantic;

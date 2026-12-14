@@ -110,6 +110,10 @@ flutter:
     # Файлы опциональных шрифтов — как данные для ленивого FontLoader
     # (см. fonts: ниже — в манифесте их нет).
     - assets/fonts/
+    # Эксперимент ADR 0021 (lib/experimental/): сырая ru_rob USFM
+    # с \zaln-выравниванием для studybible-text.
+    - assets/08-RUT.usfm
+    - assets/32-JON.usfm
 
   fonts:
     # Вариативная Literata (opsz + wght, ADR 0015): оптический размер

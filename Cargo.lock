@@ -2119,6 +2119,7 @@ dependencies = [
  "studybible-convert",
  "studybible-core",
  "studybible-store",
+ "studybible-text",
  "tempfile",
 ]
 

@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/experimental.dart';
 import 'api/module.dart';
 import 'api/orig_idx.dart';
 import 'api/semantic.dart';
@@ -49,6 +50,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DictArticle dco_decode_box_autoadd_dict_article(dynamic raw);
 
   @protected
+  ExpChapterLayout dco_decode_box_autoadd_exp_chapter_layout(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -62,6 +66,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DictEntry dco_decode_dict_entry(dynamic raw);
+
+  @protected
+  ExpChapterLayout dco_decode_exp_chapter_layout(dynamic raw);
+
+  @protected
+  ExpWordBox dco_decode_exp_word_box(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
@@ -82,6 +95,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DictEntry> dco_decode_list_dict_entry(dynamic raw);
 
   @protected
+  List<ExpWordBox> dco_decode_list_exp_word_box(dynamic raw);
+
+  @protected
   List<ModuleInfo> dco_decode_list_module_info(dynamic raw);
 
   @protected
@@ -89,6 +105,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -133,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DictArticle? dco_decode_opt_box_autoadd_dict_article(dynamic raw);
 
   @protected
+  ExpChapterLayout? dco_decode_opt_box_autoadd_exp_chapter_layout(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -142,10 +164,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingDocInfo dco_decode_reading_doc_info(dynamic raw);
 
   @protected
+  (BigInt, BigInt) dco_decode_record_u_64_u_64(dynamic raw);
+
+  @protected
   SearchHitInfo dco_decode_search_hit_info(dynamic raw);
 
   @protected
   SpanDocInfo dco_decode_span_doc_info(dynamic raw);
+
+  @protected
+  int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -189,6 +220,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DictArticle sse_decode_box_autoadd_dict_article(SseDeserializer deserializer);
 
   @protected
+  ExpChapterLayout sse_decode_box_autoadd_exp_chapter_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -202,6 +238,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DictEntry sse_decode_dict_entry(SseDeserializer deserializer);
+
+  @protected
+  ExpChapterLayout sse_decode_exp_chapter_layout(SseDeserializer deserializer);
+
+  @protected
+  ExpWordBox sse_decode_exp_word_box(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
@@ -224,6 +269,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DictEntry> sse_decode_list_dict_entry(SseDeserializer deserializer);
 
   @protected
+  List<ExpWordBox> sse_decode_list_exp_word_box(SseDeserializer deserializer);
+
+  @protected
   List<ModuleInfo> sse_decode_list_module_info(SseDeserializer deserializer);
 
   @protected
@@ -231,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -291,6 +342,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ExpChapterLayout? sse_decode_opt_box_autoadd_exp_chapter_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -300,10 +356,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingDocInfo sse_decode_reading_doc_info(SseDeserializer deserializer);
 
   @protected
+  (BigInt, BigInt) sse_decode_record_u_64_u_64(SseDeserializer deserializer);
+
+  @protected
   SearchHitInfo sse_decode_search_hit_info(SseDeserializer deserializer);
 
   @protected
   SpanDocInfo sse_decode_span_doc_info(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -357,6 +422,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_exp_chapter_layout(
+    ExpChapterLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -376,6 +447,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_dict_entry(DictEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_exp_chapter_layout(
+    ExpChapterLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_exp_word_box(ExpWordBox self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
@@ -405,6 +488,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_exp_word_box(
+    List<ExpWordBox> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_module_info(
     List<ModuleInfo> self,
     SseSerializer serializer,
@@ -419,6 +508,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
     SseSerializer serializer,
   );
 
@@ -495,6 +590,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_exp_chapter_layout(
+    ExpChapterLayout? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -510,10 +611,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_record_u_64_u_64(
+    (BigInt, BigInt) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_search_hit_info(SearchHitInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_span_doc_info(SpanDocInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
