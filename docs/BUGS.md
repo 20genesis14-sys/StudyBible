@@ -5,6 +5,57 @@ If the agent could have caught or prevented the bug, add a
 `harness-gap:` line naming the missing rule/check/skill — it feeds
 the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
+## 2026-12-14
+
+- **Active chapter switching accumulated Dart/UI and module-cache memory on
+  Android** — on OPPO PKJ110 the repeated scenario (start, open Isaiah 63,
+  scroll, fourteen forward chapter switches to Jeremiah 11) grew TOTAL PSS
+  from about 300 MB to 553 MB; Unknown reached 255.5 MB, Native Heap 108 MB
+  and the Dart heap after an explicit VM-service GC 83.8 MB. Cause: several
+  independent caches were formally present but too loose or unbounded for a
+  phone: 512 chapters per lazy module, unbounded single-verse text and note
+  text memoization, an entry-unbounded line cache, an unbounded native
+  `MODULES` connection map and a 64 MiB SQLite mmap window per file-backed
+  connection. Fixed under the owner-approved memory-bounds contract in
+  DECISIONS 2026-12-14: lazy chapters 64/module with access-order eviction;
+  verse texts 1024/module and note text futures 256 globally, both LRU;
+  rendered lines 512/pane with deferred recognizer disposal preserved;
+  native module connections 6 LRU; SQLite `mmap_size` 8 MiB plus
+  `cache_size=-2000` (2 MiB). Profile builds are signed with the release
+  key when `key.properties` exists so the measurement APK installs over the
+  owner's app without deleting userdata. Regressions:
+  `test/chapter_lru_test.dart`, `test/line_cache_test.dart`,
+  `crates/studybible-store/tests/it/module.rs` and
+  `api::module::tests::module_connections_are_access_order_bounded`.
+  Verification: `cargo test -p studybible-store` 28 passed,
+  `cargo test -p studybible_flutter_bridge` 8 passed, `flutter test`
+  57 passed + 20 skipped, `flutter analyze` only the five pre-existing
+  bench infos.
+
+  Same-device repeat, profile arm64 APK SHA-256 `e5471a2d…814b1f5d`,
+  installed with `adb install -r` (no uninstall; userdata kept). The UI
+  ended exactly at Jeremiah 11 after the same fourteen swipes:
+
+  | point | Unknown | Native Heap | TOTAL PSS | Dart heap after GC |
+  |---|---:|---:|---:|---:|
+  | before fix, start | ~112–115 MB | 39.5 MB | ~300 MB | 14.7 MB |
+  | before fix, after 14 switches | 255.5 MB | 108 MB | 553 MB | 83.8 MB |
+  | after fix, start/home | 24.0 MB | 39.2 MB | 220.6 MB | 15.6 MB |
+  | after fix, reader opened | 53.7 MB | 54.9 MB | 341.9 MB | 26.3 MB |
+  | after fix, after 14 switches | 59.5 MB | 106.2 MB | 383.9 MB | 29.9 MB |
+  | after fix, settled 20 s later | 58.5 MB | 107.0 MB | 383.8 MB | 29.7 MB |
+
+  Endpoint-to-endpoint the fix removes 169.1 MB of TOTAL PSS growth
+  (-30.6%), 196.0 MB of Unknown (-76.7%) and 53.9 MB of retained Dart heap
+  (-64.3%). Native Heap at the endpoint is unchanged within noise
+  (108 → 106.2 MB); the remaining native footprint is not attributed to the
+  removed unbounded Dart/UI caches and needs a separate native allocator
+  profile before further tuning. Raw meminfo/VM-service captures are in the
+  local run artifacts, not in the repository.
+  `harness-gap:` memory decisions were previously justified by cache
+  existence and desktop tests; require a same-device before/after table for
+  any cache-cap change that claims a mobile memory effect.
+
 ## 2026-11-19
 
 - **Switching the text layout lost the reading position; the Book feed

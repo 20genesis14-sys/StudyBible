@@ -2104,6 +2104,38 @@ useful.
   module's ~1200 resident chapters. An evicted `ChapterDoc` takes its
   caches with it and reloads on demand.
 
+## Mobile memory bounds (2026-12-14, owner-approved leak fix)
+
+The 512-chapter LRU was correct as an upper bound for the Ps 119 footnote
+flood, but too loose as a memory policy: on PKJ110 a start + scroll +
+14 chapter switches grew TOTAL PSS from ~300 MB to 553 MB (Unknown 255.5,
+Native Heap 108, Dart heap 83.8 after GC). The bounded-memory contract is:
+
+- `ModuleDoc` keeps at most **64 lazily loaded chapters per module**
+  (`kChapterLruCap`). This covers the open chapter, its neighbours and
+  two comparison panes. Footnote prefetch remains one-shot per chapter,
+  but its transient target chapters are cache entries, not permanent
+  residents; a rare re-open costs one bridge query.
+- Verse text memoization is access-order bounded at **1024 single-verse
+  texts per module**; entries are tiny and chapter eviction is not
+  required to know their keys.
+- `ChapterLineCache` entries are access-order bounded at **512 lines per
+  pane**. The line signature already clears the cache on chapter changes;
+  the entry cap is a defensive ceiling for long chapters, comparison rows
+  and recognizer-owning widgets. Evicted recognizers still retire only
+  after the frame.
+- The native `MODULES` connection cache keeps at most **6 recently used
+  module connections**. In-flight callers keep their `Arc`; eviction only
+  drops the cached handle, so two Bible panes plus strongs/knowledge/xref
+  auxiliary modules remain hot, while older connections close.
+- File-backed SQLite modules use **8 MiB `mmap_size`** instead of 64 MiB
+  and **2 MiB page cache (`cache_size = -2000`)** per connection. This is
+  a memory ceiling, not a disk-cache policy; correctness must be covered
+  by Rust regressions and reading speed rechecked in the normal suite.
+
+Device proof is mandatory: repeat the same PKJ110 scenario before/after
+and record `dumpsys meminfo` plus VM-service heap values in `docs/BUGS.md`.
+
 ## Panes to code — stage 1 architecture (2026-10-18, B10 / ADR 0014)
 
 Implementation order confirmed: pane controller → ReaderPane widget →
