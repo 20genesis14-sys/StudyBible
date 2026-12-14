@@ -37,9 +37,44 @@ pub struct ModuleInfo {
 /// Открытые модули сессии: соединение SQLite держится один раз на
 /// путь. Без кэша каждый вызов читал весь файл и открывал базу заново
 /// — карточка с десятком параллельных делала десяток полных чтений
-/// .sb с диска (долгие сноски).
-static MODULES: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<Module>>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// .sb с диска (долгие сноски). Кэш ограничен access-order LRU: шесть
+/// горячих соединений покрывают две панели и слои strongs/knowledge/xrefs,
+/// а старые модули закрываются вместе со своими mmap/page-cache.
+const MODULE_LRU_CAP: usize = 6;
+
+#[derive(Default)]
+struct ModuleCache {
+    entries: HashMap<PathBuf, (Arc<Mutex<Module>>, u64)>,
+    tick: u64,
+}
+
+impl ModuleCache {
+    fn get(&mut self, path: &Path) -> Option<Arc<Mutex<Module>>> {
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        let (module, at) = self.entries.get_mut(path)?;
+        *at = tick;
+        Some(module.clone())
+    }
+
+    fn insert(&mut self, path: PathBuf, module: Arc<Mutex<Module>>) {
+        self.tick = self.tick.wrapping_add(1);
+        self.entries.insert(path, (module, self.tick));
+        while self.entries.len() > MODULE_LRU_CAP {
+            let Some((oldest, _)) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, at))| *at)
+                .map(|(path, (_, at))| (path.clone(), *at))
+            else {
+                break;
+            };
+            self.entries.remove(&oldest);
+        }
+    }
+}
+
+static MODULES: LazyLock<Mutex<ModuleCache>> = LazyLock::new(|| Mutex::new(ModuleCache::default()));
 
 /// Путь к модулю-слою перекрёстных ссылок (ADR 0023); None — слой
 /// отключён настройкой или файла нет. Задаётся при старте приложения
@@ -215,13 +250,17 @@ pub fn chapter_xrefs_meta(path: String, book: String, chapter: i64) -> Result<Ve
 pub(crate) fn open_cached(path: &Path) -> Result<Arc<Mutex<Module>>> {
     let key = path.to_path_buf();
     {
-        let map = MODULES
+        let mut cache = MODULES
             .lock()
             .map_err(|_| anyhow!("module cache poisoned"))?;
-        if let Some(m) = map.get(&key) {
-            return Ok(m.clone());
+        if let Some(m) = cache.get(&key) {
+            return Ok(m);
         }
     }
+    // Открытие вне блокировки кэша: чтение/распаковка модуля не должна
+    // сериализовать независимые запросы. Два параллельных первых открытия
+    // одного пути допустимы — последняя вставка заменит дубль, а лишнее
+    // соединение закроется с падением Arc.
     let m = Arc::new(Mutex::new(open_module(path)?));
     MODULES
         .lock()
@@ -2490,6 +2529,55 @@ mod tests {
 
     fn chapter(src: &str) -> studybible_core::text::Chapter {
         studybible_convert::usfm::parse(src).unwrap().chapters[0].clone()
+    }
+
+    static LRU_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn empty_module(path: &Path, id: &str) {
+        let w = ModuleWriter::create(
+            path,
+            &Meta {
+                id: id.into(),
+                ..Meta::default()
+            },
+        )
+        .unwrap();
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn module_connections_are_access_order_bounded() {
+        let _serial = LRU_TEST_LOCK.lock().unwrap();
+        MODULES.lock().unwrap().entries.clear();
+        let dir = tempfile::tempdir().unwrap();
+        let paths: Vec<PathBuf> = (0..=MODULE_LRU_CAP)
+            .map(|i| {
+                let path = dir.path().join(format!("m{i}.sb"));
+                empty_module(&path, &format!("m{i}"));
+                path
+            })
+            .collect();
+        let mut first = Vec::new();
+        // Горячее множество ровно в потолок; ни одного вытеснения.
+        for path in &paths[..MODULE_LRU_CAP] {
+            first.push(open_cached(path).unwrap());
+        }
+        assert_eq!(MODULES.lock().unwrap().entries.len(), MODULE_LRU_CAP);
+        // Прикосновение к первому делает второй самым старым.
+        let touched = open_cached(&paths[0]).unwrap();
+        assert!(Arc::ptr_eq(&touched, &first[0]));
+        let extra = open_cached(&paths[MODULE_LRU_CAP]).unwrap();
+        assert_eq!(MODULES.lock().unwrap().entries.len(), MODULE_LRU_CAP);
+        assert!(
+            !MODULES.lock().unwrap().entries.contains_key(&paths[1]),
+            "the untouched oldest connection must be evicted"
+        );
+        assert!(MODULES.lock().unwrap().entries.contains_key(&paths[0]));
+        assert!(Arc::strong_count(&extra) >= 2);
+        // Вытесненный кэшированный дескриптор закрывается: живой остаётся
+        // только локальная копия вызывающего кода.
+        assert_eq!(Arc::strong_count(&first[1]), 1);
+        MODULES.lock().unwrap().entries.clear();
     }
 
     #[test]

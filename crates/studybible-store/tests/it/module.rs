@@ -62,6 +62,24 @@ fn defensive_open() {
 }
 
 #[test]
+fn file_open_caps_sqlite_memory_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("gen.sb");
+    build(&path);
+    let m = Module::open(&path).unwrap();
+    let mmap: i64 = m
+        .conn()
+        .query_row("PRAGMA mmap_size", [], |row| row.get(0))
+        .unwrap();
+    let cache: i64 = m
+        .conn()
+        .query_row("PRAGMA cache_size", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mmap, 8 << 20, "per-connection mmap window stays capped");
+    assert_eq!(cache, -2000, "negative cache_size means a 2 MiB KiB budget");
+}
+
+#[test]
 fn rejects_bad_files() {
     let dir = tempfile::tempdir().unwrap();
 
