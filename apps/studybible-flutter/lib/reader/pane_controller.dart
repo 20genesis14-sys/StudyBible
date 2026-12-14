@@ -233,6 +233,34 @@ class ReaderPaneController extends ChangeNotifier {
   final _tapRecognizersOld = <GestureRecognizer>{};
   bool _tapGcQueued = false;
 
+  /// Recognizer'ы peek-страниц листания: отдельный набор от основной
+  /// панели (BUGS 2026-12-14) — их нельзя выносить в ротацию панели
+  /// (там живые строки), но и копиться они не должны: пересборки peek
+  /// идут из page_swipe мимо _readingBody. Отставляются поколением
+  /// при каждом построении peek и целиком при завершении свайпа.
+  final _peekTapRecognizers = <GestureRecognizer>{};
+  final _peekTapRecognizersOld = <GestureRecognizer>{};
+  bool _peekGcQueued = false;
+  int _peekDepth = 0;
+
+  /// Вывести текущее поколение peek-recognizer'ов на dispose после
+  /// кадра. Вызывается в начале построения peek-страницы (заменённые
+  /// виджеты к тому моменту размонтированы) и при завершении свайпа
+  /// (отмена — peek мёртв; подтверждение — полная пересборка панели).
+  void _retirePeekRecognizers() {
+    _peekTapRecognizersOld.addAll(_peekTapRecognizers);
+    _peekTapRecognizers.clear();
+    if (_peekTapRecognizersOld.isEmpty || _peekGcQueued) return;
+    _peekGcQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final r in _peekTapRecognizersOld) {
+        r.dispose();
+      }
+      _peekTapRecognizersOld.clear();
+      _peekGcQueued = false;
+    });
+  }
+
   /// Список модулей строчного сравнения из снимка позиции стека
   /// (ADR 0019): перекрывает настройку на время позиции и не пишет её
   /// (раньше навигация переписывала глобальную настройку).
@@ -467,6 +495,14 @@ class ReaderPaneController extends ChangeNotifier {
       r.dispose();
     }
     _lineRecs.clear();
+    for (final r in _peekTapRecognizers) {
+      r.dispose();
+    }
+    _peekTapRecognizers.clear();
+    for (final r in _peekTapRecognizersOld) {
+      r.dispose();
+    }
+    _peekTapRecognizersOld.clear();
     _chapterCache.dispose();
     _scroll.dispose();
     super.dispose();

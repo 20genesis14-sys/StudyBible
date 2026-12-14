@@ -103,9 +103,12 @@ extension _ChapterRenderer on ReaderPaneController {
       ..onTap = f
       ..onTapDown = (d) => _lastTapPos = d.globalPosition;
     // В открытой строковой партии (сборка кэшируемой строки) — партия,
-    // вне её — сразу во временную ротацию (dispose после кадра).
+    // вне её — сразу во временную ротацию (dispose после кадра); строки
+    // peek-страниц — в отдельный набор, владельцы не смешиваются.
     if (_recsOpen) {
       _lineRecs.add(r);
+    } else if (_peekDepth > 0) {
+      _peekTapRecognizers.add(r);
     } else {
       _tapRecognizers.add(r);
     }
@@ -118,6 +121,8 @@ extension _ChapterRenderer on ReaderPaneController {
     final r = LongPressGestureRecognizer()..onLongPress = f;
     if (_recsOpen) {
       _lineRecs.add(r);
+    } else if (_peekDepth > 0) {
+      _peekTapRecognizers.add(r);
     } else {
       _tapRecognizers.add(r);
     }
@@ -1104,7 +1109,7 @@ extension _ChapterRenderer on ReaderPaneController {
   /// чистой стилизацией и вернётся в кэш.
   void _evictDynamicLines() {
     for (final v in _dynamicVerses) {
-      _chapterCache.evict('L:$v');
+      _chapterCache.evict('L:$_ch:$v');
       _chapterCache.evict('I:$v');
     }
   }
@@ -1128,6 +1133,8 @@ extension _ChapterRenderer on ReaderPaneController {
         !kRenderCacheDisabled &&
         _chapterCache.tryPut(key, widget, _lineRecs)) {
       // Владение распознавателями перешло записи кэша.
+    } else if (_peekDepth > 0) {
+      _peekTapRecognizers.addAll(_lineRecs);
     } else {
       // Некэшируемая или переполненная строка: распознаватели — в
       // покадровую ротацию, иначе кэш dispose'нул бы их у живого виджета.
@@ -1169,16 +1176,25 @@ extension _ChapterRenderer on ReaderPaneController {
     ChapterDoc ch,
     Palette p, [
     bool peek = false,
+    int? chapterNum,
   ]) {
     _syncLineCache(p, const []);
     if (!peek) _evictDynamicLines();
     // Модуль-подстрочник (пары слово/слово в attrs gr="…") во всех
     // режимах рисуется колонками «перевод над оригиналом».
-    if (_hasPairs(ch)) return _buildPairsChapter(context, ch, p, peek: peek);
+    if (_hasPairs(ch)) {
+      return _buildPairsChapter(
+        context,
+        ch,
+        p,
+        peek: peek,
+        chapterNum: chapterNum,
+      );
+    }
     // «Изучение» — всегда стих на строку (ADR 0015).
     final body = (_study || settings.layoutMode == LayoutMode.versePerLine)
-        ? _buildVerseLines(context, ch, p, peek)
-        : _buildBlocks(context, ch, p, peek);
+        ? _buildVerseLines(context, ch, p, peek, chapterNum)
+        : _buildBlocks(context, ch, p, peek, chapterNum);
     if (!ch.layerMismatch) return body;
     return [
       Container(
@@ -1645,6 +1661,7 @@ extension _ChapterRenderer on ReaderPaneController {
     ChapterDoc ch,
     Palette p, [
     bool peek = false,
+    int? chapterNum,
   ]) {
     // Первый проход: стих -> блок, где он начинается (для прокрутки).
     final verseBlock = <int, int>{};
@@ -1674,12 +1691,20 @@ extension _ChapterRenderer on ReaderPaneController {
     // Динамические блоки: содержат выбранный или читаемый вслух стих
     // (ADR 0030) — строятся мимо кэша; устаревшие записи удалены, пока
     // блоки активны.
+    // Глава в ключах кэша обязательна: peek-страница соседней главы
+    // и лента книги делят кэш с текущей главой, а _dynamicVerses —
+    // состояние панели, не peek-главы. Эвикция — только в основном
+    // построении (peek строит статику под префиксом p| и не владеет
+    // ключами текущей главы).
+    final cn = chapterNum ?? _ch;
     final dynBlocks = <int>{
       for (final v in _dynamicVerses)
         if (verseBlock[v] != null) verseBlock[v]!,
-    };
-    for (final i in dynBlocks) {
-      _chapterCache.evict('B:$i');
+      };
+      if (!peek) {
+      for (final i in dynBlocks) {
+        _chapterCache.evict('B:$cn:$i');
+      }
     }
     for (var i = 0; i < ch.blocks.length; i++) {
       final b = ch.blocks[i];
@@ -1732,7 +1757,7 @@ extension _ChapterRenderer on ReaderPaneController {
         case BlockKind.paragraph:
           out.add(
             _cacheLine(
-              peek ? 'p|B:$i' : 'B:$i',
+              peek ? 'p|B:$cn:$i' : 'B:$cn:$i',
               peek || !dynBlocks.contains(i),
               () => _textBlockWidget(
                 context,
@@ -1882,11 +1907,14 @@ extension _ChapterRenderer on ReaderPaneController {
   );
 
   /// versePerLine: каждый стих — отдельная строка.
+  /// [chapterNum] — номер главы в ключах кэша: peek-страницы листания
+  /// и лента книги строятся параллельно с текущей главой в одном кэше.
   List<Widget> _buildVerseLines(
     BuildContext context,
     ChapterDoc ch,
     Palette p, [
     bool peek = false,
+    int? chapterNum,
   ]) {
     final out = <Widget>[];
     final vg = _verseGroups(ch);
@@ -1933,9 +1961,10 @@ extension _ChapterRenderer on ReaderPaneController {
       if (!peek) _blockKeys.putIfAbsent(v, () => GlobalKey());
       if (!peek) _verseItemIndex[v] = out.length;
       final dynamicLine = !peek && _dynamicVerses.contains(v);
+      final cn = chapterNum ?? _ch;
       out.add(
         _cacheLine(
-          peek ? 'p|L:$v' : 'L:$v',
+          peek ? 'p|L:$cn:$v' : 'L:$cn:$v',
           !dynamicLine,
           () => _verseLineWidget(context, ch, p, verses, v, peek),
         ),
@@ -2505,7 +2534,64 @@ extension _ChapterRenderer on ReaderPaneController {
       if (v == 0 && hasSup) continue;
       _blockKeys.putIfAbsent(v, () => GlobalKey());
       _verseItemIndex[v] = out.length;
-      out.add(
+      // Строки вторых переводов строятся ДО внешнего _cacheLine:
+        // вложенный вызов внутри closure делил бы общий scratch
+        // _lineRecs — recognizer'ы основной строки теряли владельца.
+        // Здесь каждая S-строка кэшируется самостоятельно, при попадании
+        // внешней строки цена — пустые cache-lookup'ы.
+        final secondLines = [
+        for (final id in ids)
+          _cachedLine(
+            'S:$id:$v',
+            () => interlinears.contains(id)
+                ? Padding(
+                    padding: const EdgeInsets.only(
+                      left: 30,
+                      top: 2,
+                      bottom: 4,
+                    ),
+                    child: _interlinearLine(
+                      context,
+                      _secondWordsOf(
+                        mods[id]!,
+                        wordCaches[id]!,
+                        _targetsOf(v, id),
+                      ),
+                      p,
+                      mods[id]!.language,
+                      ids.length > 1 ? moduleName(id) : null,
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(
+                      left: 30,
+                      top: 2,
+                      bottom: 4,
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(
+                          fontFamily: readingFontFamily(
+                            settings.readingFont,
+                          ),
+                          fontSize: 15 * settings.fontScale,
+                          color: p.muted,
+                          fontStyle: FontStyle.italic,
+                          height: 1.5,
+                        ),
+                        children: _secondLineSpans(
+                          v,
+                          mods[id],
+                          plainCaches[id] ?? const {},
+                          p,
+                          ids.length > 1 ? moduleName(id) : null,
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ];
+        out.add(
         _cacheLine('I:$v', !_dynamicVerses.contains(v), () {
           final selected = _selectedVerse == v;
           final hlEntry = _wholeHl(v);
@@ -2579,61 +2665,10 @@ extension _ChapterRenderer on ReaderPaneController {
                       ),
                     ],
                   ),
-                  // Строки переводов сравнения: соответствия по
-                  // версификации, приглушённые; у модулей оригинала —
-                  // подстрочник слово-к-слову (по конвертированной ссылке).
-                  // При двух и более модулях — ярлык имени перевода.
-                  for (final id in ids)
-                    _cachedLine(
-                      'S:$id:$v',
-                      () => interlinears.contains(id)
-                          ? Padding(
-                              padding: const EdgeInsets.only(
-                                left: 30,
-                                top: 2,
-                                bottom: 4,
-                              ),
-                              child: _interlinearLine(
-                                context,
-                                _secondWordsOf(
-                                  mods[id]!,
-                                  wordCaches[id]!,
-                                  _targetsOf(v, id),
-                                ),
-                                p,
-                                mods[id]!.language,
-                                ids.length > 1 ? moduleName(id) : null,
-                              ),
-                            )
-                          : Padding(
-                              padding: const EdgeInsets.only(
-                                left: 30,
-                                top: 2,
-                                bottom: 4,
-                              ),
-                              child: Text.rich(
-                                TextSpan(
-                                  style: TextStyle(
-                                    fontFamily: readingFontFamily(
-                                      settings.readingFont,
-                                    ),
-                                    fontSize: 15 * settings.fontScale,
-                                    color: p.muted,
-                                    fontStyle: FontStyle.italic,
-                                    height: 1.5,
-                                  ),
-                                  children: _secondLineSpans(
-                                    v,
-                                    mods[id],
-                                    plainCaches[id] ?? const {},
-                                    p,
-                                    ids.length > 1 ? moduleName(id) : null,
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
-                ],
+                  // Строки переводов сравнения построены заранее
+                  // (каждая со своим владельцем recognizer'ов).
+                  ...secondLines,
+                  ],
               ),
             ),
           );

@@ -1314,6 +1314,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                       }
                     },
                     onCommit: c._go,
+                    onSettle: c._retirePeekRecognizers,
                     child: Row(
                       children: [
                         Expanded(

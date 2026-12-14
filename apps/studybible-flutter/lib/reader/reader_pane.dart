@@ -423,12 +423,18 @@ extension _ReaderPane on ReaderPaneController {
     String code,
     int chapter,
   ) {
+    // Peek пересобирается из page_swipe мимо _readingBody: прежнее
+    // поколение overflow-recognizer'ов отставляется здесь, виджеты
+      // прошлого кадра к моменту dispose уже заменены.
+      _retirePeekRecognizers();
     final doc = _module?.chapter(code, chapter);
     final maxW = settings.columnWidth == ColumnWidth.reading && wide
         ? 720.0
         : double.infinity;
     Widget inner;
-    if (doc == null) {
+    _peekDepth++;
+    try {
+      if (doc == null) {
       inner = Padding(
         padding: const EdgeInsets.only(top: 160),
         child: Center(
@@ -444,7 +450,7 @@ extension _ReaderPane on ReaderPaneController {
         _chapterHeader(code, chapter, p),
         ...(settings.layoutMode == LayoutMode.book
             ? _bookBlocks(context, doc, p, chapter, true)
-            : _buildChapter(context, doc, p, true)),
+            : _buildChapter(context, doc, p, true, chapter)),
       ];
       // Peek тоже ленивая лента: под свайпом строятся только
       // видимые строки входящей главы, а не все ~20 тыс. объектов.
@@ -465,6 +471,9 @@ extension _ReaderPane on ReaderPaneController {
           ),
         ),
       );
+    }
+    } finally {
+        _peekDepth--;
     }
     return Container(color: p.background, child: inner);
   }
