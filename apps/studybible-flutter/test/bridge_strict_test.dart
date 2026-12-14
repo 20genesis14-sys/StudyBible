@@ -36,45 +36,63 @@ void main() {
   });
 
   group('semantic strict (нужны боевые данные)', () {
-    String? layout() {
+    // Любой доступный валидный перевод: под видом semantic-vec он
+      // открывается успешно (значит, НЕ ветка «индекса нет»), но
+      // таблиц term_norm/vec_verse в нём нет — запрос падает в Rust.
+      String? fixturePath() {
       final data = Platform.environment['STUDYBIBLE_DATA'];
       if (data == null) return null;
       final sep = Platform.pathSeparator;
-      final src = File('$data${sep}modules${sep}engasv.sbz');
-      if (!src.existsSync()) return null;
-      final dir = Directory.systemTemp.createTempSync('bridge-strict-sem-');
+      for (final name in [
+          'engasv.sbz',
+          'engbsb.sbz',
+          'russyn.sbz',
+          'engasv.sb',
+          'engbsb.sb',
+        'russyn.sb',
+      ]) {
+          final f = File('$data${sep}modules$sep$name');
+          if (f.existsSync() && f.lengthSync() > 0) return f.path;
+      }
+        return null;
+      }
+
+      // Skip по реальному наличию фикстуры, а не только по переменной:
+      // иначе на каталоге данных без engasv тесты падали бы с
+      // Null check operator.
+      final fixture = fixturePath();
+      final skipNoFixture =
+          fixture == null ? 'нет валидного перевода в STUDYBIBLE_DATA' : false;
+
+      String layout() {
+        final sep = Platform.pathSeparator;
+      final src = File(fixture!);
+        final dir = Directory.systemTemp.createTempSync('bridge-strict-sem-');
       addTearDown(() => dir.deleteSync(recursive: true));
       Directory('${dir.path}${sep}modules').createSync();
-      // Валидный модуль-перевод под видом semantic-vec: открывается
-      // успешно (значит, НЕ ветка «индекса нет»), но таблиц term_norm/
-      // vec_verse в нём нет — запрос падает в Rust.
-      for (final name in ['eng.sbz', 'semantic-vec.sbz']) {
-        src.copySync('${dir.path}${sep}modules$sep$name');
+        for (final name in ['eng.sbz', 'semantic-vec.sbz']) {
+          src.copySync('${dir.path}${sep}modules$sep$name');
       }
-      return '${dir.path}${sep}modules${sep}eng.sbz';
-    }
+        return '${dir.path}${sep}modules${sep}eng.sbz';
+      }
 
-    test(
+      test(
       'bridgeSemanticSearchStrict бросает на индексе без схемы семантики',
       () async {
         await expectLater(
-          bridgeSemanticSearchStrict(layout()!, 'гнев'),
+          bridgeSemanticSearchStrict(layout(), 'гнев'),
           throwsA(anything),
         );
       },
-      skip: Platform.environment['STUDYBIBLE_DATA'] == null
-          ? 'нет STUDYBIBLE_DATA'
-          : false,
+      skip: skipNoFixture,
     );
 
     test(
       'bridgeSemanticSearch (обычный) тот же сбой глотает в пустое',
       () async {
-        expect(await bridgeSemanticSearch(layout()!, 'гнев'), isEmpty);
+        expect(await bridgeSemanticSearch(layout(), 'гнев'), isEmpty);
       },
-      skip: Platform.environment['STUDYBIBLE_DATA'] == null
-          ? 'нет STUDYBIBLE_DATA'
-          : false,
+      skip: skipNoFixture,
     );
   });
 }
