@@ -139,6 +139,10 @@ class _NoteDialogState extends State<NoteDialog> {
   bool _recording = false;
   String? _playingId;
 
+  /// Подсчёт записей других переводов кэшируем — FutureBuilder в build
+  /// иначе перевыполнял бы запрос на каждый ребилд диалога.
+  Future<int>? _foreignCountFuture;
+
   @override
   void initState() {
     super.initState();
@@ -380,7 +384,7 @@ class _NoteDialogState extends State<NoteDialog> {
             const SizedBox(height: 8),
             if (widget.foreignCount != null)
               FutureBuilder<int>(
-                future: widget.foreignCount!(),
+                future: _foreignCountFuture ??= widget.foreignCount!(),
                 builder: (context, snap) {
                   final n = snap.data ?? 0;
                   if (n <= 0) return const SizedBox.shrink();
@@ -616,6 +620,7 @@ class _ChunkedLongTextState extends State<_ChunkedLongText> {
 /// Карточка сущности из `knowledge.sb` (ADR 0024).
 void showEntityCard(BuildContext context, String modulePath, String entityId) {
   final p = context.palette;
+  final entityFuture = bridgeChapterDoc(modulePath, '@entity:$entityId', 1);
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -626,7 +631,9 @@ void showEntityCard(BuildContext context, String modulePath, String entityId) {
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: FutureBuilder<String?>(
-            future: bridgeChapterDoc(modulePath, '@entity:$entityId', 1),
+            // Future создаётся один раз до шторки — иначе каждый
+            // ребилд (в т.ч. от клавиатуры) перевыполнял запрос к мосту.
+            future: entityFuture,
             builder: (ctx, snap) {
               if (!snap.hasData) {
                 return Text(
@@ -644,7 +651,20 @@ void showEntityCard(BuildContext context, String modulePath, String entityId) {
                   style: TextStyle(fontSize: 13, color: p.muted),
                 );
               }
-              final ent = jsonDecode(raw) as Map<String, dynamic>;
+              // Битый JSON сущности не роняет шторку красным экраном —
+              // показываем понятное сообщение.
+              final Map<String, dynamic> ent;
+              try {
+                ent = jsonDecode(raw) as Map<String, dynamic>;
+              } catch (_) {
+                return Text(
+                  tr(
+                    'Не удалось прочитать данные сущности.',
+                    'Could not read entity data.',
+                  ),
+                  style: TextStyle(fontSize: 13, color: p.muted),
+                );
+              }
               return ListView(
                 controller: scrollCtrl,
                 children: [
@@ -857,6 +877,13 @@ void showStrongCard(
   // Код для «Все вхождения» считаем до шторки: кнопка живёт в шапке,
   // вне FutureBuilder, и показывается не дожидаясь статьи словаря.
   final findCode = (normalizeStrong(strong) ?? strong).split(' ').first;
+  // Future собираем один раз до шторки — иначе ребилд от клавиатуры
+  // перевыполнял бы запросы словаря и расширенной карточки.
+  final strongFuture = () async {
+    final ext = await _loadExtendedStrong(modulePath, strong, attrs);
+    final dict = await lexicon();
+    return (ext, dict);
+  }();
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -907,15 +934,7 @@ void showStrongCard(
                     FutureBuilder<
                       (Map<String, dynamic>?, Map<String, LexiconEntry>)
                     >(
-                      future: () async {
-                        final ext = await _loadExtendedStrong(
-                          modulePath,
-                          strong,
-                          attrs,
-                        );
-                        final dict = await lexicon();
-                        return (ext, dict);
-                      }(),
+                      future: strongFuture,
                       builder: (_, snap) {
                         final ext = snap.data?.$1;
                         final extEntries =

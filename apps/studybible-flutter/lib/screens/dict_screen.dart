@@ -26,6 +26,7 @@ class _DictScreenState extends State<DictScreen> {
   final _search = TextEditingController();
   List<DictEntryInfo> _items = const [];
   bool _loading = true;
+  bool _error = false;
   String? _path;
   int _req = 0;
 
@@ -49,15 +50,28 @@ class _DictScreenState extends State<DictScreen> {
       return;
     }
     final req = ++_req;
-    final list = await bridgeDictEntries(
-      path,
-      prefix: prefix.trim().toLowerCase(),
-      limit: 300,
-    );
+    final List<DictEntryInfo> list;
+    try {
+      list = await bridgeDictEntries(
+        path,
+        prefix: prefix.trim().toLowerCase(),
+        limit: 300,
+      );
+    } catch (_) {
+      // Сбой моста — не вечный спиннер, а состояние с кнопкой повтора.
+      if (mounted && req == _req) {
+        setState(() {
+          _loading = false;
+          _error = true;
+        });
+      }
+      return;
+    }
     if (mounted && req == _req) {
       setState(() {
         _items = list;
         _loading = false;
+        _error = false;
       });
     }
   }
@@ -122,7 +136,33 @@ class _DictScreenState extends State<DictScreen> {
             ),
           ),
           Expanded(
-            child: _loading
+            child: _error
+                ? Center(
+                      child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          tr(
+                            'Не удалось загрузить словарь.',
+                            'Could not load the dictionary.',
+                          ),
+                          style: TextStyle(color: p.muted),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton.tonal(
+                          onPressed: () {
+                            setState(() {
+                              _error = false;
+                              _loading = true;
+                            });
+                            _load(_search.text);
+                          },
+                          child: Text(tr('Повторить', 'Retry')),
+                        ),
+                      ],
+                    ),
+                  )
+                : _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _items.isEmpty
                 ? Center(

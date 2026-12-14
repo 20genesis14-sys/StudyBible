@@ -41,6 +41,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   DailyVerse? _daily;
+
+  /// Планы кэшируем — FutureBuilder иначе пересоздавал бы запрос на
+  /// каждый ребилд Главной и карточка мерцала.
+  late final Future<List<ReadingPlan>> _plansFuture = loadPlans();
   String? _dailyText;
   String? _dailyModuleId;
 
@@ -249,7 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// активного плана; без плана — приглашение выбрать его.
   Widget _planCard(Palette p) {
     return FutureBuilder<List<ReadingPlan>>(
-      future: loadPlans(),
+      future: _plansFuture,
       builder: (context, snap) {
         ReadingPlan? plan;
         List<PlanReading> today = const [];

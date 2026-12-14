@@ -19,12 +19,20 @@ class ChapterGridScreen extends StatefulWidget {
 
 class _ChapterGridScreenState extends State<ChapterGridScreen> {
   ModuleDoc? _module;
+  bool _error = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _load() {
     loadModule(mainModuleId()).then((m) {
       if (mounted) setState(() => _module = m);
+    }).catchError((_) {
+      // Сбой загрузки модуля — не вечный индикатор, а состояние с повтором.
+      if (mounted) setState(() => _error = true);
     });
   }
 
@@ -91,7 +99,27 @@ class _ChapterGridScreenState extends State<ChapterGridScreen> {
           ),
         ),
       ),
-      body: _loading
+      body: _error
+          ? Center(
+                child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    tr('Не удалось загрузить книгу.', 'Could not load the book.'),
+                    style: TextStyle(color: p.muted),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      setState(() => _error = false);
+                      _load();
+                    },
+                    child: Text(tr('Повторить', 'Retry')),
+                  ),
+                ],
+              ),
+            )
+          : _loading
           ? const Center(child: CircularProgressIndicator())
           : Center(
         child: ConstrainedBox(

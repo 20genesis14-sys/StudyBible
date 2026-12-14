@@ -488,17 +488,21 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         ],
       ),
     );
+    // Контроллеры освобождаем сразу после закрытия диалога, до
+      // мутаций: исключение в notes.add/edit/remove не должно их утекать.
+      final titleText = title.text;
+      final bodyText = body.text;
+      title.dispose();
+      body.dispose();
     if (action == 'save') {
       if (n == null) {
-        await notes.add(title.text, body.text);
-      } else {
-        await notes.edit(n, title.text, body.text);
-      }
+          await notes.add(titleText, bodyText);
+        } else {
+          await notes.edit(n, titleText, bodyText);
+        }
     } else if (action == 'delete' && n != null) {
       await notes.remove(n);
     }
-    title.dispose();
-    body.dispose();
   }
 
   Widget _noteTile(NoteItem n, Palette p) {

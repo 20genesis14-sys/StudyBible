@@ -1309,7 +1309,10 @@ class _VoicesCard extends StatefulWidget {
 class _VoicesCardState extends State<_VoicesCard> {
   List<String> _engines = const [];
   List<Map<String, String>> _voices = const [];
-  final _tts = FlutterTts();
+  // Экземпляр общий на время жизни приложения: flutter_tts 4.x не
+  // имеет dispose(), а создание нового FlutterTts при каждом входе в
+  // настройки оставляет живой нативный канал без хозяина.
+  static final _tts = FlutterTts();
 
   @override
   void initState() {

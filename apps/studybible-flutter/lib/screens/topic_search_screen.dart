@@ -127,7 +127,24 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
       return;
     }
     final fn = search ?? bridgeSemanticSearch;
-    final hits = await fn(path ?? '', q, limit: _limit);
+    final List<SearchHit> hits;
+    try {
+      hits = await fn(path ?? '', q, limit: _limit);
+    } catch (_) {
+      // Исключение моста не должно оставлять вечный прогресс и мёртвую
+      // кнопку: показываем понятное состояние, поиск можно повторить.
+      if (!mounted || seq != _reqSeq) return;
+      setState(() {
+        _busy = false;
+        _searched = true;
+        _hits = const [];
+        _notice = tr(
+          'Поиск не удался — попробуйте ещё раз.',
+          'Search failed — please try again.',
+        );
+      });
+      return;
+    }
     if (!mounted || seq != _reqSeq) return;
     setState(() {
       _busy = false;
