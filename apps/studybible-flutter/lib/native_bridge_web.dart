@@ -1203,6 +1203,27 @@ Future<String?> bridgeEntriesImport(String src) async => null;
 // ---------- словарь (entries, ADR 0016) ----------
 
 /// Страница заголовков словаря; prefix — строчный префикс norm.
+Future<List<DictEntryInfo>> _dictEntriesQuery(
+  String path, {
+  int offset = 0,
+  int limit = 200,
+  String prefix = '',
+}) async {
+  final db = await _openDb(path);
+  final rows = db.select(
+    "SELECT ord, headword FROM entries WHERE norm LIKE ? || '%' "
+    'ORDER BY ord LIMIT ? OFFSET ?',
+    [prefix.toLowerCase(), limit, offset],
+  );
+  return [
+    for (final r in rows)
+      DictEntryInfo(
+        ord: (r['ord'] as num).toInt(),
+        headword: '${r['headword']}',
+      ),
+  ];
+}
+
 Future<List<DictEntryInfo>> bridgeDictEntries(
   String path, {
   int offset = 0,
@@ -1210,32 +1231,38 @@ Future<List<DictEntryInfo>> bridgeDictEntries(
   String prefix = '',
 }) async {
   try {
-    final db = await _openDb(path);
-    final rows = db.select(
-      "SELECT ord, headword FROM entries WHERE norm LIKE ? || '%' "
-      'ORDER BY ord LIMIT ? OFFSET ?',
-      [prefix.toLowerCase(), limit, offset],
+    return await _dictEntriesQuery(
+      path,
+      offset: offset,
+      limit: limit,
+      prefix: prefix,
     );
-    return [
-      for (final r in rows)
-        DictEntryInfo(
-          ord: (r['ord'] as num).toInt(),
-          headword: '${r['headword']}',
-        ),
-    ];
   } catch (_) {
-    return const []; // таблицы entries нет — модуль не словарь
+    return const []; // любые сбои — пусто (фоллбэчный контракт)
   }
 }
 
-/// Web-вариант strict-версии: совпадает с обычной — sqlite в OPFS
-/// не различает «модуль не словарь» и сбой чтения.
+/// Strict-вариант: «no such table: entries» означает «модуль не
+/// словарь» — это честное «пусто»; все прочие сбои (битый файл,
+/// WASM, ввод-вывод OPFS) пробрасываются вызывающему.
 Future<List<DictEntryInfo>> bridgeDictEntriesStrict(
   String path, {
   int offset = 0,
   int limit = 200,
   String prefix = '',
-}) => bridgeDictEntries(path, offset: offset, limit: limit, prefix: prefix);
+}) async {
+  try {
+    return await _dictEntriesQuery(
+      path,
+      offset: offset,
+      limit: limit,
+      prefix: prefix,
+    );
+  } catch (e) {
+    if ('$e'.contains('no such table')) return const [];
+    rethrow;
+  }
+}
 
 /// Статья словаря по ord; null — нет такой.
 Future<DictArticleInfo?> bridgeDictEntry(String path, int ord) async {
