@@ -449,10 +449,16 @@ extension _ReaderController on ReaderPaneController {
   }
 
   /// Подгрузить текущую главу для модуля и перерисоваться.
-  void _ensureChapter(ModuleDoc m, String code, int ch) {
-    m.ensureChapter(code, ch).then((_) {
-      if (_alive) rebuild();
-      if (code == _code && ch == _ch) _prefetchNotes(m);
+  /// Пересборка — только когда глава материализовалась: ответ null
+    /// («главы нет в модуле», ugnt без Бытия) с rebuild запускал бы
+    /// загрузку заново каждый кадр — бесконечная петля запросов моста
+    /// без действий пользователя (ревью 15.12.2026). Самовосстановление
+    /// после вытеснения из LRU не затронуто: вытесненная глава
+    /// загружается успешно, а отсутствующей в кэше не бывает вовсе.
+    void _ensureChapter(ModuleDoc m, String code, int ch) {
+      m.ensureChapter(code, ch).then((doc) {
+      if (doc != null && _alive) rebuild();
+      if (doc != null && code == _code && ch == _ch) _prefetchNotes(m);
       // Глава основного модуля догрузилась — возможно, ждёт
       // возобновление чтения вслух (переход при игре).
       if (m.id == _moduleId && code == _code && ch == _ch) {

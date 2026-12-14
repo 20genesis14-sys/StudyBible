@@ -54,6 +54,23 @@ class ModuleDoc {
   /// 'code:n' -> идущий запрос (чтобы не грузить одну главу дважды).
   final Map<String, Future<ChapterDoc?>> _pending = {};
 
+  /// Главы, которых в модуле нет (лоадер вернул null). Ключи живут до
+  /// конца жизни документа модуля: отсутствие — свойство модуля.
+  final Set<String> _absentChapters = {};
+
+  /// Негативный кэш — только для ДЕФИНИТИВНОГО отсутствия (книга не
+  /// входит в канон модуля или номер главы вне диапазона по метаданным):
+  /// ugnt без Бытия. Null на главу внутри диапазона может быть
+  /// транзиентным (мост занят под нагрузкой) — его кэшировать нельзя,
+  /// иначе временная неудача становилась бы постоянной (прогон прочих
+  /// probe-файлов параллельно с peek, 15.12.2026).
+  void _markAbsentIfDefinitive(String key, String code, int n) {
+    final book = bookByCode(code);
+    if (book == null || n < 1 || n > book.chapters) {
+      _absentChapters.add(key);
+    }
+  }
+
   /// Потолок кэша глав ленивого модуля (2026-12-14, DECISIONS
   /// «Mobile memory bounds»). 64 покрывает активную главу, соседей
   /// и двухпанельное сравнение; прогретые главы-мишени сносок —
@@ -219,6 +236,11 @@ class ModuleDoc {
       if (_lazyChapters) _touchChapter(key);
       return Future.value(cached);
     }
+    // Негативный кэш: «главы нет в модуле» — это свойство модуля, не
+    // LRU (вытесненная глава сюда не попадает — материализовалась она
+    // успешно). Без него каждая пересборка панели со стихом сравнения
+    // повторяла запрос моста для отсутствующей главы (ugnt без Бытия).
+    if (_absentChapters.contains(key)) return Future.value(null);
     if (_pending.containsKey(key)) return _pending[key]!;
     final typed = typedChapterLoader;
     if (typed != null) {
@@ -228,6 +250,8 @@ class ModuleDoc {
           chapters[key] = ch;
           _touchChapter(key);
           _evictOldChapters();
+        } else {
+          _markAbsentIfDefinitive(key, code, n);
         }
         return ch;
       });
@@ -238,7 +262,10 @@ class ModuleDoc {
     if (loader == null) return Future.value(null);
     final fut = loader(code, n).then((raw) {
       _pending.remove(key);
-      if (raw == null) return null;
+      if (raw == null) {
+        _markAbsentIfDefinitive(key, code, n);
+        return null;
+      }
       final ch = ChapterDoc.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       chapters[key] = ch;
       _touchChapter(key);

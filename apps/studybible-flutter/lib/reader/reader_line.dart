@@ -6,10 +6,17 @@ part of '../screens/reading_screen.dart';
 int debugLineRecsCreated = 0;
 int debugLineRecsDisposed = 0;
 
+/// Замер перестроений строк (только в прогонах проб): wall-наносекунды
+/// выполнения замыканий построения и число замеров.
+int debugLineBuildNs = 0;
+int debugLineBuildCount = 0;
+
 /// Обнулить счётчики recognizer'ов строк (замеры/пробы).
 void resetLineRecStats() {
   debugLineRecsCreated = 0;
   debugLineRecsDisposed = 0;
+  debugLineBuildNs = 0;
+  debugLineBuildCount = 0;
 }
 
 /// Строка чтения — владелец своих recognizer'ов жестов.
@@ -57,6 +64,26 @@ class _ReaderLineState extends State<ReaderLine> {
     debugLineRecsCreated++;
   }
 
+  /// Взять recognizer в поколение строки. Реюз: прежнее поколение
+  /// того же типа в той же позиции построения (порядок спанов стабилен
+  /// между пересборками строки) не пересоздаётся — колбэки просто
+  /// переписываются новым замыканием у самого recognizer'а. Без этого
+  /// каждый тик listenable/пересборка пересоздавал все recognizer'ы
+  /// строки: медиана перестройки идентичной строки PSA 118 выросла
+  /// 0,043 → 0,098 мс против базового дизайна (A/B-ревью 15.12.2026).
+  /// Семантика в полёте жеста не меняется: recognizer — тот же объект,
+  /// завершение вызовет актуальное замыкание.
+  T adopt<T extends GestureRecognizer>(T created) {
+    final idx = _retired.indexWhere((r) => r.runtimeType == T);
+    if (idx >= 0) {
+      final reused = _retired.removeAt(idx) as T;
+      _recs.add(reused);
+      return reused;
+    }
+    _collect(created);
+    return created;
+  }
+
   void _onListenable() {
     if (mounted) setState(() {});
   }
@@ -76,15 +103,28 @@ class _ReaderLineState extends State<ReaderLine> {
     }
   }
 
+  bool _flushQueued = false;
+
   /// Освободить прежнее поколение, если по строке нет активного
-  /// указателя; иначе — при отпускании последнего пальца.
+    /// указателя. Диспоз только ОТЛОЖЕННЫЙ, на следующий кадр: колбэки
+    /// Listener (hit-test path) доставляются РАНЬШЕ маршрутизированных
+    /// recognizer'ам событий PointerRouter, и синхронный dispose в
+    /// onPointerUp убивал распознаватель до доставки того же Up — тап
+    /// терялся, если строка перестроилась между down и up (ревью
+    /// 15.12.2026). Повторная проверка указателей внутри отложенного
+  /// флаша защищает от быстрого повторного нажатия за этот кадр.
   void _flushRetired() {
-    if (_pointers > 0 || _retired.isEmpty) return;
-    for (final r in _retired) {
-      r.dispose();
-      debugLineRecsDisposed++;
-    }
-    _retired.clear();
+    if (_retired.isEmpty || _flushQueued) return;
+    _flushQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _flushQueued = false;
+      if (_pointers > 0 || _retired.isEmpty) return;
+      for (final r in _retired) {
+        r.dispose();
+        debugLineRecsDisposed++;
+      }
+      _retired.clear();
+    });
   }
 
   @override
@@ -100,10 +140,15 @@ class _ReaderLineState extends State<ReaderLine> {
     final prev = pane._recSink;
     pane._recSink = this;
     Widget child;
-    try {
-      child = widget.build();
-    } finally {
-      pane._recSink = prev;
+    final sw = Stopwatch()..start();
+      try {
+        child = widget.build();
+      } finally {
+        pane._recSink = prev;
+      // Замер ведётся всегда, но читают его только пробы —
+      // цена одного Stopwatch на строку ничтожна против построения.
+      debugLineBuildNs += sw.elapsedMicroseconds * 1000;
+      debugLineBuildCount++;
     }
     return Listener(
       behavior: HitTestBehavior.translucent,

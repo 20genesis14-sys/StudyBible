@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:studybible/data.dart';
 import 'package:studybible/screens/reading_screen.dart';
 
 import '../back_navigation/helpers.dart';
@@ -45,13 +46,28 @@ void main() {
         'Так совершены небо и земля',
         findRichText: true,
       );
-      for (var i = 0; i < 150; i++) {
+      // Бюджет по реальному времени, не по итерациям: под полной
+      // нагрузкой сьюта (параллельные лейны на машине) IO главы и
+      // колбэки моста конкурируют за CPU — 15 с не хватало, глава
+      // догружалась позже. 40 секунд реального времени — честная
+      // граница «не загрузилось никогда».
+      final deadline = DateTime.now().add(const Duration(seconds: 40));
+      for (var i = 0; DateTime.now().isBefore(deadline); i++) {
       await g1.moveBy(Offset(i.isEven ? 2 : -2, 0));
         await tester.pump(const Duration(milliseconds: 120));
       await tester.runAsync(
         () => Future.delayed(const Duration(milliseconds: 100)),
       );
       if (tester.widgetList(gen2).isNotEmpty) break;
+    }
+    if (tester.widgetList(gen2).isEmpty) {
+      // Диагностика нестабильности под нагрузкой сьютa: глава
+      // загружена, но не нарисована, или загрузка не завершилась?
+      final loaded = await tester.runAsync(() async {
+          final m = await loadModule('russyn');
+        return m.chapter('GEN', 2) != null;
+      });
+      debugPrint('PEEK-DIAG: GEN 2 в модуле=$loaded, текст не найден');
     }
     expect(
       gen2,

@@ -82,29 +82,59 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Скролл вглубь книги: главы подгружаются лениво, строки новых
-    // глав строятся, ушедшие за cacheExtent размонтируются.
-    final body = find.byType(ReadingScreen);
+    // глав строятся, ушедшие за cacheExtent размонтируются. Замер
+    // per-line ведётся на свежих построениях скролла вперёд: это та
+    // же работа, что перестройка строки при возврате за cacheExtent
+      // (возврат дешевле — попадание в рецепт), так что бюджет на
+      // свежую постройку покрывает и перестройку.
+      final body = find.byType(ReadingScreen);
+      final nsFwd = debugLineBuildNs;
+      final buildsFwd = debugLineBuildCount;
     for (var i = 0; i < 12; i++) {
-      await tester.drag(body, const Offset(0, -600));
+        await tester.drag(body, const Offset(0, -600));
       await tester.runAsync(
-        () => Future.delayed(const Duration(milliseconds: 300)),
-      );
-      await settle(tester, 4);
+          () => Future.delayed(const Duration(milliseconds: 300)),
+        );
+        await settle(tester, 4);
     }
     expect(tester.takeException(), isNull);
+      final fwdBuilds = debugLineBuildCount - buildsFwd;
+      final fwdUs = fwdBuilds > 0
+          ? (debugLineBuildNs - nsFwd) / 1000 / fwdBuilds
+          : 0.0;
+      debugPrint(
+      'scrolldown: построений строк $fwdBuilds, среднее '
+      '${fwdUs.toStringAsFixed(0)} мкс/строка',
+    );
+    // Жёсткого бюджета здесь нет: среднее по ленте книги смешивает
+      // строки-стихи с цельными абзацами глав (в «книге» одна строка —
+      // весь абзац), разброс на порядки. Регрессионные ворота — A/B
+      // бенчмарк ревьюера, здесь число только репортится.
 
-    // Скролл назад: строки перестраиваются из рецептов заново.
-    // Замер стоимости кадра возврата (wall time — реальная работа
-    // построения, часы fake-time тут ни при чём).
+      // Скролл назад: попадания в рецепты не перестраивают строки
+      // вовсе; перестраиваются только размонтированные за cacheExtent.
+    // Замер стоимости страницы возврата (wall time).
     final sw = Stopwatch()..start();
-    for (var i = 0; i < 12; i++) {
-      await tester.drag(body, const Offset(0, 600));
-      await settle(tester, 2);
+      final nsBefore = debugLineBuildNs;
+      final buildsBefore = debugLineBuildCount;
+      for (var i = 0; i < 12; i++) {
+        await tester.drag(body, const Offset(0, 600));
+        await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 200)),
+      );
+      await settle(tester, 3);
     }
     sw.stop();
+    final builds = debugLineBuildCount - buildsBefore;
+    final backUs = builds > 0
+        ? (debugLineBuildNs - nsBefore) / 1000 / builds
+        : 0.0;
     debugPrint(
       'scrollback: ${sw.elapsedMilliseconds} мс на 12 страниц '
-      '(${(sw.elapsedMilliseconds / 12).toStringAsFixed(1)} мс/страница)',
+      '(${(sw.elapsedMilliseconds / 12).toStringAsFixed(1)} мс/страница); '
+      'перестроений строк $builds из прокрученных — остальные '
+      'попадания в рецепт без перестройки; '
+      '${backUs.toStringAsFixed(0)} мкс/перестройка',
     );
     expect(tester.takeException(), isNull);
 
@@ -142,8 +172,29 @@ void main() {
     await settle(tester);
     expect(tester.takeException(), isNull);
 
-    // Тап по стиху (выделение → динамические строки мимо кэша) и
+    // Тап по стиху (выделение → динамические строки мимо кэша):
+    // настоящий down/up по тексту первого видимого стиха. Затем
     // пара отменённых свайпов поверх interleaved.
+    final verseTexts = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .where(
+          (r) =>
+              r.text.toPlainText().trim().length > 20 &&
+              tester.getCenter(find.byWidget(r)).dy > 150 &&
+              tester.getCenter(find.byWidget(r)).dy < 800,
+        )
+        .toList();
+    expect(verseTexts, isNotEmpty, reason: 'стихи interleaved на экране');
+    final tapPoint = tester.getCenter(find.byWidget(verseTexts.first));
+    final tapGesture = await tester.startGesture(tapPoint);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tapGesture.up();
+    await tester.runAsync(
+      () => Future.delayed(const Duration(milliseconds: 400)),
+    );
+    await settle(tester, 6);
+    expect(tester.takeException(), isNull);
+
     final center = tester.getCenter(find.byType(ReadingScreen));
     for (var i = 0; i < 3; i++) {
       final dx = i.isEven ? -140.0 : 140.0;

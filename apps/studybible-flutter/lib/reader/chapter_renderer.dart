@@ -99,30 +99,34 @@ extension _ChapterRenderer on ReaderPaneController {
   }
 
   TapGestureRecognizer _tap(VoidCallback f) {
-    final r = TapGestureRecognizer()
-      ..onTap = f
-      ..onTapDown = (d) => _lastTapPos = d.globalPosition;
     // Recognizer принадлежит строке, чьё построение идёт сейчас
-    // (ReaderLine через приёмник): освобождение — только вместе со
-    // строкой. Assert ловит в debug любое построение спанов вне
+      // (ReaderLine через приёмник): освобождение — только вместе со
+      // строкой. Assert ловит в debug любое построение спанов вне
     // строки — там recognizer в release утёк бы без владельца.
-      assert(
-        _recSink != null,
-      '_tap вне ReaderLine: recognizer останется без владельца',
-    );
-      _recSink?._collect(r);
-    return r;
-    }
+        assert(
+          _recSink != null,
+        '_tap вне ReaderLine: recognizer останется без владельца',
+      );
+      // adopt реюзит recognizer прежнего поколения той же строки:
+      // пересборка по тику listenable не пересоздаёт распознаватели,
+    // только переписывает колбэки (A/B-ревью 15.12.2026).
+      final r = _recSink?.adopt(TapGestureRecognizer()) ??
+          (TapGestureRecognizer()..onTap = f);
+    r.onTap = f;
+      r.onTapDown = (d) => _lastTapPos = d.globalPosition;
+      return r;
+      }
 
-  /// Долгое нажатие — карточка Стронга из выделенного слова
-  /// (тап на выделенном куске занят меню фрагмента).
-  LongPressGestureRecognizer _longPress(VoidCallback f) {
-      final r = LongPressGestureRecognizer()..onLongPress = f;
-    assert(
-        _recSink != null,
+    /// Долгое нажатие — карточка Стронга из выделенного слова
+    /// (тап на выделенном куске занят меню фрагмента).
+    LongPressGestureRecognizer _longPress(VoidCallback f) {
+      assert(
+          _recSink != null,
       '_longPress вне ReaderLine: recognizer останется без владельца',
     );
-      _recSink?._collect(r);
+        final r = _recSink?.adopt(LongPressGestureRecognizer()) ??
+        (LongPressGestureRecognizer()..onLongPress = f);
+    r.onLongPress = f;
     return r;
     }
 
@@ -1169,7 +1173,8 @@ extension _ChapterRenderer on ReaderPaneController {
           p,
           peek: peek,
           chapterNum: chapterNum,
-        );
+            bookCode: bookCode,
+          );
       }
       // «Изучение» — всегда стих на строку (ADR 0015).
       final body = (_study || settings.layoutMode == LayoutMode.versePerLine)
@@ -1257,6 +1262,7 @@ extension _ChapterRenderer on ReaderPaneController {
     Palette p, {
     bool peek = false,
     int? chapterNum,
+      String? bookCode,
   }) {
     if (settings.interlinearMode == InterlinearMode.dictionary) {
       _ensureDictGlosses(ch, chapterNum ?? _ch);
@@ -1370,10 +1376,13 @@ extension _ChapterRenderer on ReaderPaneController {
                     ),
                   ),
                   Expanded(
-                    // В ленте книги ключ главы в сигнатуре один —
-                    // главу несёт chapterNum.
-                    child: _cachedLine(
-                      'P:${chapterNum ?? _ch}:$v:${settings.interlinearMode.index}:${ch.dictGlosses != null}',
+                    // Книга и peek-префикс обязательны: свайп через
+                    // границу книги иначе показывал строки чужой книги
+                    // (int_en, 2JN→3JN, ревью 15.12.2026), а без p|
+                      // рецепты peek жили в основном кэше мимо потолка
+                      // 128 и очистки onSettle.
+                      child: _cachedLine(
+                      '${peek ? 'p|' : ''}P:${bookCode ?? _code}:${chapterNum ?? _ch}:$v:${settings.interlinearMode.index}:${ch.dictGlosses != null}',
                       () => _interlinearLine(
                         context,
                         words[v] ?? const [],
@@ -1462,8 +1471,11 @@ extension _ChapterRenderer on ReaderPaneController {
           ),
         ),
         // Подстрочник — колонками пар «перевод над оригиналом».
-        ..._hasPairs(ch)
-            ? _buildPairsChapter(context, ch, p, chapterNum: n)
+        // Книга ленты — _code панели; в главных ключах кэша она
+          // обязательна, иначе одноимённые главы разных книг делят
+          // рецепты.
+          ..._hasPairs(ch)
+            ? _buildPairsChapter(context, ch, p, chapterNum: n, bookCode: _code)
             : _bookBlocks(context, ch, p, n),
       ],
     );

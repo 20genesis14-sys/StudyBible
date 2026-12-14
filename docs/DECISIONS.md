@@ -2155,6 +2155,25 @@ in a static set), not per `ChapterDoc` object — an evicted-then-reloaded
 chapter is a new object and a per-object flag restarted the flood,
 amplifying the eviction loop.
 
+Review round 1 follow-ups (2026-12-15, same track): (4) `ensureChapter`
+keeps a negative cache of definitively-absent chapters — definitive means
+the book is outside the module canon or the chapter number is outside the
+metadata range (ugnt has no GEN); a null for an in-range chapter may be a
+transient bridge failure under load and is never cached. (5) callers
+rebuild only when a chapter materializes — a null result must not trigger
+a rebuild, or every rebuild re-requests the absent chapter forever.
+(6) `ReaderLine` reuses gesture recognizers of the previous generation
+(same type, first-free order — span order is stable across rebuilds of a
+line) and only rewrites their callbacks; recreating every recognizer on
+each rebuild was the measured regression of the redesign (A/B harness,
+same machine load: book-feed line p50 2281–2456 → 1487 µs, scroll line
+1910–1974 → 1374 µs with reuse; verse lines are dominated by span
+construction and stay ~95 µs). Retired recognizers are
+disposed post-frame, never synchronously in pointer callbacks: Listener
+hit-test callbacks run before PointerRouter delivery, so disposing in
+onPointerUp killed the recognizer before it received that very Up and the
+tap was lost when the line rebuilt mid-gesture.
+
 ## Panes to code — stage 1 architecture (2026-10-18, B10 / ADR 0014)
 
 Implementation order confirmed: pane controller → ReaderPane widget →
