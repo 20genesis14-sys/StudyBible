@@ -246,7 +246,21 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     for (final b in layout.boxes) {
       if (b.tier == 2) continue;
       if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + (b.size * 1.4)) {
-        _showToken(b);
+        // тап по слову перевода — карточка парного оригинала
+        // (бокс подстрочника с тем же x в том же стихе)
+        var shown = b;
+        if (b.tier == 0) {
+          for (final o in layout.boxes) {
+            if (o.tier == 1 &&
+                o.verse == b.verse &&
+                o.chapter == b.chapter &&
+                (o.x - b.x).abs() < 2.0) {
+              shown = o;
+              break;
+            }
+          }
+        }
+        _showToken(shown);
         return;
       }
     }
