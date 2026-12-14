@@ -52,7 +52,7 @@ class _DictScreenState extends State<DictScreen> {
     final req = ++_req;
     final List<DictEntryInfo> list;
     try {
-      list = await bridgeDictEntries(
+      list = await bridgeDictEntriesStrict(
         path,
         prefix: prefix.trim().toLowerCase(),
         limit: 300,

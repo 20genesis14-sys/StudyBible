@@ -193,6 +193,14 @@ Future<List<DictEntryInfo>> bridgeDictEntries(
 
 Future<DictArticleInfo?> bridgeDictEntry(String path, int ord) async => null;
 
+/// Strict-вариант в заглушке совпадает с обычным (моста нет — пусто).
+Future<List<DictEntryInfo>> bridgeDictEntriesStrict(
+  String path, {
+  int offset = 0,
+  int limit = 200,
+  String prefix = '',
+}) async => const [];
+
 // ---------- поиск (стаб — пусто) ----------
 
 Future<List<SearchHit>> bridgeModuleSearch(
@@ -228,6 +236,13 @@ bool bridgeLastOrigLimited() => false;
 
 /// Семантический поиск semantic-vec в заглушке недоступен.
 Future<List<SearchHit>> bridgeSemanticSearch(
+  String modulePath,
+  String query, {
+  int limit = 20,
+}) async => const [];
+
+/// Strict-вариант в заглушке совпадает с обычным.
+Future<List<SearchHit>> bridgeSemanticSearchStrict(
   String modulePath,
   String query, {
   int limit = 20,

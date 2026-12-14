@@ -123,6 +123,82 @@ void main() {
     expect(find.text('bbbb'), findsOneWidget);
   });
 
+  testWidgets('исключение поиска — error-состояние, кнопка жива', (
+    tester,
+  ) async {
+    // Инжектируемая функция бросает — экран обязан показать
+    // «Поиск не удался» вместо вечного прогресса, и кнопка «Найти»
+    // должна снова принимать тапы.
+    Future<List<SearchHit>> failingSearch(
+      String path,
+      String query, {
+      int limit = 20,
+    }) =>
+        Future.error(StateError('bridge boom'));
+
+    await tester.pumpWidget(
+      _wrap(
+        Scaffold(
+          body: TopicSearchScreen(
+            checkIndex: (_) => true,
+            searchFn: failingSearch,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('topic-query')), 'гнев');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Поиск не удался — попробуйте ещё раз.'), findsOneWidget);
+    expect(
+      find.textContaining('Ничего не найдено'),
+      findsNothing,
+    );
+    // Кнопка не мертва: повторный запрос снова запускает поиск.
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Найти'),
+    );
+    expect(button.onPressed, isNotNull);
+  });
+
+  testWidgets('пустой успешный ответ — «Ничего не найдено», не ошибка', (
+    tester,
+  ) async {
+    // Различие сбоев и пустого результата: пустой список без
+    // исключения — честный empty-state, не error.
+    Future<List<SearchHit>> emptySearch(
+      String path,
+      String query, {
+      int limit = 20,
+    }) async =>
+        const [];
+
+    await tester.pumpWidget(
+      _wrap(
+        Scaffold(
+          body: TopicSearchScreen(
+            checkIndex: (_) => true,
+            searchFn: emptySearch,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('topic-query')), 'мир');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Ничего не найдено'), findsOneWidget);
+    expect(
+      find.text('Поиск не удался — попробуйте ещё раз.'),
+      findsNothing,
+    );
+  });
+
   // End-to-end прогоны моста живут в topic_search_e2e_test.dart:
   // widget-тесты гоняются в FakeAsync-зоне, где реальные вызовы
   // flutter_rust_bridge не выполняются; мемоизованный init моста,

@@ -126,7 +126,10 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
       });
       return;
     }
-    final fn = search ?? bridgeSemanticSearch;
+    // Strict-вариант моста: ошибки Rust пробрасываются — иначе
+    // `_guard` глотает сбой в пустой список и пользователь видит
+    // ложное «ничего не найдено» вместо честной ошибки.
+    final fn = search ?? bridgeSemanticSearchStrict;
     final List<SearchHit> hits;
     try {
       hits = await fn(path ?? '', q, limit: _limit);

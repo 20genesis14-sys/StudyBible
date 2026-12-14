@@ -150,35 +150,32 @@ class _ModulesScreenState extends State<ModulesScreen> {
         const SizedBox(height: 24),
 
         // --- Словарь Стронга ---
-        Row(
-          children: [
-            // Заголовок сжимается с ellipsis: иначе на узких экранах
-              // кнопка «Импорт» уезжает за правый край (overflow).
-              // Expanded вместо Spacer — запас ширины достаётся заголовку,
-              // а не делится поровну с пустым местом.
-              Expanded(
-                child: Text(
-                  tr('Словарь Стронга', "Strong's lexicon"),
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
+        // Wrap вместо Row: при любой разумной ширине экрана и крупном
+          // системном шрифте элементы переносятся на следующую строку,
+          // а не уезжают за правый край (был overflow кнопки «Импорт»).
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(
+                tr('Словарь Стронга', "Strong's lexicon"),
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
                 ),
-            ),
-              const SizedBox(width: 8),
+              ),
               Text(
                 tr('${_dict.length} статей', '${_dict.length} entries'),
-                style: TextStyle(fontSize: 12, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
               ),
-            TextButton.icon(
-              onPressed: _importDict,
+              TextButton.icon(
+                onPressed: _importDict,
               icon: const Icon(Icons.upload_file_outlined, size: 18),
-              label: Text(tr('Импорт', 'Import')),
-            ),
-          ],
-        ),
+                label: Text(tr('Импорт', 'Import')),
+              ),
+            ],
+          ),
         const SizedBox(height: 4),
         Text(
           tr(

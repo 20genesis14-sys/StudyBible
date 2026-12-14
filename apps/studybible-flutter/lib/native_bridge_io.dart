@@ -663,6 +663,28 @@ Future<List<DictEntryInfo>> bridgeDictEntries(
   ];
 }
 
+/// Интерактивный вариант [bridgeDictEntries]: ошибки моста НЕ
+/// глотаются (в отличие от `_guard`-версии) — экран словаря отличает
+/// сбой от «статей нет» и показывает error-состояние с повтором.
+Future<List<DictEntryInfo>> bridgeDictEntriesStrict(
+  String path, {
+  int offset = 0,
+  int limit = 200,
+  String prefix = '',
+}) async {
+  await _ensureInit();
+  final list = await api_module.dictEntries(
+    path: path,
+    offset: offset,
+    limit: limit,
+    prefix: prefix,
+  );
+  return [
+    for (final e in list)
+      DictEntryInfo(ord: e.ord.toInt(), headword: e.headword),
+  ];
+}
+
 /// Статья словаря по ord; null — нет такой или модуль не словарь.
 Future<DictArticleInfo?> bridgeDictEntry(String path, int ord) async {
   final a = await _guard(
@@ -824,6 +846,31 @@ Future<List<SearchHit>> bridgeSemanticSearch(
   );
   return [
     for (final h in hits ?? const <api_module.SearchHitInfo>[])
+      SearchHit(
+        book: h.book,
+        chapter: h.chapter.toInt(),
+        verse: h.verse.toInt(),
+        snippet: h.snippet,
+      ),
+  ];
+}
+
+/// Интерактивный вариант [bridgeSemanticSearch]: ошибки моста
+/// пробрасываются вызывающему — тематический поиск отличает сбой
+/// от «ничего не найдено» и показывает error-состояние.
+Future<List<SearchHit>> bridgeSemanticSearchStrict(
+  String modulePath,
+  String query, {
+  int limit = 20,
+}) async {
+  await _ensureInit();
+  final hits = await api_semantic.semanticSearch(
+    modulePath: modulePath,
+    query: query,
+    limit: limit,
+  );
+  return [
+    for (final h in hits)
       SearchHit(
         book: h.book,
         chapter: h.chapter.toInt(),

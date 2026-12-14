@@ -1228,6 +1228,15 @@ Future<List<DictEntryInfo>> bridgeDictEntries(
   }
 }
 
+/// Web-вариант strict-версии: совпадает с обычной — sqlite в OPFS
+/// не различает «модуль не словарь» и сбой чтения.
+Future<List<DictEntryInfo>> bridgeDictEntriesStrict(
+  String path, {
+  int offset = 0,
+  int limit = 200,
+  String prefix = '',
+}) => bridgeDictEntries(path, offset: offset, limit: limit, prefix: prefix);
+
 /// Статья словаря по ord; null — нет такой.
 Future<DictArticleInfo?> bridgeDictEntry(String path, int ord) async {
   try {
@@ -1449,6 +1458,13 @@ Future<List<SearchHit>> bridgeOrigOccurrences(
 /// Семантический поиск на web: модуль semantic-vec не поднимается
 /// в OPFS — пусто (ADR 0032: web-поставку семантики решают отдельно).
 Future<List<SearchHit>> bridgeSemanticSearch(
+  String modulePath,
+  String query, {
+  int limit = 20,
+}) async => const [];
+
+/// Web-вариант strict-версии: семантика на web недоступна вовсе.
+Future<List<SearchHit>> bridgeSemanticSearchStrict(
   String modulePath,
   String query, {
   int limit = 20,
