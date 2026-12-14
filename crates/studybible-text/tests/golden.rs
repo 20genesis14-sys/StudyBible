@@ -10,9 +10,14 @@ use harfrust::{Direction, Script};
 use studybible_text::parse_usfm;
 use studybible_text::shape::{FontSet, Shaper};
 
-const GEN_1_1: &[&str] = &["בְּ⁠רֵאשִׁ֖ית", "אֱלֹהִ֑ים", "בָּרָ֣א", "אֵ֥ת", "הַ⁠שָּׁמַ֖יִם", "וְ⁠אֵ֥ת", "הָ⁠אָֽרֶץ"];
+// канонический порядок МТ (в ru_rob x-content идёт в порядке перевода)
+const GEN_1_1: &[&str] = &["בְּ⁠רֵאשִׁ֖ית", "בָּרָ֣א", "אֱלֹהִ֑ים", "אֵ֥ת", "הַ⁠שָּׁמַ֖יִם", "וְ⁠אֵ֥ת", "הָ⁠אָֽרֶץ"];
 
+// канонический греческий текст: Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος
+// ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.
 const JHN_1_1: &[&str] = &[
+    "Ἐν",
+    "ἀρχῇ",
     "ἦν",
     "ὁ",
     "λόγος",
@@ -22,12 +27,12 @@ const JHN_1_1: &[&str] = &[
     "ἦν",
     "πρὸς",
     "τὸν",
-    "Θεόν",
+    "θεόν",
     "καὶ",
+    "θεὸς",
+    "ἦν",
     "ὁ",
     "λόγος",
-    "ἦν",
-    "Θεὸς",
 ];
 
 fn font_path(name: &str) -> PathBuf {
@@ -111,9 +116,9 @@ fn shape_cache_reuses_words() {
     for word in JHN_1_1 {
         shaper.shape(&font, fid, word, Script::GREEK, Direction::LeftToRight);
     }
-    // 8 уникальных слов из 15 — повторы обязаны идти из кэша
+    // 10 уникальных слов из 17 — повторы обязаны идти из кэша
     assert!(shaper.hits >= 7, "hits={}", shaper.hits);
-    assert_eq!(shaper.misses, 8);
+    assert_eq!(shaper.misses, 10);
 }
 
 #[test]
