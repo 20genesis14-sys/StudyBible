@@ -34,4 +34,27 @@ void main() {
     expect(rec.disposed, isTrue);
     cache.dispose();
   });
+
+  testWidgets('сверх LRU-потолка старейшая строка выселяется', (
+    tester,
+  ) async {
+    final cache = ChapterLineCache();
+    final first = TrackingRecognizer();
+    cache.put('L:oldest', _probe(), [first]);
+    // Читаем вторую запись позже первой: oldest остаётся единственной
+    // жертвой при переполнении.
+    cache.put('L:hot', _probe(), [TrackingRecognizer()]);
+    expect(cache.get('L:hot'), isNotNull);
+    for (var i = 0; i < ChapterLineCache.kLineLruCap - 1; i++) {
+      cache.put('L:$i', _probe(), [TrackingRecognizer()]);
+    }
+    expect(cache.length, ChapterLineCache.kLineLruCap);
+    expect(cache.get('L:oldest'), isNull);
+    expect(first.disposed, isFalse);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(first.disposed, isTrue);
+    expect(cache.get('L:hot'), isNotNull);
+    cache.dispose();
+  });
 }

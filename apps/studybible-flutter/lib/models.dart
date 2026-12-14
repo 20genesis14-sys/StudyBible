@@ -54,15 +54,12 @@ class ModuleDoc {
   /// 'code:n' -> идущий запрос (чтобы не грузить одну главу дважды).
   final Map<String, Future<ChapterDoc?>> _pending = {};
 
-  /// Потолок кэша глав ленивого модуля (B9, DECISIONS 18.10.2026).
-  /// Выбран с запасом над прогревом сносок: prefetchChapterNotes для
-  /// самой большой главы (Пс 119) грузит ~300 глав-мишеней одним
-  /// залпом между сборками, и потолок 48 вытеснял активную главу
-  /// (замер render_bench). 512 меньше целой Библии (~1200 глав), уже
-  /// живущей в памяти у предвыгруженного JSON-модуля, — т.е. ленивый
-  /// модуль остаётся экономнее статус-кво; 3 перевода × 512 глав —
-  /// худший случай сравнения.
-  static const int kChapterLruCap = 512;
+  /// Потолок кэша глав ленивого модуля (2026-12-14, DECISIONS
+  /// «Mobile memory bounds»). 64 покрывает активную главу, соседей
+  /// и двухпанельное сравнение; прогретые главы-мишени сносок —
+  /// временные записи кэша, а не постоянные жильцы. Вытесненная
+  /// глава перезагружается одним запросом моста.
+  static const int kChapterLruCap = 64;
 
   /// Ключи глав в порядке доступа (LRU): прикосновение — чтение из
   /// кэша в [chapter] или загрузка в [ensureChapter] — переносит ключ
@@ -150,7 +147,34 @@ class ModuleDoc {
 
   /// Тексты уже вычитанных стихов («код:глава:стих» → текст) —
   /// соседние сноски со ссылкой на один стих не режут главу заново.
+  /// LinkedHashMap хранит порядок вставки; [cachedVerseText] и
+  /// [rememberVerseText] поддерживают access-order LRU с жёстким
+  /// потолком [kVerseTextLruCap], чтобы прогрев сносок не удерживал
+  /// бесконечный шлейф строк.
   final Map<String, String> verseTextCache = {};
+
+  /// Потолок мемоизации текстов одиночных стихов на модуль
+  /// (2026-12-14, DECISIONS «Mobile memory bounds»). Запись — одна
+  /// строка стиха; 1024 достаточно для прогрева карточек главы,
+  /// а шлейф глав не превращается в долговременную память.
+  static const int kVerseTextLruCap = 1024;
+
+  /// Текст стиха из LRU-мемоизации; попадание переносится в MRU.
+  String? cachedVerseText(String key) {
+    final text = verseTextCache.remove(key);
+    if (text == null) return null;
+    verseTextCache[key] = text;
+    return text;
+  }
+
+  /// Запомнить текст стиха и выселить самые старые сверх потолка.
+  void rememberVerseText(String key, String text) {
+    verseTextCache.remove(key);
+    verseTextCache[key] = text;
+    while (verseTextCache.length > kVerseTextLruCap) {
+      verseTextCache.remove(verseTextCache.keys.first);
+    }
+  }
 
   /// Подгрузить главу из источника, если её ещё нет в [chapters].
   /// Для JSON-документов завершается сразу. Повторные вызовы

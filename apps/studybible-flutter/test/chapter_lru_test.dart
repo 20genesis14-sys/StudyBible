@@ -44,5 +44,20 @@ void main() {
       expect(m.chapter('GEN', cap + 38), isNotNull);
       expect(m.chapter('GEN', 1), isNull);
     });
+
+    test('verseTextCache ограничен access-order LRU', () {
+      final m = lazyModule(loader: (c, n) async => null);
+      for (var i = 0; i < ModuleDoc.kVerseTextLruCap; i++) {
+        m.rememberVerseText('GEN:1:$i', 'текст $i');
+      }
+      // Прикосновение к второму ключу делает первый единственным
+      // кандидатом на выселение при следующей вставке.
+      expect(m.cachedVerseText('GEN:1:1'), 'текст 1');
+      m.rememberVerseText('GEN:1:new', 'новый');
+      expect(m.verseTextCache.length, ModuleDoc.kVerseTextLruCap);
+      expect(m.cachedVerseText('GEN:1:0'), isNull);
+      expect(m.cachedVerseText('GEN:1:1'), 'текст 1');
+      expect(m.cachedVerseText('GEN:1:new'), 'новый');
+    });
   });
 }

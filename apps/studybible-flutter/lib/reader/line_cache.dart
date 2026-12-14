@@ -31,6 +31,12 @@ const bool kRenderCacheDisabled = bool.fromEnvironment(
 /// dispose на конец кадра — виджет мог ещё участвовать в прошлом кадре.
 /// [dispose] утилизирует всё сразу (дерево экрана разобрано).
 class ChapterLineCache {
+  /// Жёсткий потолок записей строк на панель (2026-12-14, DECISIONS
+  /// «Mobile memory bounds»). Самая длинная глава помещается, но
+  /// виджеты и recognizer'ы старых строк не копятся бесконечно даже
+  /// при неожиданном сочетании режимов сравнения/подстрочника.
+  static const int kLineLruCap = 512;
+
   final Map<String, CachedLine> _lines = {};
   final List<CachedLine> _retired = [];
   bool _retireScheduled = false;
@@ -67,8 +73,10 @@ class ChapterLineCache {
 
   /// Виджет записи или null (промах).
   Widget? get(String key) {
-    final line = _lines[key];
+    final line = _lines.remove(key);
     if (line != null) {
+      // Попадание — прикосновение к LRU: ключ уходит в MRU.
+      _lines[key] = line;
       _hits++;
       totalHits++;
     } else {
@@ -81,9 +89,13 @@ class ChapterLineCache {
   /// Положить строку вместе с её распознавателями (владение переходит
   /// кэшу; прежняя запись с тем же ключом выселяется).
   void put(String key, Widget widget, List<GestureRecognizer> recognizers) {
-    final old = _lines[key];
+    final old = _lines.remove(key);
     if (old != null) _retired.add(old);
     _lines[key] = CachedLine(widget, List.of(recognizers));
+    while (_lines.length > kLineLruCap) {
+      final evicted = _lines.remove(_lines.keys.first);
+      if (evicted != null) _retired.add(evicted);
+    }
     _scheduleRetire();
   }
 
