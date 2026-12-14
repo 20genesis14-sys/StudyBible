@@ -152,20 +152,26 @@ class _ModulesScreenState extends State<ModulesScreen> {
         // --- Словарь Стронга ---
         Row(
           children: [
-            Text(
-              tr('Словарь Стронга', "Strong's lexicon"),
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: p.ink,
+            // Заголовок сжимается с ellipsis: иначе на узких экранах
+              // кнопка «Импорт» уезжает за правый край (overflow).
+              // Expanded вместо Spacer — запас ширины достаётся заголовку,
+              // а не делится поровну с пустым местом.
+              Expanded(
+                child: Text(
+                  tr('Словарь Стронга', "Strong's lexicon"),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+            ),
+              const SizedBox(width: 8),
+              Text(
+                tr('${_dict.length} статей', '${_dict.length} entries'),
+                style: TextStyle(fontSize: 12, color: p.muted),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              tr('${_dict.length} статей', '${_dict.length} entries'),
-              style: TextStyle(fontSize: 12, color: p.muted),
-            ),
-            const Spacer(),
             TextButton.icon(
               onPressed: _importDict,
               icon: const Icon(Icons.upload_file_outlined, size: 18),
