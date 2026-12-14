@@ -134,12 +134,45 @@ class ModuleDoc {
     _chapterLru.add(key);
   }
 
-  /// Вытеснить самые старые главы сверх [kChapterLruCap]. Вытесненная
-  /// глава самовосстанавливается: следующий [ensureChapter] загрузит
-  /// её через лоадер заново.
+  /// Главы, открытые в панелях чтения прямо сейчас (счётчик — одну
+  /// главу могут держать две панели). Вытеснение их не трогает:
+  /// выбитая прогревом сносок активная глава давала живую блокировку —
+  /// пересборки панели шли, а повторную загрузку никто не запускал,
+  /// панель навсегда оставалась в спиннере (восстановление двух
+  /// панелей и лента книги при потолке 64, 14.12.2026).
+  final Map<String, int> _pinnedChapters = {};
+
+  /// Закрепить главу за открытой панелью; вытеснение пропускает
+  /// закреплённые ключи.
+  void pinChapter(String code, int n) {
+    final key = '$code:$n';
+    _pinnedChapters[key] = (_pinnedChapters[key] ?? 0) + 1;
+  }
+
+  /// Снять закрепление (панель ушла с главы или размонтирована).
+  void unpinChapter(String code, int n) {
+    final key = '$code:$n';
+    final c = (_pinnedChapters[key] ?? 0) - 1;
+    if (c <= 0) {
+      _pinnedChapters.remove(key);
+    } else {
+      _pinnedChapters[key] = c;
+    }
+  }
+
+  /// Вытеснить самые старые незакреплённые главы сверх [kChapterLruCap].
+  /// Вытесненная глава самовосстанавливается: следующий [ensureChapter]
+  /// загрузит её через лоадер заново.
   void _evictOldChapters() {
     while (_chapterLru.length > kChapterLruCap) {
-      final oldest = _chapterLru.first;
+      String? oldest;
+      for (final key in _chapterLru) {
+        if (!_pinnedChapters.containsKey(key)) {
+          oldest = key;
+          break;
+        }
+      }
+      if (oldest == null) return;
       _chapterLru.remove(oldest);
       chapters.remove(oldest);
     }

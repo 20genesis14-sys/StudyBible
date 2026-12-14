@@ -56,6 +56,14 @@ extension _ReaderPane on ReaderPaneController {
       final book = _module?.bookByCode(_code);
       final absent =
           _module != null && (book == null || _ch < 1 || _ch > book.chapters);
+      // Самовосстановление после вытеснения из LRU глав (потолок 64):
+      // прогрев сносок грузит десятки глав-мишеней и может выбить
+      // активную. Без перезапроса здесь панель навсегда оставалась в
+      // спиннере: пересборки шли, а загрузку никто не повторял —
+      // живая блокировка восстановления двухпанельной раскладки
+      // (регрессия потолка 64, restore_snapshot, 14.12.2026).
+      final m = _module;
+      if (!absent && m != null) _ensureChapter(m, _code, _ch);
       content = Center(
         child: absent
             ? Column(

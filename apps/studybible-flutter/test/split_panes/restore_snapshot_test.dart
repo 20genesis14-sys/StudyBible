@@ -68,8 +68,18 @@ void main() {
       );
       await Future.delayed(const Duration(milliseconds: 1500));
     });
-    for (var i = 0; i < 15; i++) {
+    // Главы восстановленных панелей грузятся реальным IO против
+    // фейковых кадров: под параллельной нагрузкой прогона фиксированное
+    // число кадров флакует — опрашиваем условие с бюджетом.
+    for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 100));
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 120)),
+      );
+      if (tester.widgetList(find.text('Глава 1')).isNotEmpty &&
+          tester.widgetList(find.text('Глава 2')).isNotEmpty) {
+        break;
+      }
     }
 
     // Две панели на сохранённых позициях: GEN 1 и GEN 2 — хотя

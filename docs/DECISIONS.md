@@ -2136,6 +2136,25 @@ Native Heap 108, Dart heap 83.8 after GC). The bounded-memory contract is:
 Device proof is mandatory: repeat the same PKJ110 scenario before/after
 and record `dumpsys meminfo` plus VM-service heap values in `docs/BUGS.md`.
 
+Eviction safety (2026-12-14, same track): the 64-chapter cap exposed a
+live-lock — the footnote-prefetch flood can evict the ACTIVE chapter, and
+nothing ever re-requested it: pane rebuilds show the spinner, but the
+chapter load was only triggered by navigation or module-load completion,
+neither of which recurs (restore of a two-pane workspace stayed blank
+forever; `restore_snapshot` caught it, `layout_switch` caught the same in
+the book feed). Three rules now hold: (1) a pane PINS its active chapter
+in the module (`ModuleDoc.pinChapter/unpinChapter`, reference-counted,
+maintained in `rebuild` and dropped in `dispose`); eviction skips pinned
+keys, so a displayed chapter can never be evicted at all; (2) a pane whose
+chapter is missing though present in the module re-requests it at build
+time (`_readingBody`) — covers feed-neighbour and comparison chapters,
+which are intentionally not pinned so the memory bound still applies to
+them: eviction costs one bridge query and self-heals on the next rebuild;
+(3) the notes prefetch is one-shot per chapter KEY (`module|book|chapter`
+in a static set), not per `ChapterDoc` object — an evicted-then-reloaded
+chapter is a new object and a per-object flag restarted the flood,
+amplifying the eviction loop.
+
 ## Panes to code — stage 1 architecture (2026-10-18, B10 / ADR 0014)
 
 Implementation order confirmed: pane controller → ReaderPane widget →

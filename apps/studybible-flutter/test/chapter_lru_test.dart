@@ -45,6 +45,31 @@ void main() {
       expect(m.chapter('GEN', 1), isNull);
     });
 
+    test('закреплённая глава не вытесняется, счётчик парный', () async {
+      final cap = ModuleDoc.kChapterLruCap;
+      final m = lazyModule(loader: (c, n) async => jsonEncode(chapterJson(n)));
+      // Панель открыла GEN 1 и закрепила её.
+      await m.ensureChapter('GEN', 1);
+      m.pinChapter('GEN', 1);
+      m.pinChapter('GEN', 1); // вторая панель на той же главе
+      for (var i = 2; i <= cap + 40; i++) {
+        await m.ensureChapter('GEN', i);
+      }
+      expect(m.chapter('GEN', 1), isNotNull,
+          reason: 'закреплённую главу вытеснять нельзя');
+      m.unpinChapter('GEN', 1);
+      // Один счётчик ещё жив — глава всё ещё закреплена.
+      await m.ensureChapter('GEN', cap + 41);
+      expect(m.chapter('GEN', 1), isNotNull);
+      m.unpinChapter('GEN', 1);
+      // Оба сняты: следующие вставки вытесняют GEN 1 первой —
+      // она старейшая в LRU.
+      for (var i = cap + 42; i <= cap + 42 + cap; i++) {
+        await m.ensureChapter('GEN', i);
+      }
+      expect(m.chapter('GEN', 1), isNull);
+    });
+
     test('verseTextCache ограничен access-order LRU', () {
       final m = lazyModule(loader: (c, n) async => null);
       for (var i = 0; i < ModuleDoc.kVerseTextLruCap; i++) {

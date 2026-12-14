@@ -465,10 +465,21 @@ extension _ReaderController on ReaderPaneController {
   /// Фоновый прогрев сносок открытой главы (только основного
   /// модуля): пока пользователь читает, тексты параллельных мест
   /// уже лежат в кэше — карточка открывается без лага.
+  ///
+    /// Гард — по КЛЮЧУ главы, а не по экземпляру ChapterDoc: флаг
+    /// notesPrefetchDone живёт в объекте, и при вытеснении главы из
+    /// LRU (потолок 64) перезагрузка создавала НОВЫЙ объект со
+    /// сброшенным флагом — прогрев перезапускался и вытеснял главы
+    /// соседних панелей: петля «вытеснение → перезагрузка → прогрев →
+  /// вытеснение» не давала двухпанельной раскладке отрисоваться
+  /// (регрессия restore_snapshot при потолке 64).
+  static final Set<String> _notesPrefetched = {};
+
   void _prefetchNotes(ModuleDoc m) {
     if (m.id != _moduleId) return;
     final ch = m.chapter(_code, _ch);
-    if (ch != null) {
+    if (ch != null &&
+        _notesPrefetched.add('${m.id}|$_code|$_ch')) {
       prefetchChapterNotes(ch, fromVrs: m.versification, openModule: m.id);
     }
   }

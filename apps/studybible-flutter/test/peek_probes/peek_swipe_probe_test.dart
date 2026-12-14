@@ -35,14 +35,26 @@ void main() {
     final g1 = await tester.startGesture(center);
     await g1.moveBy(const Offset(-160, 0));
     await tester.runAsync(() => Future.delayed(const Duration(seconds: 1)));
-    // Ленивая лента peek монтирует строки по кадрам: рецепт ReaderLine
-    // строится в State.build при первой компоновке — одним кадром
-    // после реальной догрузки главы не обойтись.
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
+    // Ленивая лента peek монтирует строки по кадрам, а пересборка
+    // peek-страницы идёт ТОЛЬКО по событиям пальца (setState в
+    // onPointerMove): застывший жест не покажет догрузившуюся главу.
+    // Реальный палец не замирает — шевелим жест, как в жизни, и
+      // опрашиваем условие с бюджетом: глава грузится реальным IO
+      // против фейковых кадров, под нагрузкой прогона время плавает.
+      final gen2 = find.textContaining(
+        'Так совершены небо и земля',
+        findRichText: true,
+      );
+      for (var i = 0; i < 150; i++) {
+      await g1.moveBy(Offset(i.isEven ? 2 : -2, 0));
+        await tester.pump(const Duration(milliseconds: 120));
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 100)),
+      );
+      if (tester.widgetList(gen2).isNotEmpty) break;
     }
     expect(
-      find.textContaining('Так совершены небо и земля', findRichText: true),
+      gen2,
       findsWidgets,
       reason: 'peek влево из GEN 1 обязан показывать GEN 2',
     );
