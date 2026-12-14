@@ -18,6 +18,8 @@ import '../src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // портрет — воспроизводимость замеров (в ландшафте глава короче)
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await RustLib.init();
   runApp(const ExpApp());
 }
@@ -64,6 +66,9 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
   // --- замер кадров ---
   final List<Duration> frameBuild = [];
   final List<Duration> frameRaster = [];
+  final List<Duration> frameSpan = [];
+  int frameVsyncStartUs = 0;
+  int frameVsyncEndUs = 0;
   late final TimingsCallback timingsCallback;
 
   @override
@@ -74,6 +79,13 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
       for (final t in timings) {
         frameBuild.add(t.buildDuration);
         frameRaster.add(t.rasterDuration);
+          frameSpan.add(t.totalSpan);
+          final start = t.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+        final end = t.timestampInMicroseconds(ui.FramePhase.rasterFinish);
+        if (frameVsyncStartUs == 0 || start < frameVsyncStartUs) {
+          frameVsyncStartUs = start;
+        }
+        if (end > frameVsyncEndUs) frameVsyncEndUs = end;
       }
     };
     SchedulerBinding.instance.addTimingsCallback(timingsCallback);
@@ -131,6 +143,27 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
       return;
     }
     st.layout = layout;
+    // прокси-диагностика паритета: ширина слова по Flutter/Skia
+    // против бокса раскладки Rust (max двух ярусов) — грубая оценка,
+    // потолок позиций глифов меряется позже на drawGlyphs-пути
+    final probe = InterlinearPainter(
+      layout: layout,
+      scrollListenable: scrollOffset,
+      viewportHeight: 1000,
+    );
+    final diffs = <String>[];
+    var checked = 0;
+    for (final b in layout.boxes) {
+      if (b.tier != 1 || checked >= 5) continue;
+      final p = probe.paragraphFor(b);
+      final flt = p.maxIntrinsicWidth;
+      final pct = b.width == 0 ? 0.0 : (flt - b.width) / b.width * 100;
+      if (pct.abs() < 0.5) continue;
+      diffs.add('${b.text}: rust ${b.width.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
+      checked++;
+    }
+    // ignore: avoid_print
+    print('EXP-WIDTH ${diffs.join(" | ")}');
     setState(() {
       status =
           'гл ${st.chapter}: ${layout.boxes.length} боксов, '
@@ -148,15 +181,22 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     });
     frameBuild.clear();
     frameRaster.clear();
+    frameSpan.clear();
+    frameVsyncStartUs = 0;
+    frameVsyncEndUs = 0;
     // прогрев одного кадра
     await Future.delayed(const Duration(milliseconds: 100));
     frameBuild.clear();
     frameRaster.clear();
+    frameSpan.clear();
+    frameVsyncStartUs = 0;
+    frameVsyncEndUs = 0;
 
     final maxScroll = scroll.position.maxScrollExtent;
     final distance = maxScroll;
-    // целевой темп ~ типичный читательский скролл: 1200 лог. px/с
-    final ms = (distance / 1200 * 1000).clamp(1500, 20000).round();
+    // темп флип-скролла: ~2500 лог. px/с — агрессивнее читательского,
+    // нагружает отрисовку ближе к худшему случаю
+    final ms = (distance / 2500 * 1000).clamp(1200, 20000).round();
     await scroll.animateTo(
       maxScroll,
       duration: Duration(milliseconds: ms),
@@ -178,16 +218,19 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     final p95 = sorted[(sorted.length * 0.95).floor().clamp(0, sorted.length - 1)]
             .inMicroseconds /
         1000;
-    final over16 = frameRaster.where((d) => d.inMicroseconds > 16700).length;
-    final over8 = frameRaster.where((d) => d.inMicroseconds > 8300).length;
+    // jank — по wall-clock спану кадра (vsync→raster finish), это и есть
+    // пропуск vsync; raster/build — стоимость самой отрисовки
+    final over16 = frameSpan.where((d) => d.inMicroseconds > 16700).length;
+    final over8 = frameSpan.where((d) => d.inMicroseconds > 8300).length;
     final totalFrames = frameRaster.length;
-    final fps = totalFrames / (ms * 2 / 1000);
-    final report =
-        'кадров: $totalFrames за ${(ms * 2 / 1000).toStringAsFixed(1)} c → '
+      final wallUs = frameVsyncEndUs - frameVsyncStartUs;
+      final fps = wallUs > 0 ? totalFrames / (wallUs / 1e6) : 0.0;
+      final report =
+        'кадров: $totalFrames за ${(wallUs / 1e6).toStringAsFixed(1)} c → '
         '~${fps.toStringAsFixed(1)} fps\n'
         'raster avg ${avgRaster.toStringAsFixed(2)} мс, p95 ${p95.toStringAsFixed(2)} мс\n'
         'build avg ${avgBuild.toStringAsFixed(2)} мс\n'
-        'jank>16.7мс: $over16/$totalFrames (${(100 * over16 / totalFrames).toStringAsFixed(1)}%), '
+        'jank span>16.7мс: $over16/$totalFrames (${(100 * over16 / totalFrames).toStringAsFixed(1)}%), '
         '>8.3мс (120fps): $over8 (${(100 * over8 / totalFrames).toStringAsFixed(1)}%)';
     // в logcat для снятия чисел без скриншота
     // ignore: avoid_print
@@ -329,7 +372,7 @@ class InterlinearPainter extends CustomPainter {
   int paintedLast = 0;
   int skippedLast = 0;
 
-  ui.Paragraph _paragraphFor(exp.ExpWordBox b) {
+  ui.Paragraph paragraphFor(exp.ExpWordBox b) {
     final key = '${b.text}|${b.fontId}|${b.size}|${b.tier}';
     final cached = cache[key];
     if (cached != null) return cached;
@@ -373,7 +416,7 @@ class InterlinearPainter extends CustomPainter {
         continue;
       }
       painted++;
-      final p = _paragraphFor(b);
+      final p = paragraphFor(b);
       // вертикаль — по базовой зоне яруса; y бокса = верх строки
       canvas.drawParagraph(p, Offset(b.x, b.y));
     }
