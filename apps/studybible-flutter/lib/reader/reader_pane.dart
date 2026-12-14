@@ -41,6 +41,14 @@ extension _ReaderPane on ReaderPaneController {
     Palette p,
     bool wide,
   ) {
+    // Ротация recognizer'ов — ровно один раз за полную пересборку панели,
+    // до любого построения строк (включая book-ленту, которая минует
+    // _buildChapter). Безопасность: при пересборке панели sliver с новым
+    // делегатом перестраивает каждый живой элемент в cacheExtent
+    // (SliverMultiBoxAdaptorElement.performRebuild вызывает itemBuilder
+    // заново), поэтому все живые динамические строки получают свежие
+    // recognizer'ы до пост-кадрового dispose прежнего поколения.
+    _rotateTapRecognizers();
     final maxW = settings.columnWidth == ColumnWidth.reading && wide
         ? 720.0
         : double.infinity;
