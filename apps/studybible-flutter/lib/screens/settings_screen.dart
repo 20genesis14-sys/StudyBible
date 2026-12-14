@@ -167,7 +167,11 @@ class SettingsScreen extends StatelessWidget {
                                 tr('Шрифт текста', 'Reading font'),
                                 DropdownMenu<ReadingFont>(
                                   initialSelection: settings.readingFont,
-                                  expandedInsets: EdgeInsets.zero,
+                                  // Никакого expandedInsets: _labeled
+                                  // кладёт контрол в горизонтальный
+                                  // scroll — растянутый DropdownMenu
+                                  // получил бы бесконечную ширину и
+                                  // уронил бы layout всего экрана.
                                   onSelected: (f) async {
                                     if (f != null &&
                                         await ensureReadingFontLoaded(f)) {
