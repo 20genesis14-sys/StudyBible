@@ -5,7 +5,10 @@ Status: accepted as a development direction after 1.0 (user decision,
 GPUI fork to the library path based on the `bible-text-scheme` analysis,
 user decision). Implementation has not begun; Flutter remains the
 production frontend on all platforms, removing the shell is optional
-and postponed.
+and postponed. Updated 2026-12-14 per the research note
+`docs/RESEARCH-UI-STACK-2026-12-14.md`: rustybuzz replaced with harfrust
+(rustybuzz unmaintained, RUSTSEC-2026-0206; harfrust is the official
+successor under the HarfBuzz umbrella, matching HB 15.2.0).
 
 ## Context
 
@@ -46,7 +49,7 @@ of them ours:
 
 | Layer | Implementation |
 |---|---|
-| Shaper | ready-made: HarfBuzz or HarfRust/rustybuzz — **we do not write our own shaper**: mark/mkmk, niqqud, te'amim, polytonic are already there. One shaper on all platforms = the condition of text parity; OS shapers are not used for scripture |
+| Shaper | ready-made: HarfBuzz or **harfrust** (the maintained successor of rustybuzz — rustybuzz is unmaintained, RUSTSEC-2026-0206; harfrust lives under the HarfBuzz umbrella and tracks HB 15.2.0, as of 2026-12-14) — **we do not write our own shaper**: mark/mkmk, niqqud, te'amim, polytonic are already there. One shaper on all platforms = the condition of text parity; OS shapers are not used for scripture |
 | **Tier composer** | **ours** — lays out tiers and aligns them by **word anchors**, not by the line. Interlinear, columns, apparatus, "text over text" — its job |
 | Rasterizer | one and the same "glyph → image cache" path on desktop, mobile and web, otherwise the verse falls apart. **Open** (see below): option A — a single FreeType→atlas everywhere; option B — platform rasterization. Decision — when we get there in practice |
 | Compositor | ours, thin: quads on GPU, only visible verses on screen, dirty regions (ideas borrowed from GPUI — without the repository) |
@@ -87,7 +90,7 @@ shell is Flutter, these cost items are not ours.
 
 ## What we take ready-made
 
-- HarfBuzz / HarfRust (rustybuzz) — shaping.
+- HarfBuzz / harfrust — shaping.
 - Parley (Linebender) — only the plain paragraph: wrapping, BiDi,
   fallback, selection. It does not do tiers.
 - AccessKit — a "glyph → token" map for the screen reader, design for it
