@@ -10,6 +10,41 @@ import 'package:flutter/scheduler.dart';
 
 import '../src/rust/api/experimental.dart' as exp;
 
+/// Элемент строки пространственного индекса hit-test.
+class _HitBoxEntry {
+  const _HitBoxEntry({
+    required this.boxIdx,
+    required this.x,
+    required this.right,
+    required this.y,
+    required this.bottom,
+    required this.centerX,
+  });
+
+  final int boxIdx;
+  final double x;
+  final double right;
+  final double y;
+  final double bottom;
+  final double centerX;
+}
+
+/// Строка пространственного индекса: общий ключ по `y`, границы `[minY, maxBottom]`
+/// и боксы, отсортированные по `centerX` для бинарного поиска.
+class _HitRow {
+  const _HitRow({
+    required this.yKey,
+    required this.minY,
+    required this.maxBottom,
+    required this.entries,
+  });
+
+  final int yKey;
+  final double minY;
+  final double maxBottom;
+  final List<_HitBoxEntry> entries;
+}
+
 /// Область выделения в двухъярусном интерлинеаре:
 /// - [tierOnly] — только тот ярус (перевод ИЛИ оригинал), с которого начат жест
 ///   (частичное выделение внутри строки/колонки — OQ 36);
@@ -25,6 +60,11 @@ class InterlinearController extends ChangeNotifier {
   exp.ExpChapterLayout? _layout;
   SelectionScope _scope = SelectionScope.tierOnly;
 
+  // --- пространственный индекс hit-test и быстрый диапазон stackId ---
+  List<_HitRow> _rows = const [];
+  Int32List _stackFirstBox = Int32List(0);
+  Int32List _stackLastBox = Int32List(0);
+
   int? _anchorBoxIdx;
   int? _focusBoxIdx;
   bool _dragging = false;
@@ -37,6 +77,8 @@ class InterlinearController extends ChangeNotifier {
   int exactHitCount = 0;
   int slopHitCount = 0;
   int missCount = 0;
+  int fallbackCalls = 0;
+  int fallbackHitCount = 0;
   int lastHitUs = 0;
   int maxHitUs = 0;
   int _totalHitUs = 0;
@@ -51,6 +93,7 @@ class InterlinearController extends ChangeNotifier {
   int? get anchorBoxIdx => _anchorBoxIdx;
   int? get focusBoxIdx => _focusBoxIdx;
   bool get debugOverlay => _debugOverlay;
+  int get indexedRowCount => _rows.length;
 
   double get avgHitUs => _hitCalls == 0 ? 0 : _totalHitUs / _hitCalls;
 
@@ -64,6 +107,7 @@ class InterlinearController extends ChangeNotifier {
 
   void setLayout(exp.ExpChapterLayout? next) {
     _layout = next;
+    _buildSpatialIndex(next);
     _anchorBoxIdx = null;
     _focusBoxIdx = null;
     _dragging = false;
@@ -72,6 +116,77 @@ class InterlinearController extends ChangeNotifier {
     lastHitBoxIdx = null;
     _bumpUi();
     notifyListeners();
+  }
+
+  void _buildSpatialIndex(exp.ExpChapterLayout? layout) {
+    if (layout == null || layout.boxes.isEmpty) {
+      _rows = const [];
+      _stackFirstBox = Int32List(0);
+      _stackLastBox = Int32List(0);
+      return;
+    }
+
+    final boxes = layout.boxes;
+    final byY = <int, List<_HitBoxEntry>>{};
+    var maxStackId = -1;
+
+    for (var i = 0; i < boxes.length; i++) {
+      final b = boxes[i];
+      if (b.tier == 2) continue;
+      final yKey = (b.y * 10.0).round();
+      final entry = _HitBoxEntry(
+        boxIdx: i,
+        x: b.x,
+        right: b.x + b.width,
+        y: b.y,
+        bottom: b.y + b.height,
+        centerX: b.x + b.width * 0.5,
+      );
+      (byY[yKey] ??= <_HitBoxEntry>[]).add(entry);
+      if (b.stackId != 0xFFFFFFFF && b.stackId > maxStackId) {
+        maxStackId = b.stackId;
+      }
+    }
+
+    final yKeys = byY.keys.toList()..sort();
+    final rows = <_HitRow>[];
+    for (final yKey in yKeys) {
+      final entries = byY[yKey]!;
+      entries.sort((a, b) => a.centerX.compareTo(b.centerX));
+      var minY = entries.first.y;
+      var maxBottom = entries.first.bottom;
+      for (var j = 1; j < entries.length; j++) {
+        final e = entries[j];
+        if (e.y < minY) minY = e.y;
+        if (e.bottom > maxBottom) maxBottom = e.bottom;
+      }
+      rows.add(_HitRow(
+        yKey: yKey,
+        minY: minY,
+        maxBottom: maxBottom,
+        entries: entries,
+      ));
+    }
+    _rows = rows;
+
+    if (maxStackId >= 0 && maxStackId < 1000000) {
+      final first = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+      final last = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+      for (var i = 0; i < boxes.length; i++) {
+        final b = boxes[i];
+        if (b.tier == 2) continue;
+        final sid = b.stackId;
+        if (sid >= 0 && sid <= maxStackId) {
+          if (first[sid] == -1) first[sid] = i;
+          last[sid] = i;
+        }
+      }
+      _stackFirstBox = first;
+      _stackLastBox = last;
+    } else {
+      _stackFirstBox = Int32List(0);
+      _stackLastBox = Int32List(0);
+    }
   }
 
   void setScope(SelectionScope next) {
@@ -94,6 +209,8 @@ class InterlinearController extends ChangeNotifier {
     exactHitCount = 0;
     slopHitCount = 0;
     missCount = 0;
+    fallbackCalls = 0;
+    fallbackHitCount = 0;
     lastHitUs = 0;
     maxHitUs = 0;
     _totalHitUs = 0;
@@ -103,10 +220,42 @@ class InterlinearController extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _findTargetRow(double y) {
+    var lo = 0;
+    var hi = _rows.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_rows[mid].maxBottom < y) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  int _lowerBoundCenterX(List<_HitBoxEntry> entries, double x) {
+    var lo = 0;
+    var hi = entries.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (entries[mid].centerX < x) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
   /// Поиск бокса (кроме номера стиха, tier == 2) под точкой `(x, y)`
-  /// в координатах раскладки. Зеркало `studybible_text::hit_test`:
-  /// сначала точное попадание в прямоугольник бокса, затем ближайший
-  /// бокс в пределах [slop] логических пикселей.
+  /// в координатах раскладки.
+  ///
+  /// Быстрый путь: пространственный индекс строк (ключ по `y`) → бинарный поиск
+  /// целевой строки и проверка `±1` соседних строк; внутри строки — бинарный
+  /// поиск по отсортированным `centerX`. При промахе — фолбэк на линейный
+  /// проход по всем боксам, чтобы при быстром драге между строками выделение
+  /// не терялось.
   int? hitTest(double x, double y, {double slop = 6.0, bool record = true}) {
     final l = _layout;
     if (l == null) return null;
@@ -114,27 +263,93 @@ class InterlinearController extends ChangeNotifier {
     int? bestIdx;
     var bestD2 = double.infinity;
     var exact = false;
+    var usedFallback = false;
 
-    final boxes = l.boxes;
-    for (var i = 0; i < boxes.length; i++) {
-      final b = boxes[i];
-      if (b.tier == 2) continue;
-      final dx = x < b.x
-          ? b.x - x
-          : (x > b.x + b.width ? x - (b.x + b.width) : 0.0);
-      final dy = y < b.y
-          ? b.y - y
-          : (y > b.y + b.height ? y - (b.y + b.height) : 0.0);
-      if (dx == 0.0 && dy == 0.0) {
-        bestIdx = i;
-        exact = true;
-        break;
+    if (_rows.isNotEmpty) {
+      final targetRow = _findTargetRow(y);
+      final rowCount = _rows.length;
+
+      for (var off = 0; off < 3; off++) {
+        final rIdx = off == 0
+            ? targetRow
+            : (off == 1 ? targetRow - 1 : targetRow + 1);
+        if (rIdx < 0 || rIdx >= rowCount) continue;
+
+        final row = _rows[rIdx];
+        final rowDy = y < row.minY
+            ? row.minY - y
+            : (y > row.maxBottom ? y - row.maxBottom : 0.0);
+        if (rowDy > slop) continue;
+
+        final entries = row.entries;
+        final pos = _lowerBoundCenterX(entries, x);
+
+        for (var j = pos - 1; j >= 0; j--) {
+          final e = entries[j];
+          final dx = x < e.x ? e.x - x : (x > e.right ? x - e.right : 0.0);
+          final dy = y < e.y ? e.y - y : (y > e.bottom ? y - e.bottom : 0.0);
+          if (dx == 0.0 && dy == 0.0) {
+            bestIdx = e.boxIdx;
+            exact = true;
+            break;
+          }
+          if (slop > 0.0 && dx <= slop && dy <= slop) {
+            final d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              bestIdx = e.boxIdx;
+            }
+          }
+          if (x - e.right > slop) break;
+        }
+        if (exact) break;
+
+        for (var j = pos; j < entries.length; j++) {
+          final e = entries[j];
+          final dx = x < e.x ? e.x - x : (x > e.right ? x - e.right : 0.0);
+          final dy = y < e.y ? e.y - y : (y > e.bottom ? y - e.bottom : 0.0);
+          if (dx == 0.0 && dy == 0.0) {
+            bestIdx = e.boxIdx;
+            exact = true;
+            break;
+          }
+          if (slop > 0.0 && dx <= slop && dy <= slop) {
+            final d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              bestIdx = e.boxIdx;
+            }
+          }
+          if (e.x - x > slop) break;
+        }
+        if (exact) break;
       }
-      if (slop > 0.0 && dx <= slop && dy <= slop) {
-        final d2 = dx * dx + dy * dy;
-        if (d2 < bestD2) {
-          bestD2 = d2;
+    }
+
+    // Фолбэк на линейный проход при промахе пространственного индекса.
+    if (bestIdx == null) {
+      usedFallback = true;
+      final boxes = l.boxes;
+      for (var i = 0; i < boxes.length; i++) {
+        final b = boxes[i];
+        if (b.tier == 2) continue;
+        final dx = x < b.x
+            ? b.x - x
+            : (x > b.x + b.width ? x - (b.x + b.width) : 0.0);
+        final dy = y < b.y
+            ? b.y - y
+            : (y > b.y + b.height ? y - (b.y + b.height) : 0.0);
+        if (dx == 0.0 && dy == 0.0) {
           bestIdx = i;
+          exact = true;
+          break;
+        }
+        if (slop > 0.0 && dx <= slop && dy <= slop) {
+          final d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = i;
+          }
         }
       }
     }
@@ -146,6 +361,10 @@ class InterlinearController extends ChangeNotifier {
       if (us > maxHitUs) maxHitUs = us;
       _totalHitUs += us;
       _hitCalls++;
+      if (usedFallback) {
+        fallbackCalls++;
+        if (bestIdx != null) fallbackHitCount++;
+      }
       lastTouch = ui.Offset(x, y);
       lastHitBoxIdx = bestIdx;
       if (bestIdx != null) {
@@ -245,8 +464,18 @@ class InterlinearController extends ChangeNotifier {
     final hi = math.max(anchor.stackId, focus.stackId);
     final anchorTier = anchor.tier;
 
+    var startIdx = 0;
+    var endIdx = l.boxes.length - 1;
+    if (lo < _stackFirstBox.length &&
+        hi < _stackLastBox.length &&
+        _stackFirstBox[lo] >= 0 &&
+        _stackLastBox[hi] >= 0) {
+      startIdx = _stackFirstBox[lo];
+      endIdx = _stackLastBox[hi];
+    }
+
     final out = <int>{};
-    for (var i = 0; i < l.boxes.length; i++) {
+    for (var i = startIdx; i <= endIdx; i++) {
       final b = l.boxes[i];
       if (b.tier == 2) continue;
       if (b.stackId < lo || b.stackId > hi) continue;
