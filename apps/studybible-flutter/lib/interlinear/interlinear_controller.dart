@@ -85,6 +85,12 @@ class InterlinearController extends ChangeNotifier {
   int _hitCalls = 0;
   bool _debugOverlay = false;
 
+  /// Диагностический режим принудительного линейного прохода в hitTest —
+  /// пропускает пространственный индекс и сразу идёт в полный скан.
+  /// Используется только в A/B-замерах производительности (арх-прогон),
+  /// чтобы стороны сравнения шли из одного билда и одной траектории.
+  bool forceLinearHitTest = false;
+
   exp.ExpChapterLayout? get layout => _layout;
   SelectionScope get scope => _scope;
   bool get isDragging => _dragging;
@@ -281,7 +287,7 @@ class InterlinearController extends ChangeNotifier {
     var exact = false;
     var usedFallback = false;
 
-    if (_rows.isNotEmpty) {
+    if (_rows.isNotEmpty && !forceLinearHitTest) {
       final targetRow = _findTargetRow(y);
       final rowCount = _rows.length;
 

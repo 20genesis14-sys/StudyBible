@@ -754,41 +754,69 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       }
     }
 
-    _controller.resetHitStats();
-    _controller.setScope(SelectionScope.tierOnly);
-    final first = transBoxes.first;
-    _controller.startSelectionAt(
-      first.x + first.width * 0.5,
-      first.y + first.height * 0.5,
-    );
-    SchedulerBinding.instance.scheduleFrame();
-    await SchedulerBinding.instance.endOfFrame;
+    // A/B-замер внутри одного билда: одна и та же траектория драга
+    // прогоняется дважды — сначала через пространственный индекс (IDX),
+    // затем в режиме принудительного линейного скана (LIN, debug-флаг
+    // forceLinearHitTest контроллера). Это даёт честное сравнение сторон
+      // «до/после» в одной сборке, одной главой и одной траекторией.
+      final first = transBoxes.first;
+    final startX = first.x + first.width * 0.5;
+    final startY = first.y + first.height * 0.5;
 
-    _perf.start('drag_${_book.code}_ch$_chapter');
-    for (final pt in path) {
-      if (!mounted) break;
-      _controller.updateSelectionAt(pt.dx, pt.dy);
+    // Прогрев обеих веток hitTest (indexed и linear) БЕЗ замера: иначе
+    // первая измеренная сторона съедает JIT-компиляцию и A/B перекошен.
+    // Прогоняем сокращённую траекторию в обоих режимах.
+    for (final warmLinear in const [false, true]) {
+      _controller.forceLinearHitTest = warmLinear;
+      _controller.startSelectionAt(startX, startY);
+      for (var wi = 0; wi < path.length; wi += 6) {
+        if (!mounted) break;
+        _controller.updateSelectionAt(path[wi].dx, path[wi].dy);
+        SchedulerBinding.instance.scheduleFrame();
+        await SchedulerBinding.instance.endOfFrame;
+      }
+      _controller.endSelection();
+      if (!mounted) return;
+    }
+
+    for (final linear in const [false, true]) {
+        _controller.forceLinearHitTest = linear;
+        _controller.resetHitStats();
+      _controller.setScope(SelectionScope.tierOnly);
+      _controller.startSelectionAt(startX, startY);
       SchedulerBinding.instance.scheduleFrame();
       await SchedulerBinding.instance.endOfFrame;
-    }
-    await Future.delayed(const Duration(milliseconds: 80));
-    final report = _perf.stop();
-    _controller.endSelection();
-    if (report != null) {
-      final selLine =
-          '${report.toCompactLine()} | steps=${path.length} '
-          'sel_boxes=${_controller.selectedIndices.length} '
-          'tokens=${_controller.selectedTokenIds().length} '
-          'hit=${_controller.hitCount} (exact=${_controller.exactHitCount} slop=${_controller.slopHitCount}) '
-          'miss=${_controller.missCount} '
-          'fb=${_controller.fallbackCalls}/${_controller.fallbackHitCount} '
-          'hit_us_avg=${_controller.avgHitUs.toStringAsFixed(2)} max=${_controller.maxHitUs}';
-      // ignore: avoid_print
-      print('EXP-SEL $selLine');
-      if (mounted) {
-        setState(() => _benchLog = '$_benchLog\n$selLine');
+
+        final mode = linear ? 'lin' : 'idx';
+        _perf.start('drag_${mode}_${_book.code}_ch$_chapter');
+        for (final pt in path) {
+          if (!mounted) break;
+          _controller.updateSelectionAt(pt.dx, pt.dy);
+          SchedulerBinding.instance.scheduleFrame();
+          await SchedulerBinding.instance.endOfFrame;
+        }
+        await Future.delayed(const Duration(milliseconds: 80));
+        final report = _perf.stop();
+        _controller.endSelection();
+        if (report != null) {
+          final selLine =
+              '${report.toCompactLine()} | mode=${linear ? 'linear' : 'indexed'} '
+              'steps=${path.length} '
+              'sel_boxes=${_controller.selectedIndices.length} '
+              'tokens=${_controller.selectedTokenIds().length} '
+              'hit=${_controller.hitCount} (exact=${_controller.exactHitCount} slop=${_controller.slopHitCount}) '
+              'miss=${_controller.missCount} '
+            'fb=${_controller.fallbackCalls}/${_controller.fallbackHitCount} '
+            'hit_us_avg=${_controller.avgHitUs.toStringAsFixed(2)} max=${_controller.maxHitUs}';
+        // ignore: avoid_print
+        print(linear ? 'EXP-SEL-LIN $selLine' : 'EXP-SEL-IDX $selLine');
+        if (mounted) {
+          setState(() => _benchLog = '$_benchLog\n$selLine');
+        }
       }
+      if (!mounted) break;
     }
+    _controller.forceLinearHitTest = false;
   }
 
   void _onDragStart() {
