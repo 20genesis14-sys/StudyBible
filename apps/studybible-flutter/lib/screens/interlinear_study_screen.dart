@@ -799,19 +799,40 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
 
         final mode = linear ? 'lin' : 'idx';
         _perf.start('drag_${mode}_${_book.code}_ch$_chapter');
+        // Замер задержки «ввод → кадр построен»: время от вызова
+          // updateSelectionAt (аналог события пальца) до завершения построения
+          // кадра, несущего обновлённую подсветку. Не включает raster и
+          // scanout — они отдельно в raster-частях report'а.
+          final stepUs = <int>[];
+        final stepSw = Stopwatch();
         for (final pt in path) {
           if (!mounted) break;
+          stepSw
+            ..reset()
+            ..start();
           _controller.updateSelectionAt(pt.dx, pt.dy);
           SchedulerBinding.instance.scheduleFrame();
           await SchedulerBinding.instance.endOfFrame;
+          stepSw.stop();
+          stepUs.add(stepSw.elapsedMicroseconds);
         }
         await Future.delayed(const Duration(milliseconds: 80));
         final report = _perf.stop();
         _controller.endSelection();
         if (report != null) {
+          final sortedStep = [...stepUs]..sort();
+          final stepAvg = stepUs.isEmpty
+              ? 0.0
+              : stepUs.fold<int>(0, (s, v) => s + v) / stepUs.length;
+          final stepP95 = sortedStep.isEmpty
+              ? 0
+              : sortedStep[((sortedStep.length - 1) * 0.95).round()];
+          final stepMax = sortedStep.isEmpty ? 0 : sortedStep.last;
           final selLine =
               '${report.toCompactLine()} | mode=${linear ? 'linear' : 'indexed'} '
               'steps=${path.length} '
+              'step_us_avg=${stepAvg.toStringAsFixed(0)} '
+              'p95=$stepP95 max=$stepMax '
               'sel_boxes=${_controller.selectedIndices.length} '
               'tokens=${_controller.selectedTokenIds().length} '
               'hit=${_controller.hitCount} (exact=${_controller.exactHitCount} slop=${_controller.slopHitCount}) '
@@ -1124,6 +1145,76 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final count = _controller.selectedIndices.length;
     final tokenCount = _controller.selectedTokenIds().length;
     final strongBox = _controller.primaryStrongBox();
+    final infoText = Text(
+      tr(
+        'Выделено: $count бокс. · $tokenCount ток.',
+        'Selected: $count boxes · $tokenCount tok.',
+      ),
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: p.ink,
+      ),
+    );
+    final scopeButton = SegmentedButton<SelectionScope>(
+      style: SegmentedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 11.5),
+      ),
+      segments: [
+        ButtonSegment(
+          value: SelectionScope.tierOnly,
+          label: Text(tr('Ярус', 'Tier')),
+        ),
+        ButtonSegment(
+          value: SelectionScope.column,
+          label: Text(tr('Колонки', 'Columns')),
+        ),
+      ],
+      selected: {_controller.scope},
+      onSelectionChanged: (s) => _controller.setScope(s.first),
+    );
+    final strongButton = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+      ),
+      onPressed: strongBox == null
+          ? null
+          : () => _openStrongFor(strongBox, strongBox),
+      icon: const Icon(Icons.menu_book_outlined, size: 16),
+      label: Text(
+        strongBox == null
+            ? tr('Стронг', 'Strong')
+            : _cleanStrong(strongBox.strong),
+      ),
+    );
+    final copyButton = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+      ),
+      onPressed: () {
+        final txt = _controller.selectedText();
+        if (txt.isEmpty) return;
+        Clipboard.setData(ClipboardData(text: txt));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(tr('Скопировано: $txt', 'Copied: $txt')),
+          ),
+        );
+      },
+      icon: const Icon(Icons.copy, size: 16),
+      label: Text(tr('Копировать', 'Copy')),
+    );
+    final closeButton = IconButton(
+      tooltip: tr('Сбросить выделение', 'Clear selection'),
+      icon: const Icon(Icons.close),
+      onPressed: _controller.clearSelection,
+    );
+    // В ландшафте ширина большая, а высота дорогая: всё в одну строку,
+    // иначе двухрядная панель переполняла низ экрана.
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return SafeArea(
       top: false,
       child: Container(
