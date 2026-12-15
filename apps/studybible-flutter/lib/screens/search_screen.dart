@@ -68,6 +68,13 @@ class _SearchScreenState extends State<SearchScreen> {
   /// тематического поиска, дефект живого прогона 2026-12-11).
   final _scroll = ScrollController();
 
+  /// Отдельный контроллер режима «По книгам»: у каждого режима своя
+  /// позиция (переключение видов не сбивает скролл соседнего), но
+  /// новая выдача сбрасывает ОБА — иначе в режиме книг список
+  /// открывался на старой позиции (ревью P2b: у _booksView не было
+  /// контроллера вовсе, _scroll.hasClients там всегда false).
+  final _scrollBooks = ScrollController();
+
   // Поиск — по переводу, из которого открыли экран (или основному);
   // выбор перевода внутри поиска убран по решению UX.
   late final String _moduleId = widget.moduleId ?? mainModuleId();
@@ -249,6 +256,9 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_scroll.hasClients && _scroll.offset > 0) {
       _scroll.jumpTo(0);
       }
+      if (_scrollBooks.hasClients && _scrollBooks.offset > 0) {
+      _scrollBooks.jumpTo(0);
+      }
     setState(() {
         _busy = false;
       _allHits = hits;
@@ -323,6 +333,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _strongAuto?.cancel();
     _query.dispose();
     _scroll.dispose();
+    _scrollBooks.dispose();
     super.dispose();
   }
 
@@ -700,6 +711,7 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     return ListView(
+      controller: _scrollBooks,
       children: [
         for (final code in books)
           ExpansionTile(
