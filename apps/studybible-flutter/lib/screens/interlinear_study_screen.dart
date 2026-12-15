@@ -908,8 +908,26 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       ),
       body: Column(
         children: [
-          _bookAndChapterBar(p),
-          if (_showBenchPanel) _benchmarkBar(p),
+          // Шапка (чипы книг/глав + панель замеров) ограничена долей экрана
+          // и скроллится при переполнении: в ландшафте без этого Column
+          // переполнялся («BOTTOM OVERFLOWED») и текст не был виден вовсе.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height *
+                  (MediaQuery.orientationOf(context) == Orientation.landscape
+                      ? 0.45
+                      : 0.75),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _bookAndChapterBar(p),
+                  if (_showBenchPanel) _benchmarkBar(p),
+                ],
+              ),
+            ),
+          ),
           Expanded(
             child: _loading || _controller.layout == null
                 ? Center(
