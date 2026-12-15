@@ -167,6 +167,22 @@ class InterlinearController extends ChangeNotifier {
         entries: entries,
       ));
     }
+    // Инвариант раскладки: строки не перекрываются по вертикали
+    // (maxBottom предыдущей строки <= minY следующей). Он гарантируется
+    // layout.rs через line_gap=8px между ярусами; при его нарушении
+    // быстрый путь hitTest (бинарный поиск строки + обход ±1 соседней)
+    // расходится с линейным оракулом — см. ревью 2026-12-15.
+    assert(() {
+      for (var i = 1; i < rows.length; i++) {
+        if (rows[i - 1].maxBottom > rows[i].minY) {
+          throw StateError(
+            'hitTest spatial index: rows overlap '
+            '(${rows[i - 1].maxBottom} > ${rows[i].minY} at row $i)',
+          );
+        }
+      }
+      return true;
+    }());
     _rows = rows;
 
     if (maxStackId >= 0 && maxStackId < 1000000) {
