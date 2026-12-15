@@ -10,7 +10,7 @@ pub mod layout;
 pub mod model;
 pub mod shape;
 
-pub use layout::{ChapterLayout, LayoutConfig, Tier, WordBox, layout_chapter};
+pub use layout::{ChapterLayout, LayoutConfig, Tier, WordBox, hit_test, layout_chapter};
 pub use model::{AlignUnit, Book, Lang, Token, TokenId, Verse, parse_usfm};
 pub use shape::{FontSet, ShapedWord, Shaper};
 

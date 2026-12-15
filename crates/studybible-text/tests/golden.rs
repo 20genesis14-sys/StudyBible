@@ -185,3 +185,102 @@ fn layout_ruth_ch1_positions_stable() {
     assert_eq!(snap(&layout), snap(&layout2));
     check_golden("ruth-ch1-layout.txt", &snap(&layout));
 }
+
+#[test]
+fn hit_test_and_stack_id_pairing() {
+    use studybible_text::{hit_test, layout_chapter, LayoutConfig, Tier};
+    let book = parse_usfm(include_str!("../data/08-RUT.usfm"));
+    let mut fonts = FontSet::new();
+    let f_trans = fonts
+        .add(std::fs::read(font_path("GentiumBookPlus-Regular.ttf")).unwrap())
+        .unwrap();
+    let f_heb = fonts
+        .add(std::fs::read(font_path("NotoSerifHebrew.ttf")).unwrap())
+        .unwrap();
+    let cfg = LayoutConfig {
+        width: 390.0,
+        translation_size: 17.0,
+        interlinear_size: 13.0,
+        verse_num_size: 11.0,
+        space_width: 5.0,
+        tier_gap: 2.0,
+        line_gap: 8.0,
+        translation_font: f_trans,
+        hebrew_font: f_heb,
+        greek_font: f_trans,
+    };
+    let mut shaper = Shaper::new();
+    let layout = layout_chapter(&book, 1, &fonts, &mut shaper, &cfg).unwrap();
+
+    // Номера стихов не попадают в hit_test и имеют stack_id == u32::MAX.
+    let vnum = layout
+        .boxes
+        .iter()
+        .find(|b| b.tier == Tier::VerseNum)
+        .unwrap();
+    assert_eq!(vnum.stack_id, u32::MAX);
+    assert!(vnum.height > 0.0);
+    assert_eq!(
+        hit_test(
+            &layout,
+            vnum.x + vnum.width * 0.5,
+            vnum.y + vnum.height * 0.5,
+            0.0
+        ),
+        None
+    );
+
+    // Точное попадание в перевод и парный оригинал с общим stack_id.
+    let trans_idx = layout
+        .boxes
+        .iter()
+        .position(|b| b.tier == Tier::Translation)
+        .unwrap();
+    let trans = &layout.boxes[trans_idx];
+    assert!(trans.height > 0.0);
+    assert_eq!(
+        hit_test(
+            &layout,
+            trans.x + trans.width * 0.5,
+            trans.y + trans.height * 0.5,
+            0.0
+        ),
+        Some(trans_idx)
+    );
+
+    let orig_idx = layout
+        .boxes
+        .iter()
+        .position(|b| b.tier == Tier::Interlinear && b.stack_id == trans.stack_id)
+        .expect("paired original with same stack_id");
+    let orig = &layout.boxes[orig_idx];
+    assert_eq!(
+        hit_test(
+            &layout,
+            orig.x + orig.width * 0.5,
+            orig.y + orig.height * 0.5,
+            0.0
+        ),
+        Some(orig_idx)
+    );
+
+    // Мягкий допуск slop ловит касание чуть ниже бокса оригинала.
+    assert_eq!(
+        hit_test(
+            &layout,
+            orig.x + orig.width * 0.5,
+            orig.y + orig.height + 2.0,
+            0.0
+        ),
+        None
+    );
+    assert_eq!(
+        hit_test(
+            &layout,
+            orig.x + orig.width * 0.5,
+            orig.y + orig.height + 2.0,
+            6.0
+        ),
+        Some(orig_idx)
+    );
+}

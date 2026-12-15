@@ -42,6 +42,7 @@ pub struct ModuleInfo {
 /// а старые модули закрываются вместе со своими mmap/page-cache.
 const MODULE_LRU_CAP: usize = 6;
 
+#[flutter_rust_bridge::frb(ignore)]
 #[derive(Default)]
 struct ModuleCache {
     entries: HashMap<PathBuf, (Arc<Mutex<Module>>, u64)>,

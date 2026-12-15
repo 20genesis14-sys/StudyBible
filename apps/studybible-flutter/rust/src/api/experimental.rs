@@ -37,8 +37,10 @@ pub struct ExpWordBox {
     pub x: f64,
     pub y: f64,
     pub width: f64,
+    pub height: f64,
     /// Ширина собственного текста бокса (не колонки).
     pub word_width: f64,
+    pub stack_id: u32,
     /// 0 — перевод, 1 — подстрочник, 2 — номер стиха.
     pub tier: u8,
     pub font_id: u32,
@@ -58,6 +60,9 @@ pub struct ExpChapterLayout {
     pub shaped_words: u32,
     pub cache_hits: u64,
     pub cache_misses: u64,
+    /// Чистое время `layout_chapter` в Rust (микросекунды) — для отделения
+    /// стоимости вёрстки от стоимости передачи через FRB-мост.
+    pub rust_layout_us: u64,
 }
 
 /// Раскладка главы. `width` — в логических пикселях Flutter.
@@ -87,13 +92,16 @@ pub fn exp_layout_chapter(
         hebrew_font: hebrew_font.saturating_sub(1),
         greek_font: greek_font.saturating_sub(1),
     };
+    let t0 = std::time::Instant::now();
     let layout = layout_chapter(book, chapter, &fonts, &mut shaper, &cfg)?;
+    let rust_layout_us = t0.elapsed().as_micros() as u64;
     Some(ExpChapterLayout {
         width: f64::from(layout.width),
         height: f64::from(layout.height),
         shaped_words: layout.shaped_words,
         cache_hits: layout.cache_hits,
         cache_misses: layout.cache_misses,
+        rust_layout_us,
         boxes: layout
             .boxes
             .into_iter()
@@ -103,7 +111,9 @@ pub fn exp_layout_chapter(
                 x: f64::from(b.x),
                 y: f64::from(b.y),
                 width: f64::from(b.width),
+                height: f64::from(b.height),
                 word_width: f64::from(b.word_width),
+                stack_id: b.stack_id,
                 tier: match b.tier {
                     studybible_text::Tier::Translation => 0,
                     studybible_text::Tier::Interlinear => 1,
@@ -121,6 +131,15 @@ pub fn exp_layout_chapter(
             })
             .collect(),
     })
+}
+
+/// Номера глав в загруженной книге.
+pub fn exp_book_chapters() -> Vec<u32> {
+    let book_guard = BOOK.lock().unwrap_or_else(|e| e.into_inner());
+    book_guard
+        .as_ref()
+        .map(|b| b.chapters.iter().map(|(c, _)| *c).collect())
+        .unwrap_or_default()
 }
 
 /// Контроль хитов кэша шейпинга между вызовами раскладки.

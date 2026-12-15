@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1938581031;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1294323307;
 
 // Section: executor
 
@@ -868,6 +868,38 @@ fn wire__crate__api__userdata__entry_update_impl(
                     })()
                     .await,
                 )
+            }
+        },
+    )
+}
+fn wire__crate__api__experimental__exp_book_chapters_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "exp_book_chapters",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::experimental::exp_book_chapters())?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1991,6 +2023,7 @@ impl SseDecode for crate::api::experimental::ExpChapterLayout {
         let mut var_shapedWords = <u32>::sse_decode(deserializer);
         let mut var_cacheHits = <u64>::sse_decode(deserializer);
         let mut var_cacheMisses = <u64>::sse_decode(deserializer);
+        let mut var_rustLayoutUs = <u64>::sse_decode(deserializer);
         return crate::api::experimental::ExpChapterLayout {
             width: var_width,
             height: var_height,
@@ -1998,6 +2031,7 @@ impl SseDecode for crate::api::experimental::ExpChapterLayout {
             shaped_words: var_shapedWords,
             cache_hits: var_cacheHits,
             cache_misses: var_cacheMisses,
+            rust_layout_us: var_rustLayoutUs,
         };
     }
 }
@@ -2010,7 +2044,9 @@ impl SseDecode for crate::api::experimental::ExpWordBox {
         let mut var_x = <f64>::sse_decode(deserializer);
         let mut var_y = <f64>::sse_decode(deserializer);
         let mut var_width = <f64>::sse_decode(deserializer);
+        let mut var_height = <f64>::sse_decode(deserializer);
         let mut var_wordWidth = <f64>::sse_decode(deserializer);
+        let mut var_stackId = <u32>::sse_decode(deserializer);
         let mut var_tier = <u8>::sse_decode(deserializer);
         let mut var_fontId = <u32>::sse_decode(deserializer);
         let mut var_size = <f64>::sse_decode(deserializer);
@@ -2026,7 +2062,9 @@ impl SseDecode for crate::api::experimental::ExpWordBox {
             x: var_x,
             y: var_y,
             width: var_width,
+            height: var_height,
             word_width: var_wordWidth,
+            stack_id: var_stackId,
             tier: var_tier,
             font_id: var_fontId,
             size: var_size,
@@ -2594,58 +2632,64 @@ fn pde_ffi_dispatcher_primary_impl(
         18 => wire__crate__api__userdata__entry_add_impl(port, ptr, rust_vec_len, data_len),
         19 => wire__crate__api__userdata__entry_remove_impl(port, ptr, rust_vec_len, data_len),
         20 => wire__crate__api__userdata__entry_update_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__experimental__exp_layout_chapter_impl(
+        21 => wire__crate__api__experimental__exp_book_chapters_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__experimental__exp_load_book_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__experimental__exp_register_font_impl(
+        22 => wire__crate__api__experimental__exp_layout_chapter_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        24 => {
+        23 => wire__crate__api__experimental__exp_load_book_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__experimental__exp_register_font_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        25 => {
             wire__crate__api__experimental__exp_shaper_stats_impl(port, ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__module__list_modules_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__module__module_cache_budget_set_impl(
+        27 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__module__list_modules_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__module__module_cache_budget_set_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        29 => wire__crate__api__module__module_doc_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__module__module_doc_typed_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__module__module_notes_search_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__module__module_search_impl(port, ptr, rust_vec_len, data_len),
-        33 => {
+        30 => wire__crate__api__module__module_doc_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__module__module_doc_typed_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__module__module_notes_search_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__module__module_search_impl(port, ptr, rust_vec_len, data_len),
+        34 => {
             wire__crate__api__module__module_strong_search_impl(port, ptr, rust_vec_len, data_len)
         }
-        34 => wire__crate__api__orig_idx__orig_occurrences_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__orig_idx__orig_token_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__userdata__progress_load_impl(port, ptr, rust_vec_len, data_len),
-        38 => {
+        35 => wire__crate__api__orig_idx__orig_occurrences_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__orig_idx__orig_token_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__userdata__progress_load_impl(port, ptr, rust_vec_len, data_len),
+        39 => {
             wire__crate__api__userdata__progress_mark_read_impl(port, ptr, rust_vec_len, data_len)
         }
-        39 => wire__crate__api__userdata__progress_reset_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__userdata__progress_set_position_impl(
+        40 => wire__crate__api__userdata__progress_reset_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__userdata__progress_set_position_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => {
+        42 => {
             wire__crate__api__userdata__progress_set_verse_impl(port, ptr, rust_vec_len, data_len)
         }
-        42 => wire__crate__api__semantic__semantic_search_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__userdata__settings_load_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__userdata__settings_save_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__module__xref_layer_set_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__module__xref_panel_set_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__semantic__semantic_search_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__userdata__settings_load_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__userdata__settings_save_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__module__xref_layer_set_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__module__xref_panel_set_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2659,8 +2703,8 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         17 => wire__crate__api__userdata__entries_relink_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__userdata__frag_ranges_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__userdata__orphan_ids_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__userdata__frag_ranges_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__userdata__orphan_ids_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2803,6 +2847,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::experimental::ExpChapterLayou
             self.shaped_words.into_into_dart().into_dart(),
             self.cache_hits.into_into_dart().into_dart(),
             self.cache_misses.into_into_dart().into_dart(),
+            self.rust_layout_us.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2827,7 +2872,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::experimental::ExpWordBox {
             self.x.into_into_dart().into_dart(),
             self.y.into_into_dart().into_dart(),
             self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
             self.word_width.into_into_dart().into_dart(),
+            self.stack_id.into_into_dart().into_dart(),
             self.tier.into_into_dart().into_dart(),
             self.font_id.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
@@ -3174,6 +3221,7 @@ impl SseEncode for crate::api::experimental::ExpChapterLayout {
         <u32>::sse_encode(self.shaped_words, serializer);
         <u64>::sse_encode(self.cache_hits, serializer);
         <u64>::sse_encode(self.cache_misses, serializer);
+        <u64>::sse_encode(self.rust_layout_us, serializer);
     }
 }
 
@@ -3185,7 +3233,9 @@ impl SseEncode for crate::api::experimental::ExpWordBox {
         <f64>::sse_encode(self.x, serializer);
         <f64>::sse_encode(self.y, serializer);
         <f64>::sse_encode(self.width, serializer);
+        <f64>::sse_encode(self.height, serializer);
         <f64>::sse_encode(self.word_width, serializer);
+        <u32>::sse_encode(self.stack_id, serializer);
         <u8>::sse_encode(self.tier, serializer);
         <u32>::sse_encode(self.font_id, serializer);
         <f64>::sse_encode(self.size, serializer);

@@ -102,7 +102,7 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
 
   Future<void> _bootstrap() async {
     try {
-      final usfm = await rootBundle.loadString('assets/08-RUT.usfm');
+      final usfm = await rootBundle.loadString('assets/interlinear/08-RUT.usfm');
       st.tokens = await exp.expLoadBook(usfm: usfm);
 
       Future<int> font(String path, String family) async {

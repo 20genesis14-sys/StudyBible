@@ -45,9 +45,13 @@ pub struct WordBox {
     pub x: f32,
     pub y: f32,
     pub width: f32,
+    pub height: f32,
     /// Ширина собственного текста бокса (не колонки) — для проверки
     /// паритета шейпинга Rust/harfrust vs Flutter/Skia.
     pub word_width: f32,
+    /// Индекс парной колонки в главе (`u32::MAX` для номера стиха) —
+    /// связывает ярус перевода и подстрочник без сравнения координат.
+    pub stack_id: u32,
     pub tier: Tier,
     pub font_id: u32,
     pub size: f32,
@@ -180,7 +184,8 @@ pub fn layout_chapter(
     };
 
     let mut shaped_count = 0u32;
-    for stack in &stacks {
+    for (stack_idx, stack) in stacks.iter().enumerate() {
+        let stack_id = stack_idx as u32;
         // номер стиха перед первым стеком стиха
         if stack.verse != cur_verse || stack.chapter != cur_ch {
             if cur_verse != 0 {
@@ -198,7 +203,9 @@ pub fn layout_chapter(
                 x,
                 y,
                 width: w,
+                height: cfg.verse_num_size * 1.25,
                 word_width: w,
+                stack_id: u32::MAX,
                 tier: Tier::VerseNum,
                 font_id: cfg.translation_font,
                 size: cfg.verse_num_size,
@@ -253,7 +260,9 @@ pub fn layout_chapter(
                 x,
                 y,
                 width,
+                height: cfg.translation_size * 1.25,
                 word_width: t_w,
+                stack_id,
                 tier: Tier::Translation,
                 font_id: t_font,
                 size: t_size,
@@ -273,7 +282,9 @@ pub fn layout_chapter(
                 x,
                 y: y + cfg.translation_size * 1.25 + cfg.tier_gap,
                 width,
+                height: cfg.interlinear_size * 1.2,
                 word_width: o_w,
+                stack_id,
                 tier: Tier::Interlinear,
                 font_id: o_font,
                 size: cfg.interlinear_size,
@@ -296,4 +307,40 @@ pub fn layout_chapter(
         cache_hits: shaper.hits,
         cache_misses: shaper.misses,
     })
+}
+
+/// Поиск бокса (не номера стиха) под точкой `(x, y)`.
+/// Сначала проверяет точное попадание в прямоугольник бокса, при промахе —
+/// ближайший бокс в пределах `slop` логических пикселей.
+pub fn hit_test(layout: &ChapterLayout, x: f32, y: f32, slop: f32) -> Option<usize> {
+    let mut best: Option<(usize, f32)> = None;
+    for (idx, b) in layout.boxes.iter().enumerate() {
+        if b.tier == Tier::VerseNum {
+            continue;
+        }
+        let dx = if x < b.x {
+            b.x - x
+        } else if x > b.x + b.width {
+            x - (b.x + b.width)
+        } else {
+            0.0
+        };
+        let dy = if y < b.y {
+            b.y - y
+        } else if y > b.y + b.height {
+            y - (b.y + b.height)
+        } else {
+            0.0
+        };
+        if dx == 0.0 && dy == 0.0 {
+            return Some(idx);
+        }
+        if slop > 0.0 && dx <= slop && dy <= slop {
+            let d2 = dx * dx + dy * dy;
+            if best.is_none_or(|(_, prev)| d2 < prev) {
+                best = Some((idx, d2));
+            }
+        }
+    }
+    best.map(|(idx, _)| idx)
 }
