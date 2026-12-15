@@ -27,3 +27,35 @@ EXP-PERF scroll_RUT_ch1: 296 frames/3.22s ~91.9fps | build avg 3.79 p95 5.47ms |
 EXP-PERF scroll_EPH_ch1: 267 frames/2.78s ~96.0fps | build avg 3.36 p95 4.55ms | raster avg 2.83 p95 3.85ms | >8.3ms 41 (15.4%) >16.7ms 1 (0.4%)
 # Примечание: высокий avg на Руфи — JIT-компиляция фолбэк-пути на первом прогоне процесса (p95/max выросли на 22 фолбэк-промахах);
 # после прогрева на Ефесянам вся проба (включая 16 фолбэков) — avg 1.52 мкс, max 85 мкс.
+
+=== USER-SCENARIO RUN 2026-12-15 (mito/lane-3, PKJ110 debug) ===
+EXP-ARCH layout book=EPH ch=1 font=M visit=cold boxes=722 h=3709 rust_ms=3.20 ffi_ms=16.43 total_ms=19.62 payload_kb=62.0 cache=7199h/2282m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=1 font=S visit=warm boxes=722 h=2655 rust_ms=0.83 ffi_ms=1.79 total_ms=2.62 payload_kb=62.0 cache=7898h/2282m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=1 font=M visit=warm boxes=722 h=3709 rust_ms=2.48 ffi_ms=7.33 total_ms=9.81 payload_kb=62.0 cache=8597h/2282m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=1 font=L visit=warm boxes=722 h=5853 rust_ms=2.24 ffi_ms=8.15 total_ms=10.39 payload_kb=62.0 cache=9296h/2282m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=1 font=M visit=warm boxes=722 h=3709 rust_ms=0.95 ffi_ms=1.51 total_ms=2.46 payload_kb=62.0 cache=9995h/2282m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=2 font=M visit=cold boxes=640 h=3194 rust_ms=3.05 ffi_ms=10.06 total_ms=13.11 payload_kb=55.0 cache=10286h/2609m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=3 font=M visit=cold boxes=581 h=3241 rust_ms=7.03 ffi_ms=2.97 total_ms=10.00 payload_kb=49.8 cache=10604h/2851m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=4 font=M visit=cold boxes=879 h=4506 rust_ms=13.70 ffi_ms=3.10 total_ms=16.80 payload_kb=75.7 cache=11051h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=2 font=M visit=warm boxes=640 h=3194 rust_ms=1.08 ffi_ms=1.77 total_ms=2.85 payload_kb=55.0 cache=11669h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-ARCH layout book=EPH ch=1 font=M visit=warm boxes=722 h=3709 rust_ms=1.61 ffi_ms=3.69 total_ms=5.30 payload_kb=62.0 cache=12368h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpGentium)
+EXP-PERF scroll_EPH_ch1: 269 frames/2.68s ~100.3fps | build avg 2.82 p95 4.76ms | raster avg 5.31 p95 16.99ms | >8.3ms 59 (21.9%) >16.7ms 52 (19.3%)
+EXP-HIT book=EPH ch=1 probes=330 rows=158 | hit=314 (exact=275 slop=39) miss=16 fb=16/0 | narrow=75/75 gap_slop=39/40 | hit_us_avg=0.86 p95=3 max=22 | oracle_mismatch=0
+EXP-SEL-IDX drag_idx_EPH_ch1: 94 frames/1.57s ~60.0fps | build avg 2.30 p95 2.91ms | raster avg 3.20 p95 4.18ms | >8.3ms 29 (30.9%) >16.7ms 1 (1.1%) | mode=indexed steps=90 sel_boxes=75 tokens=75 hit=91 (exact=76 slop=15) miss=0 fb=0/0 hit_us_avg=4.55 max=46
+EXP-SEL-LIN drag_lin_EPH_ch1: 91 frames/1.53s ~59.4fps | build avg 2.24 p95 2.95ms | raster avg 2.81 p95 3.78ms | >8.3ms 16 (17.6%) >16.7ms 2 (2.2%) | mode=linear steps=90 sel_boxes=75 tokens=75 hit=91 (exact=76 slop=15) miss=0 fb=91/91 hit_us_avg=11.96 max=47
+EXP-ARCH layout book=RUT ch=1 font=M visit=warm boxes=877 h=4412 rust_ms=1.02 ffi_ms=1.19 total_ms=2.20 payload_kb=73.5 cache=13223h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=1 font=S visit=warm boxes=877 h=3096 rust_ms=1.35 ffi_ms=1.09 total_ms=2.45 payload_kb=73.5 cache=14078h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=1 font=M visit=warm boxes=877 h=4412 rust_ms=1.12 ffi_ms=4.88 total_ms=6.00 payload_kb=73.5 cache=14933h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=1 font=L visit=warm boxes=877 h=6941 rust_ms=2.18 ffi_ms=4.19 total_ms=6.37 payload_kb=73.5 cache=15788h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=1 font=M visit=warm boxes=877 h=4412 rust_ms=2.35 ffi_ms=2.70 total_ms=5.05 payload_kb=73.5 cache=16643h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=2 font=M visit=warm boxes=901 h=4740 rust_ms=2.65 ffi_ms=5.75 total_ms=8.40 payload_kb=76.3 cache=17521h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=3 font=M visit=warm boxes=629 h=2960 rust_ms=1.99 ffi_ms=3.02 total_ms=5.01 payload_kb=52.8 cache=18132h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=4 font=M visit=warm boxes=794 h=4131 rust_ms=2.35 ffi_ms=7.48 total_ms=9.84 payload_kb=67.0 cache=18904h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=2 font=M visit=warm boxes=901 h=4740 rust_ms=3.62 ffi_ms=4.38 total_ms=8.01 payload_kb=76.3 cache=19782h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=1 font=M visit=warm boxes=877 h=4412 rust_ms=2.13 ffi_ms=3.16 total_ms=5.29 payload_kb=73.5 cache=20637h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-PERF scroll_RUT_ch1: 305 frames/3.35s ~91.0fps | build avg 3.59 p95 5.62ms | raster avg 2.72 p95 3.40ms | >8.3ms 69 (22.6%) >16.7ms 1 (0.3%)
+EXP-HIT book=RUT ch=1 probes=330 rows=185 | hit=308 (exact=275 slop=33) miss=22 fb=22/0 | narrow=75/75 gap_slop=33/40 | hit_us_avg=2.46 p95=17 max=178 | oracle_mismatch=0
+EXP-SEL-IDX drag_idx_RUT_ch1: 94 frames/1.57s ~60.0fps | build avg 2.38 p95 2.98ms | raster avg 3.19 p95 4.04ms | >8.3ms 28 (29.8%) >16.7ms 1 (1.1%) | mode=indexed steps=90 sel_boxes=79 tokens=79 hit=91 (exact=81 slop=10) miss=0 fb=0/0 hit_us_avg=3.05 max=5
+EXP-SEL-LIN drag_lin_RUT_ch1: 91 frames/1.53s ~59.4fps | build avg 2.41 p95 2.71ms | raster avg 3.13 p95 3.99ms | >8.3ms 28 (30.8%) >16.7ms 1 (1.1%) | mode=linear steps=90 sel_boxes=79 tokens=79 hit=91 (exact=81 slop=10) miss=0 fb=91/91 hit_us_avg=8.31 max=36
+EXP-ARCH layout book=RUT ch=1 font=M visit=warm boxes=877 h=2116 rust_ms=0.84 ffi_ms=1.38 total_ms=2.22 payload_kb=73.5 cache=21492h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
+EXP-ARCH layout book=RUT ch=1 font=M visit=warm boxes=877 h=4412 rust_ms=2.20 ffi_ms=1.18 total_ms=3.37 payload_kb=73.5 cache=22347h/3251m parity_max=0.00% (n=60 t0=30:0.00% t1=30:0.00% orig_font=ExpHebrew)
