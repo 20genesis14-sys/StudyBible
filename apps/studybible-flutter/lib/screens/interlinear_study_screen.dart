@@ -132,6 +132,11 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   String _benchLog = '';
   double _lastWidth = 0;
 
+  /// Поколение layout-вызовов. Каждый `_loadBook`/`_layoutCurrent` увеличивает
+  /// счётчик; устаревший вызов после await отбрасывает результат целиком —
+  /// частично применённое состояние хуже устаревшего.
+  int _layoutGen = 0;
+
   @override
   void initState() {
     super.initState();
@@ -196,6 +201,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   }
 
   Future<void> _loadBook(_InterlinearBook next, {int? targetChapter}) async {
+    final gen = ++_layoutGen;
     setState(() {
       _loading = true;
       _book = next;
@@ -218,7 +224,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       'tokens=$tokens chapters=${chapterList.length} load_ms=${sw.elapsedMilliseconds}',
     );
 
-    if (!mounted) return;
+    if (!mounted || gen != _layoutGen) return;
     setState(() {
       _chapters = chapterList;
       _chapter = ch;
@@ -239,6 +245,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       });
       return;
     }
+    final gen = ++_layoutGen;
     final width = (MediaQuery.of(context).size.width - 24).clamp(240.0, 1400.0);
     _lastWidth = width;
 
@@ -254,7 +261,10 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     );
     sw.stop();
 
-    if (!mounted) return;
+    // Гонка быстрых переключений: если за время await пришёл более новый
+    // вызов, этот результат устарел — отбрасываем целиком (ни setLayout,
+    // ни setState, ни jumpTo не выполняются, состояние остаётся согласованным).
+    if (!mounted || gen != _layoutGen) return;
     if (layout == null) {
       setState(() {
         _loading = false;
