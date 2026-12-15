@@ -38,6 +38,10 @@ Future<ExpChapterLayout?> expLayoutChapter({
   interlinearSize: interlinearSize,
 );
 
+/// Номера глав в загруженной книге.
+Future<Uint32List> expBookChapters() =>
+    RustLib.instance.api.crateApiExperimentalExpBookChapters();
+
 /// Контроль хитов кэша шейпинга между вызовами раскладки.
 Future<(BigInt, BigInt)> expShaperStats() =>
     RustLib.instance.api.crateApiExperimentalExpShaperStats();
@@ -50,6 +54,10 @@ class ExpChapterLayout {
   final BigInt cacheHits;
   final BigInt cacheMisses;
 
+  /// Чистое время `layout_chapter` в Rust (микросекунды) — для отделения
+  /// стоимости вёрстки от стоимости передачи через FRB-мост.
+  final BigInt rustLayoutUs;
+
   const ExpChapterLayout({
     required this.width,
     required this.height,
@@ -57,6 +65,7 @@ class ExpChapterLayout {
     required this.shapedWords,
     required this.cacheHits,
     required this.cacheMisses,
+    required this.rustLayoutUs,
   });
 
   @override
@@ -66,7 +75,8 @@ class ExpChapterLayout {
       boxes.hashCode ^
       shapedWords.hashCode ^
       cacheHits.hashCode ^
-      cacheMisses.hashCode;
+      cacheMisses.hashCode ^
+      rustLayoutUs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -78,7 +88,8 @@ class ExpChapterLayout {
           boxes == other.boxes &&
           shapedWords == other.shapedWords &&
           cacheHits == other.cacheHits &&
-          cacheMisses == other.cacheMisses;
+          cacheMisses == other.cacheMisses &&
+          rustLayoutUs == other.rustLayoutUs;
 }
 
 /// Один бокс раскладки для CustomPainter.
@@ -88,9 +99,11 @@ class ExpWordBox {
   final double x;
   final double y;
   final double width;
+  final double height;
 
   /// Ширина собственного текста бокса (не колонки).
   final double wordWidth;
+  final int stackId;
 
   /// 0 — перевод, 1 — подстрочник, 2 — номер стиха.
   final int tier;
@@ -109,7 +122,9 @@ class ExpWordBox {
     required this.x,
     required this.y,
     required this.width,
+    required this.height,
     required this.wordWidth,
+    required this.stackId,
     required this.tier,
     required this.fontId,
     required this.size,
@@ -128,7 +143,9 @@ class ExpWordBox {
       x.hashCode ^
       y.hashCode ^
       width.hashCode ^
+      height.hashCode ^
       wordWidth.hashCode ^
+      stackId.hashCode ^
       tier.hashCode ^
       fontId.hashCode ^
       size.hashCode ^
@@ -149,7 +166,9 @@ class ExpWordBox {
           x == other.x &&
           y == other.y &&
           width == other.width &&
+          height == other.height &&
           wordWidth == other.wordWidth &&
+          stackId == other.stackId &&
           tier == other.tier &&
           fontId == other.fontId &&
           size == other.size &&
