@@ -285,6 +285,22 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     return maxPct;
   }
 
+  /// Извлекает стандартные коды Стронга (`H8199`, `G2316`) из разметки
+  /// unfoldingWord (`c:d:H8199`, `b:H3117`, `G35880` → `G3588`).
+  static String _cleanStrong(String raw) {
+    final matches = RegExp(r'[HG]\d+').allMatches(raw.toUpperCase());
+    final codes = <String>[];
+    for (final m in matches) {
+      var code = m.group(0)!;
+      // В НЗ unfoldingWord иногда 5 цифр с хвостовым нулём (G35880 -> G3588).
+      if (code.length == 6 && code.endsWith('0')) {
+        code = code.substring(0, 5);
+      }
+      if (!codes.contains(code)) codes.add(code);
+    }
+    return codes.isEmpty ? raw : codes.join(' ');
+  }
+
   void _openStrongFor(exp.ExpWordBox box, exp.ExpWordBox? pairedOriginal) {
     final target = (pairedOriginal != null && pairedOriginal.strong.isNotEmpty)
         ? pairedOriginal
@@ -300,6 +316,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       );
       return;
     }
+    final cleanStrong = _cleanStrong(target.strong);
     final modPath = modulePathOf(mainModuleId());
     final attrs = [
       if (target.lemma.isNotEmpty) 'lemma="${target.lemma}"',
@@ -307,7 +324,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     ].join(' ');
     showStrongCard(
       context,
-      target.strong,
+      cleanStrong,
       target.text,
       attrs: attrs,
       modulePath: modPath,
@@ -388,10 +405,55 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     if (!mounted) return;
     setState(() => _measuring = false);
     await _measureScroll();
+    await _measureSelectionDrag();
     if (!mounted) return;
     setState(() {
       _benchLog = '${lines.join('\n')}\n$_benchLog';
     });
+  }
+
+  /// Покадровый прогон драга выделения по 60 точкам (ярус перевода → колонки):
+  /// меряет реальную стоимость hit-test + перерисовки CustomPainter на 120 Гц.
+  Future<void> _measureSelectionDrag() async {
+    final layout = _controller.layout;
+    if (layout == null || !mounted) return;
+    final transBoxes = [
+      for (final b in layout.boxes)
+        if (b.tier == 0 && b.y < 700) b,
+    ];
+    if (transBoxes.length < 6) return;
+
+    _controller.resetHitStats();
+    _controller.setScope(SelectionScope.tierOnly);
+    final first = transBoxes.first;
+    _controller.startSelectionAt(
+      first.x + first.width * 0.5,
+      first.y + first.height * 0.5,
+    );
+    _perf.start('drag_${_book.code}_ch$_chapter');
+    for (var step = 0; step < 60; step++) {
+      final b = transBoxes[(step * transBoxes.length) ~/ 60];
+      _controller.updateSelectionAt(
+        b.x + b.width * 0.5,
+        b.y + b.height * 0.5,
+      );
+      await Future.delayed(const Duration(milliseconds: 8));
+    }
+    final report = _perf.stop();
+    _controller.endSelection();
+    if (report != null) {
+      final selLine =
+          '${report.toCompactLine()} | sel_boxes=${_controller.selectedIndices.length} '
+          'tokens=${_controller.selectedTokenIds().length} '
+          'hit=${_controller.hitCount} (exact=${_controller.exactHitCount} slop=${_controller.slopHitCount}) '
+          'miss=${_controller.missCount} '
+          'hit_us_avg=${_controller.avgHitUs.toStringAsFixed(0)} max=${_controller.maxHitUs}';
+      // ignore: avoid_print
+      print('EXP-SEL $selLine');
+      if (mounted) {
+        setState(() => _benchLog = '$_benchLog\n$selLine');
+      }
+    }
   }
 
   void _onDragStart() {
@@ -732,7 +794,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
                   label: Text(
                     strongBox == null
                         ? tr('Стронг', 'Strong')
-                        : strongBox.strong,
+                        : _cleanStrong(strongBox.strong),
                   ),
                 ),
                 const SizedBox(width: 8),
