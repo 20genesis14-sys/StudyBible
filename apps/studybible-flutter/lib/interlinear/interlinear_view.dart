@@ -287,7 +287,10 @@ class InterlinearPainter extends CustomPainter {
   final ParagraphLruCache paragraphCache;
 
   ui.Paragraph paragraphFor(exp.ExpWordBox b) {
-    final key = '${b.text}|${b.fontId}|${b.size.toStringAsFixed(1)}|${b.tier}';
+    // Кегль квантуется до 0.001pt (×1000 → int), чтобы коллизия ключа
+    // была невозможна в принципе — toStringAsFixed(1) склеивал бы размеры,
+    // различающиеся в сотых долях.
+    final key = '${b.text}|${b.fontId}|${(b.size * 1000).round()}|${b.tier}';
     final cached = paragraphCache.get(key);
     if (cached != null) return cached;
     final fam = b.fontId == hebrewFontId ? 'ExpHebrew' : 'ExpGentium';
