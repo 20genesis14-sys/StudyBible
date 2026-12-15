@@ -115,10 +115,75 @@ fn add_term_f(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64, factor: f32) -
 }
 
 struct Matches {
+    /// Есть ли содержательный словарный якорь: точное/стем-совпадение,
+    /// порождённое НЕ функциональным словом (is_fn). Ревью P2a круг 2:
+    /// «you»/«he»/«the» — валидные записи term_norm с постингами, поэтому
+    /// точный якорь по ним утекает так же, как FTS-свидетельство;
+    /// функциональное слово не может быть ЕДИНСТВЕННЫМ основанием выдачи,
+    /// хотя остаётся в извлечении терминов и векторе запроса.
+    content_anchor: bool,
     /// (vid, вес SIF 1..256)
     terms: Vec<(i64, f32)>,
     /// vid vec_tmpl
     tmpl: Vec<i64>,
+}
+
+/// Стоп-слова разбора запроса — не термины и не содержательные лексемы.
+/// Единственный список в движке: используется и при матчинге терминов
+/// (match_terms), и при признании FTS-свидетельства содержательным
+/// (порог пустой выдачи). Только английские: русские короткие слова
+/// («не», «что», «о»…) — валидные термины term_norm карточек, резать
+/// их нельзя.
+const STOP: &[&str] = &[
+    "a", "an", "and", "any", "as", "at", "be", "but", "by", "for", "from", "her", "his", "in",
+    "into", "is", "it", "not", "of", "on", "or", "that", "the", "their", "this", "to", "unto",
+    "upon", "who", "whom", "with",
+];
+
+/// Расширенный набор функциональных слов (ревью P2a, круг 2). STOP — только
+/// для извлечения терминов в match_terms и расширять его нельзя: почти все
+/// функциональные слова являются ВАЛИДНЫМИ записями term_norm («you» vid
+/// 3736 с post_topic n=120, «he» 8861, «the» 13923 и т.д.), то есть утечка
+/// идёт по ДВУМ каналам сразу — не только FTS-свидетельство, но и точный
+/// словарный якорь («you qwfp zxcvbnm» проходил бы и при строгом FTS).
+/// FN применяется только на стороне ДОКАЗАТЕЛЬСТВА (якорь + FTS-оговорка):
+/// функциональное слово само по себе не является свидетельством осмысленной
+/// темы, но продолжает участвовать в извлечении терминов и векторе запроса.
+/// Модальные will/may сознательно НЕ входят: «will» — настоящая тема
+/// картотеки («воля Божия»), а одиночный запрос «will» — легитимная тема,
+/// а не шум (та же логика, что с «nonsensical»). Русские короткие слова
+/// («не», «что», «о») — тоже валидные термины term_norm, но как
+/// единственное основание выдачи топически пусты.
+const FN_EXTRA: &[&str] = &[
+    "he", "we", "you", "my", "me", "was", "are", "have", "do", "no", "so", "if", "all", "shall",
+    "i", "they", "she", "your", "yours", "our", "ours", "him", "them", "us", "its",
+    "were", "been", "being", "am", "has", "had", "does", "did", "would", "could", "should",
+    "must", "can", "shalt", "wilt", "hath", "doth", "dost", "art", "ye", "thee", "thou",
+    "thy", "thine", "mine", "nor", "yet", "than", "then", "when", "where", "which",
+    "what", "whose", "why", "how", "here", "there", "now", "ever", "never", "always", "often",
+    "still", "even", "only", "just", "also", "very", "too", "some", "such", "same", "own",
+    "other", "others", "another", "each", "either", "neither", "both", "few", "many", "more",
+    "most", "much", "less", "least", "every", "everything", "everyone", "something", "someone",
+    "anything", "anyone", "nothing", "none", "nobody", "everybody", "somebody", "anybody",
+    "about", "above", "across", "after", "again", "against", "along", "among", "around",
+    "before", "behind", "below", "beneath", "beside", "besides", "between", "beyond", "down",
+    "during", "off", "out", "over", "through", "throughout", "till", "under", "until", "up",
+    "within", "without", "therefore", "thus", "hence", "thence", "whence", "wherein",
+    "whereby", "wherefore", "howbeit", "nevertheless", "nonetheless", "notwithstanding",
+    "else", "rather", "whether", "while", "whilst", "though", "although", "because", "since",
+    "unless", "except", "lest", "yea", "nay", "per", "via", "vs", "etc", "ie", "eg",
+    "не", "что", "и", "в", "на", "с", "по", "за", "к", "у", "от", "до", "из", "для",
+    "как", "но", "же", "ли", "или", "если", "то", "это", "этот", "эта", "эти", "все",
+    "всё", "мы", "вы", "они", "он", "она", "оно", "я", "ты", "его", "её", "их", "мой",
+    "твой", "свой", "кто", "чем", "где", "когда", "уже", "ещё", "только", "тоже", "также",
+    "да", "нет", "при", "над", "под", "про", "без", "со", "во", "об", "обо", "ото",
+    "бы", "ведь", "вот", "вон", "там", "здесь", "тут", "теперь", "всегда", "никогда",
+    "иногда", "очень", "лишь", "хотя", "чтобы", "чтоб", "какой", "какая", "какие",
+    "который", "которая", "которые", "сам", "сама", "сами", "много", "мало", "можно", "нужно",
+];
+
+fn is_fn(w: &str) -> bool {
+    STOP.contains(&w) || FN_EXTRA.contains(&w)
 }
 
 /// Совпадения запроса со словарём: целая фраза, слова (точное, при
@@ -134,10 +199,20 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let mut st_pref = conn.prepare("SELECT vid FROM term_norm WHERE norm LIKE ?1 LIMIT 2")?;
     let st_en = Stemmer::create(Algorithm::English);
     let st_ru = Stemmer::create(Algorithm::Russian);
+    // Содержательность якоря (ревью P2a круг 2): свидетельством считается
+    // только совпадение, порождённое НЕ функциональным словом. Фраза
+    // целиком содержательна, если в запросе есть хоть один не-FN токен
+    // (одиночное «you» — шум, хоть и валидная запись term_norm).
+    let has_content_token = nq.split_whitespace().any(|t| !is_fn(t));
+    let mut content_anchor = false;
     // целая фраза (многословные термины/фразы)
     let rows = st_phrase.query_map([nq], |r| r.get::<_, i64>(0))?;
     for v in rows {
-        add_term(&mut seen, m, v?)?;
+        let v = v?;
+        if has_content_token {
+            content_anchor = true;
+        }
+        add_term(&mut seen, m, v)?;
     }
     // слова: двухуровневый матчинг — точное → стем (вес ×0.6, кэп 4 по
     // prio) → префикс. Стем не вытесняет точное совпадение (ранний
@@ -146,11 +221,8 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     // (headword) полный вес 1.0, модификаторы ×0.75.
     // Шаг 10.5: стоп-слова не термины — «AMUSEMENTS AND WORLDLY
     // PLEASURES» не должно подмешивать 120 стихов с союзом «and».
-    const STOP: &[&str] = &[
-        "a", "an", "and", "any", "as", "at", "be", "but", "by", "for", "from", "her", "his", "in",
-        "into", "is", "it", "not", "of", "on", "or", "that", "the", "their", "this", "to", "unto",
-        "upon", "who", "whom", "with",
-    ];
+    // Список — модульный STOP, он же решает содержательность
+    // FTS-свидетельства в пороге пустой выдачи.
     for (ti, tok) in nq.split_whitespace().enumerate() {
         if STOP.contains(&tok) {
             continue;
@@ -166,7 +238,13 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         let rows = st_exact.query_map([tok], |r| r.get::<_, i64>(0))?;
         for v in rows {
             hit = true;
-            add_term_f(&mut seen, m, v?, pos_w)?;
+            let v = v?;
+            // Функциональное слово (is_fn) не бывает единственным
+            // основанием выдачи, хоть оно и валидный термин словаря
+            if !is_fn(tok) {
+                content_anchor = true;
+            }
+            add_term_f(&mut seen, m, v, pos_w)?;
         }
         if hit {
             // Шаг 10.4: точное совпадение во второстепенной словоформе
@@ -189,7 +267,11 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
             let rows = st_stem.query_map([stem.as_ref()], |r| r.get::<_, i64>(0))?;
             for v in rows {
                 hit = true;
-                add_term_f(&mut seen, m, v?, 0.6 * pos_w)?;
+                let v = v?;
+                if !is_fn(tok) {
+                    content_anchor = true;
+                }
+                add_term_f(&mut seen, m, v, 0.6 * pos_w)?;
             }
             if hit {
                 continue;
@@ -232,6 +314,7 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         tm.push(vid);
     }
     Ok(Matches {
+        content_anchor,
         terms: seen.into_iter().collect(),
         tmpl: tm,
     })
@@ -292,13 +375,18 @@ fn query_vector(m: &Module, dim: usize, matches: &Matches) -> Option<Vec<f32>> {
 /// Финальный счёт = 0.4·D + 0.2·A_норм + 0.4·FTS: эмбеддинг
 /// семантика рассчитана на парафразы без лексического пересечения, лексика спасает темы-имена (на сыром золоте Nave/Torrey лексика сильнее — см. report-semantic-vec.md)
 /// (золото Nave содержит стихи, буквально называющие предмет).
-fn fused_candidates(
+/// Полная версия fused_candidates: кроме кандидатов возвращает
+/// (maxA, maxT, maxX, fts_content_hit) — сырые максимумы каналов до
+/// нормировки, по ним абсолютная сила канала восстанавливается
+/// (норм × max), и флаг «FTS нашёл вхождение содержательной лексемы
+/// запроса» — свидетельство для порога пустой выдачи.
+fn fused_candidates_full(
     idx: &Module,
     tm: Option<&Module>,
     matches: &Matches,
     query: &str,
     vno_of_eng: &HashMap<(i64, i64, i64), i64>,
-) -> Result<Vec<CandHit>> {
+) -> Result<(Vec<CandHit>, f32, f32, f32, bool)> {
     let conn = idx.conn();
     let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
     // A: сырое срабатывание постингов (термины + соседи C)
@@ -369,6 +457,7 @@ fn fused_candidates(
     // (фразовая точность), затем каждый токен отдельно; слияние RRF.
     // AND по всем словам опустошает выдачу на многословных темах.
     let mut fts_rr: HashMap<i64, f32> = HashMap::new();
+    let mut fts_content_hit = false;
     if let Some(t) = tm {
         // Внешний .idx-кэш (конвенция module_search: '<модуль>.idx') —
         // у переводов нет встроенного fts; без_cache даёт
@@ -386,19 +475,33 @@ fn fused_candidates(
                 let mut words: Vec<String> =
                     nq_loc.split_whitespace().map(str::to_string).collect();
                 words.truncate(6);
-                let mut queries: Vec<(String, f32)> = vec![(query.to_string(), 1.0)];
+                // Третий элемент — «содержательная лексема»: подзапрос
+                // порождён НЕ функциональным словом (is_fn — расширенный
+                // набор, ревью P2a круг 2: «you»/«we»/«he» не в STOP, но
+                // так же пусты топически). Иначе «you qwfp zxcvbnm»
+                // получает FTS-свидетельство по местоимению и проходит
+                // порог пустой выдачи. Фраза целиком содержательна, если
+                // в ней есть хоть один не-FN токен.
+                let content_tok = |w: &str| !is_fn(w) && w.chars().count() >= 2;
+                let phrase_content = words.iter().any(|w| content_tok(w));
+                let mut queries: Vec<(String, f32, bool)> =
+                    vec![(query.to_string(), 1.0, phrase_content)];
                 for w in &words {
-                    queries.push((w.clone(), 0.8));
+                    let cw = content_tok(w);
+                    queries.push((w.clone(), 0.8, cw));
                     // префиксный вариант слова — дешёвая морфология для OOV
                     // («aliens» → «alien*»); FTS5 умеет «w*» без надбавки веса.
                     if w.chars().count() >= 4 {
-                        queries.push((format!("{w}*"), 0.5));
+                        queries.push((format!("{w}*"), 0.5, cw));
                     }
                 }
-                for (fq, wq) in &queries {
+                for (fq, wq, content) in &queries {
                     let Ok(hits) = sidx.search(fq, 150) else {
                         continue;
                     };
+                    if *content && !hits.is_empty() {
+                        fts_content_hit = true;
+                    }
                     for (rank, h) in hits.iter().enumerate() {
                         let Some(code) = BookCode::new(&h.book.to_string()) else {
                             continue;
@@ -457,7 +560,7 @@ fn fused_candidates(
             .total_cmp(&(x.1 * 0.25 + x.2 * 0.25 + x.3 * 0.2 + x.4 * 0.05))
     });
     ranked.truncate(MAX_CANDIDATES);
-    Ok(ranked)
+    Ok((ranked, a_max, t_max, x_max, fts_content_hit))
 }
 
 /// Семантический поиск «стихи о X»: топ-K под открытый перевод.
@@ -587,7 +690,47 @@ pub(crate) fn search_ranked(
         let (vno, bid, ch, vs) = v?;
         vno_of_eng.insert((bid, ch, vs), vno);
     }
-    let cands = fused_candidates(idx, tm, &matches, &nq, &vno_of_eng)?;
+    let (cands, _, _, _, fts_content_hit) =
+        fused_candidates_full(idx, tm, &matches, &nq, &vno_of_eng)?;
+    // Порог пустой выдачи (дефект живого прогона 2026-12-11, «Найдено:
+    // 50» на бессмыслице). Fused-скор порогом служить не может: каналы
+    // A/T/X нормируются по максимуму САМОГО запроса (топ-1 мусорного
+    // «zzzqqq nonsensical blargh» = 0.63 против 0.68 у «прощение грехов»),
+    // а единственный абсолютный канал — D-косинус — у валидных запросов
+    // уходит ниже нуля (eval «переход через Красное море»: −0.03).
+    // Честный сигнал — СЛОВАРНЫЙ ЯКОРЬ: есть ли в запросе термин,
+    // совпавший ТОЧНО по форме (не префикс-угадайка) или по СТЕМУ.
+    // Замеры (cargo test score_threshold_probe): валидные запросы
+    // имеют якорь в 100% случаев — 40/40 eval-запросов, все короткие
+    // темы («завет», «wisdom», «мир», «sabbath» — однословные формы
+    // записаны в term_norm); мусорные запросы якоря не имеют никогда.
+    // Якорь двух уровней (ревью P1): точная форма (exact) ИЛИ стем
+    // (stemmed) — без стем-уровня живые русские словоформы («молимся»,
+    // «смиряться», «тревожусь» — 675/346/401 кандидатов на dev)
+    // отсекались, когда активный перевод английский: FTS-оговорка
+    // языко-зависима и русское слово в английском тексте не находится
+    // НИКОГДА. Trade-off стем-уровня: мусорный токен, чей стем случайно
+    // совпал со стемом термина, тоже пройдёт — цена принята, потому что
+    // альтернатива (языко-зависимый порог) отсекает целый класс
+    // валидных запросов; стем-стем коллизия требует совпадения корня,
+    // что для шума маловероятно.
+    // «nonsensical» — пограничный случай: это ТОЧНАЯ форма словаря
+    // (term_norm vid 51526, «Nonsense» — реальная тема картотеки
+    // Nave), поэтому «zzzqqq nonsensical blargh» выдачу даёт — и это
+    // правильно: стихи про немудрость/глупость релевантны теме, а
+    // мусорные токены просто не матчатся (как в веб-поиске). Честного
+    // сигнала отличить такой мусор от валидного запроса нет — любой
+    // порог по силе свидетельства скрыл бы и настоящую тему.
+    // Консервативная FTS-оговорка: запрос без якоря всё равно проходит,
+    // если FTS перевода нашёл вхождение СОДЕРЖАТЕЛЬНОЙ лексемы.
+    // Ревью P2a круг 2: утечка шла по ДВУМ каналам — FTS по функциональному
+    // слову И точный якорь по нему же («you»/«he»/«the» — валидные записи
+    // term_norm с post_topic n=120: «you» vid 3736, «he» 8861, «the»
+    // 13923). Поэтому оба канала засчитывают только содержательные лексемы
+    // (is_fn), а извлечение терминов функциональные слова не теряет.
+    if !matches.content_anchor && matches.tmpl.is_empty() && !fts_content_hit {
+        return Ok(vec![]);
+    }
     // D-косинус + слияние: 0.4·D + 0.2·A_норм + 0.4·FTS (лексика — сильнейший канал против золота Nave, семантика — против парафраз)
     let conn = idx.conn();
     let mut st =
@@ -651,7 +794,12 @@ pub(crate) fn search_ranked(
 }
 
 /// Регрессионные фикстуры WP3: целостность артефакта и каналов.
-/// Все тесты молча пропускаются без semantic-vec.sb (как smoke выше).
+/// ВНИМАНИЕ: без STUDYBIBLE_DATA каждый тест ЗЕЛЁНЫЙ ВХОЛОСТУЮ — он
+/// печатает WARNING в stderr и возвращается, ничего не проверив. Полный
+/// прогон (ревью 2026-12-15, круг 2): данные лежат в
+/// /home/ged300/StudyBible-data (НЕ StudyBible/StudyBible-data — там
+/// нет semantic-vec.sb), запуск:
+///   STUDYBIBLE_DATA=/home/ged300/StudyBible-data cargo test --release semantic
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -672,7 +820,15 @@ mod tests {
             .join("strongs")
             .join("semantic")
             .join("semantic-vec.sb");
-        p.exists().then(|| open_cached(&p).ok()).flatten()
+        let found = p.exists();
+        if !found {
+            eprintln!(
+                "!!! WARNING: semantic-vec.sb НЕ НАЙДЕН ({}) — тест пройдёт ЗЕЛЁНЫМ ВХОЛОСТУЮ. \
+                 Запускайте: STUDYBIBLE_DATA=/home/ged300/StudyBible-data cargo test ...",
+                p.display()
+            );
+        }
+        found.then(|| open_cached(&p).ok()).flatten()
     }
 
     /// 1-based vid: term_norm('aaron') → vec_term.term начинается с 'Aaron',
@@ -680,7 +836,7 @@ mod tests {
     #[test]
     fn vid_alignment() {
         let Some(arc) = open_idx() else {
-            eprintln!("SKIPPED: нет модуля");
+            eprintln!("SKIPPED (вхолостую!): нет модуля — см. WARNING выше");
             return;
         };
         let m = lock_module(&arc).expect("lock");
@@ -709,7 +865,7 @@ mod tests {
     #[test]
     fn semantic_probe() {
         let Some(arc) = open_idx() else {
-            eprintln!("SKIPPED: нет модуля");
+            eprintln!("SKIPPED (вхолостую!): нет модуля — см. WARNING выше");
             return;
         };
         let idx = lock_module(&arc).expect("lock");
@@ -766,7 +922,7 @@ mod tests {
             });
         let translation = data.join("modules").join("engbsb.sbz");
         if !translation.exists() {
-            eprintln!("SKIPPED: нет engbsb.sbz");
+            eprintln!("SKIPPED (вхолостую!): нет engbsb.sbz — задайте STUDYBIBLE_DATA=/home/ged300/StudyBible-data");
             return;
         }
         let idx_path = find_aux_module(&translation, IDX_SUBDIR, IDX_NAME)
@@ -787,6 +943,110 @@ mod tests {
                 println!("   {score:.3}  book#{bid} {ch}:{vs}");
             }
             assert!(!hits.is_empty(), "пустая выдача на '{q}'");
+        }
+    }
+    /// Перевод для боевых прогонов (engbsb, как в semantic_runtime_path).
+    fn open_translation() -> Option<std::sync::Arc<std::sync::Mutex<Module>>> {
+        let data = std::env::var_os("STUDYBIBLE_DATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(4)
+                    .unwrap()
+                    .join("StudyBible-data")
+            });
+        let p = data.join("modules").join("engbsb.sbz");
+        p.exists().then(|| open_cached(&p).ok()).flatten()
+    }
+
+    /// Регрессия порога пустой выдачи (комментарий с числами — у самого
+    /// порога в search_ranked). Кейсы подобраны так, чтобы ПАДАТЬ на
+    /// dev и на первой версии порога: «the qwfp zxcvbnm» на dev непуст
+    /// (150 кандидатов по FTS союза «the», замер ревью), на пороге v1
+    /// проходил по той же FTS-оговорке без различения стоп-слов;
+    /// «молимся»/«смиряться»/«тревожусь» на пороге v1 пустели при
+    /// английском активном переводе (675/346/401 → 0, замер ревью P1).
+    /// `cargo test -p studybible_flutter_bridge empty_state_anchor -- --nocapture`.
+    #[test]
+    fn empty_state_anchor() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let idx = lock_module(&arc).expect("lock");
+        let tm_arc = open_translation();
+        let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
+        let tm = tm_guard.as_deref();
+        // без якоря и без содержательного FTS — пусто. Прогон и с
+        // переводом (боевой путь, FTS-канал живой), и без.
+        for q in [
+            "qwfp zxcvbnm",
+            "фывапро лджэуыв олврп",
+            "zzzqqq blargh",
+            // стоп-слово + мусор: FTS-попадание «the» не свидетельство
+            "the qwfp zxcvbnm",
+            // функциональное слово вне STOP + мусор (ревью P2a круг 2):
+            // «you»/«we» — валидные записи term_norm с постингами, утечка
+            // шла и по FTS, и по точному якорю — закрыты оба канала
+            "you qwfp zxcvbnm",
+            "we zzzqqq",
+        ] {
+            let hits = search_ranked(&idx, tm, q).expect("rank");
+            assert!(hits.is_empty(), "«{q}» не должно давать выдачу");
+        }
+        // с якорем — выдача есть: валидные короткие темы и живые
+        // словоформы (стем-якорь, языко-независимый)
+        for q in [
+            "гнев",
+            "молитва",
+            "завет",
+            "wisdom",
+            "sabbath",
+            "прощение грехов",
+            "молимся",
+            "смиряться",
+            "тревожусь",
+            // валидные eval-темы с функциональными словами в составе —
+            // не должны пустеть после ужесточения свидетельства
+            "anxiety over tomorrow",
+            "comfort after death in the family",
+            "о чём не стоит тревожиться",
+            "loyal friend",
+            "pride and humility",
+        ] {
+            let hits = search_ranked(&idx, tm, q).expect("rank");
+            assert!(!hits.is_empty(), "«{q}» потеряло выдачу");
+        }
+    }
+
+    /// A/B-замер словоформ для отчёта: печатает размер выдачи с
+    /// переводом engbsb (боевой путь). Числа dev — у ревьюера
+    /// (675/346/401 кандидатов), здесь фиксируются числа ветки.
+    /// `cargo test -p studybible_flutter_bridge wordform_anchor_probe -- --nocapture`.
+    #[test]
+    fn wordform_anchor_probe() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let idx = lock_module(&arc).expect("lock");
+        let tm_arc = open_translation();
+        let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
+        let tm = tm_guard.as_deref();
+        for q in [
+            "молимся",
+            "смиряться",
+            "тревожусь",
+            "прощение грехов",
+            "the qwfp zxcvbnm",
+            "you qwfp zxcvbnm",
+            "we zzzqqq",
+            "zzzqqq blargh",
+        ] {
+            let hits = search_ranked(&idx, tm, q).expect("rank");
+            let top = hits.first().map(|h| h.0).unwrap_or(0.0);
+            println!("PROBE\t{q}\thits={}\ttop={top:.3}", hits.len());
         }
     }
 }

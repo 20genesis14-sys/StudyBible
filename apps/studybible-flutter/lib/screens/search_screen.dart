@@ -60,6 +60,21 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _query = TextEditingController();
+
+  /// Скролл списка живёт в State вместе с результатами: переживает
+  /// поворот экрана и возврат из читалки, но при принятии выдачи
+  /// НОВОГО запроса сбрасывается в начало — ListView сам по себе
+  /// сохраняет offset от старого списка (та же болезнь, что у
+  /// тематического поиска, дефект живого прогона 2026-12-11).
+  final _scroll = ScrollController();
+
+  /// Отдельный контроллер режима «По книгам»: у каждого режима своя
+  /// позиция (переключение видов не сбивает скролл соседнего), но
+  /// новая выдача сбрасывает ОБА — иначе в режиме книг список
+  /// открывался на старой позиции (ревью P2b: у _booksView не было
+  /// контроллера вовсе, _scroll.hasClients там всегда false).
+  final _scrollBooks = ScrollController();
+
   // Поиск — по переводу, из которого открыли экран (или основному);
   // выбор перевода внутри поиска убран по решению UX.
   late final String _moduleId = widget.moduleId ?? mainModuleId();
@@ -234,8 +249,18 @@ class _SearchScreenState extends State<SearchScreen> {
         ? await bridgeNotesSearch(path, q, limit: _fetchLimit)
         : await bridgeModuleSearch(path, q, limit: _fetchLimit);
     if (!mounted) return;
+    // Новая выдача — с начала списка. Сбрасываем именно при принятии
+      // результатов (не при запуске запроса), чтобы на быстром поиске
+      // не было видно прыжка старого списка. Догрузка страниц Стронга
+      // (_loadMoreStrong) скролл не трогает.
+      if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.jumpTo(0);
+      }
+      if (_scrollBooks.hasClients && _scrollBooks.offset > 0) {
+      _scrollBooks.jumpTo(0);
+      }
     setState(() {
-      _busy = false;
+        _busy = false;
       _allHits = hits;
       _strongResults = origMode || strong != null;
       _strongOffset = origMode || strong != null ? hits.length : 0;
@@ -307,6 +332,8 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _strongAuto?.cancel();
     _query.dispose();
+    _scroll.dispose();
+    _scrollBooks.dispose();
     super.dispose();
   }
 
@@ -605,6 +632,7 @@ class _SearchScreenState extends State<SearchScreen> {
             child: _view == SearchResultsView.books
                 ? _booksView(p)
                 : ListView.builder(
+                    controller: _scroll,
                     itemCount: _hits.length + (_strongMore ? 1 : 0),
                     itemBuilder: (context, i) => i < _hits.length
                         ? _hitTile(p, _hits[i])
@@ -683,6 +711,7 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     return ListView(
+      controller: _scrollBooks,
       children: [
         for (final code in books)
           ExpansionTile(
