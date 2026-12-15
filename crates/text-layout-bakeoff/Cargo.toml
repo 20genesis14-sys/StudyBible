@@ -14,3 +14,6 @@ harfrust = "0.16.2"
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"
+
+[dev-dependencies]
+filmcraft-text = "0.9"

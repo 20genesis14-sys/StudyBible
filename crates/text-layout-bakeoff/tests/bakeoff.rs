@@ -591,3 +591,135 @@ fn word_anchor_parity() {
         "cosmic: every word start is a cluster boundary"
     );
 }
+
+// ---------- Проба filmcraft-text 0.9 (landscape survey) ----------
+// Indie-крейт: собственный layout поверх harfrust 0.12 (полный цикл:
+// fallback, bidi UAX#9, linebreak UAX#14). Проверяем те же инварианты.
+fn filmcraft_setup() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        for name in [LITERATA, NOTO_HEBREW, GENTIUM] {
+            filmcraft_text::fonts::add_font_data(font_bytes(name));
+        }
+    });
+}
+
+fn filmcraft_style() -> filmcraft_text::TextStyle {
+    filmcraft_text::TextStyle {
+        family: "Literata".into(),
+        size: SIZE,
+        ..Default::default()
+    }
+}
+
+fn filmcraft_para(width: Option<f32>) -> filmcraft_text::ParagraphStyle {
+    filmcraft_text::ParagraphStyle {
+        width,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn filmcraft_hebrew_parity() {
+    filmcraft_setup();
+    let line = hebrew_line();
+    let layout =
+        filmcraft_text::layout::layout_uncached(&line, &filmcraft_style(), &filmcraft_para(None));
+    let glyphs: Vec<(u32, usize)> = layout
+        .lines
+        .iter()
+        .flat_map(|l| layout.glyphs[l.glyphs.clone()].iter())
+        .map(|g| (g.id, g.cluster))
+        .collect();
+    println!(
+        "filmcraft hebrew: {} lines, {} glyphs, first clusters {:?}",
+        layout.lines.len(),
+        glyphs.len(),
+        &glyphs[..glyphs.len().min(6)]
+    );
+    let clusters: Vec<usize> = {
+        let mut c: Vec<usize> = glyphs.iter().map(|g| g.1).collect();
+        c.sort_unstable();
+        c.dedup();
+        c
+    };
+    let words: Vec<usize> = line
+        .split_whitespace()
+        .scan(0usize, |pos, w| {
+            let s = line[*pos..].find(w).map(|i| *pos + i).unwrap_or(*pos);
+            *pos = s + w.len();
+            Some(s)
+        })
+        .collect();
+    let covered = words.iter().filter(|w| clusters.contains(w)).count();
+    println!("filmcraft word starts covered: {}/{}", covered, words.len());
+    assert!(
+        covered * 2 >= words.len(),
+        "filmcraft anchors mostly cover words"
+    );
+    let nonzero = glyphs.iter().filter(|g| g.0 != 0).count();
+    println!("filmcraft nonzero glyph ids: {}/{}", nonzero, glyphs.len());
+    // ДОКУМЕНТИРОВАННЫЙ негативный результат survey: filmcraft-text 0.9 ломает
+    // fallback для иврита с никудом — большинство глифов .notdef (tofu), что
+    // подтверждается их собственным тестом layout.rs:1133. Тест фиксирует баг
+    // как ожидаемое поведение: если однажды зазеленеет наоборот — крейт вырос,
+    // стоит пересмотреть вердикт landscape-документа.
+    assert!(
+        nonzero * 2 < glyphs.len(),
+        "filmcraft 0.9 документированно даёт tofu на иврите; если уже нет — перепроверить вердикт"
+    );
+}
+
+#[test]
+fn filmcraft_bidi_mixed() {
+    filmcraft_setup();
+    let text = corpus::mixed_bidi();
+    let layout = filmcraft_text::layout::layout_uncached(
+        &text,
+        &filmcraft_style(),
+        &filmcraft_para(Some(700.0)),
+    );
+    println!("filmcraft mixed: {} lines", layout.lines.len());
+    for (i, l) in layout.lines.iter().take(2).enumerate() {
+        let spans: Vec<String> = layout.glyphs[l.glyphs.clone()]
+            .iter()
+            .take(8)
+            .map(|g| format!("{}@{}", g.id, g.cluster))
+            .collect();
+        println!(
+            "filmcraft line{i}: {} glyphs, first {:?}",
+            l.glyphs.len(),
+            spans
+        );
+    }
+    assert!(!layout.lines.is_empty());
+}
+
+#[test]
+fn filmcraft_perf_psalm() {
+    filmcraft_setup();
+    let text = corpus::russian_psalm119();
+    let t0 = std::time::Instant::now();
+    let l = filmcraft_text::layout::layout_uncached(
+        &text,
+        &filmcraft_style(),
+        &filmcraft_para(Some(700.0)),
+    );
+    let cold = t0.elapsed().as_secs_f64() * 1e3;
+    let iters = 20;
+    let t1 = std::time::Instant::now();
+    for _ in 0..iters {
+        let x = filmcraft_text::layout::layout_uncached(
+            &text,
+            &filmcraft_style(),
+            &filmcraft_para(Some(700.0)),
+        );
+        std::hint::black_box(&x);
+    }
+    let hot = t1.elapsed().as_secs_f64() * 1e3 / iters as f64;
+    println!(
+        "PERF filmcraft: cold {cold:.2} ms, hot {hot:.2} ms, lines {}",
+        l.lines.len()
+    );
+}

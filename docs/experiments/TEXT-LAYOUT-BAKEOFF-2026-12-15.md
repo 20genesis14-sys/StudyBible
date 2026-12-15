@@ -2,6 +2,8 @@
 
 Дата: 2026-12-15. Ветка: `mito/parley-vs-cosmic-text`. Статус: эксперимент завершён, вердикт дан.
 Код: `crates/text-layout-bakeoff` (воспроизводимо: `cargo test -p text-layout-bakeoff --release -- --nocapture`).
+Полный обход альтернатив за пределами этих двух — в соседнем документе:
+`docs/experiments/TEXT-LAYOUT-LANDSCAPE-2026-12-15.md` (вердикт там подтверждает здешний).
 
 ## Задача
 
