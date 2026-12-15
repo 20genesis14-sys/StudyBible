@@ -17,6 +17,11 @@ import '../src/rust/api/experimental.dart' as exp;
 enum SelectionScope { tierOnly, column }
 
 class InterlinearController extends ChangeNotifier {
+  /// Уведомляет UI-панели (`_selectionBar`, тумблеры) только при смене
+  /// дискретных состояний (начало/конец выделения, смена режима, сброс),
+  /// но НЕ на каждый кадр драга — иначе Material-виджеты съедают build-бюджет.
+  final ValueNotifier<int> uiVersion = ValueNotifier(0);
+
   exp.ExpChapterLayout? _layout;
   SelectionScope _scope = SelectionScope.tierOnly;
 
@@ -49,6 +54,14 @@ class InterlinearController extends ChangeNotifier {
 
   double get avgHitUs => _hitCalls == 0 ? 0 : _totalHitUs / _hitCalls;
 
+  void _bumpUi() => uiVersion.value++;
+
+  @override
+  void dispose() {
+    uiVersion.dispose();
+    super.dispose();
+  }
+
   void setLayout(exp.ExpChapterLayout? next) {
     _layout = next;
     _anchorBoxIdx = null;
@@ -57,6 +70,7 @@ class InterlinearController extends ChangeNotifier {
     _selectedIndices = const {};
     lastTouch = null;
     lastHitBoxIdx = null;
+    _bumpUi();
     notifyListeners();
   }
 
@@ -64,12 +78,14 @@ class InterlinearController extends ChangeNotifier {
     if (_scope == next) return;
     _scope = next;
     _recomputeSelection();
+    _bumpUi();
     notifyListeners();
   }
 
   void setDebugOverlay(bool v) {
     if (_debugOverlay == v) return;
     _debugOverlay = v;
+    _bumpUi();
     notifyListeners();
   }
 
@@ -177,6 +193,7 @@ class InterlinearController extends ChangeNotifier {
     _focusBoxIdx = idx;
     _dragging = true;
     _recomputeSelection();
+    _bumpUi();
     notifyListeners();
     return true;
   }
@@ -200,6 +217,7 @@ class InterlinearController extends ChangeNotifier {
   void endSelection() {
     if (!_dragging) return;
     _dragging = false;
+    _bumpUi();
     notifyListeners();
   }
 
@@ -209,6 +227,7 @@ class InterlinearController extends ChangeNotifier {
     _focusBoxIdx = null;
     _dragging = false;
     _selectedIndices = const {};
+    _bumpUi();
     notifyListeners();
   }
 

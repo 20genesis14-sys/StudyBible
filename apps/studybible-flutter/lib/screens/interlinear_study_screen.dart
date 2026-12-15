@@ -561,7 +561,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
                   ),
           ),
           ListenableBuilder(
-            listenable: _controller,
+            listenable: _controller.uiVersion,
             builder: (ctx, _) => _controller.hasSelection
                 ? _selectionBar(p)
                 : const SizedBox.shrink(),
@@ -700,7 +700,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
                 ),
               ),
               ListenableBuilder(
-                listenable: _controller,
+                listenable: _controller.uiVersion,
                 builder: (_, _) => FilterChip(
                   visualDensity: VisualDensity.compact,
                   label: Text(
