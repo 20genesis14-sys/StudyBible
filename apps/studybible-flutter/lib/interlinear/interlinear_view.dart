@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -42,10 +43,52 @@ class InterlinearView extends StatefulWidget {
   State<InterlinearView> createState() => _InterlinearViewState();
 }
 
+/// LRU-кэш `ui.Paragraph` с жёстким лимитом записей и освобождением
+/// нативных ресурсов через [ui.Paragraph.dispose] при вытеснении.
+class ParagraphLruCache {
+  ParagraphLruCache({this.maxEntries = defaultMaxEntries});
+
+  static const int defaultMaxEntries = 200;
+
+  final int maxEntries;
+  final LinkedHashMap<String, ui.Paragraph> _entries =
+      LinkedHashMap<String, ui.Paragraph>();
+
+  int get length => _entries.length;
+
+  ui.Paragraph? get(String key) {
+    final p = _entries.remove(key);
+    if (p != null) {
+      _entries[key] = p;
+    }
+    return p;
+  }
+
+  void put(String key, ui.Paragraph paragraph) {
+    final existing = _entries.remove(key);
+    if (existing != null && !identical(existing, paragraph)) {
+      existing.dispose();
+    }
+    while (_entries.length >= maxEntries) {
+      final oldestKey = _entries.keys.first;
+      _entries.remove(oldestKey)?.dispose();
+    }
+    _entries[key] = paragraph;
+  }
+
+  void clear() {
+    for (final p in _entries.values) {
+      p.dispose();
+    }
+    _entries.clear();
+  }
+}
+
 class _InterlinearViewState extends State<InterlinearView> {
-  /// Кэш `ui.Paragraph` живёт на уровне State, не пересоздаётся на скролле
-  /// и при изменении выделения; сбрасывается при смене темы/цветов.
-  final Map<String, ui.Paragraph> _paragraphCache = {};
+  /// LRU-кэш `ui.Paragraph` (лимит 200 записей): живёт на уровне State,
+  /// не пересоздаётся на скролле и при выделении; при вытеснении и смене
+  /// темы/цветов освобождает нативные `ui.Paragraph` через `dispose()`.
+  final ParagraphLruCache _paragraphCache = ParagraphLruCache();
   int _paletteSig = 0;
 
   Timer? _autoScrollTimer;
@@ -60,9 +103,6 @@ class _InterlinearViewState extends State<InterlinearView> {
   }
 
   void _clearParagraphCache() {
-    for (final p in _paragraphCache.values) {
-      p.dispose();
-    }
     _paragraphCache.clear();
   }
 
@@ -244,11 +284,11 @@ class InterlinearPainter extends CustomPainter {
   final double viewportHeight;
   final int hebrewFontId;
   final Palette palette;
-  final Map<String, ui.Paragraph> paragraphCache;
+  final ParagraphLruCache paragraphCache;
 
   ui.Paragraph paragraphFor(exp.ExpWordBox b) {
     final key = '${b.text}|${b.fontId}|${b.size.toStringAsFixed(1)}|${b.tier}';
-    final cached = paragraphCache[key];
+    final cached = paragraphCache.get(key);
     if (cached != null) return cached;
     final fam = b.fontId == hebrewFontId ? 'ExpHebrew' : 'ExpGentium';
     final color = switch (b.tier) {
@@ -276,7 +316,7 @@ class InterlinearPainter extends CustomPainter {
       ..addText(b.text);
     final p = builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
-    paragraphCache[key] = p;
+    paragraphCache.put(key, p);
     return p;
   }
 

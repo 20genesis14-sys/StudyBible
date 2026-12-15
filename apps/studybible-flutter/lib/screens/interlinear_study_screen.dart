@@ -131,14 +131,23 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     if (!RustLib.instance.initialized) {
       await RustLib.init();
     }
-    if (_cachedTransFontId != null && _cachedHebrewFontId != null) return;
+    if (_cachedTransFontId != null &&
+        _cachedTransFontId! > 0 &&
+        _cachedHebrewFontId != null &&
+        _cachedHebrewFontId! > 0) {
+      return;
+    }
 
     Future<int> loadFont(String asset, String family) async {
       final bytes = await rootBundle.load(asset);
       final data = bytes.buffer.asUint8List();
       final loader = FontLoader(family)..addFont(Future.value(bytes));
       await loader.load();
-      return exp.expRegisterFont(bytes: data);
+      final id = await exp.expRegisterFont(bytes: data);
+      if (id == 0) {
+        throw StateError('Не удалось зарегистрировать шрифт $asset (font_id=0)');
+      }
+      return id;
     }
 
     _cachedTransFontId = await loadFont(
@@ -196,9 +205,18 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   }
 
   Future<void> _layoutCurrent({bool resetScroll = false}) async {
-    final tFont = _cachedTransFontId;
-    final hFont = _cachedHebrewFontId;
-    if (tFont == null || hFont == null || !mounted) return;
+    final tFont = _cachedTransFontId ?? 0;
+    final hFont = _cachedHebrewFontId ?? 0;
+    // Валидация: id 0 зарезервирован под «ошибку» в Rust.
+    // Если какой-то шрифт не зарегистрирован (id=0), показываем ошибку вместо молчаливого падения.
+    if (tFont == 0 || hFont == 0 || !mounted) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _status = 'Шрифты не зарегистрированы: вызовите _ensureFonts()';
+      });
+      return;
+    }
     final width = (MediaQuery.of(context).size.width - 24).clamp(240.0, 1400.0);
     _lastWidth = width;
 
