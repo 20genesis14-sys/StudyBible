@@ -15,6 +15,7 @@ import '../native_bridge_stub.dart'
 import '../routes.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'interlinear_study_screen.dart';
 import 'licenses_screen.dart';
 
 /// Edit the native module disk-cache budget (MB, 100–2000).
@@ -769,34 +770,67 @@ class SettingsScreen extends StatelessWidget {
                       _section(p, tr('Диагностика', 'Diagnostics')),
                       _card(
                         p,
-                        // Журнал ошибок (BUGS 18.10.2026, «молчаливые
-                        // ошибки»): счётчик записей, тап — список
-                        // с копированием и очисткой.
-                        ListenableBuilder(
-                          listenable: errorLog,
-                          builder: (context, _) => ListTile(
-                            dense: true,
-                            leading: Icon(
-                              errorLog.count == 0
-                                  ? Icons.check_circle_outline
-                                  : Icons.bug_report_outlined,
-                              size: 18,
+                        Column(
+                          children: [
+                            // Журнал ошибок (BUGS 18.10.2026, «молчаливые
+                            // ошибки»): счётчик записей, тап — список
+                            // с копированием и очисткой.
+                            ListenableBuilder(
+                              listenable: errorLog,
+                              builder: (context, _) => ListTile(
+                                dense: true,
+                                leading: Icon(
+                                  errorLog.count == 0
+                                      ? Icons.check_circle_outline
+                                      : Icons.bug_report_outlined,
+                                  size: 18,
+                                ),
+                                title: Text(
+                                  errorLog.count == 0
+                                      ? tr('Ошибок нет', 'No errors')
+                                      : tr(
+                                          'Ошибок: ${errorLog.count}',
+                                          'Errors: ${errorLog.count}',
+                                        ),
+                                ),
+                                trailing: errorLog.count == 0
+                                    ? null
+                                    : Icon(Icons.chevron_right, color: p.muted),
+                                onTap: errorLog.count == 0
+                                    ? null
+                                    : () => _showDiagnostics(context),
+                              ),
                             ),
-                            title: Text(
-                              errorLog.count == 0
-                                  ? tr('Ошибок нет', 'No errors')
-                                  : tr(
-                                      'Ошибок: ${errorLog.count}',
-                                      'Errors: ${errorLog.count}',
-                                    ),
+                            const Divider(height: 1),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.view_week_outlined,
+                                size: 18,
+                              ),
+                              title: Text(
+                                tr(
+                                  'Подстрочник (studybible-text)',
+                                  'Interlinear (studybible-text)',
+                                ),
+                              ),
+                              subtitle: Text(
+                                tr(
+                                  'Эксперимент ADR 0021 · токенное выделение',
+                                  'ADR 0021 experiment · token selection',
+                                ),
+                                style: TextStyle(fontSize: 12, color: p.muted),
+                              ),
+                              trailing: Icon(
+                                Icons.chevron_right,
+                                color: p.muted,
+                              ),
+                              onTap: () => pushFast(
+                                context,
+                                const InterlinearStudyScreen(),
+                              ),
                             ),
-                            trailing: errorLog.count == 0
-                                ? null
-                                : Icon(Icons.chevron_right, color: p.muted),
-                            onTap: errorLog.count == 0
-                                ? null
-                                : () => _showDiagnostics(context),
-                          ),
+                          ],
                         ),
                       ),
                       _section(p, tr('О приложении', 'About')),
