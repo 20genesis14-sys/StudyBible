@@ -1222,92 +1222,46 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
           color: p.card,
           border: Border(top: BorderSide(color: p.edge)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tr(
-                      'Выделено: $count бокс. · $tokenCount ток.',
-                      'Selected: $count boxes · $tokenCount tok.',
-                    ),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: p.ink,
-                    ),
-                  ),
-                ),
-                SegmentedButton<SelectionScope>(
-                  style: SegmentedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: 11.5),
-                  ),
-                  segments: [
-                    ButtonSegment(
-                      value: SelectionScope.tierOnly,
-                      label: Text(tr('Ярус', 'Tier')),
-                    ),
-                    ButtonSegment(
-                      value: SelectionScope.column,
-                      label: Text(tr('Колонки', 'Columns')),
-                    ),
-                  ],
-                  selected: {_controller.scope},
-                  onSelectionChanged: (s) => _controller.setScope(s.first),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: strongBox == null
-                      ? null
-                      : () => _openStrongFor(strongBox, strongBox),
-                  icon: const Icon(Icons.menu_book_outlined, size: 16),
-                  label: Text(
-                    strongBox == null
-                        ? tr('Стронг', 'Strong')
-                        : _cleanStrong(strongBox.strong),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: () {
-                    final txt = _controller.selectedText();
-                    if (txt.isEmpty) return;
-                    Clipboard.setData(ClipboardData(text: txt));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        duration: const Duration(seconds: 2),
-                        content: Text(tr('Скопировано: $txt', 'Copied: $txt')),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.copy, size: 16),
-                  label: Text(tr('Копировать', 'Copy')),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: tr('Сбросить выделение', 'Clear selection'),
-                  icon: const Icon(Icons.close),
-                  onPressed: _controller.clearSelection,
-                ),
-              ],
-            ),
-          ],
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: landscape ? 4 : 8,
         ),
+        child: landscape
+            ? Row(
+                children: [
+                  infoText,
+                  const SizedBox(width: 12),
+                  scopeButton,
+                  const SizedBox(width: 8),
+                  strongButton,
+                  const SizedBox(width: 8),
+                  copyButton,
+                  const Spacer(),
+                  closeButton,
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: infoText),
+                      scopeButton,
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      strongButton,
+                      const SizedBox(width: 8),
+                      copyButton,
+                      const Spacer(),
+                      closeButton,
+                    ],
+                  ),
+                ],
+              ),
       ),
     );
   }
