@@ -1,0 +1,418 @@
+/// Контроллер токенного выделения, hit-test и телеметрии кадров
+/// для экспериментального интерлинеара на `studybible-text` (ADR 0021 / OQ 36).
+library;
+
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+
+import '../src/rust/api/experimental.dart' as exp;
+
+/// Область выделения в двухъярусном интерлинеаре:
+/// - [tierOnly] — только тот ярус (перевод ИЛИ оригинал), с которого начат жест
+///   (частичное выделение внутри строки/колонки — OQ 36);
+/// - [column] — оба яруса в выделенном диапазоне парных колонок.
+enum SelectionScope { tierOnly, column }
+
+class InterlinearController extends ChangeNotifier {
+  exp.ExpChapterLayout? _layout;
+  SelectionScope _scope = SelectionScope.tierOnly;
+
+  int? _anchorBoxIdx;
+  int? _focusBoxIdx;
+  bool _dragging = false;
+  Set<int> _selectedIndices = const {};
+
+  // --- диагностика hit-test ---
+  ui.Offset? lastTouch;
+  int? lastHitBoxIdx;
+  int hitCount = 0;
+  int exactHitCount = 0;
+  int slopHitCount = 0;
+  int missCount = 0;
+  int lastHitUs = 0;
+  int maxHitUs = 0;
+  int _totalHitUs = 0;
+  int _hitCalls = 0;
+  bool _debugOverlay = false;
+
+  exp.ExpChapterLayout? get layout => _layout;
+  SelectionScope get scope => _scope;
+  bool get isDragging => _dragging;
+  bool get hasSelection => _selectedIndices.isNotEmpty;
+  Set<int> get selectedIndices => _selectedIndices;
+  int? get anchorBoxIdx => _anchorBoxIdx;
+  int? get focusBoxIdx => _focusBoxIdx;
+  bool get debugOverlay => _debugOverlay;
+
+  double get avgHitUs => _hitCalls == 0 ? 0 : _totalHitUs / _hitCalls;
+
+  void setLayout(exp.ExpChapterLayout? next) {
+    _layout = next;
+    _anchorBoxIdx = null;
+    _focusBoxIdx = null;
+    _dragging = false;
+    _selectedIndices = const {};
+    lastTouch = null;
+    lastHitBoxIdx = null;
+    notifyListeners();
+  }
+
+  void setScope(SelectionScope next) {
+    if (_scope == next) return;
+    _scope = next;
+    _recomputeSelection();
+    notifyListeners();
+  }
+
+  void setDebugOverlay(bool v) {
+    if (_debugOverlay == v) return;
+    _debugOverlay = v;
+    notifyListeners();
+  }
+
+  void resetHitStats() {
+    hitCount = 0;
+    exactHitCount = 0;
+    slopHitCount = 0;
+    missCount = 0;
+    lastHitUs = 0;
+    maxHitUs = 0;
+    _totalHitUs = 0;
+    _hitCalls = 0;
+    lastTouch = null;
+    lastHitBoxIdx = null;
+    notifyListeners();
+  }
+
+  /// Поиск бокса (кроме номера стиха, tier == 2) под точкой `(x, y)`
+  /// в координатах раскладки. Зеркало `studybible_text::hit_test`:
+  /// сначала точное попадание в прямоугольник бокса, затем ближайший
+  /// бокс в пределах [slop] логических пикселей.
+  int? hitTest(double x, double y, {double slop = 6.0, bool record = true}) {
+    final l = _layout;
+    if (l == null) return null;
+    final sw = Stopwatch()..start();
+    int? bestIdx;
+    var bestD2 = double.infinity;
+    var exact = false;
+
+    final boxes = l.boxes;
+    for (var i = 0; i < boxes.length; i++) {
+      final b = boxes[i];
+      if (b.tier == 2) continue;
+      final dx = x < b.x
+          ? b.x - x
+          : (x > b.x + b.width ? x - (b.x + b.width) : 0.0);
+      final dy = y < b.y
+          ? b.y - y
+          : (y > b.y + b.height ? y - (b.y + b.height) : 0.0);
+      if (dx == 0.0 && dy == 0.0) {
+        bestIdx = i;
+        exact = true;
+        break;
+      }
+      if (slop > 0.0 && dx <= slop && dy <= slop) {
+        final d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = i;
+        }
+      }
+    }
+    sw.stop();
+
+    if (record) {
+      final us = sw.elapsedMicroseconds;
+      lastHitUs = us;
+      if (us > maxHitUs) maxHitUs = us;
+      _totalHitUs += us;
+      _hitCalls++;
+      lastTouch = ui.Offset(x, y);
+      lastHitBoxIdx = bestIdx;
+      if (bestIdx != null) {
+        hitCount++;
+        if (exact) {
+          exactHitCount++;
+        } else {
+          slopHitCount++;
+        }
+      } else {
+        missCount++;
+      }
+    }
+    return bestIdx;
+  }
+
+  /// Найти бокс оригинала, парный к [boxIdx] (по общему `stackId`).
+  exp.ExpWordBox? pairedOriginalOf(int boxIdx) {
+    final l = _layout;
+    if (l == null || boxIdx < 0 || boxIdx >= l.boxes.length) return null;
+    final b = l.boxes[boxIdx];
+    if (b.tier == 1) return b;
+    final sid = b.stackId;
+    if (sid == 0xFFFFFFFF) return null;
+    // В раскладке оригинал идёт сразу за переводом (или в пределах ±2).
+    final start = math.max(0, boxIdx - 2);
+    final end = math.min(l.boxes.length - 1, boxIdx + 2);
+    for (var i = start; i <= end; i++) {
+      final cand = l.boxes[i];
+      if (cand.tier == 1 && cand.stackId == sid) return cand;
+    }
+    for (final cand in l.boxes) {
+      if (cand.tier == 1 && cand.stackId == sid) return cand;
+    }
+    return null;
+  }
+
+  bool startSelectionAt(double x, double y) {
+    final idx = hitTest(x, y);
+    if (idx == null) {
+      if (_debugOverlay) notifyListeners();
+      return false;
+    }
+    _anchorBoxIdx = idx;
+    _focusBoxIdx = idx;
+    _dragging = true;
+    _recomputeSelection();
+    notifyListeners();
+    return true;
+  }
+
+  void updateSelectionAt(double x, double y) {
+    if (!_dragging || _anchorBoxIdx == null) return;
+    final idx = hitTest(x, y, slop: 14.0);
+    if (idx == null) {
+      if (_debugOverlay) notifyListeners();
+      return;
+    }
+    if (idx == _focusBoxIdx) {
+      if (_debugOverlay) notifyListeners();
+      return;
+    }
+    _focusBoxIdx = idx;
+    _recomputeSelection();
+    notifyListeners();
+  }
+
+  void endSelection() {
+    if (!_dragging) return;
+    _dragging = false;
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    if (!hasSelection && !_dragging) return;
+    _anchorBoxIdx = null;
+    _focusBoxIdx = null;
+    _dragging = false;
+    _selectedIndices = const {};
+    notifyListeners();
+  }
+
+  void _recomputeSelection() {
+    final l = _layout;
+    final a = _anchorBoxIdx;
+    final f = _focusBoxIdx;
+    if (l == null || a == null || f == null) {
+      _selectedIndices = const {};
+      return;
+    }
+    final anchor = l.boxes[a];
+    final focus = l.boxes[f];
+    final lo = math.min(anchor.stackId, focus.stackId);
+    final hi = math.max(anchor.stackId, focus.stackId);
+    final anchorTier = anchor.tier;
+
+    final out = <int>{};
+    for (var i = 0; i < l.boxes.length; i++) {
+      final b = l.boxes[i];
+      if (b.tier == 2) continue;
+      if (b.stackId < lo || b.stackId > hi) continue;
+      if (_scope == SelectionScope.tierOnly && b.tier != anchorTier) continue;
+      out.add(i);
+    }
+    _selectedIndices = out;
+  }
+
+  /// Первый бокс с номером Стронга в текущем выделении (для карточки Стронга).
+  exp.ExpWordBox? primaryStrongBox() {
+    final l = _layout;
+    if (l == null || _selectedIndices.isEmpty) return null;
+    final sorted = _selectedIndices.toList()..sort();
+    for (final idx in sorted) {
+      final b = l.boxes[idx];
+      if (b.tier == 1 && b.strong.isNotEmpty) return b;
+    }
+    for (final idx in sorted) {
+      final paired = pairedOriginalOf(idx);
+      if (paired != null && paired.strong.isNotEmpty) return paired;
+    }
+    return null;
+  }
+
+  /// Текст текущего выделения для буфера обмена.
+  String selectedText() {
+    final l = _layout;
+    if (l == null || _selectedIndices.isEmpty) return '';
+    final sorted = _selectedIndices.toList()..sort();
+    final trans = <String>[];
+    final orig = <String>[];
+    for (final idx in sorted) {
+      final b = l.boxes[idx];
+      if (b.tier == 0) {
+        trans.add(b.text);
+      } else if (b.tier == 1) {
+        orig.add(b.text);
+      }
+    }
+    if (trans.isNotEmpty && orig.isNotEmpty) {
+      return '${trans.join(' ')}\n${orig.join(' ')}';
+    }
+    return trans.isNotEmpty ? trans.join(' ') : orig.join(' ');
+  }
+
+  /// Все ID токенов, попавших в текущее выделение.
+  List<int> selectedTokenIds() {
+    final l = _layout;
+    if (l == null || _selectedIndices.isEmpty) return const [];
+    final sorted = _selectedIndices.toList()..sort();
+    final ids = <int>[];
+    for (final idx in sorted) {
+      ids.addAll(l.boxes[idx].tokenIds);
+    }
+    return ids;
+  }
+}
+
+/// Замер `FrameTimings` для скролла и драга выделения.
+class InterlinearPerfReport {
+  const InterlinearPerfReport({
+    required this.tag,
+    required this.frames,
+    required this.wallSec,
+    required this.fps,
+    required this.buildAvgMs,
+    required this.buildP95Ms,
+    required this.rasterAvgMs,
+    required this.rasterP95Ms,
+    required this.over8Count,
+    required this.over16Count,
+  });
+
+  final String tag;
+  final int frames;
+  final double wallSec;
+  final double fps;
+  final double buildAvgMs;
+  final double buildP95Ms;
+  final double rasterAvgMs;
+  final double rasterP95Ms;
+  final int over8Count;
+  final int over16Count;
+
+  String toCompactLine() {
+    final p8 = frames == 0 ? 0.0 : 100.0 * over8Count / frames;
+    final p16 = frames == 0 ? 0.0 : 100.0 * over16Count / frames;
+    return '$tag: $frames frames/${wallSec.toStringAsFixed(2)}s '
+        '~${fps.toStringAsFixed(1)}fps | '
+        'build avg ${buildAvgMs.toStringAsFixed(2)} p95 ${buildP95Ms.toStringAsFixed(2)}ms | '
+        'raster avg ${rasterAvgMs.toStringAsFixed(2)} p95 ${rasterP95Ms.toStringAsFixed(2)}ms | '
+        '>8.3ms $over8Count (${p8.toStringAsFixed(1)}%) '
+        '>16.7ms $over16Count (${p16.toStringAsFixed(1)}%)';
+  }
+}
+
+class InterlinearPerfTracker {
+  bool _active = false;
+  String _tag = '';
+  final List<Duration> _build = [];
+  final List<Duration> _raster = [];
+  final List<Duration> _span = [];
+  int _vsyncStartUs = 0;
+  int _vsyncEndUs = 0;
+  bool _attached = false;
+
+  bool get active => _active;
+
+  void attach() {
+    if (_attached) return;
+    _attached = true;
+    SchedulerBinding.instance.addTimingsCallback(_onTimings);
+  }
+
+  void detach() {
+    if (!_attached) return;
+    _attached = false;
+    SchedulerBinding.instance.removeTimingsCallback(_onTimings);
+  }
+
+  void _onTimings(List<FrameTiming> timings) {
+    if (!_active) return;
+    for (final t in timings) {
+      _build.add(t.buildDuration);
+      _raster.add(t.rasterDuration);
+      _span.add(t.totalSpan);
+      final s = t.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+      final e = t.timestampInMicroseconds(ui.FramePhase.rasterFinish);
+      if (_vsyncStartUs == 0 || s < _vsyncStartUs) _vsyncStartUs = s;
+      if (e > _vsyncEndUs) _vsyncEndUs = e;
+    }
+  }
+
+  void start(String tag) {
+    attach();
+    _tag = tag;
+    _build.clear();
+    _raster.clear();
+    _span.clear();
+    _vsyncStartUs = 0;
+    _vsyncEndUs = 0;
+    _active = true;
+  }
+
+  InterlinearPerfReport? stop() {
+    if (!_active) return null;
+    _active = false;
+    final n = _raster.length;
+    if (n == 0) {
+      return InterlinearPerfReport(
+        tag: _tag,
+        frames: 0,
+        wallSec: 0,
+        fps: 0,
+        buildAvgMs: 0,
+        buildP95Ms: 0,
+        rasterAvgMs: 0,
+        rasterP95Ms: 0,
+        over8Count: 0,
+        over16Count: 0,
+      );
+    }
+    double avg(List<Duration> list) =>
+        list.fold<int>(0, (s, d) => s + d.inMicroseconds) / list.length / 1000;
+    double p95(List<Duration> list) {
+      final sorted = [...list]..sort((a, b) => a.compareTo(b));
+      final idx = ((sorted.length - 1) * 0.95).round();
+      return sorted[idx].inMicroseconds / 1000;
+    }
+
+    final wallUs = _vsyncEndUs - _vsyncStartUs;
+    final wallSec = wallUs > 0 ? wallUs / 1e6 : 0.0;
+    final fps = wallSec > 0 ? n / wallSec : 0.0;
+    return InterlinearPerfReport(
+      tag: _tag,
+      frames: n,
+      wallSec: wallSec,
+      fps: fps,
+      buildAvgMs: avg(_build),
+      buildP95Ms: p95(_build),
+      rasterAvgMs: avg(_raster),
+      rasterP95Ms: p95(_raster),
+      over8Count: _span.where((d) => d.inMicroseconds > 8300).length,
+      over16Count: _span.where((d) => d.inMicroseconds > 16700).length,
+    );
+  }
+}
