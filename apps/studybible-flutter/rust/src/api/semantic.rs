@@ -115,17 +115,15 @@ fn add_term_f(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64, factor: f32) -
 }
 
 struct Matches {
+    /// Есть ли содержательный словарный якорь: точное/стем-совпадение,
+    /// порождённое НЕ функциональным словом (is_fn). Ревью P2a круг 2:
+    /// «you»/«he»/«the» — валидные записи term_norm с постингами, поэтому
+    /// точный якорь по ним утекает так же, как FTS-свидетельство;
+    /// функциональное слово не может быть ЕДИНСТВЕННЫМ основанием выдачи,
+    /// хотя остаётся в извлечении терминов и векторе запроса.
+    content_anchor: bool,
     /// (vid, вес SIF 1..256)
     terms: Vec<(i64, f32)>,
-    /// (vid, вес) терминов, совпавших ТОЧНО по форме слова запроса
-    /// (без стемминга/префикса) — «якорь» запроса в словаре
-    /// первого уровня — для порога пустой выдачи.
-    exact: Vec<(i64, f32)>,
-    /// (vid, вес) терминов, совпавших по СТЕМУ слова запроса при
-    /// промахе точного матча — якорь второго уровня: живая словоформа
-    /// реального термина («молимся» → стем «мол»). Префикс-угадайка
-    /// сюда НЕ входит — она якорем не считается.
-    stemmed: Vec<(i64, f32)>,
     /// vid vec_tmpl
     tmpl: Vec<i64>,
 }
@@ -142,14 +140,58 @@ const STOP: &[&str] = &[
     "upon", "who", "whom", "with",
 ];
 
+/// Расширенный набор функциональных слов (ревью P2a, круг 2). STOP — только
+/// для извлечения терминов в match_terms и расширять его нельзя: почти все
+/// функциональные слова являются ВАЛИДНЫМИ записями term_norm («you» vid
+/// 3736 с post_topic n=120, «he» 8861, «the» 13923 и т.д.), то есть утечка
+/// идёт по ДВУМ каналам сразу — не только FTS-свидетельство, но и точный
+/// словарный якорь («you qwfp zxcvbnm» проходил бы и при строгом FTS).
+/// FN применяется только на стороне ДОКАЗАТЕЛЬСТВА (якорь + FTS-оговорка):
+/// функциональное слово само по себе не является свидетельством осмысленной
+/// темы, но продолжает участвовать в извлечении терминов и векторе запроса.
+/// Модальные will/may сознательно НЕ входят: «will» — настоящая тема
+/// картотеки («воля Божия»), а одиночный запрос «will» — легитимная тема,
+/// а не шум (та же логика, что с «nonsensical»). Русские короткие слова
+/// («не», «что», «о») — тоже валидные термины term_norm, но как
+/// единственное основание выдачи топически пусты.
+const FN_EXTRA: &[&str] = &[
+    "he", "we", "you", "my", "me", "was", "are", "have", "do", "no", "so", "if", "all", "shall",
+    "i", "they", "she", "your", "yours", "our", "ours", "him", "them", "us", "its",
+    "were", "been", "being", "am", "has", "had", "does", "did", "would", "could", "should",
+    "must", "can", "shalt", "wilt", "hath", "doth", "dost", "art", "ye", "thee", "thou",
+    "thy", "thine", "mine", "nor", "yet", "than", "then", "when", "where", "which",
+    "what", "whose", "why", "how", "here", "there", "now", "ever", "never", "always", "often",
+    "still", "even", "only", "just", "also", "very", "too", "some", "such", "same", "own",
+    "other", "others", "another", "each", "either", "neither", "both", "few", "many", "more",
+    "most", "much", "less", "least", "every", "everything", "everyone", "something", "someone",
+    "anything", "anyone", "nothing", "none", "nobody", "everybody", "somebody", "anybody",
+    "about", "above", "across", "after", "again", "against", "along", "among", "around",
+    "before", "behind", "below", "beneath", "beside", "besides", "between", "beyond", "down",
+    "during", "off", "out", "over", "through", "throughout", "till", "under", "until", "up",
+    "within", "without", "therefore", "thus", "hence", "thence", "whence", "wherein",
+    "whereby", "wherefore", "howbeit", "nevertheless", "nonetheless", "notwithstanding",
+    "else", "rather", "whether", "while", "whilst", "though", "although", "because", "since",
+    "unless", "except", "lest", "yea", "nay", "per", "via", "vs", "etc", "ie", "eg",
+    "не", "что", "и", "в", "на", "с", "по", "за", "к", "у", "от", "до", "из", "для",
+    "как", "но", "же", "ли", "или", "если", "то", "это", "этот", "эта", "эти", "все",
+    "всё", "мы", "вы", "они", "он", "она", "оно", "я", "ты", "его", "её", "их", "мой",
+    "твой", "свой", "кто", "чем", "где", "когда", "уже", "ещё", "только", "тоже", "также",
+    "да", "нет", "при", "над", "под", "про", "без", "со", "во", "об", "обо", "ото",
+    "бы", "ведь", "вот", "вон", "там", "здесь", "тут", "теперь", "всегда", "никогда",
+    "иногда", "очень", "лишь", "хотя", "чтобы", "чтоб", "какой", "какая", "какие",
+    "который", "которая", "которые", "сам", "сама", "сами", "много", "мало", "можно", "нужно",
+];
+
+fn is_fn(w: &str) -> bool {
+    STOP.contains(&w) || FN_EXTRA.contains(&w)
+}
+
 /// Совпадения запроса со словарём: целая фраза, слова (точное, при
 /// промахе — префикс для мягкой деградации опечаток), шаблон
 /// «префикс{X}суффикс» со слотом в словаре.
 fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let conn = m.conn();
     let mut seen: HashMap<i64, f32> = HashMap::new();
-    let mut exact: Vec<(i64, f32)> = Vec::new();
-    let mut stemmed: Vec<(i64, f32)> = Vec::new();
     let mut st_phrase = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_exact = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_stem =
@@ -157,11 +199,19 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let mut st_pref = conn.prepare("SELECT vid FROM term_norm WHERE norm LIKE ?1 LIMIT 2")?;
     let st_en = Stemmer::create(Algorithm::English);
     let st_ru = Stemmer::create(Algorithm::Russian);
+    // Содержательность якоря (ревью P2a круг 2): свидетельством считается
+    // только совпадение, порождённое НЕ функциональным словом. Фраза
+    // целиком содержательна, если в запросе есть хоть один не-FN токен
+    // (одиночное «you» — шум, хоть и валидная запись term_norm).
+    let has_content_token = nq.split_whitespace().any(|t| !is_fn(t));
+    let mut content_anchor = false;
     // целая фраза (многословные термины/фразы)
     let rows = st_phrase.query_map([nq], |r| r.get::<_, i64>(0))?;
     for v in rows {
         let v = v?;
-        exact.push((v, 256.0));
+        if has_content_token {
+            content_anchor = true;
+        }
         add_term(&mut seen, m, v)?;
     }
     // слова: двухуровневый матчинг — точное → стем (вес ×0.6, кэп 4 по
@@ -189,7 +239,11 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         for v in rows {
             hit = true;
             let v = v?;
-            exact.push((v, pos_w));
+            // Функциональное слово (is_fn) не бывает единственным
+            // основанием выдачи, хоть оно и валидный термин словаря
+            if !is_fn(tok) {
+                content_anchor = true;
+            }
             add_term_f(&mut seen, m, v, pos_w)?;
         }
         if hit {
@@ -214,7 +268,9 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
             for v in rows {
                 hit = true;
                 let v = v?;
-                stemmed.push((v, 0.6 * pos_w));
+                if !is_fn(tok) {
+                    content_anchor = true;
+                }
                 add_term_f(&mut seen, m, v, 0.6 * pos_w)?;
             }
             if hit {
@@ -253,15 +309,13 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         if !slot.is_empty()
             && let Ok(v) = st_exact.query_row([slot], |r| r.get::<_, i64>(0))
         {
-            exact.push((v, 1.0));
             add_term(&mut seen, m, v)?;
         }
         tm.push(vid);
     }
     Ok(Matches {
+        content_anchor,
         terms: seen.into_iter().collect(),
-        exact,
-        stemmed,
         tmpl: tm,
     })
 }
@@ -422,12 +476,13 @@ fn fused_candidates_full(
                     nq_loc.split_whitespace().map(str::to_string).collect();
                 words.truncate(6);
                 // Третий элемент — «содержательная лексема»: подзапрос
-                // порождён НЕ стоп-словом (модульный STOP, тот же что в
-                // match_terms). Иначе «the qwfp zxcvbnm» получает
-                // FTS-свидетельство по союзу и проходит порог пустой
-                // выдачи (ревью P2a). Фраза целиком содержательна, если
-                // в ней есть хоть один не-стоп токен.
-                let content_tok = |w: &str| !STOP.contains(&w) && w.chars().count() >= 2;
+                // порождён НЕ функциональным словом (is_fn — расширенный
+                // набор, ревью P2a круг 2: «you»/«we»/«he» не в STOP, но
+                // так же пусты топически). Иначе «you qwfp zxcvbnm»
+                // получает FTS-свидетельство по местоимению и проходит
+                // порог пустой выдачи. Фраза целиком содержательна, если
+                // в ней есть хоть один не-FN токен.
+                let content_tok = |w: &str| !is_fn(w) && w.chars().count() >= 2;
                 let phrase_content = words.iter().any(|w| content_tok(w));
                 let mut queries: Vec<(String, f32, bool)> =
                     vec![(query.to_string(), 1.0, phrase_content)];
@@ -667,12 +722,13 @@ pub(crate) fn search_ranked(
     // сигнала отличить такой мусор от валидного запроса нет — любой
     // порог по силе свидетельства скрыл бы и настоящую тему.
     // Консервативная FTS-оговорка: запрос без якоря всё равно проходит,
-    // если FTS перевода нашёл вхождение СОДЕРЖАТЕЛЬНОЙ лексемы (не
-    // стоп-слова из модульного STOP — иначе «the qwfp zxcvbnm» проходит
-    // по союзу, ревью P2a).
-    if matches.exact.is_empty() && matches.stemmed.is_empty() && matches.tmpl.is_empty()
-        && !fts_content_hit
-    {
+    // если FTS перевода нашёл вхождение СОДЕРЖАТЕЛЬНОЙ лексемы.
+    // Ревью P2a круг 2: утечка шла по ДВУМ каналам — FTS по функциональному
+    // слову И точный якорь по нему же («you»/«he»/«the» — валидные записи
+    // term_norm с post_topic n=120: «you» vid 3736, «he» 8861, «the»
+    // 13923). Поэтому оба канала засчитывают только содержательные лексемы
+    // (is_fn), а извлечение терминов функциональные слова не теряет.
+    if !matches.content_anchor && matches.tmpl.is_empty() && !fts_content_hit {
         return Ok(vec![]);
     }
     // D-косинус + слияние: 0.4·D + 0.2·A_норм + 0.4·FTS (лексика — сильнейший канал против золота Nave, семантика — против парафраз)
@@ -738,7 +794,12 @@ pub(crate) fn search_ranked(
 }
 
 /// Регрессионные фикстуры WP3: целостность артефакта и каналов.
-/// Все тесты молча пропускаются без semantic-vec.sb (как smoke выше).
+/// ВНИМАНИЕ: без STUDYBIBLE_DATA каждый тест ЗЕЛЁНЫЙ ВХОЛОСТУЮ — он
+/// печатает WARNING в stderr и возвращается, ничего не проверив. Полный
+/// прогон (ревью 2026-12-15, круг 2): данные лежат в
+/// /home/ged300/StudyBible-data (НЕ StudyBible/StudyBible-data — там
+/// нет semantic-vec.sb), запуск:
+///   STUDYBIBLE_DATA=/home/ged300/StudyBible-data cargo test --release semantic
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -759,7 +820,15 @@ mod tests {
             .join("strongs")
             .join("semantic")
             .join("semantic-vec.sb");
-        p.exists().then(|| open_cached(&p).ok()).flatten()
+        let found = p.exists();
+        if !found {
+            eprintln!(
+                "!!! WARNING: semantic-vec.sb НЕ НАЙДЕН ({}) — тест пройдёт ЗЕЛЁНЫМ ВХОЛОСТУЮ. \
+                 Запускайте: STUDYBIBLE_DATA=/home/ged300/StudyBible-data cargo test ...",
+                p.display()
+            );
+        }
+        found.then(|| open_cached(&p).ok()).flatten()
     }
 
     /// 1-based vid: term_norm('aaron') → vec_term.term начинается с 'Aaron',
@@ -767,7 +836,7 @@ mod tests {
     #[test]
     fn vid_alignment() {
         let Some(arc) = open_idx() else {
-            eprintln!("SKIPPED: нет модуля");
+            eprintln!("SKIPPED (вхолостую!): нет модуля — см. WARNING выше");
             return;
         };
         let m = lock_module(&arc).expect("lock");
@@ -796,7 +865,7 @@ mod tests {
     #[test]
     fn semantic_probe() {
         let Some(arc) = open_idx() else {
-            eprintln!("SKIPPED: нет модуля");
+            eprintln!("SKIPPED (вхолостую!): нет модуля — см. WARNING выше");
             return;
         };
         let idx = lock_module(&arc).expect("lock");
@@ -853,7 +922,7 @@ mod tests {
             });
         let translation = data.join("modules").join("engbsb.sbz");
         if !translation.exists() {
-            eprintln!("SKIPPED: нет engbsb.sbz");
+            eprintln!("SKIPPED (вхолостую!): нет engbsb.sbz — задайте STUDYBIBLE_DATA=/home/ged300/StudyBible-data");
             return;
         }
         let idx_path = find_aux_module(&translation, IDX_SUBDIR, IDX_NAME)
@@ -907,7 +976,7 @@ mod tests {
         };
         let idx = lock_module(&arc).expect("lock");
         let tm_arc = open_translation();
-                let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
+        let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
         let tm = tm_guard.as_deref();
         // без якоря и без содержательного FTS — пусто. Прогон и с
         // переводом (боевой путь, FTS-канал живой), и без.
@@ -917,6 +986,11 @@ mod tests {
             "zzzqqq blargh",
             // стоп-слово + мусор: FTS-попадание «the» не свидетельство
             "the qwfp zxcvbnm",
+            // функциональное слово вне STOP + мусор (ревью P2a круг 2):
+            // «you»/«we» — валидные записи term_norm с постингами, утечка
+            // шла и по FTS, и по точному якорю — закрыты оба канала
+            "you qwfp zxcvbnm",
+            "we zzzqqq",
         ] {
             let hits = search_ranked(&idx, tm, q).expect("rank");
             assert!(hits.is_empty(), "«{q}» не должно давать выдачу");
@@ -933,6 +1007,13 @@ mod tests {
             "молимся",
             "смиряться",
             "тревожусь",
+            // валидные eval-темы с функциональными словами в составе —
+            // не должны пустеть после ужесточения свидетельства
+            "anxiety over tomorrow",
+            "comfort after death in the family",
+            "о чём не стоит тревожиться",
+            "loyal friend",
+            "pride and humility",
         ] {
             let hits = search_ranked(&idx, tm, q).expect("rank");
             assert!(!hits.is_empty(), "«{q}» потеряло выдачу");
@@ -951,7 +1032,7 @@ mod tests {
         };
         let idx = lock_module(&arc).expect("lock");
         let tm_arc = open_translation();
-                let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
+        let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
         let tm = tm_guard.as_deref();
         for q in [
             "молимся",
@@ -959,6 +1040,8 @@ mod tests {
             "тревожусь",
             "прощение грехов",
             "the qwfp zxcvbnm",
+            "you qwfp zxcvbnm",
+            "we zzzqqq",
             "zzzqqq blargh",
         ] {
             let hits = search_ranked(&idx, tm, q).expect("rank");
