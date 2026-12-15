@@ -1,0 +1,29 @@
+# metrics.log — интерлинеар (studybible-text), устройство OPPO PKJ110, debug JIT-сборка.
+# Файл версионируется и только ДОПОЛНЯЕТСЯ секциями; ничего не перезаписывается.
+# Старые сырые строки logcat каждого прогона — в ab-<дата>-<книга>.log рядом.
+
+===== 2026-12-15 · commit c399644 · A/B драга: СТОРОНА A — принудительный линейный скан (forceLinearHitTest=true) =====
+# Одна сборка, одна траектория из 90 шагов, JIT прогрет перед замером. Источник: EXP-SEL-LIN.
+# Руфь гл.1 (иврит RTL, 877 боксов):
+EXP-SEL-LIN drag_lin_RUT_ch1: 91 frames/1.54s ~59.3fps | build avg 2.61 p95 3.32ms | raster avg 2.99 p95 3.89ms | >8.3ms 34 (37.4%) >16.7ms 1 (1.1%) | mode=linear steps=90 sel_boxes=79 tokens=79 hit=91 (exact=81 slop=10) miss=0 fb=91/91 hit_us_avg=8.37 max=92
+# Ефесянам гл.1 (греч. LTR, 722 бокса):
+EXP-SEL-LIN drag_lin_EPH_ch1: 91 frames/1.53s ~59.4fps | build avg 2.18 p95 3.16ms | raster avg 2.98 p95 3.89ms | >8.3ms 31 (34.1%) >16.7ms 1 (1.1%) | mode=linear steps=90 sel_boxes=75 tokens=75 hit=91 (exact=76 slop=15) miss=0 fb=91/91 hit_us_avg=11.14 max=40
+
+===== 2026-12-15 · commit c399644 · A/B драга: СТОРОНА B — пространственный индекс (forceLinearHitTest=false, продакшн-путь) =====
+# Та же сборка, та же траектория из 90 шагов, JIT прогрет. Источник: EXP-SEL-IDX.
+# Руфь гл.1:
+EXP-SEL-IDX drag_idx_RUT_ch1: 90 frames/1.50s ~60.0fps | build avg 2.78 p95 3.80ms | raster avg 2.99 p95 3.73ms | >8.3ms 35 (38.9%) >16.7ms 1 (1.1%) | mode=indexed steps=90 sel_boxes=79 tokens=79 hit=91 (exact=81 slop=10) miss=0 fb=0/0 hit_us_avg=3.12 max=5
+# Ефесянам гл.1:
+EXP-SEL-IDX drag_idx_EPH_ch1: 94 frames/1.57s ~60.0fps | build avg 2.23 p95 2.89ms | raster avg 2.99 p95 3.80ms | >8.3ms 35 (37.2%) >16.7ms 1 (1.1%) | mode=indexed steps=90 sel_boxes=75 tokens=75 hit=91 (exact=76 slop=15) miss=0 fb=0/0 hit_us_avg=2.97 max=5
+
+# Итог A/B (обе стороны из одного билда): hit_us_avg ниже на индексе в 2.7x (Руфь 8.37→3.12) и 3.8x (Ефесянам 11.14→2.97);
+# max-хвост — 18x (92→5) и 8x (40→5). Выделение идентично (sel_boxes/hit/miss совпадают) — индекс эквивалентен линейному скану.
+# FPS не различим (~60 в обоих), т.к. шаги драга ждут endOfFrame — различие в кадровом бюджете (hit_us, build avg/p95).
+
+===== 2026-12-15 · commit c399644 · статическая hitTest-проба 330 точек + скролл (индекс, продакшн-путь) =====
+EXP-HIT book=RUT ch=1 probes=330 rows=185 | hit=308 (exact=275 slop=33) miss=22 fb=22/0 | narrow=75/75 gap_slop=33/40 | hit_us_avg=49.96 p95=439 max=3549 | oracle_mismatch=0
+EXP-HIT book=EPH ch=1 probes=330 rows=158 | hit=314 (exact=275 slop=39) miss=16 fb=16/0 | narrow=75/75 gap_slop=39/40 | hit_us_avg=1.52 p95=14 max=85 | oracle_mismatch=0
+EXP-PERF scroll_RUT_ch1: 296 frames/3.22s ~91.9fps | build avg 3.79 p95 5.47ms | raster avg 2.71 p95 3.73ms | >8.3ms 85 (28.7%) >16.7ms 0 (0.0%)
+EXP-PERF scroll_EPH_ch1: 267 frames/2.78s ~96.0fps | build avg 3.36 p95 4.55ms | raster avg 2.83 p95 3.85ms | >8.3ms 41 (15.4%) >16.7ms 1 (0.4%)
+# Примечание: высокий avg на Руфи — JIT-компиляция фолбэк-пути на первом прогоне процесса (p95/max выросли на 22 фолбэк-промахах);
+# после прогрева на Ефесянам вся проба (включая 16 фолбэков) — avg 1.52 мкс, max 85 мкс.

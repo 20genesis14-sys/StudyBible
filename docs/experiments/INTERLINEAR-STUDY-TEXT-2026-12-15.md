@@ -22,7 +22,7 @@
 ## Замеры на живом устройстве (2026-12-15)
 
 - **Устройство**: OPPO PKJ110 (`arm64-v8a`, `1440×3168`), пакет `dev.studybible.debug`, **debug JIT-сборка** (`flutter build apk --debug --target-platform android-arm64`).
-- **Логи прогонов** (версионируемые): `docs/perf/interlinear/ab-2026-12-15-rut.log`, `docs/perf/interlinear/ab-2026-12-15-eph.log` — индексированный и линейный режимы из одной сборки (commit `c399644`). Скриншоты: `.empryo/tmp/interlinear/01-ruth-ch1.png` … `04-eph-arch.png`.
+- **Логи прогонов** (версионируемые, только дополняются): `docs/perf/interlinear/metrics.log` — обе стороны A/B отдельными секциями (сторона A = линейный скан, сторона B = индекс); сырые строки logcat — `docs/perf/interlinear/ab-2026-12-15-rut.log`, `docs/perf/interlinear/ab-2026-12-15-eph.log` (commit `c399644`). Скриншоты: `.empryo/tmp/interlinear/01-ruth-ch1.png` … `04-eph-arch.png`.
 
 ### A/B драга выделения: пространственный индекс vs принудительный линейный скан
 
