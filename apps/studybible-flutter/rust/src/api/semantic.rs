@@ -117,6 +117,11 @@ fn add_term_f(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64, factor: f32) -
 struct Matches {
     /// (vid, вес SIF 1..256)
     terms: Vec<(i64, f32)>,
+    /// (vid, вес) терминов, совпавших ТОЧНО по форме слова запроса
+    /// (без стемминга/префикса) — «якорь» запроса в словаре. Якорь
+    /// отличает «молитва» (точное) от «zzzqqq nonsensical blargh»
+    /// (только стем nonsense/nonsensical) — для порога пустой выдачи.
+    exact: Vec<(i64, f32)>,
     /// vid vec_tmpl
     tmpl: Vec<i64>,
 }
@@ -127,6 +132,7 @@ struct Matches {
 fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     let conn = m.conn();
     let mut seen: HashMap<i64, f32> = HashMap::new();
+    let mut exact: Vec<(i64, f32)> = Vec::new();
     let mut st_phrase = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_exact = conn.prepare("SELECT vid FROM term_norm WHERE norm=?1")?;
     let mut st_stem =
@@ -137,7 +143,9 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     // целая фраза (многословные термины/фразы)
     let rows = st_phrase.query_map([nq], |r| r.get::<_, i64>(0))?;
     for v in rows {
-        add_term(&mut seen, m, v?)?;
+        let v = v?;
+        exact.push((v, 256.0));
+        add_term(&mut seen, m, v)?;
     }
     // слова: двухуровневый матчинг — точное → стем (вес ×0.6, кэп 4 по
     // prio) → префикс. Стем не вытесняет точное совпадение (ранний
@@ -166,7 +174,9 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         let rows = st_exact.query_map([tok], |r| r.get::<_, i64>(0))?;
         for v in rows {
             hit = true;
-            add_term_f(&mut seen, m, v?, pos_w)?;
+            let v = v?;
+            exact.push((v, pos_w));
+            add_term_f(&mut seen, m, v, pos_w)?;
         }
         if hit {
             // Шаг 10.4: точное совпадение во второстепенной словоформе
@@ -227,12 +237,14 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         if !slot.is_empty()
             && let Ok(v) = st_exact.query_row([slot], |r| r.get::<_, i64>(0))
         {
+            exact.push((v, 1.0));
             add_term(&mut seen, m, v)?;
         }
         tm.push(vid);
     }
     Ok(Matches {
         terms: seen.into_iter().collect(),
+        exact,
         tmpl: tm,
     })
 }
@@ -299,6 +311,19 @@ fn fused_candidates(
     query: &str,
     vno_of_eng: &HashMap<(i64, i64, i64), i64>,
 ) -> Result<Vec<CandHit>> {
+    fused_candidates_full(idx, tm, matches, query, vno_of_eng).map(|(c, _, _, _)| c)
+}
+
+/// Полная версия fused_candidates: кроме кандидатов возвращает
+/// (maxA, maxT, maxX) — сырые максимумы каналов до нормировки,
+/// по ним абсолютная сила канала восстанавливается (норм × max).
+fn fused_candidates_full(
+    idx: &Module,
+    tm: Option<&Module>,
+    matches: &Matches,
+    query: &str,
+    vno_of_eng: &HashMap<(i64, i64, i64), i64>,
+) -> Result<(Vec<CandHit>, f32, f32, f32)> {
     let conn = idx.conn();
     let vids: Vec<i64> = matches.terms.iter().map(|(v, _)| *v).collect();
     // A: сырое срабатывание постингов (термины + соседи C)
@@ -457,7 +482,7 @@ fn fused_candidates(
             .total_cmp(&(x.1 * 0.25 + x.2 * 0.25 + x.3 * 0.2 + x.4 * 0.05))
     });
     ranked.truncate(MAX_CANDIDATES);
-    Ok(ranked)
+    Ok((ranked, a_max, t_max, x_max))
 }
 
 /// Семантический поиск «стихи о X»: топ-K под открытый перевод.
@@ -588,6 +613,28 @@ pub(crate) fn search_ranked(
         vno_of_eng.insert((bid, ch, vs), vno);
     }
     let cands = fused_candidates(idx, tm, &matches, &nq, &vno_of_eng)?;
+    // Порог пустой выдачи (дефект живого прогона 2026-12-11, «Найдено:
+    // 50» на бессмыслице). Fused-скор порогом служить не может: каналы
+    // A/T/X нормируются по максимуму САМОГО запроса (топ-1 мусорного
+    // «zzzqqq nonsensical blargh» = 0.63 против 0.68 у «прощение грехов»),
+    // а единственный абсолютный канал — D-косинус — у валидных запросов
+    // уходит ниже нуля (eval «переход через Красное море»: −0.03).
+    // Честный сигнал — СЛОВАРНЫЙ ЯКОРЬ: есть ли в запросе термин,
+    // совпавший ТОЧНО по форме (не стем/не префикс-угадайка).
+    // Замеры (cargo test score_threshold_probe): валидные запросы
+    // имеют якорь в 100% случаев — 40/40 eval-запросов, все короткие
+    // темы («завет», «wisdom», «мир», «sabbath» — однословные формы
+    // записаны в term_norm); мусорные запросы якоря не имеют никогда —
+    // «nonsensical» совпадает только по стему nonsense/nonsensical
+    // (w 192×0.6·0.75). Консервативно: стем-only запрос всё равно
+    // проходит, если лексический канал FTS нашёл хоть одно вхождение
+    // слова запроса в тексте перевода — такой запрос пустым не считается.
+    if matches.exact.is_empty() && matches.tmpl.is_empty() {
+        let has_fts = cands.iter().any(|(_, _, f, _, _)| *f > 0.0);
+        if !has_fts {
+            return Ok(vec![]);
+        }
+    }
     // D-косинус + слияние: 0.4·D + 0.2·A_норм + 0.4·FTS (лексика — сильнейший канал против золота Nave, семантика — против парафраз)
     let conn = idx.conn();
     let mut st =
@@ -787,6 +834,39 @@ mod tests {
                 println!("   {score:.3}  book#{bid} {ch}:{vs}");
             }
             assert!(!hits.is_empty(), "пустая выдача на '{q}'");
+        }
+    }
+    /// Регрессия порога пустой выдачи (комментарий с числами — у самого
+    /// порога в search_ranked): запросы без словарного якоря пусты,
+    /// запросы с якорем (валидные, в т.ч. короткие однословные) — нет.
+    /// `cargo test -p studybible_flutter_bridge empty_state_anchor -- --nocapture`.
+    #[test]
+    fn empty_state_anchor() {
+        let Some(arc) = open_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let idx = lock_module(&arc).expect("lock");
+        // без якоря (стем-only / полный OOV) и без FTS-вхождений — пусто
+        for q in [
+            "qwfp zxcvbnm",
+            "фывапро лджэуыв олврп",
+            "zzzqqq blargh",
+        ] {
+            let hits = search_ranked(&idx, None, q).expect("rank");
+            assert!(hits.is_empty(), "«{q}» не должно давать выдачу");
+        }
+        // с якорем — выдача есть (валидные короткие темы)
+        for q in [
+            "гнев",
+            "молитва",
+            "завет",
+            "wisdom",
+            "sabbath",
+            "прощение грехов",
+        ] {
+            let hits = search_ranked(&idx, None, q).expect("rank");
+            assert!(!hits.is_empty(), "«{q}» потеряло выдачу");
         }
     }
 }

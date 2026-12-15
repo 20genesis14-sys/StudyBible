@@ -57,6 +57,14 @@ class TopicSearchScreen extends StatefulWidget {
 
 class _TopicSearchScreenState extends State<TopicSearchScreen> {
   final _query = TextEditingController();
+
+  /// Скролл списка живёт в State вместе с результатами: переживает
+  /// поворот экрана и возврат из читалки, но при принятии выдачи
+  /// НОВОГО запроса сбрасывается в начало — ListView сам по себе
+  /// сохраняет offset от старого списка, и пользователь видел выдачу
+  /// с позиции 15-22 вместо топа (дефект живого прогона 2026-12-11).
+  final _scroll = ScrollController();
+
   late final String _moduleId = widget.moduleId ?? mainModuleId();
   static const _limit = 50;
 
@@ -98,6 +106,7 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
   @override
   void dispose() {
     _query.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -149,10 +158,17 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
       return;
     }
     if (!mounted || seq != _reqSeq) return;
-    setState(() {
-      _busy = false;
-      _searched = true;
-      _hits = hits;
+    // Новая выдача — с начала списка. Сбрасываем именно при принятии
+      // результатов (а не при запуске запроса), чтобы на быстром поиске
+      // не было видно прыжка старого списка; список в этот момент пуст
+      // или ещё показывает прошлые хиты — прыжка кадром нет.
+      if (_scroll.hasClients && _scroll.offset > 0) {
+        _scroll.jumpTo(0);
+      }
+      setState(() {
+        _busy = false;
+        _searched = true;
+        _hits = hits;
       _notice = hits.isEmpty
           ? tr(
               'Ничего не найдено. Попробуйте переформулировать — поиск тематический, точные слова не обязательны.',
@@ -259,9 +275,10 @@ class _TopicSearchScreenState extends State<TopicSearchScreen> {
           ),
         Expanded(
           child: ListView.builder(
+            controller: _scroll,
             itemCount: _hits.length,
-            itemBuilder: (context, i) => _hitTile(p, _hits[i], i),
-          ),
+              itemBuilder: (context, i) => _hitTile(p, _hits[i], i),
+            ),
         ),
       ],
     );
