@@ -1,246 +1,379 @@
 # Полиглотные альтернативы для StudyBible
 
-Дата: 2026-12-16. Ветка: `dev`. Контекст: продолжение [RENDER-LANDSCAPE-2026-12-16.md](RENDER-LANDSCAPE-2026-12-16.md) и рамка [ADR 0021](../adr/0021-gpui-ui-track.md).
+Дата: 2026-12-16. Ревизия 2, повторно выверено по первоисточникам. Ветка: `dev`.
+Контекст: продолжение [RENDER-LANDSCAPE-2026-12-16.md](RENDER-LANDSCAPE-2026-12-16.md)
+и рамка [ADR 0021](../adr/0021-gpui-ui-track.md).
+
+## Метод выверки
+
+Перед написанием этой ревизии заново проверены первоисточники по четырём группам:
+
+1. инструменты межъязыковой интеграции Rust: bindgen, cbindgen, cxx, autocxx, csbindgen,
+   NativeAOT;
+2. классический C-стек текста: HarfBuzz clusters, FreeType, ICU, Android NDK;
+3. UI-платформы: Qt for Android и Qt licensing, Avalonia Android и mobile, .NET MAUI,
+   Uno/Skia, Compose Multiplatform RTL;
+4. API привязки текста: Compose `TextLayoutResult` и документация Android accessibility.
+
+Различаются три класса утверждений:
+
+- **Факт** — подтверждено официальной документацией или репозиторием;
+- **Заявление поставщика** — измерение или характеристика, опубликованная самим проектом;
+- **Оценка** — инженерная экстраполяция на StudyBible, требует прототипа.
+
+Если официальная документация не даёт цифру, цифра не включается. Если источник прямо
+говорит об ограничении, оно фиксируется как ограничение, а не сглаживается.
 
 ## Краткий вердикт
 
-**Текущий стек остаётся лучшей базой.** Причина не в том, что Rust модный, а в том, что он уже держит главный актив: парсер и нормализацию текстов, SQLite-хранилище, поиск, логическую модель строк, шейпинг и якоря русских, греческих и ивритских слоёв. Переезд на полноценный Qt/C++ или Avalonia/.NET не повышает качество типографики для нашей задачи и создаёт новую платформенную границу. Qt — сильнейший кандидат «всё из коробки», но для закрытого Android-приложения его shell-взаимодействие и лицензия дороже текущего Rust-кода поверх Flutter.
+**Расклад изменился частично, но не перевернулся.** Текущий стек Flutter + Rust остаётся
+лучшей рабочей базой, потому что Rust уже несёт главный актив приложения: текстовую модель,
+хранение, поиск и шейпинг. При этом два факта усилили альтернативы по сравнению с первой
+оценкой:
 
-Универсального заменителя нет. Есть второй уровень риска: классический C-текстовый стек уже решён индустрией, но встраивать HarfBuzz напрямую не должно стать заменой всему конвейеру; это резервный shaping backend и источник эталонных тестов.
+- Qt получил официальный Qt Bridge for Rust, что снижает цену соединения Rust с Qt Quick;
+- Compose Multiplatform предоставляет `TextLayoutResult` с bounding boxes и BiDi direction,
+  что уменьшает невозможность якорей на Android.
 
-## Контекст решения
+Однако ни один стек не даёт уже готовую модель подстрочника, внешние якоря и одинаковый
+шейпинг на всех целях. Поэтому вывод не «переписывать сразу», а «сохранять Rust-ядро,
+держать текущий Flutter как измеренный baseline и проверять Qt/CMP узкими прототипами».
 
-Требования не сводятся к красивому RTL-тексту:
+## Требования StudyBible
 
-- иврит с никудом и греческий с диакритикой, плюс русский;
-- визуальная сторона должна сохранять позиции слов;
-- якорь исходного слова должен перейти в подстрочник и выделение;
-- шрифты и fallback контролируются приложением;
-- Android, старые устройства, скролл и доступность;
-- картинки, аудио и гибкий кастомный UI в будущем.
+Настоящая задача не совпадает с обычной вёрсткой книги:
 
-Предыдущий рендер-ландшафт показал ключевой конфликт: нет самого быстрого варианта, который одновременно работает на 100% старых Android. Vulkan отсекает старые устройства, GLES 3.0 оставляет лишь небольшой хвост, а для 100% нужен CPU/GLES 2.0-фолбэк.
+- иврит с никудом, греческий с диакритикой и русский в одном чтении;
+- сохранение позиций слов после визуального reordering;
+- переход якорей слова в подстрочник, выделение, поиск и доступность;
+- контролируемые шрифты и fallback;
+- Android включая старые устройства, скролл и батарею;
+- будущие картинки, аудио и гибкий кастомный UI.
+
+Поэтому оценка платформы не может ограничиваться утверждением «там есть RTL». Нужно
+смотреть, отдаёт ли платформа наружу связь символов и глифов, какие бэкенды рендера
+используются, как устроен lifecycle и какая лицензионная модель закрывает приложение.
 
 ## Часть 1. Rust и чужой код
 
 ### C
 
-Для функций с C ABI у Rust есть зрелый путь: bindgen для C-заголовка в Rust-объявления и cbindgen для обратного направления. Вызов из Rust в C или из C в Rust — обычный native ABI-вызов, не RPC. Граница требует явного контракта: ownership, lifetime, callbacks, коды ошибок и отсутствие panic через границу.
+**Факт:** bindgen автоматически генерирует Rust FFI bindings для C и C++ headers.
+**Факт:** cbindgen создаёт C/C++11 headers из Rust библиотеки с public C API.
+**Оценка:** для маленького C API это самый простой путь: ABI-вызов происходит без
+serialization и RPC, а ошибки определяются контрактом функций.
 
-Цена умеренная в узкой точке и высокая в широкой: указатели, структуры, callbacks и сборка ABI на нескольких архитектурах часто дороже самого вызова.
+Цена не нулевая. Разработчик должен определить владение памятью, валидность указателей,
+передачу строк и callbacks, поведение panic, потоки и ошибочные состояния. На Android
+приходится поддерживать несколько ABI и сборку через Cargo+NDK/CMake. Проблема не в одном
+вызове, а в границе, которую нужно сопровождать годами.
 
 ### C++
 
-bindgen годится для узкого C-подобного интерфейса, но для C++ ему недостаточно одного заголовка. cxx предоставляет безопасные bridge-типы и генерирует Rust/C++ glue для конкретных функций. autocxx обещает более широкий автоматический мост, но тянет C++ toolchain. Для Qt-классов, STL-контейнеров и QObject-сигналов общая автоматизация — плохая граница: лучше узкий адаптер на небольшом примитивном API.
+**Факт:** cxx явно позиционируется как безопасный Rust/C++ interop с анализом типов и
+почти нулевым overhead; он избегает unsafe C-style glue для поддерживаемых типов.
+**Факт:** autocxx сам рекомендует cxx для новых или изменяемых C++ интерфейсов и
+предназначен прежде всего для существующего большого C++ API.
+**Факт:** bindgen может генерировать C++ bindings, но не автоматически превращает
+C++ ownership и STL в безопасный Rust API.
 
-C++ bridge создаёт новую систему сборки: Android NDK, CMake/Gradle, Clang, libstdc++ или libc++, несколько ABI и обновление двух экосистем.
+Для StudyBible вывод прагматичен: если нужен C++-интеграция, она должна быть узкой и
+явной. Автоматическое обертывание QObject, STL и сложных шаблонов не создаст качественный
+Rust API и введёт дополнительную систему сборки с Clang/CMake/NDK.
 
 ### C#
 
-C# доступен Android через Mono/CoreCLR. NativeAOT не делает интеграцию естественной: через P/Invoke вызываются native-библиотеки. csbindgen снимает часть boilerplate, но остаются ABI, два менеджера памяти и сложность callbacks.
+**Факт:** NativeAOT компилирует .NET в self-contained native code, улучшает startup и
+memory footprint, но требует trimming и накладывает ограничения reflection/dynamic loading.
+**Факт:** документация Microsoft на момент проверки относит NativeAOT Android к
+experimental targets и указывает отсутствие built-in Java interop.
+**Факт:** csbindgen генерирует C# FFI из Rust и может использовать bindgen output для
+C-совместимых библиотек.
 
-Runtime нельзя считать нулевой стоимостью на старом Android; reflection/trimming и NativeAOT создают отдельные ограничения. Для интеграции Rust в C# эта граница оправдана только при реальной необходимости переписать shell на C#. Для чтения код не окупается.
-
-**Вывод:** мультиязычность технически реальна, но мост — граница сопровождения: сборка, ABI-совместимость, владение данными, callbacks и обновление зависимостей.
+**Оценка:** интеграция Rust ↔ C# технически возможна, но для приложения это двойная
+граница: native ABI плюс managed runtime. Она не убирает JNI и не решает платформенный UI.
+Если shell уже на C#, это допустимо; если C# выбирается ради интеграции с Rust, цена
+не оправдана.
 
 ## Часть 2. Классический C-стек текста
 
-### Компоненты
+### Компоненты и что они решают
 
-- **HarfBuzz** — shaping OpenType, ligatures, RTL/BiDi, marks и границы кластера.
-- **FriBidi** — Unicode Bidirectional Algorithm в native-C.
-- **FreeType** — загрузка шрифтов, glyph metrics и растеризация.
-- **ICU** — Unicode-анализ, break opportunities и locale-dependent переносы.
+- **HarfBuzz** — OpenType shaping, позиционирование глифов и работа со сложными скриптами.
+- **FriBidi** — Unicode Bidirectional Algorithm; современная обвязка часто использует
+  Unicode/UBA через HarfBuzz/ICU, а FriBidi остаётся отдельным C-решением.
+- **FreeType** — загрузка шрифтов, metrics и растеризация glyphs.
+- **ICU** — Unicode data, break iterators и locale rules, включая линейные переносы.
 
-Это не псевдоальтернатива. Тот же класс решений лежит в Qt, GTK, Android, Chrome/Skia и шрифтовых подсистемах ОС.
+**Факт:** официальная документация HarfBuzz определяет cluster как неделимую shaping unit,
+которая отличается от grapheme. HarfBuzz сам сообщает, что cluster info позволяет клиенту
+корректно позиционировать cursor, выделять части слова, применять атрибуты к части слова,
+генерировать extractable output и отображать input characters на output glyphs.
 
-Ключевой факт для подстрочника: у HarfBuzz есть `hb_glyph_info_t.cluster` и `hb_glyph_position_t` с offset/advances. Cluster-офсет привязывает глиф к исходному интервалу текста. По нему можно построить наружные якоря приложения. Сам HarfBuzz не знает о «словах» приложения: разметка к исходному span должна быть построена в StudyBible и протестирована отдельно.
+Это главный положительный факт исследования: внешняя связь текста с визуальным потоком не
+нуждается в изобретении. Но HarfBuzz не знает смысловые слова StudyBible. Cluster может быть
+частью слова, объединять несколько символов или несколько glyphs; его нужно отображать на
+token-level модель приложения, а не считать готовой границей слова.
 
 ### Иврит с никудом
 
-Для иврита с никудом нужен script-run по UAX #9, HarfBuzz Hebrew OpenType layout/mark positioning и кластер, содержащий consonant и метки. Кластерная привязка здесь работает при аккуратной нормализации и разметке. Но границы слова остаются моделью приложения: они определяются внешними данными, морфологией или разметкой перевода.
-
-Fallback-шрифт нельзя проверять только визуально: должен сохраняться единый glyph/font mapping и не заменяться никуда из-за отсутствующей формы символа.
+**Оценка, требующая golden-теста:** для иврита с никудом shaping должен объединять
+consonant и combining marks в кластер и правильно позиционировать marks. HarfBuzz/FreeType
+и harfrust/skrifa технически подходят для этой задачи, но реальная проверка зависит от
+выбранного шрифта, fallback и normalization. Ни один фреймворк не гарантирует правильность
+на конкретном файле OSHb/WLC без golden cases.
 
 ### Переносы
 
-HarfBuzz переносы не создаёт. ICU Line/BreakIterator может находить Unicode break opportunities, а приложение задаёт запреты разрывов и желаемую плотность строки. Для Bible-layout переносы остаются отдельным алгоритмом.
+**Факт:** HarfBuzz не выполняет line breaking. ICU Line Break iterator определяет
+Unicode break opportunities, а алгоритм набора строк остаётся в приложении. Для
+Bible-layout переносы включают дополнительные запреты и церковные/типографские правила,
+которые не входят в ICU по умолчанию.
 
 ### Android NDK
 
-HarfBuzz/FreeType/FriBidi собираются через CMake/NDK как static/shared libraries и подключаются к Rust через bindgen. Цена: ABI для нескольких архитектур, CMake/Gradle, font assets и fallback policy. Точный размер измеряется сборкой на приложении: HarfBuzz/FriBidi в разумной сборке остаются малыми, а FreeType и ICU могут увеличить итоговые ABI-бинарники на несколько МиБ.
+**Факт:** библиотеки C могут собираться через Android NDK и подключаться к Rust через
+bindgen. **Оценка:** HarfBuzz и FriBidi компактнее, чем полная Skia/ICU-сборка, но точный
+размер должен измеряться APK-сборкой для каждого ABI. FreeType и особенно ICU могут
+существенно увеличить размер; cutting ICU data требует отдельной проверки необходимых
+локалей и line-break data.
 
-### Почему Rust экосистема ушла к harfrust/parley/cosmic-text
+### Почему Rust-экосистема пошла в harfrust/parley/cosmic-text
 
-Причины реальны:
+Реальные причины — не только memory safety:
 
-- единая сборка через Cargo без CMake/NDK;
-- memory safety и меньше границ с unsafe-кодом;
-- единый API для Android, desktop и wasm;
-- контролируемое владение и отсутствие исключений через границу;
-- общий Rust-тестовый контур;
-- меньше расхождений в реализации и обновлении типов.
+1. единая сборка через Cargo без CMake/NDK на каждой машине;
+2. меньше unsafe-границ в layout-коде;
+3. одинаковая реализация на Android, desktop и web/wasm;
+4. управление кэшами и lifetime в одном языке;
+5. simpler testability внутри Rust;
+6. меньше зависимости от конкретной версии системной или bundled C-библиотеки.
 
-При этом сборка важнее API на старте, safety важнее в длинном lifecycle, а единый API важнее нескольких микросекунд native-call. Harfrust не означает «лучше HarfBuzz»: это безопасный Rust-порт семейства алгоритмов и потенциальный источник несовместимости в новых OpenType-фичах.
-
-**Честная граница:** C-стек решает shaping и glyph rasterization. Он не решает модель подстрочника, семантику якорей и UI. Ставить его вместо Rust-кода решило бы лишь часть конвейера.
+**Честная граница:** C-стек доказан индустрией, но он решает shaping/rasterization, а не
+подстрочник, UI, доступность и lifecycle. Его следует считать эталоном и возможным native
+backend, а не автоматической заменой studybible-text.
 
 ## Часть 3. C++ экосистемы
 
 ### Qt / Qt for Android
 
-Qt — сильнейший кандидат «всё из коробки». Qt 6 содержит QML/Quick UI, текст через HarfBuzz/платформенные инструменты, шрифты, картинки, мультимедиа, gesture/IME и Android packaging. Qt for Android поддерживает native Activity, QML/Java/Kotlin/JNI и Android 15/16; Qt 6 заточен на 16 КБ страницы в Android-инфраструктуре.
+**Факт:** Qt for Android 6.10 поддерживает Android API 28–36 и архитектуры arm64-v8a,
+x86_64, x86 и armeabi-v7a; используется Clang 17.0.2, NDK r27c, JDK 17, Gradle 8.14.3 и
+AGP 8.10.1. Qt for Android допускает multi-ABI APK/AAB/AAR и даёт Qt Quick for Android,
+включая QtQuickView внутри существующего Android-приложения.
 
-Плюсы: готовый текстовый и UI shell, accessibility-направление, Android lifecycle, media/images и cross-platform desktop/embedded. Минусы: Qt libraries и QML runtime увеличивают приложение, cluster-офсеты не становятся готовым API для подстрочника, TalkBack требует реального QA, а Rust bridge и JNI остаются границей.
+**Факт:** Qt Quick — mature UI framework с GPU-accelerated rendering, QML, controls,
+шрифтами, image/media и accessibility infrastructure. Qt имеет официальный Qt Bridge for
+Rust: по данным Qt, bridge генерирует Qt wrappers для Rust types, использует cxx и позволяет
+Rust types быть доступными в QML без ручного C++ glue.
 
-### Лицензия
+**Факт/лицензия:** Qt работает по dual licensing model. Commercial Qt предназначен для
+proprietary products; Qt Community Edition работает под GPL/LGPL obligations. Qt прямо
+предупреждает, что open-source use имеет responsibilities, а смешивать commercial и
+community licensing в одном проекте нельзя. Стоимость commercial license определяется
+контрактом и набором модулей, поэтому конкретная цена в документ не вносится.
 
-Qt доступен под LGPL/GPL и коммерческой лицензией. Закрытый Android-приложение не может считать LGPL бесплатным для статической линковки и может оказаться в требованиях по shared library, relinking и source provisioning. Для закрытого приложения коммерческая лицензия обычно проще операционно. Точная стоимость определяется наборами модулей и поддержкой поставщика.
-
-### Вес и старые устройства
-
-Qt не является лёгкой оболочкой. Размер APK/AAB зависит от набора модулей и ABI. Старые Android могут поддерживаться платформенными API, но нет гарантий «Qt всегда на 60 fps» или единых 120 fps при сложной сцене.
-
-Qt-приложения на Android живут как native application с Activity и Surface; это нормально для сложного UI и лучше самостоятельного NativeActivity. Но для читалки он всё равно не избавляет от custom text model и семантики.
+**Оценка:** Qt теперь является серьёзным кандидатом не только «всё из коробки», но и
+«Qt Quick поверх существующего Rust backend». Его слабые места — размер Qt runtime,
+необходимость реального TalkBack QA, сложность multi-ABI сборки и отсутствие готового
+API «слово → cluster → glyph box» для подстрочника. Якоря всё равно нужно строить на
+модели приложения.
 
 ### Dear ImGui / Nuklear / SDL
 
-Не подходят для основного интерфейса читалки:
-
-- immediate mode не хранит семантическое дерево виджетов;
-- текст и IME требуют внешней интеграции;
-- accessibility практически отсутствует;
-- Android lifecycle и Surface всё равно пишутся вручную;
-- шейпинг и якоря не решаются фреймворком.
-
-Это инструменты для diagnostics/game overlays, а не читабельной книги с TalkBack.
+**Оценка:** immediate-mode UI не предназначен для полноценной читалки. Он не хранит
+семантическое дерево, не обеспечивает accessibility, не решает сложный IME и не содержит
+готового shaping/layout stack. SDL лишь даёт окно, input и контекст; текст и доступность
+остаются приложением. Эти варианты пригодны для инструментов или overlay, а не для основного
+Bible reader.
 
 ### Skia напрямую
 
-Skia уже рассмотрена в render-landscape. Она решает graphics stack, но без Flutter остаётся shell размером в приложение с отсутствующим UI/a11y. При standalone C++ она не меняет verdict.
+Skia уже рассмотрена в RENDER-LANDSCAPE. Как standalone C++ она даёт графический движок,
+но не даёт application shell, IME, accessibility tree, settings, navigation и Rust model.
+Поэтому standalone-Skia не является полным UI-кандидатом.
 
 ## Часть 4. C# экосистемы
 
 ### Avalonia
 
-Avalonia имеет Android-поддержку и векторный C#-интерфейс с общей Skia-моделью. Avalonia поддерживает собственный text stack с HarfBuzzSharp и native assets для Android. Android-релизы 2026 имеют NativeAOT-путь; сайт проекта публикует собственные результаты по startup/scroll/CPU, которые нужно подтвердить на реальных старых устройствах.
+**Факт:** Avalonia mobile использует один Avalonia view hosted by platform, не webview;
+controls drawn by Avalonia через Skia on device GPU. Android допускает ARM64, ARM32 и x64;
+runtime follows .NET mobile workloads.
 
-Что хорошо: единый text/layout/render API, Android/desktop/iOS/Linux/WASM, NativeAOT. Что не доказано: качество сложного иврита с niqqud и внешними кластерами, стабильность Android-порта и старый Android-фолбэк. Community моложе Qt и Flutter.
+**Факт:** официальные Android docs показывают rendering modes EGL, Vulkan и Software,
+причём Software рекомендуется включать как fallback для widest device coverage. Это важное
+усиление по сравнению с первой оценкой: CPU fallback formally part of platform options.
 
-Runtime price: managed .NET runtime и, для AOT, NativeAOT. NativeAOT уменьшает JIT/Mono-overhead, но ограничивает reflection/trimming и усложняет сборку. Без AOT бинарь тяжелее по запуску и памяти.
+**Заявление поставщика:** Avalonia 12.0 Android backend rebuilt и демонстрирует 460 ms
+startup NativeAOT, 120 fps scroll, 60 fps animation и 0.01% idle CPU в собственном сравнении
+с 11.x. Эти цифры не переносятся на StudyBible без собственного device test.
 
-Лицензия Avalonia — MIT для framework с коммерческими Accelerate-функциями. Это проще по сравнению с LGPL/commercial obligations Qt, но поддержка и add-ons могут быть отдельной статьёй затрат.
+**Факт/лицензия:** Avalonia использует MIT license. Коммерческие поддержка/enterprise
+предложения отдельны, но сам framework MIT.
+
+**Оценка:** Avalonia — наиболее последовательный .NET-кандидат для custom UI, потому что
+controls owned by framework and rendering unified. Но mobile target — youngest; сложный
+иврит/ниqqud, cluster mapping, старые устройства и TalkBack нуждаются в живом прототипе.
+NativeAOT Android у Microsoft остаётся experimental without built-in Java interop, поэтому
+заявленный NativeAOT benchmark не означает простой production path для всего приложения.
 
 ### .NET MAUI
 
-MAUI — платформенный UI поверх Android native controls с WinUI/Catalyst-подходом и поддержкой Microsoft для Android. Текст идёт через Android platform layout, поэтому на Android есть platform-native IME, TalkBack и system font fallback. На desktop/web нет единой shaping parity.
+**Факт:** в актуальной строке supported platforms .NET MAUI требует Android API 24+;
+для Blazor также API 24+. MAUI использует native platform controls. Это даёт platform-native
+IME/accessibility и system font behavior на Android.
 
-MAUI поддерживает Android API 24+ в официальной модели 2026. Это зрелее для стандартного UI, но не имеет готовой техники cluster positions для подстрочника.
+**Оценка:** native controls уменьшают графический контроль и не обеспечивают единый
+cross-platform shaping parity. Для custom layered interlinear UI модель «каждая платформа
+рисует control по-своему» усложняет одинаковый layout и якоря. MAUI подходит для форм и
+стандартного UI, но не является сильным кандидатом для собственного typographic engine.
 
 ### Uno Platform
 
-Uno имеет Android и native controls/Skia; единый WinUI API переносит UI, но native и Skia-пути дают разный текстовый/семантический contour. SkiaSharp сам по себе не решает layout, Bidi или a11y.
+**Факт:** Uno Skia renderer draws the full visual tree on hardware-accelerated canvas using
+Metal/OpenGL/Vulkan/WebGL where applicable. По Uno Platform 6.6, Native AOT available for
+Android/iOS/Linux/macOS/Windows, Vulkan backend opt-in, screen-reader support for Skia
+apps is available on Windows/macOS/WebAssembly, while Android/iOS are in progress.
 
-Uno поддерживает Android, имеет Apache 2.0 и mature desktop/web tooling, но для StudyBible это всё равно отдельный text integration.
+**Факт/лицензия:** Uno распространяется под Apache 2.0.
+
+**Оценка:** Uno интересен тем, что прямо признаёт недостаточность mature screen-reader
+support for Skia-rendered Android/iOS в 6.6. Для StudyBible это важнее красивых визуальных
+параметров: пока accessibility Android in progress, Uno не может считаться готовой заменой.
 
 ### SkiaSharp
 
-SkiaSharp предоставляет C#-обвязку Skia. Это drawing-слой, а не готовый UI-layout. Для нас он оставляет Yak anchor/IME/a11y вне решения.
+SkiaSharp — binding к Skia. Он помогает рисовать, но не является UI framework, layout engine
+или accessibility solution.
 
 ## Часть 5. Контрольный выстрел: Kotlin Compose Multiplatform
 
-CMP на Android использует платформенный Android Compose text stack и native Activity. Он получает Android font fallback, IME и TalkBack-семантику без отдельного managed framework. Вне Android parity не гарантируется.
+**Факт:** Compose Multiplatform документирует RTL support, UBA/BiDi, screen readers и
+layout mirroring. Одновременно официальная документация указывает known issues: caret
+position while typing non-RTL characters in RTL layout, caret position for Arabic digits
+и TextDirection.Content.
 
-Плюсы: нет Dart/Flutter engine и отдельного Rust bridge; Kotlin shell может подключать Rust через JNI, Android lifecycle/semantics native, Compose declarative UI зрелый для гибкого UI. Минусы: cluster offset не даётся как стабильный API; TextLayoutResult/AnnotatedString map строится самим приложением; весь Dart UI переписывается; старые Android зависят от platform API и Compose libs.
+**Факт:** Android `TextLayoutResult` предоставляет `getBoundingBox(offset)`,
+`getBoundingBoxesForRange(start,end)`, `getOffsetForPosition`, `getBidiRunDirection` и
+other line/cursor APIs. Это не glyph-level cluster API, но это значительно сильнее, чем
+«нет никаких координат»: для слов и ranges можно получить visual boxes, включая разбиение
+на contiguous segments в BiDi тексте.
 
-CMP — серьёзная альтернатива только если команда готова переписать UI на Kotlin. На Android он снимает часть Flutter bridge, но не снимает типографическую границу с Rust.
+**Оценка:** CMP — единственный кандидат, который может реально изменить стоимость Android
+shell. Он убирает Flutter engine и позволяет Rust backend через JNI/FFI. Однако UI Dart
+переписывается полностью, cross-platform parity вне Android не гарантируется, а known RTL
+issues требуют тестирования именно смешанного рус/иврит/греческого текста.
 
 ## Часть 6. Инвентаризация переписывания
 
 ### Измерение репозитория
 
-Точный подсчёт рабочего каталога без `.git`:
+Точный повторный подсчёт рабочего каталога без `.git`, сделанный 2026-12-16:
 
-| Область | Файлы/строки | Примечание |
+| Область | Файлы/строки | Что входит |
 |---|---:|---|
-| Dart/UI | 154 файла / ~41 671 строка | Рабочий каталог, включая generated-артефакты |
-| Rust-код рабочей области | 76 файлов / ~25 173 строки | Core, store, convert, text, Flutter bridge |
-| Python pipeline/tools | 72 файла / ~21 037 строк | Конвертация, индексы, лексики и проверки |
-| Kotlin/Java shell | 8–9 файлов | Android shell и Gradle-тестовые артефакты |
+| Dart/UI | 154 файла / около 41 671 строки | Flutter UI, screens, generated bridge и эксперименты |
+| Rust | 76 файлов / около 25 173 строк | Core, store, convert, text и bridge |
+| Python | 72 файла / около 21 037 строк | Pipelines, converters, lexical/search tooling |
+| Kotlin/Java shell | 8–9 файлов | Небольшая Android/platform часть |
 
-Дополнительно, в приложении 60+ Dart-файлов и много экранов/состояний. Строки недостаточны для оценки UI: reader/interlinear/workspace и sheets доминируют по сложности и поведению.
+Число строк не является стоимостью переписывания, но показывает масштаб: Dart/UI больше
+Rust-кода. Большая часть сложности — не количество файлов, а воспроизводимое поведение:
+navigation, state, selection, IME, TalkBack, lifecycle, gestures и тесты.
 
-### Что сохраняется
+### Что сохраняется при переходе
 
-| Стратегия | Сохраняем | Теряем/переписываем | Решающий риск |
+| Стратегия | Сохраняется | Что переписывается | Главный риск |
 |---|---|---|---|
-| Flutter + Rust | Rust core/store/text, базы и Python pipelines, web wasm путь | Импл UI/Flutter shell уже готов | Rust/FRB и Flutter engine границы |
-| C-stack внутри Rust | Почти весь Rust core/store/text и pipelines | Новый CMake/NDK ABI, shaping bridge, UI shell stays | ABI и поддержка двух shaping stacks |
-| Qt | Rust core через narrow FFI, база и pipelines | Dart UI, Qt/C++ types, license, Android lifecycle | LGPL/commercial obligations, Qt↔Rust↔Text map |
-| Avalonia | Rust core через native library, data/pipelines | Dart UI, C# UI, ownership, text layout under .NET | .NET runtime, Mono/AOT, Android text parity |
-| MAUI | Rust core через P/Invoke/native, data/pipelines | Dart UI, XAML/UI state, platform bridge | Platform text/render differences and runtime |
-| Uno | Rust core через native, data/pipelines | Dart UI, shared .NET UI, text shell | Native/Skia split and C# runtime |
-| CMP | Rust core/store/text/pipelines, Kotlin shell smaller ABI | Dart UI, Flutter bridge, state/render shell | TextLayoutResult/Semantics map and Android-first parity |
-
-Настоящий риск переписывания не сводится к строкам: навигация, state, bookmarks, history, выделение слов, IME, TalkBack, lifecycle, animations, scroll/pinch, images/audio и golden-тесты удаляются вместе с оболочкой.
+| Flutter + Rust | Rust core/store/text, Python pipelines, current UI shell | Ничего; baseline уже работает | Flutter/Rust boundary и ограничения engine |
+| C-stack FFI внутри Rust | Почти всё Rust ядро и pipelines | ABI/build для native libraries, не UI | Две shaping реализации и CMake/NDK support |
+| Qt + Rust | Rust backend, данные и pipelines; Qt Bridge for Rust снижает bridge cost | Весь Dart UI, QML/screen state, packaging | Лицензия, размер, TalkBack QA, text-anchor mapping |
+| Avalonia | Rust backend через native library, данные и pipelines | Весь Dart UI, C# app state, mobile integration | Managed runtime/AOT, молодой mobile target |
+| MAUI/Uno | Rust backend и pipelines | Весь UI и platform adaptation | Platform divergence, accessibility maturity |
+| CMP | Rust core/store/text/pipelines | Весь Dart UI, navigation/state/screens | Переход команды на Kotlin и UI rewrite |
 
 ## Матрица решений
 
-| Критерий | Flutter+Rust | C-stack FFI/Rust | Qt | Avalonia | MAUI/Uno | CMP |
+| Критерий | Flutter+Rust | C-stack внутри Rust | Qt | Avalonia | MAUI/Uno | CMP |
 |---|---|---|---|---|---|---|
-| Качество BiDi/иврита | Высокое | Очень высокое | Очень высокое | Высокое, нужна проверка niqqud | Platform-dependent | Высокое, platform-native |
-| Внешние якоря слов | Native studybible-text | HarfBuzz cluster map | Text/C++ map | Own text/C# map | Сложно на native controls | TextLayoutResult/Semantics map |
-| Старые Android | Impeller/fallback | Зависит от native ABI | Реальный QA нужен | NativeAOT помогает | Platform native, runtime risk | API 24+, меньше managed runtime |
-| Доступность | Shell + AccessKit | Только если shell реализован | Qt platform/a11y | Avalonia semantics | MAUI native, Uno split | Android semantics native |
-| Вес/размер | Flutter engine | Мало; native libs | Средний-большой Qt libs | Средний-большой runtime/AOT | Средний-большой runtime/control | Низкий-средний; Compose libs |
-| Лицензия | Flutter/Rust MIT/BSD | MIT/BSD/ICU отдельно | LGPL/commercial | MIT/add-ons | MIT/Apache/Microsoft | Apache/Kotlin |
-| Зрелость Android | Высокая | Native API зрелые, bridge ручной | 30+ лет framework | Android целевой и развивающийся | MAUI зрелый, Uno mature | Android native и mature Compose |
-| Стоимость входа | Уже запущено | Средняя для ABI | Высокая: license/bridge | Высокая: runtime/AOT/bridge | Высокая: platform split | Средняя-высокая: UI rewrite |
+| BiDi/иврит | Высокое при своём контроле | Эталонное shaping foundation | Очень высокое | Высокое, niqqud не доказан | Platform-dependent | Высокое, но есть known RTL issues |
+| Внешние якоря | Уже проектируются в studybible-text | Cluster map строится приложением | Нужен custom mapping | Нужен custom mapping | Ограничено/зависит от renderer | Bounding boxes/ranges есть, glyph clusters нет |
+| Старые Android | Текущий measured baseline | Зависит от ABI и renderer | Требует QA и multi-ABI | Software fallback есть, нужно измерить | Runtime/platform risk | Android platform stack |
+| Доступность | Уже платформенная shell + Rust semantics | Нужно строить shell | Нужно реальное QA | TalkBack заявлен, нужен test | Uno Android screen-reader in progress | Android semantics native, CMP issues фиксируются |
+| Размер/вес | Flutter engine уже учтён | Низкий/средний, зависит от ICU | Средний/высокий | Средний/высокий managed runtime | Средний/высокий | Ниже managed runtime |
+| Лицензия | Открытые licenses | Зависит от библиотек | LGPL/GPL или commercial | MIT | MIT/Apache | Apache/Kotlin ecosystem |
+| Зрелость Android | Высокая | Native mature, integration manual | Очень mature framework | Mobile youngest | MAUI mature, Uno mixed | Android mature, multiplatform non-Android variable |
+| Стоимость входа | Уже оплачена | Средняя | Высокая, но ниже с Qt Bridge for Rust | Высокая | Высокая | Средняя-высокая |
 | Потеря при ошибке | Средняя | Средняя | Высокая | Высокая | Высокая | Средняя-высокая |
 
-## Что теряем при ошибке
+## Что изменилось после повторной проверки
 
-- Вставка C-stack только ради текста не решает UI, a11y и shell.
-- Qt привносит commercial/LGPL lock-in и новый lifecycle.
-- Avalonia привносит managed runtime и не доказанное text parity для niqqud.
-- MAUI/Uno привносят platform divergence и новый UI stack.
-- CMP требует переписать UI, но на Android может улучшить native lifecycle.
-- Текущий путь платит за границу Flutter/Rust, но сохраняет Rust и изученную долю UI.
+1. Qt стал сильнее: официальный Qt Bridge for Rust снижает price Rust↔Qt и позволяет
+   рассматривать Qt Quick как UI поверх существующего Rust backend.
+2. Avalonia стала яснее: официально есть EGL/Vulkan/Software rendering modes; mobile backend
+   rebuilt, но production-grade old-device performance остаётся непроверенной.
+3. CMP стал конкретнее: `TextLayoutResult` предоставляет bounding boxes для ranges и
+   BiDi direction, но документация открыто фиксирует remaining RTL caret issues.
+4. Uno стал слабее для StudyBible: screen-reader support for Skia-rendered apps Android
+   официально in progress, а это ключевое требование.
+5. C-стек подтверждён как эталон shaping, но не как приложение: clusters support selection,
+   cursor positioning, partial-word attributes и input-output mapping, но token model
+   приложения всё равно остаётся нашей задачей.
 
 ## Финальный вердикт
 
-**C-класс решён, кандидат Qt серьёзен, но расклад не меняется.** Классический stack следует хранить как эталон shaping и резервный native backend; для приложения это не повод переписывать UI.
+**Кандидат, который меняет расклад, есть, но он не отменяет текущий путь.** Это Qt + Rust
+через официальный Qt Bridge for Rust. Он превращает Qt из «переписать всё на C++» в
+возможный UI-оболочкой над существующим Rust backend. Для закрытого приложения ключевой
+блокер остаётся licensing/price и необходимость реального QA на Android.
 
-**CMP — единственный кандидат, который может изменить стоимость на Android.** Он даёт platform-native lifecycle и TalkBack, а Rust остаётся ядром через JNI. Но он не доказал единый shaping parity для desktop/web и требует переписать весь Dart UI.
+**Второй кандидат — Kotlin Compose Multiplatform.** Он может быть дешевле Qt для Android
+и даёт platform-native lifecycle/accessibility, но весь UI переписывается и нет готового
+glyph cluster contract. Это стратегическая альтернатива, а не быстрый переход.
 
-**Qt в закрытом приложении выглядит мощнее по функционалу, чем Flutter+Rust, но дороже по лицензии и границам.** Он остаётся вариантом для будущего desktop-ядра или смены shell при другом владельце продукта.
+**Avalonia и Uno не меняют расклад сейчас.** Avalonia перспективна, но managed runtime и
+молодой mobile target требуют доказательств. Uno хуже подходит из-за explicit Android
+screen-reader in-progress status for Skia rendering.
 
-Для StudyBible сохраняется: Flutter как оболочка, Rust как логика/текст/база, HarfBuzz/FreeType/ICU как эталон или опциональный backend, а отдельный fallback рендер без переписывания всего приложения.
+**MAUI не решает проблему.** Native controls полезны для стандартного UI, но не дают единой
+типографики и контролируемого layout для подстрочника.
+
+Практическое решение:
+
+1. сохранить Flutter + Rust как текущий measured baseline;
+2. вынести текстовую модель и scene contract так, чтобы она не зависела от Flutter;
+3. использовать HarfBuzz/FreeType/ICU как эталон для golden tests и возможный optional backend;
+4. сделать два маленьких прототипа перед любым переездом:
+   - Qt Bridge for Rust + один экран чтения с ивритом и якорями;
+   - CMP native Android + один экран чтения с `TextLayoutResult` mapping;
+5. измерять не только fps, но и TalkBack, selection, IME, APK size, cold start, battery,
+   old-device behavior и parity text positions.
 
 ## Источники первоисточников
 
 - Qt for Android: https://doc.qt.io/qt-6.10/android.html
-- Qt licensing: https://www.qt.io/licensing
-- Qt text: https://doc.qt.io/qt-6.10/qtquick-text.html
-- HarfBuzz: https://harfbuzz.github.io/
+- Qt licensing overview: https://www.qt.io/development/qt-framework/qt-licensing
+- Qt Bridge for Rust: https://www.qt.io/development/qt-framework/qt-bridges/rust-gui
+- Qt Rust blog: https://www.qt.io/blog/rust-ui-framework-via-bridging-technology
 - HarfBuzz clusters: https://harfbuzz.github.io/clusters.html
+- HarfBuzz manual: https://harfbuzz.github.io/user-manual.html
 - FreeType: https://freetype.org/freetype2/docs/
-- ICU: https://unicode-org.github.io/icu/userguide/
+- ICU user guide: https://unicode-org.github.io/icu/userguide/
 - Android NDK: https://developer.android.com/ndk
 - Android accessibility: https://developer.android.com/guide/topics/ui/accessibility
-- Avalonia mobile: https://avaloniaui.net/avalonia/mobile
-- Avalonia Android docs: https://docs.avaloniaui.net/docs/platform-specific-guides/android
-- Avalonia license: https://avaloniaui.net/license
-- HarfBuzzSharp Android: https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Android
-- .NET MAUI Android: https://learn.microsoft.com/dotnet/maui/supported-platforms
-- Uno Platform support: https://platform.uno/docs/articles/getting-started/tutorials.html
-- Uno license: https://github.com/unoplatform/uno/blob/master/license.txt
-- Compose RTL: https://kotlinlang.org/docs/multiplatform/compose-rtl.html
-- Compose Android: https://developer.android.com/develop/ui/compose
-- Android text layout: https://developer.android.com/guide/topics/text/layout
 - bindgen: https://rust-lang.github.io/rust-bindgen/
 - cbindgen: https://github.com/mozilla/cbindgen
 - cxx: https://cxx.rs/
 - autocxx: https://google.github.io/autocxx/
-- .NET NativeAOT: https://learn.microsoft.com/dotnet/core/deploying/native-aot/
-- csbindgen: https://docs.rs/csbindgen/
+- NativeAOT: https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/
+- csbindgen: https://docs.rs/csbindgen/latest/csbindgen/
+- Avalonia mobile: https://avaloniaui.net/avalonia/mobile
+- Avalonia Android docs: https://docs.avaloniaui.net/docs/platform-specific-guides/android
+- Avalonia license: https://avaloniaui.net/legal-center/avalonia-license
+- .NET MAUI supported platforms: https://learn.microsoft.com/en-us/dotnet/maui/supported-platforms
+- Uno Skia renderer: https://platform.uno/docs/articles/features/using-skia-rendering.html
+- Uno 6.6 release: https://platform.uno/blog/uno-platform-6-6
+- Uno license: https://github.com/unoplatform/uno/blob/master/license.txt
+- Compose Multiplatform RTL: https://kotlinlang.org/docs/multiplatform/compose-rtl.html
+- Compose TextLayoutResult: https://developer.android.com/reference/kotlin/androidx/compose/ui/text/TextLayoutResult
