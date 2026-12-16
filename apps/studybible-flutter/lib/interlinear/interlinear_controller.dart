@@ -8,7 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../src/rust/api/experimental.dart' as exp;
+import 'exp_flat_convert.dart';
 
 /// Элемент строки пространственного индекса hit-test.
 class _HitBoxEntry {
@@ -57,7 +57,7 @@ class InterlinearController extends ChangeNotifier {
   /// но НЕ на каждый кадр драга — иначе Material-виджеты съедают build-бюджет.
   final ValueNotifier<int> uiVersion = ValueNotifier(0);
 
-  exp.ExpChapterLayout? _layout;
+  FlatChapterLayout? _layout;
   SelectionScope _scope = SelectionScope.tierOnly;
 
   // --- пространственный индекс hit-test и быстрый диапазон stackId ---
@@ -91,7 +91,7 @@ class InterlinearController extends ChangeNotifier {
   /// чтобы стороны сравнения шли из одного билда и одной траектории.
   bool forceLinearHitTest = false;
 
-  exp.ExpChapterLayout? get layout => _layout;
+  FlatChapterLayout? get layout => _layout;
   SelectionScope get scope => _scope;
   bool get isDragging => _dragging;
   bool get hasSelection => _selectedIndices.isNotEmpty;
@@ -111,7 +111,7 @@ class InterlinearController extends ChangeNotifier {
     super.dispose();
   }
 
-  void setLayout(exp.ExpChapterLayout? next) {
+  void setLayout(FlatChapterLayout? next) {
     _layout = next;
     _buildSpatialIndex(next);
     _anchorBoxIdx = null;
@@ -124,7 +124,7 @@ class InterlinearController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _buildSpatialIndex(exp.ExpChapterLayout? layout) {
+  void _buildSpatialIndex(FlatChapterLayout? layout) {
     if (layout == null || layout.boxes.isEmpty) {
       _rows = const [];
       _stackFirstBox = Int32List(0);
@@ -404,7 +404,7 @@ class InterlinearController extends ChangeNotifier {
   }
 
   /// Найти бокс оригинала, парный к [boxIdx] (по общему `stackId`).
-  exp.ExpWordBox? pairedOriginalOf(int boxIdx) {
+  FlatWordBox? pairedOriginalOf(int boxIdx) {
     final l = _layout;
     if (l == null || boxIdx < 0 || boxIdx >= l.boxes.length) return null;
     final b = l.boxes[boxIdx];
@@ -508,7 +508,7 @@ class InterlinearController extends ChangeNotifier {
   }
 
   /// Первый бокс с номером Стронга в текущем выделении (для карточки Стронга).
-  exp.ExpWordBox? primaryStrongBox() {
+  FlatWordBox? primaryStrongBox() {
     final l = _layout;
     if (l == null || _selectedIndices.isEmpty) return null;
     final sorted = _selectedIndices.toList()..sort();

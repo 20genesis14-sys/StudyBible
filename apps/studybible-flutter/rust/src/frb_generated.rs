@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1294323307;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1192112621;
 
 // Section: executor
 
@@ -945,6 +945,54 @@ fn wire__crate__api__experimental__exp_layout_chapter_impl(
                         api_translation_size,
                         api_interlinear_size,
                     ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__experimental__exp_layout_chapter_flat_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "exp_layout_chapter_flat",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_chapter = <u32>::sse_decode(&mut deserializer);
+            let api_width = <f64>::sse_decode(&mut deserializer);
+            let api_translation_font = <u32>::sse_decode(&mut deserializer);
+            let api_hebrew_font = <u32>::sse_decode(&mut deserializer);
+            let api_greek_font = <u32>::sse_decode(&mut deserializer);
+            let api_translation_size = <f64>::sse_decode(&mut deserializer);
+            let api_interlinear_size = <f64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::experimental::exp_layout_chapter_flat(
+                            api_chapter,
+                            api_width,
+                            api_translation_font,
+                            api_hebrew_font,
+                            api_greek_font,
+                            api_translation_size,
+                            api_interlinear_size,
+                        ))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2036,6 +2084,40 @@ impl SseDecode for crate::api::experimental::ExpChapterLayout {
     }
 }
 
+impl SseDecode for crate::api::experimental::ExpFlatChapterLayout {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_width = <f64>::sse_decode(deserializer);
+        let mut var_height = <f64>::sse_decode(deserializer);
+        let mut var_shapedWords = <u32>::sse_decode(deserializer);
+        let mut var_cacheHits = <u64>::sse_decode(deserializer);
+        let mut var_cacheMisses = <u64>::sse_decode(deserializer);
+        let mut var_rustLayoutUs = <u64>::sse_decode(deserializer);
+        let mut var_boxCount = <u32>::sse_decode(deserializer);
+        let mut var_geo = <Vec<f32>>::sse_decode(deserializer);
+        let mut var_meta = <Vec<u32>>::sse_decode(deserializer);
+        let mut var_strOffsets = <Vec<u32>>::sse_decode(deserializer);
+        let mut var_textBlob = <String>::sse_decode(deserializer);
+        let mut var_tokenIds = <Vec<u32>>::sse_decode(deserializer);
+        let mut var_tokenOffsets = <Vec<u32>>::sse_decode(deserializer);
+        return crate::api::experimental::ExpFlatChapterLayout {
+            width: var_width,
+            height: var_height,
+            shaped_words: var_shapedWords,
+            cache_hits: var_cacheHits,
+            cache_misses: var_cacheMisses,
+            rust_layout_us: var_rustLayoutUs,
+            box_count: var_boxCount,
+            geo: var_geo,
+            meta: var_meta,
+            str_offsets: var_strOffsets,
+            text_blob: var_textBlob,
+            token_ids: var_tokenIds,
+            token_offsets: var_tokenOffsets,
+        };
+    }
+}
+
 impl SseDecode for crate::api::experimental::ExpWordBox {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2075,6 +2157,13 @@ impl SseDecode for crate::api::experimental::ExpWordBox {
             morph: var_morph,
             rtl: var_rtl,
         };
+    }
+}
+
+impl SseDecode for f32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_f32::<NativeEndian>().unwrap()
     }
 }
 
@@ -2185,6 +2274,18 @@ impl SseDecode for Vec<crate::api::module::PanelXref> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::module::PanelXref>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<f32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<f32>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -2407,6 +2508,19 @@ impl SseDecode for Option<crate::api::experimental::ExpChapterLayout> {
             return Some(<crate::api::experimental::ExpChapterLayout>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::experimental::ExpFlatChapterLayout> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::api::experimental::ExpFlatChapterLayout>::sse_decode(deserializer),
+            );
         } else {
             return None;
         }
@@ -2644,52 +2758,58 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__experimental__exp_load_book_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__experimental__exp_register_font_impl(
+        23 => wire__crate__api__experimental__exp_layout_chapter_flat_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        25 => {
+        24 => wire__crate__api__experimental__exp_load_book_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__experimental__exp_register_font_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        26 => {
             wire__crate__api__experimental__exp_shaper_stats_impl(port, ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__module__list_modules_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__module__module_cache_budget_set_impl(
+        28 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__module__list_modules_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__module__module_cache_budget_set_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__module__module_doc_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__module__module_doc_typed_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__module__module_notes_search_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__module__module_search_impl(port, ptr, rust_vec_len, data_len),
-        34 => {
+        31 => wire__crate__api__module__module_doc_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__module__module_doc_typed_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__module__module_notes_search_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__module__module_search_impl(port, ptr, rust_vec_len, data_len),
+        35 => {
             wire__crate__api__module__module_strong_search_impl(port, ptr, rust_vec_len, data_len)
         }
-        35 => wire__crate__api__orig_idx__orig_occurrences_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__orig_idx__orig_token_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__userdata__progress_load_impl(port, ptr, rust_vec_len, data_len),
-        39 => {
+        36 => wire__crate__api__orig_idx__orig_occurrences_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__orig_idx__orig_token_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__userdata__progress_load_impl(port, ptr, rust_vec_len, data_len),
+        40 => {
             wire__crate__api__userdata__progress_mark_read_impl(port, ptr, rust_vec_len, data_len)
         }
-        40 => wire__crate__api__userdata__progress_reset_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__userdata__progress_set_position_impl(
+        41 => wire__crate__api__userdata__progress_reset_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__userdata__progress_set_position_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        42 => {
+        43 => {
             wire__crate__api__userdata__progress_set_verse_impl(port, ptr, rust_vec_len, data_len)
         }
-        43 => wire__crate__api__semantic__semantic_search_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__userdata__settings_load_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__userdata__settings_save_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__module__xref_layer_set_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__module__xref_panel_set_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__semantic__semantic_search_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__userdata__settings_load_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__userdata__settings_save_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__module__xref_layer_set_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__module__xref_panel_set_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2703,8 +2823,8 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         17 => wire__crate__api__userdata__entries_relink_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__userdata__frag_ranges_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__userdata__orphan_ids_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__userdata__frag_ranges_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__userdata__orphan_ids_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2860,6 +2980,38 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::experimental::ExpChapterLayou
     for crate::api::experimental::ExpChapterLayout
 {
     fn into_into_dart(self) -> crate::api::experimental::ExpChapterLayout {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::experimental::ExpFlatChapterLayout {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.shaped_words.into_into_dart().into_dart(),
+            self.cache_hits.into_into_dart().into_dart(),
+            self.cache_misses.into_into_dart().into_dart(),
+            self.rust_layout_us.into_into_dart().into_dart(),
+            self.box_count.into_into_dart().into_dart(),
+            self.geo.into_into_dart().into_dart(),
+            self.meta.into_into_dart().into_dart(),
+            self.str_offsets.into_into_dart().into_dart(),
+            self.text_blob.into_into_dart().into_dart(),
+            self.token_ids.into_into_dart().into_dart(),
+            self.token_offsets.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::experimental::ExpFlatChapterLayout
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::experimental::ExpFlatChapterLayout>
+    for crate::api::experimental::ExpFlatChapterLayout
+{
+    fn into_into_dart(self) -> crate::api::experimental::ExpFlatChapterLayout {
         self
     }
 }
@@ -3225,6 +3377,25 @@ impl SseEncode for crate::api::experimental::ExpChapterLayout {
     }
 }
 
+impl SseEncode for crate::api::experimental::ExpFlatChapterLayout {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f64>::sse_encode(self.width, serializer);
+        <f64>::sse_encode(self.height, serializer);
+        <u32>::sse_encode(self.shaped_words, serializer);
+        <u64>::sse_encode(self.cache_hits, serializer);
+        <u64>::sse_encode(self.cache_misses, serializer);
+        <u64>::sse_encode(self.rust_layout_us, serializer);
+        <u32>::sse_encode(self.box_count, serializer);
+        <Vec<f32>>::sse_encode(self.geo, serializer);
+        <Vec<u32>>::sse_encode(self.meta, serializer);
+        <Vec<u32>>::sse_encode(self.str_offsets, serializer);
+        <String>::sse_encode(self.text_blob, serializer);
+        <Vec<u32>>::sse_encode(self.token_ids, serializer);
+        <Vec<u32>>::sse_encode(self.token_offsets, serializer);
+    }
+}
+
 impl SseEncode for crate::api::experimental::ExpWordBox {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3245,6 +3416,13 @@ impl SseEncode for crate::api::experimental::ExpWordBox {
         <String>::sse_encode(self.lemma, serializer);
         <String>::sse_encode(self.morph, serializer);
         <bool>::sse_encode(self.rtl, serializer);
+    }
+}
+
+impl SseEncode for f32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_f32::<NativeEndian>(self).unwrap();
     }
 }
 
@@ -3338,6 +3516,16 @@ impl SseEncode for Vec<crate::api::module::PanelXref> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::module::PanelXref>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<f32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <f32>::sse_encode(item, serializer);
         }
     }
 }
@@ -3504,6 +3692,16 @@ impl SseEncode for Option<crate::api::experimental::ExpChapterLayout> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::experimental::ExpChapterLayout>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::experimental::ExpFlatChapterLayout> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::experimental::ExpFlatChapterLayout>::sse_encode(value, serializer);
         }
     }
 }

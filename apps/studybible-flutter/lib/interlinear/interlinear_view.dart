@@ -10,8 +10,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../src/rust/api/experimental.dart' as exp;
 import '../theme.dart';
+import 'exp_flat_convert.dart';
 import 'interlinear_controller.dart';
 
 class InterlinearView extends StatefulWidget {
@@ -28,12 +28,12 @@ class InterlinearView extends StatefulWidget {
     this.horizontalPadding = 12.0,
   });
 
-  final exp.ExpChapterLayout layout;
+  final FlatChapterLayout layout;
   final InterlinearController controller;
   final ScrollController scrollController;
   final ValueNotifier<double> scrollOffset;
   final int hebrewFontId;
-  final void Function(exp.ExpWordBox box, exp.ExpWordBox? pairedOriginal)
+  final void Function(FlatWordBox box, FlatWordBox? pairedOriginal)
       onWordTap;
   final VoidCallback? onDragStart;
   final VoidCallback? onDragEnd;
@@ -278,7 +278,7 @@ class InterlinearPainter extends CustomPainter {
     required this.paragraphCache,
   }) : super(repaint: repaint);
 
-  final exp.ExpChapterLayout layout;
+  final FlatChapterLayout layout;
   final InterlinearController controller;
   final ValueNotifier<double> scrollListenable;
   final double viewportHeight;
@@ -286,7 +286,7 @@ class InterlinearPainter extends CustomPainter {
   final Palette palette;
   final ParagraphLruCache paragraphCache;
 
-  ui.Paragraph paragraphFor(exp.ExpWordBox b) {
+  ui.Paragraph paragraphFor(FlatWordBox b) {
     // Кегль квантуется до 0.001pt (×1000 → int), чтобы коллизия ключа
     // была невозможна в принципе — toStringAsFixed(1) склеивал бы размеры,
     // различающиеся в сотых долях.

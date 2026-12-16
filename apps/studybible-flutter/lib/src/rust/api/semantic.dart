@@ -8,7 +8,7 @@ import 'module.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `add_postings`, `add_term_f`, `add_term`, `cosine`, `decode_pairs`, `dequant`, `fused_candidates`, `match_terms`, `norm`, `query_vector`, `rvarint`, `search_ranked`
+// These functions are ignored because they are not marked as `pub`: `add_postings`, `add_term_f`, `add_term`, `cosine`, `decode_pairs`, `dequant`, `fused_candidates_full`, `is_fn`, `match_terms`, `norm`, `query_vector`, `rvarint`, `search_ranked`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Matches`
 
 /// Семантический поиск «стихи о X»: топ-K под открытый перевод.

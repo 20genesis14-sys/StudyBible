@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../interlinear/exp_flat_convert.dart';
 import '../src/rust/api/experimental.dart' as exp;
 import '../src/rust/frb_generated.dart';
 
@@ -43,7 +44,7 @@ class ExpState {
   int translationFont = 0;
   int hebrewFont = 0;
   int tokens = 0;
-  exp.ExpChapterLayout? layout;
+  FlatChapterLayout? layout;
   int chapter = 1;
   bool fontsReady = false;
 }
@@ -128,7 +129,7 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     if (!st.fontsReady) return;
     final width = MediaQuery.of(context).size.width - 16;
     final sw = Stopwatch()..start();
-    final layout = await exp.expLayoutChapter(
+    final layout = await layoutChapterFlat(
       chapter: st.chapter,
       width: width,
       translationFont: st.translationFont,
@@ -153,19 +154,44 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     );
     final diffs = <String>[];
     var checked = 0;
-    for (final b in layout.boxes) {
+    // Счётчик ленивости ДО пробы: проба читает text всех боксов tier=1
+      // (maxIntrinsicWidth требует текст параграфа), поэтому её вклад в
+      // срезы отделяем от painter'а — см. ревью 2026-12-16, раунд 3.
+      final slicesBeforeProbe = layout.slicedStrings;
+      final unitsBeforeProbe = layout.slicedUnits;
+      for (final b in layout.boxes) {
       if (b.tier != 1 || checked >= 5) continue;
       final p = probe.paragraphFor(b);
       final flt = p.maxIntrinsicWidth;
-      final pct = b.wordWidth == 0 ? 0.0 : (flt - b.wordWidth) / b.wordWidth * 100;
-      if (pct.abs() < 0.5) continue;
-      diffs.add('${b.text}: rust ${b.wordWidth.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
-      checked++;
-    }
-    // ignore: avoid_print
-    print('EXP-WIDTH ${diffs.join(" | ")}');
-    setState(() {
-      status =
+        final pct = b.wordWidth == 0 ? 0.0 : (flt - b.wordWidth) / b.wordWidth * 100;
+        if (pct.abs() < 0.5) continue;
+        diffs.add('${b.text}: rust ${b.wordWidth.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
+        checked++;
+      }
+      // ignore: avoid_print
+      print('EXP-WIDTH ${diffs.join(" | ")}');
+      // Контроль ленивости: три отдельных числа —
+      // - bootstrap: срезы до пробы (конструирование layout/пробы — должно быть 0);
+      // - probe: срезы паритет-пробы (читает text всех боксов tier=1);
+      // - firstframe: срезы после первого отрисованного кадра — это и есть
+      //   настоящее «открытие главы painter'ом» (ожидается порядка видимых
+      //   боксов, не 4×число боксов).
+      final probeSlices = layout.slicedStrings - slicesBeforeProbe;
+      final probeUnits = layout.slicedUnits - unitsBeforeProbe;
+      final chapter = st.chapter;
+      final totalCap = layout.boxes.length * 4;
+      // ignore: avoid_print
+      print('EXP-LAZY open ch=$chapter bootstrap=$slicesBeforeProbe probe=$probeSlices');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+      final lay = st.layout;
+      if (lay == null || st.chapter != chapter) return;
+      // ignore: avoid_print
+      print('EXP-LAZY firstframe ch=$chapter '
+          'sliced=${lay.slicedStrings}/$totalCap units=${lay.slicedUnits} '
+          '(probe_units=$probeUnits)');
+      });
+      setState(() {
+        status =
           'гл ${st.chapter}: ${layout.boxes.length} боксов, '
           'h=${layout.height.toStringAsFixed(0)}, layout ${sw.elapsedMilliseconds} мс, '
           'кэш ${layout.cacheHits}h/${layout.cacheMisses}m';
@@ -206,6 +232,13 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     await Future.delayed(const Duration(milliseconds: 200));
 
     measuring = false;
+    final layAfterScroll = st.layout;
+    if (layAfterScroll != null) {
+      // Ленивость после полного скролла главы туда-обратно: painter
+      // обязан нарезать text каждого видимого когда-либо бокса, но не более.
+      // ignore: avoid_print
+      print('EXP-LAZY scroll ch=${st.chapter} sliced=${layAfterScroll.slicedStrings}/${layAfterScroll.boxes.length * 4} units=${layAfterScroll.slicedUnits}');
+    }
     if (frameRaster.isEmpty) {
       setState(() => perfReport = 'кадры не захвачены');
       return;
@@ -235,6 +268,25 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     // в logcat для снятия чисел без скриншота
     // ignore: avoid_print
     print('EXP-PERF ${report.replaceAll('\n', ' | ')}');
+    // гистограмма raster (диагностика хвоста p95): квантили и топ-всплески
+    // с индексами кадров — всплески в начале/конце анимации говорят о
+    // режимных переключениях (LTPO, шейдеры), равномерные — о работе painter'а
+    if (sorted.isNotEmpty) {
+      final qs = [0.5, 0.9, 0.95, 0.99].map((q) {
+        final i = ((sorted.length - 1) * q).round();
+        return 'q${(q * 100).round()}=${(sorted[i].inMicroseconds / 1000).toStringAsFixed(2)}';
+      }).join(' ');
+      final maxV = (sorted.last.inMicroseconds / 1000).toStringAsFixed(2);
+      // ignore: avoid_print
+      print('EXP-RASTER-HIST frames=${sorted.length} $qs max=$maxV');
+      final spikes = <String>[];
+      for (var i = 0; i < frameRaster.length; i++) {
+        final ms = frameRaster[i].inMicroseconds / 1000;
+        if (ms > 8) spikes.add('#$i:${ms.toStringAsFixed(1)}');
+      }
+      // ignore: avoid_print
+      print('EXP-RASTER-SPIKES n=${spikes.length} ${spikes.take(24).join(" ")}');
+    }
     setState(() => perfReport = report);
   }
 
@@ -266,7 +318,7 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     }
   }
 
-  void _showToken(exp.ExpWordBox b) {
+  void _showToken(FlatWordBox b) {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => Padding(
@@ -377,7 +429,7 @@ class InterlinearPainter extends CustomPainter {
   InterlinearPainter({required this.layout, required this.scrollListenable, required this.viewportHeight})
       : super(repaint: scrollListenable);
 
-  final exp.ExpChapterLayout layout;
+  final FlatChapterLayout layout;
   final ValueNotifier<double> scrollListenable;
   final double viewportHeight;
 
@@ -386,7 +438,7 @@ class InterlinearPainter extends CustomPainter {
   int paintedLast = 0;
   int skippedLast = 0;
 
-  ui.Paragraph paragraphFor(exp.ExpWordBox b) {
+  ui.Paragraph paragraphFor(FlatWordBox b) {
     final key = '${b.text}|${b.fontId}|${b.size}|${b.tier}';
     final cached = cache[key];
     if (cached != null) return cached;

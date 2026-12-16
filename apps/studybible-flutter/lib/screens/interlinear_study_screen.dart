@@ -17,6 +17,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../data.dart';
+import '../interlinear/exp_flat_convert.dart';
 import '../interlinear/interlinear_controller.dart';
 import '../interlinear/interlinear_view.dart';
 import '../l10n.dart';
@@ -250,7 +251,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     _lastWidth = width;
 
     final sw = Stopwatch()..start();
-    final layout = await exp.expLayoutChapter(
+    final layout = await layoutChapterFlat(
       chapter: _chapter,
       width: width,
       translationFont: tFont,
@@ -276,11 +277,11 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final totalMs = sw.elapsedMicroseconds / 1000.0;
     final rustMs = layout.rustLayoutUs.toDouble() / 1000.0;
     final ffiMs = (totalMs - rustMs).clamp(0.0, totalMs);
-    var textBytes = 0;
-    for (final b in layout.boxes) {
-      textBytes += b.text.length + b.strong.length + b.lemma.length + b.morph.length;
-    }
     // Грубая оценка сериализованного объёма: ~72 Б скаляров на бокс + строки.
+    // Размер строк НЕ нарезается: блоб плоского layout — склейка всех строк,
+      // его длина известна бесплатно (цикл по b.text/strong/lemma/morph здесь
+    // обнулял ленивость — материализовал все строки главы на каждом визите).
+    final textBytes = layout.stringUnitsTotal;
     final payloadKb = (layout.boxes.length * 72 + textBytes) / 1024.0;
 
     final visitKey = '${_book.code}:$_chapter';
@@ -302,6 +303,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
         'rust_ms=${rustMs.toStringAsFixed(2)} ffi_ms=${ffiMs.toStringAsFixed(2)} '
         'total_ms=${totalMs.toStringAsFixed(2)} payload_kb=${payloadKb.toStringAsFixed(1)} '
         'cache=${layout.cacheHits}h/${layout.cacheMisses}m '
+        'sliced=${layout.slicedStrings}/${layout.boxes.length * 4} '
         'parity_max=${parity.maxPct.toStringAsFixed(2)}% '
         '(n=${parity.total} t0=${parity.transCount}:${parity.transMaxPct.toStringAsFixed(2)}% '
         't1=${parity.origCount}:${parity.origMaxPct.toStringAsFixed(2)}% '
@@ -324,12 +326,12 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   }
 
   /// Равномерная выборка до [target] элементов по всей длине списка.
-  static List<exp.ExpWordBox> _sampleEvenly(
-    List<exp.ExpWordBox> items,
+  static List<FlatWordBox> _sampleEvenly(
+    List<FlatWordBox> items,
     int target,
   ) {
     if (items.length <= target || target <= 1) return items;
-    final out = <exp.ExpWordBox>[];
+    final out = <FlatWordBox>[];
     final last = items.length - 1;
     for (var i = 0; i < target; i++) {
       out.add(items[(i * last) ~/ (target - 1)]);
@@ -344,13 +346,13 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   /// греческий и русский перевод используют `ExpGentium` (`GentiumBookPlus-Regular.ttf`,
   /// отдельного греческого TTF в `assets/fonts/` нет).
   _ParityProbeResult _probeWidthParity(
-    exp.ExpChapterLayout layout, {
+    FlatChapterLayout layout, {
     required int transFontId,
     required int hebrewFontId,
     required int greekFontId,
   }) {
-    final transBoxes = <exp.ExpWordBox>[];
-    final origBoxes = <exp.ExpWordBox>[];
+    final transBoxes = <FlatWordBox>[];
+    final origBoxes = <FlatWordBox>[];
     for (final b in layout.boxes) {
       if (b.wordWidth <= 0) continue;
       if (b.tier == 0) {
@@ -363,7 +365,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final transSample = _sampleEvenly(transBoxes, 30);
     final origSample = _sampleEvenly(origBoxes, 30);
 
-    String familyFor(exp.ExpWordBox b) {
+    String familyFor(FlatWordBox b) {
       if (b.fontId == hebrewFontId) return 'ExpHebrew';
       if (b.fontId == greekFontId && greekFontId != transFontId) {
         return 'ExpGreek';
@@ -371,7 +373,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       return 'ExpGentium';
     }
 
-    double measureDiffPct(exp.ExpWordBox b) {
+    double measureDiffPct(FlatWordBox b) {
       final fam = familyFor(b);
       final builder = ui.ParagraphBuilder(
         ui.ParagraphStyle(
@@ -431,7 +433,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     return codes.isEmpty ? raw : codes.join(' ');
   }
 
-  void _openStrongFor(exp.ExpWordBox box, exp.ExpWordBox? pairedOriginal) {
+  void _openStrongFor(FlatWordBox box, FlatWordBox? pairedOriginal) {
     final target = (pairedOriginal != null && pairedOriginal.strong.isNotEmpty)
         ? pairedOriginal
         : box;
@@ -553,7 +555,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
 
   /// Линейный оракул для проверки эквивалентности пространственного индекса.
   static int? _linearHitOracle(
-    exp.ExpChapterLayout layout,
+    FlatChapterLayout layout,
     double x,
     double y,
     double slop,
@@ -592,16 +594,16 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final layout = _controller.layout;
     if (layout == null) return 'EXP-HIT: no layout';
 
-    final wordBoxes = <exp.ExpWordBox>[];
-    final narrowBoxes = <exp.ExpWordBox>[];
-    final byRow = <int, List<exp.ExpWordBox>>{};
+    final wordBoxes = <FlatWordBox>[];
+    final narrowBoxes = <FlatWordBox>[];
+    final byRow = <int, List<FlatWordBox>>{};
     for (final b in layout.boxes) {
       if (b.tier == 2) continue;
       wordBoxes.add(b);
       if (b.text.runes.length < 3) {
         narrowBoxes.add(b);
       }
-      (byRow[(b.y * 10.0).round()] ??= <exp.ExpWordBox>[]).add(b);
+      (byRow[(b.y * 10.0).round()] ??= <FlatWordBox>[]).add(b);
     }
 
     final sample = _sampleEvenly(wordBoxes, 40);
