@@ -177,14 +177,27 @@ pub fn split_runs(text: &str, para_level: Option<Level>) -> Vec<Run> {
 /// получают уровень параграфа. `unicode-bidi` делает это внутри
 /// `reordered_levels` — хелпер фиксирует контракт явно и возвращает
 /// уровни по одному на байт в пределах параграфа.
+///
+/// Контракт краевых случаев единый с `split_runs`/`visual_order`:
+/// пустой вход — пустой результат без паники. Диапазон строки
+/// поджимается в границы параграфа (layout может подать хвост,
+/// выступающий за конец текста).
 pub fn reordered_levels_l1(
     text: &str,
     para_level: Option<Level>,
     line: std::ops::Range<usize>,
 ) -> Vec<Level> {
+    if text.is_empty() {
+        return Vec::new();
+    }
     let info = BidiInfo::new(text, para_level);
-    let para = info.paragraphs.first().expect("непустая строка");
-    info.reordered_levels(para, line)
+    let para = match info.paragraphs.first() {
+        Some(p) => p,
+        None => return Vec::new(),
+    };
+    let start = line.start.min(para.range.end);
+    let end = line.end.min(para.range.end).max(start);
+    info.reordered_levels(para, start..end)
 }
 
 /// Байтовая длина строки без хвостовых пробельных символов — сколько

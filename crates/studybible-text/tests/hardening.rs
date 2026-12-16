@@ -235,8 +235,62 @@ fn bidi_perf_long_digit_series_is_not_quadratic() {
 
 // ---------- риск 4: хвостовые пробелы в BiDi-строках ----------
 
-/// L1: хвостовой пробел RTL-строки получает уровень параграфа,
-/// а его advance обрезается при переносе (trim_trailing_ws_end).
+/// L1 при переносе строки ВНУТРИ параграфа: пробел на конце строки,
+/// уровень которого в «сырых» уровнях отличается от параграфного,
+/// обязан быть сброшен на уровень параграфа. Дискриминирующий тест:
+/// без правила L1 (сырые уровни) он красный — доказано эмпирически.
+#[test]
+fn trailing_ws_inside_paragraph_resets_by_l1() {
+    // RTL-параграф с LTR-вставкой в середине; перенос строки режет
+    // параграф сразу после пробела за "abc" — конец строки ≠ конец параграфа
+    let text = "שלום abc xyz";
+    let ws = text.find("abc").unwrap() + 3; // байт пробела после "abc"
+    assert_eq!(&text[ws..ws + 1], " ");
+    let line = 0..ws + 1;
+    assert!(
+        line.end < text.len(),
+        "строка обязана быть внутри параграфа"
+    );
+
+    // сырой уровень пробела (без L1) — LTR-контекст, level 2 ≠ para level 1:
+    // именно это делает тест дискриминирующим
+    let raw = unicode_bidi::BidiInfo::new(text, Some(Level::rtl()));
+    assert_ne!(
+        raw.levels[ws],
+        Level::rtl(),
+        "кейс перестал дискриминировать: сырой уровень уже параграфный"
+    );
+
+    // с L1 — хвостовой пробел строки на уровне параграфа
+    let levels = reordered_levels_l1(text, Some(Level::rtl()), line);
+    assert_eq!(
+        levels[ws],
+        Level::rtl(),
+        "L1 не сбросил хвостовой пробел на уровень параграфа: {:?}",
+        levels[ws]
+    );
+}
+
+/// Контракт краевых случаев: пустой вход — пустой результат без паники,
+/// единообразно с split_runs/visual_order.
+#[test]
+fn reordered_levels_l1_edge_cases() {
+    assert!(reordered_levels_l1("", None, 0..0).is_empty());
+    // строка из одних пробелов — не пустой текст, но нет сильных символов
+    let ws_only = reordered_levels_l1("   ", Some(Level::ltr()), 0..3);
+    assert_eq!(ws_only.len(), 3);
+    // диапазон, выступающий за конец текста, поджимается без паники
+    let clamped = reordered_levels_l1("abc", Some(Level::ltr()), 0..usize::MAX);
+    assert_eq!(clamped.len(), 3);
+    // пустой диапазон внутри текста
+    let empty_range = reordered_levels_l1("abc", Some(Level::ltr()), 1..1);
+    assert_eq!(empty_range.len(), 3);
+}
+
+/// Хвостовые пробелы цельного параграфа и обрезка advance при переносе
+/// (trim_trailing_ws_end). NB: уровень хвоста цельного RTL-параграфа
+/// резолвится в направление параграфа уже по N1/N2 без всякого L1 —
+/// дискриминирующая проверка правила L1 выше, здесь только trim-контракт.
 #[test]
 fn trailing_ws_resolves_to_paragraph_level_and_trims() {
     let rtl_line = "שלום עלייה  ";
