@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../interlinear/exp_flat_convert.dart';
 import '../src/rust/api/experimental.dart' as exp;
 import '../src/rust/frb_generated.dart';
 
@@ -43,7 +44,7 @@ class ExpState {
   int translationFont = 0;
   int hebrewFont = 0;
   int tokens = 0;
-  exp.ExpChapterLayout? layout;
+  FlatChapterLayout? layout;
   int chapter = 1;
   bool fontsReady = false;
 }
@@ -128,7 +129,7 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     if (!st.fontsReady) return;
     final width = MediaQuery.of(context).size.width - 16;
     final sw = Stopwatch()..start();
-    final layout = await exp.expLayoutChapter(
+    final layout = await layoutChapterFlat(
       chapter: st.chapter,
       width: width,
       translationFont: st.translationFont,
@@ -266,7 +267,7 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     }
   }
 
-  void _showToken(exp.ExpWordBox b) {
+  void _showToken(FlatWordBox b) {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => Padding(
@@ -377,7 +378,7 @@ class InterlinearPainter extends CustomPainter {
   InterlinearPainter({required this.layout, required this.scrollListenable, required this.viewportHeight})
       : super(repaint: scrollListenable);
 
-  final exp.ExpChapterLayout layout;
+  final FlatChapterLayout layout;
   final ValueNotifier<double> scrollListenable;
   final double viewportHeight;
 
@@ -386,7 +387,7 @@ class InterlinearPainter extends CustomPainter {
   int paintedLast = 0;
   int skippedLast = 0;
 
-  ui.Paragraph paragraphFor(exp.ExpWordBox b) {
+  ui.Paragraph paragraphFor(FlatWordBox b) {
     final key = '${b.text}|${b.fontId}|${b.size}|${b.tier}';
     final cached = cache[key];
     if (cached != null) return cached;

@@ -53,6 +53,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExpChapterLayout dco_decode_box_autoadd_exp_chapter_layout(dynamic raw);
 
   @protected
+  ExpFlatChapterLayout dco_decode_box_autoadd_exp_flat_chapter_layout(
+    dynamic raw,
+  );
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -71,7 +76,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExpChapterLayout dco_decode_exp_chapter_layout(dynamic raw);
 
   @protected
+  ExpFlatChapterLayout dco_decode_exp_flat_chapter_layout(dynamic raw);
+
+  @protected
   ExpWordBox dco_decode_exp_word_box(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -102,6 +113,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PanelXref> dco_decode_list_panel_xref(dynamic raw);
+
+  @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -153,6 +167,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ExpChapterLayout? dco_decode_opt_box_autoadd_exp_chapter_layout(dynamic raw);
+
+  @protected
+  ExpFlatChapterLayout? dco_decode_opt_box_autoadd_exp_flat_chapter_layout(
+    dynamic raw,
+  );
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -225,6 +244,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ExpFlatChapterLayout sse_decode_box_autoadd_exp_flat_chapter_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -243,7 +267,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExpChapterLayout sse_decode_exp_chapter_layout(SseDeserializer deserializer);
 
   @protected
+  ExpFlatChapterLayout sse_decode_exp_flat_chapter_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ExpWordBox sse_decode_exp_word_box(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -276,6 +308,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PanelXref> sse_decode_list_panel_xref(SseDeserializer deserializer);
+
+  @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
@@ -343,6 +378,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ExpChapterLayout? sse_decode_opt_box_autoadd_exp_chapter_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ExpFlatChapterLayout? sse_decode_opt_box_autoadd_exp_flat_chapter_layout(
     SseDeserializer deserializer,
   );
 
@@ -428,6 +468,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_exp_flat_chapter_layout(
+    ExpFlatChapterLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -455,7 +501,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_exp_flat_chapter_layout(
+    ExpFlatChapterLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_exp_word_box(ExpWordBox self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -502,6 +557,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_panel_xref(
     List<PanelXref> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_f_32_strict(
+    Float32List self,
     SseSerializer serializer,
   );
 
@@ -592,6 +653,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_exp_chapter_layout(
     ExpChapterLayout? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_exp_flat_chapter_layout(
+    ExpFlatChapterLayout? self,
     SseSerializer serializer,
   );
 

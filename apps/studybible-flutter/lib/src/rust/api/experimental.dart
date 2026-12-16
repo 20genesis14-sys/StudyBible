@@ -7,6 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `do_layout`, `push_utf16`
+
 /// Разбор книги из USFM с `\zaln`-разметкой (вызывается один раз;
 /// текст приходит ассетом из Dart — на устройстве нет доступа к
 /// файловым источникам).
@@ -29,6 +31,26 @@ Future<ExpChapterLayout?> expLayoutChapter({
   required double translationSize,
   required double interlinearSize,
 }) => RustLib.instance.api.crateApiExperimentalExpLayoutChapter(
+  chapter: chapter,
+  width: width,
+  translationFont: translationFont,
+  hebrewFont: hebrewFont,
+  greekFont: greekFont,
+  translationSize: translationSize,
+  interlinearSize: interlinearSize,
+);
+
+/// Раскладка главы в плоском формате — та же вёрстка, что `exp_layout_chapter`,
+/// но сериализация плоская.
+Future<ExpFlatChapterLayout?> expLayoutChapterFlat({
+  required int chapter,
+  required double width,
+  required int translationFont,
+  required int hebrewFont,
+  required int greekFont,
+  required double translationSize,
+  required double interlinearSize,
+}) => RustLib.instance.api.crateApiExperimentalExpLayoutChapterFlat(
   chapter: chapter,
   width: width,
   translationFont: translationFont,
@@ -90,6 +112,88 @@ class ExpChapterLayout {
           cacheHits == other.cacheHits &&
           cacheMisses == other.cacheMisses &&
           rustLayoutUs == other.rustLayoutUs;
+}
+
+/// Плоская раскладка главы: колонки вместо списка структур.
+///
+/// FRB сериализует `Vec<struct>` рекурсивно — по объекту на бокс и на каждую
+/// строку; на 700–900 боксах это стоит столько же, сколько сама вёрстка.
+/// Здесь горячие данные уложены в типизированные массивы (на проводе — сырые
+/// байты), а все строки склеены в один `text_blob`, нарезаемый на Dart
+/// по оффсетам в кодовых единицах UTF-16 (так работает `String.substring`).
+///
+/// Раскладка колонок:
+/// - `geo`: по 6 f32 на бокс — x, y, width, height, word_width, size;
+/// - `meta`: по 7 u32 на бокс — stack_id, tier, font_id (+1 наружу), chapter,
+///   verse, rtl, token_count;
+/// - `str_offsets`: по 8 u32 на бокс — пары (start, end) в UTF-16 для text,
+///   strong, lemma, morph;
+/// - `token_offsets`: по 2 u32 на бокс — (start, len) внутри `token_ids`.
+class ExpFlatChapterLayout {
+  final double width;
+  final double height;
+  final int shapedWords;
+  final BigInt cacheHits;
+  final BigInt cacheMisses;
+  final BigInt rustLayoutUs;
+  final int boxCount;
+  final Float32List geo;
+  final Uint32List meta;
+  final Uint32List strOffsets;
+  final String textBlob;
+  final Uint32List tokenIds;
+  final Uint32List tokenOffsets;
+
+  const ExpFlatChapterLayout({
+    required this.width,
+    required this.height,
+    required this.shapedWords,
+    required this.cacheHits,
+    required this.cacheMisses,
+    required this.rustLayoutUs,
+    required this.boxCount,
+    required this.geo,
+    required this.meta,
+    required this.strOffsets,
+    required this.textBlob,
+    required this.tokenIds,
+    required this.tokenOffsets,
+  });
+
+  @override
+  int get hashCode =>
+      width.hashCode ^
+      height.hashCode ^
+      shapedWords.hashCode ^
+      cacheHits.hashCode ^
+      cacheMisses.hashCode ^
+      rustLayoutUs.hashCode ^
+      boxCount.hashCode ^
+      geo.hashCode ^
+      meta.hashCode ^
+      strOffsets.hashCode ^
+      textBlob.hashCode ^
+      tokenIds.hashCode ^
+      tokenOffsets.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExpFlatChapterLayout &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height &&
+          shapedWords == other.shapedWords &&
+          cacheHits == other.cacheHits &&
+          cacheMisses == other.cacheMisses &&
+          rustLayoutUs == other.rustLayoutUs &&
+          boxCount == other.boxCount &&
+          geo == other.geo &&
+          meta == other.meta &&
+          strOffsets == other.strOffsets &&
+          textBlob == other.textBlob &&
+          tokenIds == other.tokenIds &&
+          tokenOffsets == other.tokenOffsets;
 }
 
 /// Один бокс раскладки для CustomPainter.

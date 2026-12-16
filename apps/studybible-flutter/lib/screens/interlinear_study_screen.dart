@@ -17,6 +17,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../data.dart';
+import '../interlinear/exp_flat_convert.dart';
 import '../interlinear/interlinear_controller.dart';
 import '../interlinear/interlinear_view.dart';
 import '../l10n.dart';
@@ -250,7 +251,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     _lastWidth = width;
 
     final sw = Stopwatch()..start();
-    final layout = await exp.expLayoutChapter(
+    final layout = await layoutChapterFlat(
       chapter: _chapter,
       width: width,
       translationFont: tFont,
@@ -324,12 +325,12 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   }
 
   /// Равномерная выборка до [target] элементов по всей длине списка.
-  static List<exp.ExpWordBox> _sampleEvenly(
-    List<exp.ExpWordBox> items,
+  static List<FlatWordBox> _sampleEvenly(
+    List<FlatWordBox> items,
     int target,
   ) {
     if (items.length <= target || target <= 1) return items;
-    final out = <exp.ExpWordBox>[];
+    final out = <FlatWordBox>[];
     final last = items.length - 1;
     for (var i = 0; i < target; i++) {
       out.add(items[(i * last) ~/ (target - 1)]);
@@ -344,13 +345,13 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
   /// греческий и русский перевод используют `ExpGentium` (`GentiumBookPlus-Regular.ttf`,
   /// отдельного греческого TTF в `assets/fonts/` нет).
   _ParityProbeResult _probeWidthParity(
-    exp.ExpChapterLayout layout, {
+    FlatChapterLayout layout, {
     required int transFontId,
     required int hebrewFontId,
     required int greekFontId,
   }) {
-    final transBoxes = <exp.ExpWordBox>[];
-    final origBoxes = <exp.ExpWordBox>[];
+    final transBoxes = <FlatWordBox>[];
+    final origBoxes = <FlatWordBox>[];
     for (final b in layout.boxes) {
       if (b.wordWidth <= 0) continue;
       if (b.tier == 0) {
@@ -363,7 +364,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final transSample = _sampleEvenly(transBoxes, 30);
     final origSample = _sampleEvenly(origBoxes, 30);
 
-    String familyFor(exp.ExpWordBox b) {
+    String familyFor(FlatWordBox b) {
       if (b.fontId == hebrewFontId) return 'ExpHebrew';
       if (b.fontId == greekFontId && greekFontId != transFontId) {
         return 'ExpGreek';
@@ -371,7 +372,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
       return 'ExpGentium';
     }
 
-    double measureDiffPct(exp.ExpWordBox b) {
+    double measureDiffPct(FlatWordBox b) {
       final fam = familyFor(b);
       final builder = ui.ParagraphBuilder(
         ui.ParagraphStyle(
@@ -431,7 +432,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     return codes.isEmpty ? raw : codes.join(' ');
   }
 
-  void _openStrongFor(exp.ExpWordBox box, exp.ExpWordBox? pairedOriginal) {
+  void _openStrongFor(FlatWordBox box, FlatWordBox? pairedOriginal) {
     final target = (pairedOriginal != null && pairedOriginal.strong.isNotEmpty)
         ? pairedOriginal
         : box;
@@ -553,7 +554,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
 
   /// Линейный оракул для проверки эквивалентности пространственного индекса.
   static int? _linearHitOracle(
-    exp.ExpChapterLayout layout,
+    FlatChapterLayout layout,
     double x,
     double y,
     double slop,
@@ -592,16 +593,16 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final layout = _controller.layout;
     if (layout == null) return 'EXP-HIT: no layout';
 
-    final wordBoxes = <exp.ExpWordBox>[];
-    final narrowBoxes = <exp.ExpWordBox>[];
-    final byRow = <int, List<exp.ExpWordBox>>{};
+    final wordBoxes = <FlatWordBox>[];
+    final narrowBoxes = <FlatWordBox>[];
+    final byRow = <int, List<FlatWordBox>>{};
     for (final b in layout.boxes) {
       if (b.tier == 2) continue;
       wordBoxes.add(b);
       if (b.text.runes.length < 3) {
         narrowBoxes.add(b);
       }
-      (byRow[(b.y * 10.0).round()] ??= <exp.ExpWordBox>[]).add(b);
+      (byRow[(b.y * 10.0).round()] ??= <FlatWordBox>[]).add(b);
     }
 
     final sample = _sampleEvenly(wordBoxes, 40);
