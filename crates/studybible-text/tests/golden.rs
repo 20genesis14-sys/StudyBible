@@ -4,6 +4,8 @@
 //! шейпинг harfrust детерминирован; файл голдена — контракт.
 //! Обновление: `UPDATE_GOLDEN=1 cargo test -p studybible-text`.
 
+// слова корпуса несут U+2060 WORD JOINER из исходного текста МТ — это данные, не опечатка
+#![allow(clippy::invisible_characters)]
 use std::path::PathBuf;
 
 use harfrust::{Direction, Script};
