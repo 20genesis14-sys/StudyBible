@@ -154,21 +154,42 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     );
     final diffs = <String>[];
     var checked = 0;
-    for (final b in layout.boxes) {
+    // Счётчик ленивости ДО пробы: проба читает text всех боксов tier=1
+      // (maxIntrinsicWidth требует текст параграфа), поэтому её вклад в
+      // срезы отделяем от painter'а — см. ревью 2026-12-16, раунд 3.
+      final slicesBeforeProbe = layout.slicedStrings;
+      final unitsBeforeProbe = layout.slicedUnits;
+      for (final b in layout.boxes) {
       if (b.tier != 1 || checked >= 5) continue;
       final p = probe.paragraphFor(b);
       final flt = p.maxIntrinsicWidth;
-      final pct = b.wordWidth == 0 ? 0.0 : (flt - b.wordWidth) / b.wordWidth * 100;
-      if (pct.abs() < 0.5) continue;
-      diffs.add('${b.text}: rust ${b.wordWidth.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
-      checked++;
-    }
-    // ignore: avoid_print
-    print('EXP-WIDTH ${diffs.join(" | ")}');
-    // Контроль ленивости на открытии главы: нарезано строк должно быть
-      // порядка видимых боксов (первый кадр), не 4×число боксов.
+        final pct = b.wordWidth == 0 ? 0.0 : (flt - b.wordWidth) / b.wordWidth * 100;
+        if (pct.abs() < 0.5) continue;
+        diffs.add('${b.text}: rust ${b.wordWidth.toStringAsFixed(1)} vs flt ${flt.toStringAsFixed(1)} (${pct.toStringAsFixed(0)}%)');
+        checked++;
+      }
       // ignore: avoid_print
-      print('EXP-LAZY open ch=${st.chapter} sliced=${layout.slicedStrings}/${layout.boxes.length * 4} units=${layout.slicedUnits}');
+      print('EXP-WIDTH ${diffs.join(" | ")}');
+      // Контроль ленивости: три отдельных числа —
+      // - bootstrap: срезы до пробы (конструирование layout/пробы — должно быть 0);
+      // - probe: срезы паритет-пробы (читает text всех боксов tier=1);
+      // - firstframe: срезы после первого отрисованного кадра — это и есть
+      //   настоящее «открытие главы painter'ом» (ожидается порядка видимых
+      //   боксов, не 4×число боксов).
+      final probeSlices = layout.slicedStrings - slicesBeforeProbe;
+      final probeUnits = layout.slicedUnits - unitsBeforeProbe;
+      final chapter = st.chapter;
+      final totalCap = layout.boxes.length * 4;
+      // ignore: avoid_print
+      print('EXP-LAZY open ch=$chapter bootstrap=$slicesBeforeProbe probe=$probeSlices');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+      final lay = st.layout;
+      if (lay == null || st.chapter != chapter) return;
+      // ignore: avoid_print
+      print('EXP-LAZY firstframe ch=$chapter '
+          'sliced=${lay.slicedStrings}/$totalCap units=${lay.slicedUnits} '
+          '(probe_units=$probeUnits)');
+      });
       setState(() {
         status =
           'гл ${st.chapter}: ${layout.boxes.length} боксов, '

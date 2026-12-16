@@ -4,13 +4,17 @@
 ///
 /// После ревью 2026-12-16 бенч меряет ПОЛНЫЙ путь, а не только передачу:
 /// - `xfer` — await моста минус rust_layout_us (передача + декодирование);
-/// - `consume` — обход всех боксов с чтением полей, которые читает
-///   `_buildSpatialIndex` контроллера (x, y, width, height, tier, stackId).
-///   Для struct-пути это дёшево (объекты уже созданы в xfer), для flat —
+/// - `consume` — настоящее построение пространственного индекса hit-test
+///   (копия `_buildSpatialIndex` контроллера: группировка по y-ключу,
+///   сортировка входов по centerX, массивы first/last по stackId).
+///   Для struct-пути это дешевле (объекты уже созданы в xfer), для flat —
 ///   сюда попадает материализация видов FlatWordBox;
-/// - `consume_text` — отдельный проход с чтением `text` всех боксов
-///   (верхняя граница painter'а; в реальности painter читает text только
-///   видимых боксов, но честно меряем худший случай);
+/// - `vistext` — чтение `text` только боксов видимого окна (~800 px открытия
+///   главы); проход идёт ПЕРВЫМ, до нарезки всего текста, иначе flat мерял
+///   бы горячий кэш повторного чтения, а не первую нарезку (ревью раунд 3);
+/// - `consume_text` — проход с чтением `text` всех боксов ПОСЛЕ visible —
+///   для flat это нарезка оставшихся ~90%, worst-case оценивается суммой
+///   text+vis (консервативно, слегка сверху);
 /// - `full = xfer + consume` — честное сравнение «FFI + потребление».
 ///
 /// Сверка эквивалентности: все скалярные поля (float — точно, оба пути
@@ -53,29 +57,119 @@ Future<int> _font(String asset) async {
 /// Контрольная сумма — защита от выбрасывания чтений оптимизатором.
 double _sink = 0;
 
+// Элемент и строка пространственного индекса — копия типов контроллера
+// (`_HitBoxEntry`/`_HitRow` приватны, поэтому здесь свои).
+class _BenchHitEntry {
+  const _BenchHitEntry({
+    required this.boxIdx,
+    required this.x,
+    required this.right,
+    required this.y,
+    required this.bottom,
+    required this.centerX,
+  });
+
+  final int boxIdx;
+  final double x;
+  final double right;
+  final double y;
+  final double bottom;
+  final double centerX;
+}
+
+class _BenchHitRow {
+  const _BenchHitRow({
+    required this.yKey,
+    required this.minY,
+    required this.maxBottom,
+    required this.entries,
+  });
+
+  final int yKey;
+  final double minY;
+  final double maxBottom;
+  final List<_BenchHitEntry> entries;
+}
+
+/// Настоящее построение пространственного индекса hit-test: копия
+/// `_buildSpatialIndex` контроллера — группировка по y-ключу, сортировка
+/// ключей и входов по centerX, границы строк, массивы first/last по stackId.
+/// Возвращает число строк+входов как контрольную сумму против DCE.
+double _finishIndex(Map<int, List<_BenchHitEntry>> byY, int maxStackId) {
+  final yKeys = byY.keys.toList()..sort();
+  var entries = 0;
+  final rows = <_BenchHitRow>[];
+  for (final yKey in yKeys) {
+    final es = byY[yKey]!
+      ..sort((a, b) => a.centerX.compareTo(b.centerX));
+    var minY = es.first.y;
+    var maxBottom = es.first.bottom;
+    for (var j = 1; j < es.length; j++) {
+      final e = es[j];
+      if (e.y < minY) minY = e.y;
+      if (e.bottom > maxBottom) maxBottom = e.bottom;
+    }
+    entries += es.length;
+    rows.add(_BenchHitRow(
+      yKey: yKey,
+      minY: minY,
+      maxBottom: maxBottom,
+      entries: es,
+    ));
+  }
+  var stackCells = 0;
+  if (maxStackId >= 0 && maxStackId < 1000000) {
+    // массивы first/last по stackId — как в контроллере
+    final first = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+    final last = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+    stackCells = first.length + last.length;
+  }
+  return (rows.length + entries + stackCells).toDouble();
+}
+
 // Два типизированных варианта — как в живом приложении, без dynamic-диспетчера.
 double _consumeSpatialStruct(List<exp.ExpWordBox> boxes) {
-  var acc = 0.0;
-  var ints = 0;
+  final byY = <int, List<_BenchHitEntry>>{};
+  var maxStackId = -1;
   for (var i = 0; i < boxes.length; i++) {
     final b = boxes[i];
     if (b.tier == 2) continue;
-    acc += b.x + b.y + b.width + b.height;
-    ints += b.tier + (b.stackId & 0xFFFF);
+    final yKey = (b.y * 10.0).round();
+    (byY[yKey] ??= <_BenchHitEntry>[]).add(_BenchHitEntry(
+      boxIdx: i,
+      x: b.x,
+      right: b.x + b.width,
+      y: b.y,
+      bottom: b.y + b.height,
+      centerX: b.x + b.width * 0.5,
+    ));
+    if (b.stackId != 0xFFFFFFFF && b.stackId > maxStackId) {
+      maxStackId = b.stackId;
+    }
   }
-  return acc + ints;
+  return _finishIndex(byY, maxStackId);
 }
 
 double _consumeSpatialFlat(List<FlatWordBox> boxes) {
-  var acc = 0.0;
-  var ints = 0;
+  final byY = <int, List<_BenchHitEntry>>{};
+  var maxStackId = -1;
   for (var i = 0; i < boxes.length; i++) {
     final b = boxes[i];
     if (b.tier == 2) continue;
-    acc += b.x + b.y + b.width + b.height;
-    ints += b.tier + (b.stackId & 0xFFFF);
+    final yKey = (b.y * 10.0).round();
+    (byY[yKey] ??= <_BenchHitEntry>[]).add(_BenchHitEntry(
+      boxIdx: i,
+      x: b.x,
+      right: b.x + b.width,
+      y: b.y,
+      bottom: b.y + b.height,
+      centerX: b.x + b.width * 0.5,
+    ));
+    if (b.stackId != 0xFFFFFFFF && b.stackId > maxStackId) {
+      maxStackId = b.stackId;
+    }
   }
-  return acc + ints;
+  return _finishIndex(byY, maxStackId);
 }
 
 double _consumeTextStruct(List<exp.ExpWordBox> boxes) {
@@ -168,11 +262,14 @@ Future<void> _run() async {
         _sink += _consumeSpatialFlat(layout.boxes);
         consumeUs = sw.elapsedMicroseconds.toDouble();
         sw.reset();
-        _sink += _consumeTextFlat(layout.boxes);
-        consumeTextUs = sw.elapsedMicroseconds.toDouble();
-        sw.reset();
+            // ВАЖНО: visible-проход первым, до нарезки всего текста —
+            // иначе flat меряет горячий кэш повторного чтения, а не первую
+            // нарезку (находка ревью 2026-12-16, раунд 3).
           _sink += _consumeVisibleTextFlat(layout.boxes);
           consumeVisTextUs = sw.elapsedMicroseconds.toDouble();
+          sw.reset();
+          _sink += _consumeTextFlat(layout.boxes);
+          consumeTextUs = sw.elapsedMicroseconds.toDouble();
           sw.stop();
           return [
           boxes.toDouble(),
@@ -200,11 +297,13 @@ Future<void> _run() async {
         _sink += _consumeSpatialStruct(layout.boxes);
         consumeUs = sw.elapsedMicroseconds.toDouble();
           sw.reset();
+          // симметричный порядок с flat-веткой (для struct порядок
+          // неважен — строки созданы в xfer, чтение всегда дешево)
+          _sink += _consumeVisibleTextStruct(layout.boxes);
+          consumeVisTextUs = sw.elapsedMicroseconds.toDouble();
+            sw.reset();
           _sink += _consumeTextStruct(layout.boxes);
           consumeTextUs = sw.elapsedMicroseconds.toDouble();
-          sw.reset();
-          _sink += _consumeVisibleTextStruct(layout.boxes);
-        consumeVisTextUs = sw.elapsedMicroseconds.toDouble();
           sw.stop();
           return [
           boxes.toDouble(),
@@ -366,9 +465,13 @@ Future<void> _run() async {
       final fullS = median(xferS) + median(consS);
       final fullF = median(xferF) + median(consF);
       final fullTextS = fullS + median(textS);
-      final fullTextF = fullF + median(textF);
-      // app-realistic: открытие главы = передача + spatial index + text
-      // только видимых боксов (отдельно проходом, как painter на первом кадре)
+      // worst-case для flat: visible-проход идёт первым и оставляет кэш
+      // нарезанным, поэтому измеренный text-проход — это нарезка оставшихся
+      // ~90%. Полный текстовый worst-case = остаток + видимые (консервативно:
+        // в vis входит ещё и чтение y/height, так что оценка слегка сверху).
+        final fullTextF = fullF + median(textF) + median(visF);
+        // app-realistic: открытие главы = передача + spatial index + text
+        // только видимых боксов (отдельно проходом, как painter на первом кадре)
         final appS = fullS + median(visS);
         final appF = fullF + median(visF);
         // число видимых боксов для контроля ленивости — один раз на главу
