@@ -165,8 +165,12 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     }
     // ignore: avoid_print
     print('EXP-WIDTH ${diffs.join(" | ")}');
-    setState(() {
-      status =
+    // Контроль ленивости на открытии главы: нарезано строк должно быть
+      // порядка видимых боксов (первый кадр), не 4×число боксов.
+      // ignore: avoid_print
+      print('EXP-LAZY open ch=${st.chapter} sliced=${layout.slicedStrings}/${layout.boxes.length * 4} units=${layout.slicedUnits}');
+      setState(() {
+        status =
           'гл ${st.chapter}: ${layout.boxes.length} боксов, '
           'h=${layout.height.toStringAsFixed(0)}, layout ${sw.elapsedMilliseconds} мс, '
           'кэш ${layout.cacheHits}h/${layout.cacheMisses}m';
@@ -207,6 +211,13 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     await Future.delayed(const Duration(milliseconds: 200));
 
     measuring = false;
+    final layAfterScroll = st.layout;
+    if (layAfterScroll != null) {
+      // Ленивость после полного скролла главы туда-обратно: painter
+      // обязан нарезать text каждого видимого когда-либо бокса, но не более.
+      // ignore: avoid_print
+      print('EXP-LAZY scroll ch=${st.chapter} sliced=${layAfterScroll.slicedStrings}/${layAfterScroll.boxes.length * 4} units=${layAfterScroll.slicedUnits}');
+    }
     if (frameRaster.isEmpty) {
       setState(() => perfReport = 'кадры не захвачены');
       return;

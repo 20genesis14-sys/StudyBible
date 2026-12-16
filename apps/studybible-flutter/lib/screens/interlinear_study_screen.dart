@@ -277,11 +277,11 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
     final totalMs = sw.elapsedMicroseconds / 1000.0;
     final rustMs = layout.rustLayoutUs.toDouble() / 1000.0;
     final ffiMs = (totalMs - rustMs).clamp(0.0, totalMs);
-    var textBytes = 0;
-    for (final b in layout.boxes) {
-      textBytes += b.text.length + b.strong.length + b.lemma.length + b.morph.length;
-    }
     // Грубая оценка сериализованного объёма: ~72 Б скаляров на бокс + строки.
+    // Размер строк НЕ нарезается: блоб плоского layout — склейка всех строк,
+      // его длина известна бесплатно (цикл по b.text/strong/lemma/morph здесь
+    // обнулял ленивость — материализовал все строки главы на каждом визите).
+    final textBytes = layout.stringUnitsTotal;
     final payloadKb = (layout.boxes.length * 72 + textBytes) / 1024.0;
 
     final visitKey = '${_book.code}:$_chapter';
@@ -303,6 +303,7 @@ class _InterlinearStudyScreenState extends State<InterlinearStudyScreen> {
         'rust_ms=${rustMs.toStringAsFixed(2)} ffi_ms=${ffiMs.toStringAsFixed(2)} '
         'total_ms=${totalMs.toStringAsFixed(2)} payload_kb=${payloadKb.toStringAsFixed(1)} '
         'cache=${layout.cacheHits}h/${layout.cacheMisses}m '
+        'sliced=${layout.slicedStrings}/${layout.boxes.length * 4} '
         'parity_max=${parity.maxPct.toStringAsFixed(2)}% '
         '(n=${parity.total} t0=${parity.transCount}:${parity.transMaxPct.toStringAsFixed(2)}% '
         't1=${parity.origCount}:${parity.origMaxPct.toStringAsFixed(2)}% '

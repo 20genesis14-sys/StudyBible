@@ -114,6 +114,19 @@ class FlatChapterLayout {
 
   late final List<FlatWordBox> boxes;
 
+  /// Диагностика ленивости: сколько непустых срезов строк реально
+  /// материализовано из этого layout (и сколько кодовых единиц UTF-16).
+  /// После открытия главы ожидается порядка видимых боксов (~10% главы),
+  /// а не 4×число боксов — рост до полного объёма означает, что ленивость
+  /// где-то обнулили (как textBytes в замере 2026-12-16).
+  int slicedStrings = 0;
+  int slicedUnits = 0;
+
+  /// Суммарная длина строк всех боксов в кодовых единицах UTF-16 —
+  /// размер строковой части полезной нагрузки БЕЗ нарезки: блоб и есть
+  /// склейка всех строк, его длина известна бесплатно.
+  int get stringUnitsTotal => _blob.length;
+
   double get width => _src.width;
   double get height => _src.height;
   int get shapedWords => _src.shapedWords;
@@ -126,6 +139,8 @@ class FlatChapterLayout {
     final start = _strOffsets[pair];
     final end = _strOffsets[pair + 1];
     if (start == end) return '';
+    slicedStrings++;
+      slicedUnits += end - start;
     return _blob.substring(start, end);
   }
 }
