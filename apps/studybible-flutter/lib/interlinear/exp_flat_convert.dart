@@ -51,6 +51,10 @@ class FlatWordBox {
   int get verse => _l._meta[_i * 7 + 4];
   bool get rtl => _l._meta[_i * 7 + 5] != 0;
 
+  /// Число токенов бокса по колонке meta — контрольная сумма для
+  /// `tokenIds.length`, расхождение означает сбой оффсетов.
+  int get tokenCount => _l._meta[_i * 7 + 6];
+
   String get text => _text ??= _l._slice(_i * 8);
   String get strong => _strong ??= _l._slice(_i * 8 + 2);
   String get lemma => _lemma ??= _l._slice(_i * 8 + 4);
