@@ -179,9 +179,15 @@ pub fn split_runs(text: &str, para_level: Option<Level>) -> Vec<Run> {
 /// уровни по одному на байт в пределах параграфа.
 ///
 /// Контракт краевых случаев единый с `split_runs`/`visual_order`:
-/// пустой вход — пустой результат без паники. Диапазон строки
-/// поджимается в границы параграфа (layout может подать хвост,
-/// выступающий за конец текста).
+/// пустой вход — пустой результат без паники.
+///
+/// Многопараграфный текст (`\n` внутри): параграф выбирается по
+/// принадлежности `line.start` — L1 применяется к СВОЕМУ параграфу
+/// с его собственным параграфным уровнем, а не к первому в тексте.
+/// Строка, пересекающая `\n`, обрезается по конец своего параграфа:
+/// trailing-whitespace чужого параграфа этой строкой не резолвится.
+/// Диапазон за концом текста поджимается (layout может подать хвост,
+/// выступающий за конец).
 pub fn reordered_levels_l1(
     text: &str,
     para_level: Option<Level>,
@@ -191,7 +197,15 @@ pub fn reordered_levels_l1(
         return Vec::new();
     }
     let info = BidiInfo::new(text, para_level);
-    let para = match info.paragraphs.first() {
+    // параграф, которому принадлежит начало строки; start за концом
+    // текста — последний параграф (строка-хвост)
+    let probe = line.start.min(text.len().saturating_sub(1));
+    let para = match info
+        .paragraphs
+        .iter()
+        .find(|p| p.range.contains(&probe))
+        .or_else(|| info.paragraphs.last())
+    {
         Some(p) => p,
         None => return Vec::new(),
     };

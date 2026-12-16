@@ -271,6 +271,55 @@ fn trailing_ws_inside_paragraph_resets_by_l1() {
     );
 }
 
+/// Многопараграфный текст: L1 применяется к СВОЕМУ параграфу с его
+/// собственным параграфным уровнем. Два параграфа через \n с разными
+/// направлениями (None — уровень из первого сильного каждого): первый
+/// RTL, второй LTR. В обоих строка заканчивается пробелом в «чужом»
+/// контексте, так что сырой уровень ≠ параграфному — кейс дискриминирует
+/// и правило L1, и выбор параграфа (ревью раунд 2).
+#[test]
+fn reordered_levels_l1_multiparagraph() {
+    let text = "שלום abc xyz\nabc שלום שלום xyz";
+    let info = unicode_bidi::BidiInfo::new(text, None);
+    assert_eq!(info.paragraphs.len(), 2, "ожидалось два параграфа");
+    let nl = text.find('\n').unwrap();
+    let base2 = nl + 1;
+    assert_eq!(info.paragraphs[1].range.start, base2);
+
+    // --- строка в ПЕРВОМ (RTL) параграфе: кончается пробелом после "abc" ---
+    let ws1 = text.find("abc").unwrap() + 3;
+    assert_eq!(&text[ws1..ws1 + 1], " ");
+    // сырой уровень 2 (LTR-контекст) ≠ параграфной 1
+    assert_ne!(info.levels[ws1], Level::rtl());
+    let levels1 = reordered_levels_l1(text, None, 0..ws1 + 1);
+    assert_eq!(
+        levels1[ws1],
+        Level::rtl(),
+        "хвост строки в первом (RTL) параграфе не на его уровне"
+    );
+
+    // --- строка во ВТОРОМ (LTR) параграфе: кончается пробелом после
+    // первого ивритского слова — пробел в RTL-окружении, сырой уровень 1
+    // ≠ параграфной 0 ---
+    let para2 = &text[base2..];
+    let ws2 = base2 + para2.find("שלום").unwrap() + "שלום".len();
+    assert_eq!(&text[ws2..ws2 + 1], " ");
+    assert!(ws2 > ws1, "строка обязана лежать не в первом параграфе");
+    assert_ne!(
+        info.levels[ws2],
+        Level::ltr(),
+        "кейс перестал дискриминировать: сырой уровень уже LTR"
+    );
+    let levels2 = reordered_levels_l1(text, None, base2..ws2 + 1);
+    assert_eq!(
+        levels2[ws2],
+        Level::ltr(),
+        "хвост строки во втором (LTR) параграфе получил не его уровень: {:?} — \
+         выбран чужой параграф или L1 не применено",
+        levels2[ws2]
+    );
+}
+
 /// Контракт краевых случаев: пустой вход — пустой результат без паники,
 /// единообразно с split_runs/visual_order.
 #[test]
