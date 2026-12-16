@@ -117,17 +117,11 @@ double _finishIndex(Map<int, List<_BenchHitEntry>> byY, int maxStackId) {
       entries: es,
     ));
   }
-  var stackCells = 0;
-  if (maxStackId >= 0 && maxStackId < 1000000) {
-    // массивы first/last по stackId — как в контроллере
-    final first = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
-    final last = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
-    stackCells = first.length + last.length;
-  }
-  return (rows.length + entries + stackCells).toDouble();
+  return (rows.length + entries).toDouble();
 }
 
-// Два типизированных варианта — как в живом приложении, без dynamic-диспетчера.
+// Два типизированных варианта — как в живом приложении, без dynamic-диспетчера
+// и без замыканий в горячем цикле (второй проход first/last инлайнен в оба).
 double _consumeSpatialStruct(List<exp.ExpWordBox> boxes) {
   final byY = <int, List<_BenchHitEntry>>{};
   var maxStackId = -1;
@@ -147,7 +141,24 @@ double _consumeSpatialStruct(List<exp.ExpWordBox> boxes) {
       maxStackId = b.stackId;
     }
   }
-  return _finishIndex(byY, maxStackId);
+  final rows = _finishIndex(byY, maxStackId);
+  // второй проход: массивы first/last по stackId — копия controller 197-205
+  var stackAcc = 0;
+  if (maxStackId >= 0 && maxStackId < 1000000) {
+    final first = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+    final last = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+    for (var i = 0; i < boxes.length; i++) {
+      final b = boxes[i];
+      if (b.tier == 2) continue;
+      final sid = b.stackId;
+      if (sid >= 0 && sid <= maxStackId) {
+        if (first[sid] == -1) first[sid] = i;
+        last[sid] = i;
+      }
+    }
+    stackAcc = first[0] + last[maxStackId] + first.length + last.length;
+  }
+  return rows + stackAcc;
 }
 
 double _consumeSpatialFlat(List<FlatWordBox> boxes) {
@@ -169,7 +180,24 @@ double _consumeSpatialFlat(List<FlatWordBox> boxes) {
       maxStackId = b.stackId;
     }
   }
-  return _finishIndex(byY, maxStackId);
+  final rows = _finishIndex(byY, maxStackId);
+  // второй проход: массивы first/last по stackId — копия controller 197-205
+  var stackAcc = 0;
+  if (maxStackId >= 0 && maxStackId < 1000000) {
+    final first = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+    final last = Int32List(maxStackId + 1)..fillRange(0, maxStackId + 1, -1);
+    for (var i = 0; i < boxes.length; i++) {
+      final b = boxes[i];
+      if (b.tier == 2) continue;
+      final sid = b.stackId;
+      if (sid >= 0 && sid <= maxStackId) {
+        if (first[sid] == -1) first[sid] = i;
+        last[sid] = i;
+      }
+    }
+    stackAcc = first[0] + last[maxStackId] + first.length + last.length;
+  }
+  return rows + stackAcc;
 }
 
 double _consumeTextStruct(List<exp.ExpWordBox> boxes) {
