@@ -1,141 +1,424 @@
-# Карта рендер-стека для StudyBible
+# Полная карта рендер-стека для StudyBible (landscape)
 
-**Статус:** исследовательский отчёт, 2026-12-16.
-**Граница задачи:** рендерер, shell-слой и GPU/CPU-фолбэк; layout и шейпинг рассмотрены только как интерфейс к ним. Основная рамка — принятый [ADR 0021](../adr/0021-gpui-ui-track.md): Rust-композиция и текстовые позиции принадлежат приложению, shell заменяемый, `studybible-text` остаётся платформенно независимой библиотекой.
+Дата: 2026-12-16. Ветка: `dev`. Продолжение исследования текста
+(`docs/experiments/TEXT-LAYOUT-LANDSCAPE-2026-12-15.md` в ветке `mito/parley-vs-cosmic-text`)
+в рамке [ADR 0021](../adr/0021-gpui-ui-track.md): позиции текста считает Rust
+(`studybible-text` + `cosmic-text` / `harfrust`), оболочка только рисует.
 
-## Метод и граница достоверности
+**Вопрос заказчика:** «Напрямую Vulkan рендер или его аналоги, чтобы старые устройства
+тянуть? Мне нужен самый быстрый способ рисовать графику, текст и тд. В будущем не только
+текст, но и картинки, и воспроизведение звуков и опции доступности. Плюс интерфейс будет
+невероятно гибким.»
 
-Факты проверены по официальным репозиториям/документации и crates.io на 2026-12-16. Android Distribution Dashboard — выборка активных устройств API 23+ за 28 дней, заканчивающихся 24 ноября 2025 года. Это не замер FPS конкретного StudyBible: замеров нативного контура пока нет, поэтому цифры ниже — расчётный потолок и честная инженерная оценка.
+**Профиль нагрузки:** прежде всего текстовая читалка и подстрочник со скроллом 60+ fps
+на Android (включая старые и бюджетные устройства), затем десктоп; позже — картинки,
+аудио, очень гибкий кастомный UI (слои, оверлеи, «текст над текстом»). Это не 3D-игра,
+но требования к плавности скролла, чёткости шрифтов и батарее жёсткие.
 
-## Главная развилка
+Версии и факты проверены по crates.io, официальным репозиториям и Android Developers
+2026-12-16.
 
-Совместить «максимально быстро на новых» и «работает на старых» можно только через два автономных backend-а или CPU-фолбэк. Универсального растеризатора без потери требований не существует:
+---
 
-| Вариант | Новые Android (GL/Vulkan) | Старые Android | Текст читалки 60 fps | APK/интеграция | Вердикт |
-|---|---|---|---|---|---|
-| Flutter + Impeller, затем texture | Уже есть | Impeller → GLES fallback; слабые/старые медленнее | Измерено хорошо на тексте, но это не кадровая гарантия | Уже в проекте | Правильный мост и контрольный baseline |
-| Skia standalone | Vulkan/GLES/CPU | GLES/CPU или система; шире Vulkan | Скорее всего достаточно; без Skia-параграфа layout остаётся нашим | Очень тяжёлая сборка и 3–8 MiB native на ABI/фичи | Не запрещён, но платит за закрытый стек без его главной пользы |
-| Vello CPU | Не нужен GPU | Практически всё | 1080p вероятно приемлемо при dirty-region, но Android-бенчмарк отсутствует | Средняя интеграция в Rust | Лучшая чистая Rust-альтернатива CPU-фолбэку; пока CPU версия зрелее GPU |
-| Vello GPU sparse strips | Широкий GLES/GL + Vulkan через wgpu/WebGL2, без compute | Через GLES; старые Vulkan не нужны | Перспективно для сложной сцены; для типовой страницы не доказано быстрее CPU | Средне-высокая, pre-production API | Совместим с гибридом, но не ставить сейчас на production-ядро |
-| tiny-skia CPU | Не нужен GPU | Везде с рабочими SIMD/CPU | Диапазон хороший для кэша глифов и частичной перерисовки; full-frame осторожно | Малый binary + простая сборка | Годен как реальный fallback, не как GPU-векторный движок |
-| femtovg + GLES/WGPU | GLES2-класс и WGPU | Практически все GLES ES2/GLES2 или CPU вне GPU | Хорошо для UI; текстовый pipeline чужой/ограниченный | Средняя интеграция | Практичный минималистичный GPU, но не решает StudyBible-текст полностью |
-| WGPU напрямую | Vulkan/Vulkan→GLES | GLES 3.0+; ES2 требует отдельного backend-а | Перспективно, но собственный рендер всё ещё пишем | Высокая | Хороший межплатформенный thin substrate, не готовый UI |
-| Raw Vulkan/GLES | Максимальная новая производительность | Vulkan: нет; GLES: почти всё | Максимальный контроль, не бесплатная скорость | Очень высокая/долгая поддержка | Для чтения оверинжиниринг |
-| Impeller standalone | Только внутри Flutter Engine | Нельзя отделить от shell | Не используется вне Flutter как публичный API | Нет отдельной бинарной опции | Исключён архитектурно |
+## 0. Реальная статистика Android: что реально тянут старые устройства
+
+Источник: **Android Distribution Dashboard** (активные устройства с API 23+ и Google Play
+за 28 дней по 24.11.2025).
+
+### Vulkan
+
+| Версия Vulkan | Все устройства | Смартфоны (handheld) | Минимальный Android |
+|---|---:|---:|---|
+| Нет Vulkan | **8.85%** | **7.37%** | ниже API 24 или без драйвера |
+| Vulkan 1.0.3 | 3.82% | 3.86% | Android 7.0 (API 24) |
+| Vulkan 1.1 | 60.52% | 62.09% | Android 9/10 (обязателен для 64-бит с API 29) |
+| Vulkan 1.3 | 26.22% | 26.01% | Android 13 (API 33) |
+| Vulkan 1.4 | 0.59% | 0.67% | Android 16 |
+
+- **Vulkan 1.1+:** 87.33% всех устройств / 88.77% смартфонов.
+- **Android Vulkan Profiles** (доля среди Vulkan-устройств): AVP 2021 — 95.5%,
+  AVP 2022 — 86.5%, AVP 2025 — 80.1%.
+- **Важно про старый Vulkan:** Google сам рекомендует не таргетировать Vulkan ниже
+  Android 10 + Vulkan 1.1 — у устройств с Vulkan 1.0.3 часто отсутствуют базовые
+  расширения и встречаются баги драйверов, вешающие приложение. То есть «надёжный Vulkan»
+  отрезает **~11–13%** активных Play-устройств, а среди старых аппаратов вне Play
+  (F-Droid, старые 32-битные телефоны) — ещё больше.
+
+### OpenGL ES
+
+| Версия OpenGL ES | Все устройства | Смартфоны (handheld) |
+|---|---:|---:|
+| GLES 2.0 | 1.91% | 0.49% |
+| GLES 3.0 | 0.80% | 0.86% |
+| GLES 3.1 | 2.62% | 0.39% |
+| GLES 3.2 | 94.64% | 98.24% |
+
+- **GLES 3.0+:** **98.06%** всех / **99.49%** смартфонов.
+- **GLES 2.0+:** фактически **~100%** всех живых Android-устройств (включая древние
+  аппараты ниже API 23).
+- На новых Android (15+) Google постепенно переводит системный GLES на **ANGLE** (слой
+  поверх Vulkan), так что GLES не исчезнет, но со временем станет прослойкой над Vulkan.
+
+---
+
+## Сводная таблица вариантов рендера
+
+| Вариант | Версия (2026-12) | Охват Android | Скорость (читалка + UI) | Зрелость в 2026 | Вес бинаря (оценка, arm64) | Цена интеграции | Взаимозаменяемость | Вердикт |
+|---|---|---|---|---|---|---|---|---|
+| **Skia standalone (`skia-safe`)** | `0.158.0` (m155+) | Vulkan + GLES + CPU; пребилды только arm64 API 26+ | Очень высокая | Высокая (20+ лет, C++) | +3.8–8 МиБ (+ICU при textlayout) | Высокая (C++/NDK, свой shell) | Средняя | Неоправданный багаж без Flutter |
+| **Vello compute (`vello`)** | `research/`, alpha | Только устройства с пригодным compute-путём WebGPU/Vulkan (меньше общего охвата Vulkan; драйверы — риск) | Избыточно быстр на тяжёлом векторе | Alpha / research | +1–2 МиБ (`wgpu` + шейдеры) | Высокая | Высокая (через scene API) | **Нет** — отрезает старые Android |
+| **Vello Sparse Strips (`vello_gpu` + `vello_cpu`)** | `0.5.0` (дек 2026) | `vello_gpu`: Vulkan/GLES3 (~98–99%); `vello_cpu`: **100%** | Высокая (GPU) / хорошая с кэшем (CPU) | `vello_cpu` зрелее, `vello_gpu` pre-1.0 (ломается раз в ~6 нед.) | +1–3 МиБ (оба пути + `wgpu`) | Средне-высокая (2 пути, свой shell) | Высокая (`anyrender`) | **Лучший Rust-гибрид на перспективу** |
+| **tiny-skia / чистый CPU** | `0.12.0` (фев 2026) | **100%** (без GPU) | 60 fps реально на 720p–1080p с атласом и dirty-rect; тяжело на 1440p/120 Гц | Зрелый, стабильный | **+~200 КиБ** | Низкая (сам крейт), но текста нет — атлас свой | Высокая | Годный **CPU-фолбэк**, не база для «самого быстрого» |
+| **femtovg (GLES2 / wgpu)** | `0.29.1` (дек 2026) | GLES2: **~100%**; `wgpu`: ~98–99% | Хорошая для UI и глиф-квадов; слабее на сложном векторе | Зрелый (продакшен в Slint) | +~0.5–1.5 МиБ | Средняя | Высокая | Практичный **минимум GPU для древних устройств** |
+| **Свой 2D-композитор на `wgpu`** | `wgpu 31.0.1` (дек 2026) | Vulkan + GLES 3.0+ (~98.1% всех / ~99.5% handheld) | **Максимальная для текста** (инстансированные глиф-квады) | `wgpu` зрелый, но breaking раз в 3 мес. | +~1–2 МиБ | Высокая (1–2 мес. на 2D-ядро + shell) | Средняя | **Сильнейший кандидат для быстрого текста+UI** |
+| **Сырой Vulkan (`ash`)** | Vulkan 1.1+ | ~87–89% (без старых Android) | Максимальная (выигрыш над `wgpu` для текста мизерный) | API зрелый, но драйверы Android фрагментированы | +~0.3–0.5 МиБ | Очень высокая (3–6+ мес. + борьба с драйверами) | Низкая | **Нет** — оверинжиниринг и потеря старых устройств |
+| **Сырой GLES 2.0 (`glow`)** | GLES 2.0 | **~100%** Android | Хорошая для глиф-квадов | API стабильный, но уходит в ANGLE | +~0.2–0.4 МиБ | Высокая (2–4 мес. + нет macOS/DX12) | Низкая | Только как узкий fallback-бэкенд |
+| **Impeller standalone** | часть Flutter 3.50 | Vulkan + GLES 2.0+ (внутри Flutter) | Высокая (измерено: ~3–4 мс raster на PKJ110) | Зрелый **только внутри Flutter** | Неотделим от `libflutter.so` | Невозможно без форка движка | Нет | **Исключён** как standalone |
+
+---
 
 ## 1. Skia standalone (`skia-safe`)
 
-**Статус 2026:** `skia-safe` актуален, безопасные привязки к C++ Skia, поддерживает CPU, OpenGL ES, Vulkan и experimental Graphite/wgpu. Android cross-build документирован для `aarch64-linux-android` и `x86_64-linux-android`, в README указывается API level 26; для старых минимальных API нужна отдельная проверка toolchain/prebuilt binaries. **Бинарь:** пакет/исходник скромный, однако Skia — монолитный C++ графический стек; для RN Skia App Bundle отмечает примерно 4 MiB на arm64-доставку плюс оверхед всех ABI в APK. Для Rust-native точного замера нет: это 3–8 MiB native на ABI/набор feature без Flutter-шелла, а ICU/textlayout/filter/Skottie могут резко поднять final size.
+**Актуальность (2026-12):** актуальный ряд `skia-safe` ведётся очень частыми релизами
+(0.157.0 — 03.11.2026, 0.158.0 — 25.11.2026) и привязан к современным веткам Skia/Chrome.
+Поддерживаются CPU, Ganesh (Vulkan, OpenGL/GLES, Metal, D3D) и Graphite (Vulkan, Metal,
+экспериментальный `wgpu` через `skia-wgpu` без пребилдов).
 
-**Хорошее:** зрелость, quality, шейпинг/декадирование/фильтры/анимации в одном API, поддержка CPU/GPU, PDF/SVG/Lottie, аварийный контроль и опыт команд. Это сильный универсальный контентный рендерер.
+**Чем реально хорош:**
+- 20+ лет продакшена в Chrome и Android HWUI: идеальное сглаживание, сложные пути,
+  фильтры, блюр, градиенты, PDF-экспорт, SVG, Lottie (Skottie), встроенные кодеки
+  картинок (JPEG/PNG/GIF/WebP).
+- Один API закрывает и Vulkan, и GLES, и CPU-фолбэк.
+- Минимум неожиданных графических багов по сравнению с молодыми Rust-рендерами.
 
-**Плохое для заказчика:** Flutter уже владеет Skia/Impeller и shell-проблемами, но standalone API не избавляет от нашего tier composer: `SkParagraph` остаётся неподходящим абзацным моделям. Далее придётся своими руками создать Android lifecycle/surface/input/a11y/IME/text selection и texture/compositor contract. Смерженный шейпер/растеризатор платформы не гарантирует parity с нашим harfrust/единой растеризацией. «Путь на все платформы» не означает «путь к нашим позициям глифов».
+**Чем реально плох (и почему интуиция заказчика во многом права):**
+- **Вес и C++ багаж:** `libskia` даёт **~3.8–8 МиБ** на один ABI (по замерам
+  `react-native-skia`: `librnskia.so` ≈ 3.8 МиБ для `arm64-v8a`, полный APK со всеми ABI
+  прибавляет ~41 МиБ; оценка авторов `tiny-skia` — 3–8 МиБ). При включении `textlayout`
+  добавляется ICU (~3.3 МиБ в урезанном варианте на десктопе, больше на мобильных).
+- **Android cross-build бьёт по старым устройствам:** официальные пребилды `rust-skia`
+  собираются только под `aarch64-linux-android` и `x86_64-linux-android` с **API 26
+  (Android 8)**. Под старые 32-битные телефоны (`armeabi-v7a`) или API < 26 нужно
+  собирать Skia из исходников (`gn` + `ninja` + `clang` + Python 3, 4–8 ГБ диска, долгие
+  сборки, хрупкий CI и F-Droid).
+- **Платим за то, чем не пользуемся:** главная ценность Skia — комбайн «всё в одном»,
+  включая `SkParagraph`, но вёрстку и шейпинг мы уже делаем в Rust (`harfrust` +
+  `cosmic-text` + `studybible-text`). При этом весь shell (lifecycle, IME, выделение,
+  a11y) всё равно писать самим — получаем вес половины Flutter без удобств Flutter.
 
-**Решение при ошибке:** взаимозаменяемость выше среднего как библиотека изолированного renderer boundary. Но уход стоит не в «замену строки импорта», а в перенос surface/lifecycle/selection/a11y и повторную проверку glyph cache. Держать Skia и маленький собственный compositor одновременно может быть дороже, чем перейти на FemtovG/Vello.
+**Цена ошибки:** средняя. Если держать за тонким интерфейсом `RenderScene`, заменить
+Skia на Vello/`wgpu` можно, но переезд всё равно затронет пайплайн кэша глифов и сборку.
 
-## 2. Vello + wgpu
+---
 
-2026-карта Vello разделилась:
+## 2. Vello + wgpu (Linebender)
 
-- `vello`/`research` — compute-centric, alpha, требует GPU compute; не база для старых Android.
-- `vello_gpu` — CPU preprocessing + GPU fine-rasterization/compositing через native wgpu или WebGL2, **без compute shaders**; intended primary GPU renderer, API/feature parity развиваются.
-- `vello_cpu` — CPU Sparse Strips, SIMD/multithreading, overall mature, no GPU, no_std/soft fallback.
-- `glifo` — общая поддержка glyph-run для CPU/GPU Sparse Strips; не подразумевает шейпинг by itself.
+К концу 2026 года Vello **больше не один рендер**, а три разных крейта в репозитории
+`linebender/vello`:
 
-Официальный README 2026 называет original `vello` alpha и указывает Android example через cargo-apk. Для Sparse Strips релиз написан как начальный эксперимент, API stability не гарантируется. **Vulkan:** используется только если renderer/device через wgpu имеет Vulkan; старый Vulkan 1.0 не означает compute shader. На Android GLES/Vulkan ниже см. матрицу.
+1. **`vello` (в каталоге `research/`, alpha)** — оригинальный compute-shader рендер.
+   Требует GPU с compute-шейдерами и дефолтными лимитами WebGPU. На старых Android (без
+   Vulkan или с Vulkan 1.0.3 / GLES 3.0) **не работает**. Это исследовательская ветка,
+   не база для приложения.
+2. **`vello_cpu` (`0.5.0`, 07.12.2026, MSRV 1.89)** — чистый CPU-рендер на архитектуре
+   **Sparse Strips**. Использует SIMD (NEON на ARM, SSE/AVX на x86, SIMD128 на WASM) и
+   многопоточность. По оценке самого Linebender, сейчас это **самый зрелый** из троих;
+   в бенчмарках обгоняет `tiny-skia` и конкурирует со Skia CPU.
+3. **`vello_gpu` (`0.5.0`, 07.12.2026; ветка выросла из раннего `vello_hybrid` / Sparse
+   Strips)** — гибридная схема Sparse Strips: пути и тайлы готовятся на CPU (`vello_common`),
+   а финальная растеризация и композитинг идут на GPU через **`wgpu` или WebGL2 — без
+   compute-шейдеров** (только vertex + fragment). На Android это означает работу и поверх
+   Vulkan, и поверх GLES 3.0+ (~98–99.5% устройств).
 
-**Синергия с parley:** положительная только в уровне шейпинга/layout: parley не берёт tier composer. С `cosmic-text` конфликтa нет, но это лишний conversion boundary: ADR уже выбирает own tier composer над готовым shaper/layout run. Более комплементарна связка harfrust→`studybible-text`→Vello scene.
+**Текст и синергия:** общий слой `glifo` (`0.5.x`) рисует glyph-run'ы для обоих Sparse
+Strips рендеров. Синергия с `parley` (одна организация) приятна, но не обязательна: наш
+`studybible-text` + `cosmic-text` отдаёт готовые `(glyph_id, x, y, font_id)`, а Vello
+просто рисует сцену.
 
-**Гибрид:** рабочая схема — `vello_gpu` для capable devices, `vello_cpu` для devices без GPU либо известного плохого драйвера; в современной Android используйте GLES через wgpu как fallback до уровня driver capability. Полностью универсальный «быстро все старые» всё равно нет: CPU fallback не ускорит сложный huge scene так же, как GPU. Для текстовой страницы с dirty-region он может быть достаточен.
+**Подводные камни в 2026:**
+- Обе ветки Sparse Strips ещё **pre-1.0** с частыми breaking-релизами (раз в ~6 недель);
+  `vello_gpu` сам Linebender пока называет менее зрелым, чем `vello_cpu`.
+- **Нет автоматического фолбэка внутри одного крейта:** переключение `vello_gpu` ↔
+  `vello_cpu` делается кодом приложения (общий трейт есть в `anyrender` —
+  `anyrender_vello_gpu 0.13` / `anyrender_vello_cpu 0.20`).
+- Зато оба рендера делят `vello_common` — различия между GPU и CPU-фолбэком должны быть
+  минимальными. Пиксельную идентичность это **не гарантирует** без отдельных golden-тестов,
+  а принцип 1 ADR 0021 требует именно проверки финальных пикселей.
 
-**Риск:** новизна API выше Skia/FemtovG, гибрид = две реализации/две pipelines snapshots/asset parity. Но это взаимозаменяемый Rust-render boundary без монолитного закрытого layout-слоя.
+---
 
-## 3. `tiny-skia` / чистый CPU
+## 3. `tiny-skia` и чистый CPU-рендер
 
-`tiny-skia` 0.12.0, февраль 2026; MSRV старый, CPU-only subset Skia, bitmap/paths/gradients/clip/PNG, **нет текста и многих resource/caching/filter возможностей**. AArch64 NEON, SIMD; крупные кривые лучше на CPU, чем гибрид примеров. Официальная оценка автора: 20–100% медленнее Skia CPU на x86 и 100–300% медленнее ARM в старых бенчмарках. tiny-skia benchmark не является Android 2026 validation.
+**Актуальность:** `tiny-skia 0.12.0` (02.02.2026), чистый Rust, ~11 KLOC, BSD-3-Clause,
+добавляет всего **~200 КиБ** к бинарю, компилируется за секунды, поддерживает AArch64 NEON
+из коробки. Работает на **100% устройств** (вывод через `ANativeWindow_lock` без GPU).
 
-**Порядок цифр для чтения:** RGBA32 backbuffer 1920×1080 = 2.073 MP и 8.294 MB. Full redraw с одним чтением и одной записью даёт 16–33 MB transfer на кадр в зависимости от пути композитора. При 60 Hz это 0.99–1.99 GB/s только для clear/writeback 1080p. 2560×1440 = 3.686 MP и 14.745 MB; при 60 Hz один backbuffer pass — 885 MB/s, а read-modify-write может дать несколько гигабайт в секунду. На реальном телефоне backbuffer может быть в другом разрешении или иметь MSAA/дополнительные буферы, поэтому цифры — нижний/типовой порядок, не profiling-результат. **Копирование не растрирование; raster, compositing, glyph cache fill и blur may dominate.** На обычной ARM LPDDR4/5 1–10GB/s user bandwidth остается plausible, но 60fps must be cache/dirty region, not whole atlas blitting.
+**Главное ограничение:** в `tiny-skia` **вообще нет текста** и кэша ресурсов. Для текста
+нужен отдельный растеризатор глифов (`swash` или `skrifa` + свой LRU-атлас в RAM), а
+`tiny-skia` рисует UI-примитивы и блиттит готовые глифы/картинки в `Pixmap`.
 
-Для чтения: типичный 1080p viewport с 100–300 glyph runs, 1–2KB of glyphs per line; 50–100 visible lines? Old devices must not redraw every paragraph. Dirty-region: visible glyph quads come from cached atlas; CPU copies whole backbuffer only if present; small UI and text changes can redraw strip. Предположительно 60 fps на средней платформе при 1080p dirty-region and cached text/none at 60fps. На слабом/1–2FPS пейджер может быть 60Hz but scroll no GPU can jank with reflow. Справедливый вывод: CPU может хватить, но подтвердить только real trace на 4 devices.
+### Честный расчёт скорости для 60 fps скролла текста
 
-**Бинарь:** официальное описание `tiny-skia` ≈200 KiB к бинарю, но не включает glyph backend, our compositor, PNG decoder. Для 32/64 ABI overhead minor.
+Бюджет одного кадра при 60 fps — **16.67 мс** (при 120 fps — **8.33 мс**).
+Посчитаем сырой трафик памяти для RGBA8-буфера (4 байта/пиксель) при полной перерисовке
+кадра (очистка + композитинг текста + копирование в `ANativeWindow_Buffer` ≈ **3× объёма**
+буфера; без лишнего копирования при рисовании прямо в залоченный буфер — **~2×**):
 
-**Ограничение:** он не текстовый rasterizer и не full 2D text pipeline. Для текстов нужны FreeType/HarfRust+atlas/вызывающий glyph cache; tiny-skia рисует загруженные pixmaps/paths. Это хорошая картинка/2D primitive fallback для уже готового glyph atlas.
+| Экран (класс устройства) | Разрешение | Мегапиксели | 1 буфер RGBA8 | 1 проход @ 60 fps | Полный кадр (2–3×) @ 60 fps |
+|---|---|---:|---:|---:|---:|
+| Старый бюджетник (720p) | 720×1280 | 0.92 Мп | 3.69 МиБ | 221 МиБ/с | **0.44–0.66 ГиБ/с** |
+| Типичный Android (1080p, 16:9) | 1080×1920 | 2.07 Мп | 8.29 МиБ | 498 МиБ/с | **1.00–1.49 ГиБ/с** |
+| Современный 1080p (20:9) | 1080×2400 | 2.59 Мп | 10.37 МиБ | 622 МиБ/с | **1.24–1.87 ГиБ/с** |
+| Высокий DPI (PKJ110, 1440p) | 1440×3168 | 4.56 Мп | 18.25 МиБ | 1.10 ГиБ/с | **2.19–3.29 ГиБ/с** |
 
-## 4. FemtoVG + GLES2-класс
+Для ориентира: это только инженерный порядок величин, а не замер StudyBible. Одноядерная
+практическая полоса `memcpy` на старых бюджетных ARM (LPDDR3, Cortex-A53) обычно находится
+в диапазоне порядка **1.5–3 ГиБ/с**, на средних устройствах с LPDDR4X — порядка **6–12
+ГиБ/с**, на свежих LPDDR5 — порядка **15–25+ ГиБ/с**. Реальные цифры зависят от DRAM,
+состояния кэша, SMT/thermal throttling и структуры буферов.
 
-`femtovg` 0.29.1 в декабре 2026 — 1.5 MiB package metadata, MSRV около 1.92; 0.25.1 был 11K SLoC и 285 KiB package; Android path основан на OpenGL ES 2 backend; есть WGPU backend. Библиотека NanoVG-style, mature enough for Slint and UI apps. Текст filling/shaping/alignment, ближайший font match, glyph cache partly built-in, но no full public model of word anchors. `Slint` использует femtovg и GPU, а при low GLES falls back software depending build/config.
+**Вывод из расчёта:**
+- **На 720p–1080p при 60 fps CPU-рендера достаточно** для текстовой читалки, **если**
+  глифы заранее растеризованы в кэш-атлас (alpha-блиттинг занимает ~1–3 мс, не вектора
+  каждый кадр) и при скролле используется сдвиг буфера / тайловый ring-buffer (перерисовка
+  только новой полосы 20–100 px вместо всего экрана).
+- **Где CPU ломается:** 1440p при 90–120 Гц (~6.6 ГиБ/с только трафика памяти),
+  полноэкранные полупрозрачные оверлеи, блюр, плавный pinch-zoom с перерастеризацией,
+  большие картинки с масштабированием на скролле — всё это на CPU начнёт греть телефон,
+  сажать батарею и ронять кадры.
+- Если нужен именно CPU-бэкенд в 2026 году, стоит сравнить `tiny-skia` с **`vello_cpu`**:
+  `tiny-skia` меньше и стабильнее по API, а `vello_cpu` быстрее на сложных сценах за счёт
+  многопоточности, SIMD и готового `glifo`.
 
-**Покрытие:** ES2 is virtually universal on 2014+ Android. Official Android dashboard does not list ES2, but Google notes ~95% ES3.0+; ES2 remains a compatibility fallback. **No compute.** If using WGPU with GLES backend, minimum Android is GLES3.0 according to wgpu docs, not ES2. Thus raw femtovg GLES2 backend gives broadest GPU fallback; femtovg-wgpu narrows it.
+---
 
-**Скорость:** better than CPU for vector/UI; text quality and scroll are likely okay as quads/atlas, but this crate is a renderer not compositor. If we place custom per-glyph quads and draw from own atlas, it becomes useful. It does not solve selection, IME/a11y.
+## 4. `femtovg` и GLES2-класс
 
-**Ограничения:** no custom shaders, no 3D transforms; internal text shaping nearest font match may diverge from our one-shaper model, so text should bypass it and draw own atlas. GPU fallbacks and EGL context setup are shell work.
+**Актуальность:** `femtovg 0.29.1` (05.12.2026, MSRV 1.92, MIT/Apache-2.0, ~1.5 МиБ
+исходников, активно развивается, используется в продакшене в **Slint**).
 
-## 5. WGPU напрямую / raw Vulkan / raw GLES
+**Устройство:** порт NanoVG на Rust. Два бэкенда:
+- **OpenGL / OpenGL ES 2.0+** (через `glow` + EGL, шейдеры GLSL ES 1.00) — тянет
+  **~100% живых Android-устройств**, включая самые старые аппараты без Vulkan и без GLES 3.
+- **`wgpu` (`31.x`)** — для современных платформ (Vulkan/Metal/DX12/GLES 3.0+).
 
-**WGPU:** safe cross-API, 31.0.1 2026-12-05, MSRV 1.87, Vulkan/Metal/DX12/GLES3/WebGL2/WebGPU. Android native Vulkan and GLES backend. It is a substrate, not a vector renderer. Own 2D pipeline requires: scene recording, atlasing, batching, glyph quad shader, clipping/scissor/paths, SDF/MSAA, image upload/compression, frame pacing, resize, surface, lifecycle. WGPU cuts Vulkan/GLES API duplication but not product engineering.
+**Плюсы:**
+- Минимальный порог GPU-ускорения на древних телефонах (в разы дешевле по батарее и
+  полосе памяти, чем CPU-рендер, особенно на больших картинках и слоях).
+- Есть слои с прозрачностью, маски, блюр, градиенты, скругления, обрезка по путям.
 
-**Raw Vulkan:** maximum control and newest GPU; Android 7+ API 24, but 8.85% all dashboard devices have no Vulkan and 3.82% only 1.0.3; 1.1:60.52%, 1.3:26.22%, 1.4:0.59%. For new 64-bit Android 10+, Vulkan 1.1 baseline. Vulkan old devices can have missing extensions, poor drivers, crashes. `VK_KHR_android_surface`/swapchain mandatory baseline; not a reason to abandon.
+**Ограничения:**
+- Нет кастомных шейдеров и 3D-трансформаций.
+- **Текстовый конвейер чужой:** встроенный текст `femtovg` сам подбирает шрифты и
+  кэширует глифы; для нашего паритета позиций встроенный текст использовать нельзя —
+  нужно рисовать свои глифы из нашего атласа как текстурные квады (или передавать
+  контуры, что медленнее).
+- При тысячах сложных векторных кривых NanoVG-тесселяция на CPU уступает Vello, но для
+  текстовой читалки и гибкого UI (квады + прямоугольники + иконки) скорости достаточно.
+- Нет встроенного CPU-фолбэка (если GPU-драйвер совсем сломан — нужен отдельный путь).
 
-**Raw GLES:** ES2 for minimum; ES3 for modern feature set. WGPU GLES backend is ES3.0+/WebGL2. Raw ES2 has broad compatibility but less features. It is a mature fallback not a competitive future tier.
+---
 
-**Стоимость собственного рендера:** работа не в неделю, а по минимуму 4–10 человеко-недель для one 2D backend under our compositor, плюс 8–20 на texture shell/lifecycle/input/a11y and hardening. GPU+GLES fallback doubles shader/feature testing. Raw Vulkan alone approximately 2–6 months for stable scroll, then 6–18 months for full editor/zoom/video/curves depending scope. Труд не пропорционален цене binary; CPU/GLES/GPU compatibility dominates cost.
+## 5. `wgpu` напрямую / сырой Vulkan / сырой GLES
 
-**Взаимозаменяемость:** low below renderer boundary if scene API and surface contract are insulated. High above: keep `studybible-text` `PositionedGlyph` + `RenderScene` independent of backend. Vello/FemtovG/Skia/tiny-skia share the scene but not APIs; migrate after a 2-week adapter benchmark.
+### 5.1 Свой 2D-композитор поверх `wgpu` (`31.0.1`, 05.12.2026, MSRV 1.87)
+
+Это ровно архитектурная идея GPUI и ADR 0021 («инстансированные квады + dirty regions»):
+текст растеризуется в текстурный глиф-атлас (`swash`/`skrifa`), а GPU за 1–2 draw call'а
+рисует все видимые глифы, прямоугольники со скруглением/тенью и картинки.
+
+- **Скорость для текста и гибкого UI:** **потенциально максимальная из рассмотренных
+  вариантов** — текстовый кадр читалки это сотни инстансированных квадов, и для мобильного
+  GPU такой объём обычно мал. Но `<1 мс` здесь не доказан замером: это оценка по структуре
+  нагрузки, которую нужно подтверждать профилированием.
+- **Охват Android:** Vulkan (first-class, ~88–91%) + GLES 3.0+ (best-effort через EGL,
+  итого **98.1% всех / 99.5% смартфонов**). Отрезает только древние GLES 2.0-only
+  устройства (~0.5–1.9% в Play, несколько процентов вне Play).
+- **Кроссплатформенность:** один и тот же код работает на Android, Windows (DX12/Vulkan),
+  Linux (Vulkan/GL), macOS/iOS (Metal), Web (WebGPU/WebGL2).
+- **Цена:** `wgpu` — это не 2D-движок, а низкоуровневый API. Свой 2D-композитор
+  (глиф-атлас, батчинг, scissor/clip, скруглённые SDF-прямоугольники, загрузка картинок,
+  управление swapchain/resize) — это **грубая инженерная оценка 1–2 месяца** для базового
+  текста+UI и ещё больше, если понадобятся произвольные векторные пути/SVG/сложные фильтры.
+  Плюс `wgpu` ломает API раз в ~3 месяца (в 31.0.0 — 67 breaking changes).
+
+### 5.2 Сырой Vulkan (`ash`)
+
+- **Охват:** отрезает **8.85%** всех / **7.37%** смартфонов сразу (нет Vulkan) + ещё
+  **~3.8%** на старом Vulkan 1.0.3 с урезанными расширениями и проблемными драйверами.
+- **Скорость:** для текстовой читалки выигрыш над `wgpu` **незаметен** (у нас единицы
+  draw call'ов на кадр, а не десятки тысяч как в AAA-игре).
+- **Цена:** синхронизация, аллокатор памяти (VMA), управление пайплайнами, SPIR-V,
+  десятки обходов багов Adreno/Mali/PowerVR, и при этом **ноль переносимости** на macOS
+  (нужен MoltenVK) и старые Android (всё равно писать второй бэкенд на GLES/CPU).
+  Оценка: **3–6+ месяцев** только на базовый стабильный рендер. **Неоправданно.**
+
+### 5.3 Сырой GLES 2.0 (`glow` + EGL)
+
+- **Охват:** практически все реальные Android-устройства, но точную долю вне Google Play
+  измерить нельзя.
+- **Цена:** 2–4 месяца своей обвязки, убогий набор фич (нет инстансинга в чистом ES 2.0
+  без расширений, нет compute, слабые форматы текстур), нет пути на macOS/Windows без
+  ANGLE, а в новых Android сам GLES уходит в слой поверх Vulkan. Разумно рассматривать
+  **только** как узкий fallback-бэкенд (и даже тогда проще взять готовый `femtovg`).
+
+---
 
 ## 6. Impeller
 
-Impeller нельзя отделить от Flutter Engine. Official FAQ confirms it is compiled into engine, no public symbols, text layout/shaping via SkParagraph, image decode via Skia codecs. Binary overhead historically ~100 KiB per architecture for precompiled shaders, not the whole cost of engine. In 2026 Flutter 3.50 continues Impeller by architecture, Android tries Vulkan and falls back GLES. **Impeller is our immediate baseline, not standalone option.** It is a reason to stay in Flutter until CustomPainter measured ceiling, per ADR stage 2b, and not a reason to enter Flutter Engine fork.
+**Отделим ли от Flutter:** **нет.**
 
-## 7. Что рисует final pixels на Android
+По официальному FAQ Flutter Engine:
+- Impeller скомпилирован внутрь `libflutter.so` как внутренняя деталь движка; **ни один
+  символ Impeller наружу не экспортируется**.
+- Самостоятельного C/C++/Rust SDK или бинарного пакета не существует.
+- Текстовый layout/shaping во Flutter с Impeller всё равно делает `SkParagraph` (часть
+  Skia), а декодирование картинок — кодеки Skia.
+- Внутри Flutter 3.50 (2026) Impeller на Android сам пробует Vulkan и автоматически
+  откатывается на GLES 2.0+.
 
-От render API до стекла:
+**Итог:** Impeller — это **не отдельный рендер-кандидат**, а текущий бесплатный baseline,
+пока мы остаёмся в оболочке Flutter (stage 2b ADR 0021, где на PKJ110 уже измерено
+~90–100 fps скролла и ~3–4 мс raster p95). Форкать Flutter Engine ради выпиливания
+Impeller смысла нет.
 
-- `android-activity` 0.6 + winit 0.30: NativeActivity or GameActivity. NativeActivity simpler, but poor IME; GameActivity gives AppCompat/IME GameTextInput and is better for StudyBible.
-- Thin Rust native can own `ANativeWindow`/Surface, but wrapping arbitrary `GLSurfaceView`/`SurfaceView` into winit is unsupported. For custom host, use NativeActivity/GameActivity/native window, one `Surface`/`SurfaceTexture` or Android View tree if embedding.
-- `SurfaceView`: separate composition surface; low-latency, own EGL/Vulkan swapchain, but transparent nesting and accessibility require bridging. `GLSurfaceView`: EGL context/thread/renderer lifecycle only; for GLES. Vulkan: `VulkanSurface` (`VkSurfaceKHR`) + `ANativeWindow` + swapchain; for WGPU or raw Vulkan. Flutter custom texture/PlatformView is a separate embedder contract.
-- Android compositor (SurfaceFlinger) blends app Surface, view hierarchy and overlays. App GPU does not own final screen pixels in isolation. H.264/video/HW overlays, HDR, display edge and VSYNC add compositing latency.
-- AHardwareBuffer supports EGL and Vulkan; useful for zero-copy image/video/textures; not a renderer itself.
-- Frame pacing: `Choreographer`/VSYNC in Java/Kotlin or native sync in shell. Avoid both app loop and OS composer draw timing. Triple buffering plus immutable frame budgets is required.
+---
 
-**Conclusion shell:** shell choice affects 30% of migration: lifecycle, permissions, IME, accessibility, audio, font assets and route to Surface. A renderer library alone does not solve host.
+## 7. Что рисует финальные пиксели на Android (shell-слой)
 
-## 8. Картинки, аудио, доступность
+Рендерер сам по себе ничего на экран не выводит — ему нужны окно, поверхность, vsync и
+ввод. На Android цепочка выглядит так:
 
-- **Картинки:** orthogonal to renderer. `image` 2026 supports AVIF/BMP/DDS/EXR/GIF/HDR/ICO/JPEG/PNG/TIFF/WebP default and plugins. `zune-jpeg`/decoders may isolate format and be faster/memory tuned. Upload to RGBA GPU, mipmap/resize in worker, cache tiles. Decode CPU/memory; renderer just samples a texture.
-- **Аудио:** `oboe-rs` is Rust binding to Android Oboe, API 16+ scope, AAudio/OpenSL fallback, static/prebuilt libraries. Independent of final pixels. Playback/audio focus/TTS/permissions remain shell/platform code. Desktop: rodio/cpal/SAPI/AVSpeech separately, adapter boundary.
-- **Accessibility:** `accesskit` and `accesskit_android` 0.25.2/0.9.1 at 2026-10-25 expose Android AccessibilityNodeInfo. Adapter does not provide every role; custom glyph/word layer needs stable `glyph→token` map and semantic nodes. It is independent of GPU, but must be designed with composer now.
+1. **Точка входа (`android-activity 0.6.1` / `winit 0.30.13`):**
+   - `NativeActivity` — без Java/Kotlin, но **нет нормального IME** (мягкая клавиатура
+     отдаёт только примитивные ASCII-коды). Для StudyBible (поиск, заметки, кириллица,
+     иврит/греческий) **непригодна**.
+   - `GameActivity` (`androidx.games:games-activity:4.4.0`, на базе `AppCompatActivity`)
+     — даёт `GameTextInput` (IME) и AndroidX-совместимость. Требует Gradle и минимальный
+     подкласс на Java/Kotlin (Android доставляет часть событий только через переопределение
+     методов `Activity`).
+   - **Ограничение `winit` (issue #3998):** `winit` владеет всей `Activity` и **не умеет
+     встраиваться в произвольный `SurfaceView`/`GLSurfaceView`**. Кроме того, при сворачивании
+     (`Suspended`) Android уничтожает `SurfaceView`, и приложение обязано немедленно
+     дропнуть `VkSurfaceKHR`/`EGLSurface`/`wgpu::Surface` и пересоздавать их только после
+     `Resumed` / `can_create_surfaces()`.
+2. **Поверхность (`ANativeWindow`):**
+   - **Vulkan / `wgpu`:** `VkSurfaceKHR` поверх `ANativeWindow` из `SurfaceView` + swapchain.
+   - **GLES / `femtovg`:** `EGLSurface` поверх `ANativeWindow` (или Java `GLSurfaceView`).
+   - **CPU (`tiny-skia` / `vello_cpu`):** прямой `ANativeWindow_lock()` → запись пикселей
+     → `ANativeWindow_unlockAndPost()` — GPU-контекст не нужен вообще.
+3. **Композитор ОС (`SurfaceFlinger`) и `Choreographer`:**
+   - Приложение рисует в свой буфер (двойная/тройная буферизация), а финальную картинку
+     на экран собирает системный `SurfaceFlinger` (смешивая со статус-баром, клавиатурой,
+     системными оверлеями).
+   - Ритм кадров обязан идти от системного vsync (`Choreographer`), иначе скролл дрожит
+     даже при 2 мс на кадр.
+   - `AHardwareBuffer` (API 26+, с Vulkan external memory с API 27+) позволяет передавать
+     текстуры/кадры без копирования между декодерами, EGL и Vulkan.
 
-## Статистика Android и практический coverage
+**Главная скрытая цена ухода от Flutter:** сам рендер (рисование глифов и UI) — это
+меньшая часть работы. Большая часть при своём shell на Android — **нативные ручки
+выделения текста и лупа, контекстное меню, IME для сложных языков, инерция скролла,
+буфер обмена, шаринг, жизненный цикл и разрешения**.
 
-Android Distribution Dashboard, 2025-11-24 (API 23+; 28 дней): handheld all devices. Vulkan: none 7.37%, 1.0.3 3.86%, 1.1 62.09%, 1.3 26.01%, 1.4 0.67%. All: none 8.85%, 1.0.3 3.82%, 1.1 60.52%, 1.3 26.22%, 1.4 0.59%. Android baseline profile: AVP2025 80.1%, 2022 86.5%, 2021 95.5%. These are dashboard coverage, not GPU performance. Google requires 64-bit Android 10+ Vulkan 1.1; older Vulkan drivers remain unstable and can lack features/extensions.
+---
 
-For old devices, the safe platform decision is not «Vulkan only with minimum API 29», but «capability probe plus GLES/CPU fallback». It reaches ~91–92% Vulkan/GLES but cannot guarantee 60 fps: 8.85% Vulkan none still has GLES/CPU. GLES ES2 coverage is effectively universal for real old phones but lower than ES3 for new features.
+## 8. Смежные подсистемы: картинки, аудио, доступность
+
+Все три задачи **ортогональны выбору графического рендера** (но завязаны на shell-слой):
+
+- **Картинки:** полностью независимо от рендера. Декодеры в Rust (`image 0.25.x` с
+  `zune-jpeg` по умолчанию для JPEG, плюс PNG/WebP/AVIF/GIF) распаковывают файл на CPU
+  в RGBA-буфер в фоновом потоке; любой рендер (`wgpu`, `vello`, `femtovg`, `tiny-skia`,
+  Skia) просто заливает этот буфер в текстуру или блиттит в `Pixmap`.
+- **Аудио:** полностью независимо от рендера. На Android стандарт де-факто — Google Oboe
+  через крейт **`oboe 0.6.1`** (автоматически выбирает AAudio на новых и OpenSL ES на
+  старых вплоть до **API 16**). На десктопе — `cpal`/`rodio`. Голосовой TTS
+  (`android.speech.tts`, SAPI, AVSpeech) идёт через тонкий платформенный мост, не касаясь
+  графики.
+- **Доступность (Accessibility):** **не зависит от GPU/рендера**, но критически зависит
+  от архитектуры текста и shell. Экранный диктор (TalkBack, NVDA, VoiceOver) читает не
+  пиксели, а дерево семантики, которое строится напрямую из модели токенов
+  `studybible-text` (`glyph → token_id` + bounding boxes). В Rust мост к ОС даёт
+  **`accesskit 0.25.2`** + **`accesskit_android 0.9.1`** (релиз 25.10.2026, работает с
+  `AccessibilityNodeInfo`, `accesskit_winit` поддерживает `GameActivity`). Нюанс:
+  `accesskit_android` ещё pre-1.0 (частые breaking-релизы, покрыты не все роли) — его
+  нужно проверять вживую с TalkBack.
+
+---
+
+## Ключевая развилка: «самый быстрый» vs «тянет старые устройства»
+
+Универсального одного рендера, который одновременно самый быстрый на новых Android и
+работает на 100% старых устройств, **не существует**. Конфликт фундаментальный:
+- всё, что опирается на **Vulkan** (сырой Vulkan, `vello` compute), отрезает **~9–13%**
+  активных устройств (и больше среди старых аппаратов вне Play);
+- всё, что опирается на **GLES 3.0+** (`wgpu`, `vello_gpu`), закрывает **~98–99.5%**
+  устройств, но оставляет за бортом самый старый хвост GLES 2.0 (~0.5–1.9% в Play);
+- всё, что тянет **100% устройств** (CPU `tiny-skia`/`vello_cpu` или GLES 2.0 `femtovg`),
+  уступает по пиковой скорости/возможностям современному GPU-стеку.
+
+### Матрица компромиссов: что теряем при каждом выборе
+
+| Стратегия | Что выигрываем | Что честно теряем |
+|---|---|---|
+| **A. Только Vulkan (сырой или `vello` compute)** | Максимум контроля / скорости на новых GPU | **Теряем ~9–13%+ старых Android** + месяцы на драйверные баги и отсутствие переноса на macOS/старый Linux |
+| **B. `wgpu` (свой 2D-композитор квадов) + CPU-фолбэк (`vello_cpu` или `tiny-skia`)** | **Максимум скорости текста** на 98–99.5% Android (Vulkan + GLES 3.0+) + **100% охват** через CPU-фолбэк; один стек на Android и десктоп | Поддержка 2 бэкендов вывода; 1–2 мес. на свой 2D-композитор; нет сложного SVG/вектора из коробки (нужен Vello или дописывать) |
+| **C. Гибрид Linebender: `vello_gpu` (wgpu) + `vello_cpu`** | Единая сцена и общий растеризатор `vello_common` на GPU↔CPU (минимальные расхождения, но пиксельная идентичность требует golden-тестов), полноценный вектор + текст + фильтры, **100% охват** | Pre-1.0 API (breaking каждые ~6 нед.), `vello_gpu` ещё сыроват, два бэкенда для тестирования |
+| **D. `femtovg` (GLES 2.0) как база** | GPU-ускорение почти на **100% устройств** включая древние, зрелый крейт | Отказ от современного `wgpu`/Vulkan-преимуществ, чужой текстовый стек (обходить вручную), нет встроенного CPU-фолбэка, слабее на тяжёлом векторе |
+| **E. Только CPU (`vello_cpu` / `tiny-skia`)** | **100% охват**, 0 драйверных багов, минимальный вес (`tiny-skia`), простота | Риск не удержать 90–120 Гц на 1440p, выше расход батареи, тормоза на блюре/полноэкранных оверлеях/зуме |
+| **F. Оставить Flutter (Impeller) сейчас, но изолировать `RenderScene` в Rust** | Бесплатные IME, выделение, TalkBack, скролл-физика, Vulkan+GLES2 уже работают | Вес Flutter APK (~80–126 МБ), холодный старт на Windows, зависимость от оболочки |
+
+---
 
 ## Что не проверено
 
-- No Android trace on PKJ110 or OPPO/Samsung/Mediatek low-end for `tiny-skia`, Vello CPU/GPU or femtovg.
-- No real APK size AAB/ABI split for rust-skia standalone vs Vello vs femtovg/tiny-skia.
-- No 60fps benchmark over 1080p/1440p, low RAM and thermal throttling, with real studybible layout and 10k+ glyph cache.
-- No APK test under GLES2 only, Vulkan 1.0.3 driver, GLES fallthrough and ANGLE.
-- No actual GPU memory, swapchain, SurfaceView/View hierarchy or HWC latency trace.
-- No text parity/golden test for Vello CPU vs GPU and femtovg; only layout positions, not final pixels.
-- No image/video/audio end-to-end latency test.
-- No screen-reader TalkBack test, dynamic font-size/magnification/contrast test.
-- No desktop test; Windows/Linux/macOS/Wayland/X11 capabilities can differ by backend.
-- No A/B of dirty-region vs full-frame, and no thermal/CPU quota tests.
+- Реальные замеры FPS, времени кадра (p95/p99) и нагрева на живых старых и средних
+  Android (720p/1080p/1440p) для `vello_cpu`, `vello_gpu`, `tiny-skia` и `femtovg` на
+  реальной главе StudyBible.
+- Реальный размер release AAB/APK (по ABI) для минимального Rust-прототипа на `wgpu` vs
+  `vello_cpu` vs `tiny-skia` vs `skia-safe` (данные по Skia взяты из замеров
+  `react-native-skia` и документации `tiny-skia`, не из нашей сборки).
+- Поведение `wgpu 31` на проблемных старых Android-драйверах (Vulkan 1.0.3 и GLES 3.0) —
+  возможны падения при инициализации, требующие runtime-фолбэка на CPU.
+- Покрытие ролей `accesskit_android 0.9.1` в связке с TalkBack для многоярусного
+  подстрочника.
+- Совместимость `GameActivity` + `winit` с системным выделением текста, ручками и
+  иврит/греческим IME на живом устройстве.
+
+---
 
 ## Финальный вердикт
 
-**Для StudyBible сейчас не выбирать raw Vulkan и не ставить Vello compute как обязательный backend.** Блокирующие критерии пока не renderer speed, а текстовый compositor, selection/a11y/IME и Android shell.
+**Универсального «одного самого быстрого рендера для всех, включая древние Android» нет —
+нужна гибридная стратегия «быстрый GPU на новых + честный фолбэк на старых».**
 
-Рекомендованный path:
+Конкретный расклад для StudyBible:
 
-1. **Сохранить ADR/CustomPainter gate.** Flutter Impeller/Skia remains baseline while measuring real app scroll and layout. If p95 frame is stable and no glyph ceiling, do not migrate.
-2. **Первыми готовить renderer boundary.** Scene API `visible runs + positioned quads + image quads + clip/dirty regions`, independent of backend. Keep a11y token map and no SkParagraph positions in the render boundary.
-3. **Prototype after baseline: Vello CPU + tiny-skia as fallback.** Vello CPU and tiny-skia are the honest «works old/cheap» tier. tiny-skia for only 2D primitives/bitmap and no text, Vello CPU for shared scene quality; do not buy GPU-only for old phones.
-4. **Vello GPU/femtovg GLES as second tier for capable devices.** Vello GPU sparse strips is the first Rust choice for broad GPU, but keep it behind backend capability and benchmark before marking it production. FemtoVG is simpler for UI primitives and GLES2, yet text must remain own glyph quads; no need for an opaque FemtoVG font match.
-5. **WGPU only at shell/compositor boundary, not as «отдельный UI framework».** It provides Vulkan/GLES portability and future desktop. Raw Vulkan/GLES only if trace proves WGPU overhead. Impeller standalone is not an option.
-
-**Verdict phrase:** universal fastest is not achievable. For this app, the optimal trade is **Flutter/CustomPainter now → own glyph compositor later, with CPU fallback plus WGPU/Vello GPU on capable devices**. Reversibility is high if `studybible-text` owns positions and scene primitives; reversibility becomes low if shell, glyph cache and UI are coupled to one renderer.
+1. **Отвергнуть сразу:**
+   - **Сырой Vulkan** — отрезает ~9–13%+ старых Android, даёт месяцы борьбы с драйверами
+     и не нужен для текстовой читалки.
+   - **Impeller standalone** — технически неотделим от Flutter.
+   - **`vello` (compute)** — не тянет старые Android.
+   - **`skia-safe` standalone** — тащит C++/NDK/размер бинаря и API 26+ без преимуществ
+     Flutter.
+2. **Оптимальная целевая архитектура собственного рендера (когда уходим от Flutter):**
+   - **Изолированный интерфейс сцены в Rust** (список глиф-квадов из `studybible-text` +
+     UI-примитивы + картинки + dirty-регионы) — тогда бэкенд меняется за недели без
+     переписывания логики и UI.
+   - **Основной путь (98–99.5% Android + весь десктоп):** либо **свой тонкий
+     2D-композитор квадов поверх `wgpu`** (Vulkan + GLES 3.0+ — максимум скорости для
+     текста и полный контроль под «невероятно гибкий UI», по образцу GPUI), либо
+     **`vello_gpu`** (когда стабилизируется API — если понадобится богатая векторная
+     графика/SVG/фильтры без написания своих шейдеров).
+   - **Страховочный путь для древних/сломанных Android (100% охват):** **`vello_cpu`**
+     (или `tiny-skia` + свой глиф-атлас) через `ANativeWindow_lock` — для 720p–1080p
+     текстовой читалки с кэшем глифов и dirty-rect этого хватает на 60 fps, а драйверные
+     баги исключены как класс.
+3. **Ближайший практический шаг (без преждевременного переписывания):**
+   - Сохранить Flutter + Impeller (stage 2b ADR 0021) как рабочий прод-baseline, пока
+     идёт отработка `studybible-text`, и первым делом сделать **маленький прототип-бенчмарк**
+     на 1 экран главы (1080p + старый Android + PKJ110) для сравнения `wgpu`-квадов,
+     `vello_cpu` и `vello_gpu` по реальному p95 кадра, весу APK и батарее. Только после
+     живых цифр принимать решение о замене оболочки (главная цена которой — не рендер, а
+     IME, выделение текста и доступность).
