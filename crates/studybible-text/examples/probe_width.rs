@@ -1,3 +1,5 @@
+// слова корпуса несут U+2060 WORD JOINER из исходного текста МТ — это данные, не опечатка
+#![allow(clippy::invisible_characters)]
 use harfrust::{Direction, Script};
 use studybible_text::shape::{FontSet, Shaper};
 

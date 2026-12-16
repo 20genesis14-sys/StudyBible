@@ -141,6 +141,23 @@ impl Shaper {
     pub fn cache_len(&self) -> usize {
         self.cache.len()
     }
+
+    /// Единственная точка входа полной инвалидации: смена шрифта/темы
+    /// в читалке обязана ронять кэш явно здесь, а не ждать LRU-вытеснения
+    /// (ловушка Gio) и не размазывать сброс по вызывающим (Avalonia #21902 —
+    /// отравленный кэш живёт вечно, если его нельзя инвалидировать).
+    pub fn invalidate(&mut self) {
+        self.cache.clear();
+    }
+
+    /// Хвостовая инвалидация по ключу шрифта (Avalonia InvalidateFrom):
+    /// вытесняет только записи данного шрифта, чужие слова survive.
+    /// Возвращает число удалённых записей.
+    pub fn invalidate_font(&mut self, font_id: u32) -> usize {
+        let before = self.cache.len();
+        self.cache.retain(|k, _| k.font_id != font_id);
+        before - self.cache.len()
+    }
 }
 
 impl Default for Shaper {
