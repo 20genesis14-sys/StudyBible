@@ -236,6 +236,25 @@ class _InterlinearScreenState extends State<InterlinearScreen> {
     // в logcat для снятия чисел без скриншота
     // ignore: avoid_print
     print('EXP-PERF ${report.replaceAll('\n', ' | ')}');
+    // гистограмма raster (диагностика хвоста p95): квантили и топ-всплески
+    // с индексами кадров — всплески в начале/конце анимации говорят о
+    // режимных переключениях (LTPO, шейдеры), равномерные — о работе painter'а
+    if (sorted.isNotEmpty) {
+      final qs = [0.5, 0.9, 0.95, 0.99].map((q) {
+        final i = ((sorted.length - 1) * q).round();
+        return 'q${(q * 100).round()}=${(sorted[i].inMicroseconds / 1000).toStringAsFixed(2)}';
+      }).join(' ');
+      final maxV = (sorted.last.inMicroseconds / 1000).toStringAsFixed(2);
+      // ignore: avoid_print
+      print('EXP-RASTER-HIST frames=${sorted.length} $qs max=$maxV');
+      final spikes = <String>[];
+      for (var i = 0; i < frameRaster.length; i++) {
+        final ms = frameRaster[i].inMicroseconds / 1000;
+        if (ms > 8) spikes.add('#$i:${ms.toStringAsFixed(1)}');
+      }
+      // ignore: avoid_print
+      print('EXP-RASTER-SPIKES n=${spikes.length} ${spikes.take(24).join(" ")}');
+    }
     setState(() => perfReport = report);
   }
 

@@ -21,6 +21,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -32,7 +33,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   // ignore: avoid_print
-  print('FFI-BENCH start');
+  print('FFI-BENCH start debug=$kDebugMode');
   try {
     await _run();
   } catch (e) {
@@ -205,6 +206,14 @@ Future<void> _run() async {
     // чередованием внутри одного цикла (одинаковый тепловой режим)
     final sorted = boxCount.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+    // JIT-прогрев в debug-сборке: полный обход обоих путей без замера,
+    // чтобы медианы не были раздуты компиляцией первых вызовов.
+    for (var w = 0; w < 3; w++) {
+      for (final e in sorted.take(2)) {
+        await visit(e.key, flat: false);
+        await visit(e.key, flat: true);
+      }
+    }
     for (final e in sorted.take(2)) {
       final rust = <double>[];
       final xferS = <double>[];
