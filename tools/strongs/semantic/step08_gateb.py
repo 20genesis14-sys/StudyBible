@@ -284,7 +284,7 @@ class EngineGateB(base.Engine):
         if self.fts is None:
             return {}
         words_all = nq.split()
-        if self.variant == "post":
+        if self.variant in ("post", "routing"):
             has_content = any(not is_fn(w) for w in words_all)
             words = [w for w in words_all if not has_content or not is_fn(w)]
         else:
@@ -364,12 +364,32 @@ def gateb_metrics(per_query):
     }
 
 
+# Веса финального слияния по типу запроса — точная копия query routing
+# semantic.rs (этап 4, 2026-12-18). Короткий lookup (1–2 содержательных
+# слова) → картотека T; развёрнутый вопрос (≥4) → эмбеддинг D; 3 слова —
+# прежние веса. Априорные (spec аудита), не калиброваны по Гейту B.
+W_DEFAULT = (0.20, 0.10, 0.20, 0.45, 0.05)
+
+
+def route_weights(query: str):
+    n_content = sum(1 for t in base.norm(query).split() if not is_fn(t))
+    if n_content <= 2:
+        return (0.10, 0.10, 0.15, 0.60, 0.05)
+    if n_content >= 4:
+        return (0.35, 0.10, 0.20, 0.30, 0.05)
+    return W_DEFAULT
+
+
 def run_gateb(eng, rows, cfg):
     out, ms = [], []
+    routing = eng.variant == "routing"
     for row in rows:
+        w = route_weights(row["query"]) if routing else W_DEFAULT
+        base.W_D, base.W_A, base.W_F, base.W_T, base.W_X = w
         scored, _pool = eng.ranked(row["query"], cfg)
         ms.append(eng.last_ms)
         out.append({**row, "top": [v for _, v in scored]})
+    base.W_D, base.W_A, base.W_F, base.W_T, base.W_X = W_DEFAULT
     m = gateb_metrics(out)
     m["ms_mean"] = round(sum(ms) / max(len(ms), 1), 1)
     return m, out
@@ -377,7 +397,8 @@ def run_gateb(eng, rows, cfg):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", choices=["pre", "post", "both"], default="both")
+    ap.add_argument("--variant", default="both",
+                    help="pre|post|routing|both или список через запятую")
     ap.add_argument("--fts", default=str(DATA / "modules" / "russyn.idx"))
     ap.add_argument("--module", default=str(MODULE),
                     help="semantic-vec модуль (для замера копии с RU-алиасами)")
@@ -387,7 +408,7 @@ def main() -> int:
     cfg = base.CONFIGS["fused"]
     d, rows = load_gateb(GOLD_JSON, {})
     # vno_of_eng нужен для золота — поднимем из первого движка
-    variants = ["pre", "post"] if args.variant == "both" else [args.variant]
+    variants = ["pre", "post"] if args.variant == "both" else args.variant.split(",")
     engines = {v: EngineGateB(Path(args.module), Path(args.fts), v) for v in variants}
     vno_of_eng = engines[variants[0]].vno_of_eng
     d, rows = load_gateb(GOLD_JSON, vno_of_eng)
