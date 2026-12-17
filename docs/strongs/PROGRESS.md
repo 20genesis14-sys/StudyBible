@@ -537,3 +537,15 @@ can be attached to base-layer words deterministically.
   из dbt/obd (2 513/5 924 строк concepts.tsv) — статус производного
   произведения концепт-слоя и llm-tags-clean.json = решение владельца.
   Таблицы в GATE-B.md.
+- 2026-12-18 — **Подтверждение по повторному указанию владельца про
+  biblica-keyterms**: сборка semantic-vec уже чистая (см. запись выше,
+  работа lane-4 от 2026-12-15 + порт в mito/b), пересборка не нужна —
+  модуль в data/modules побайтово совпадает с чистой рабочей сборкой,
+  все замеры Гейта B шли на ней. Найденный СМЕЖНЫЙ хвост вне scope
+  semantic-vec: biblica-keyterms всё ещё читают пайплайны
+  `tools/strongs/knowledge/step01_build.py` (карта ассоциаций ключевых
+  терминов → knowledge.sb, слой имён которой входит в словарь
+  semantic-vec) и `tools/strongs/lexicon_ru/build_lexicon_ru.py`
+  (русские статьи). Если «чистая лицензия» распространяется на
+  knowledge.sb / lexicon-ru — это отдельное решение и отдельная
+  пересборка этих модулей, здесь не делалось (вне задания).
