@@ -22,6 +22,7 @@ norm() — точный порт Rust for_search()+обвязки (NFD, ё→е,
 0 → default_freq.
 """
 
+import os
 import json
 import re
 import sqlite3
@@ -30,7 +31,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 OUT = DATA / "work" / "strongs" / "semantic"
 
 EN = DATA / "modules" / "engbsb.sb"

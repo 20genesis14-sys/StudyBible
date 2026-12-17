@@ -26,11 +26,17 @@ SRC = DATA / "sources" / "strongs"
 sys.path.insert(0, str(Path(__file__).parent))
 from step01_corpus import norm
 
+# Решение владельца 2026-12-15: biblica-keyterms исключены отовсюду
+# (CC BY-SA 4.0, лицензия чистой полностью) — словарь концептов
+# очищен хирургически в самом concepts.tsv (225 bkt-only строк удалено,
+# bkt-источники срезаны у 323 смешанных), ids сохранены.
+# ВНИМАНИЕ: полный перезапуск этого скрипта ПЕРЕНУМЕРУЕТ sbc-ids и
+# сломает стык с замороженным llm-tags-clean.json — не запускать без
+# перегенерации LLM-тегов (отдельное решение владельца). Скрипт
+# оставлен как документация первоначальной генерации.
 ZIPS = {
     "dbt": SRC / "dict-themes" / "English-json.zip",
     "obd": SRC / "aquifer-obd" / "English-json.zip",
-    "bkt_en": SRC / "biblica-keyterms" / "English-json.zip",
-    "bkt_ru": SRC / "biblica-keyterms" / "Russian-json.zip",
     "obd_ru": SRC / "aquifer-obd" / "Russian-json.zip",
 }
 
@@ -118,19 +124,14 @@ def main() -> int:
         if nl:
             add(nl, f"obd:{it.get('reference_id', '')}")
     n_obd = len(con) - n_dbt
-    for it in items(ZIPS["bkt_en"]):
-        nl, _ = clean_title(it.get("title") or "")
-        if nl:
-            add(nl, f"bkt:{it.get('reference_id', '')}")
+    # (biblica key terms EN больше не читаются — см. шапку ZIPS)
 
-    # 3. RU-заголовки: стык по reference_id (bkt) или norm (obd_ru)
+    # 3. RU-заголовки: стык по reference_id через norm (obd_ru)
     ru_of_rid: dict[str, str] = {}
-    for it in items(ZIPS["bkt_ru"]):
-        ru_of_rid[str(it.get("reference_id"))] = it.get("title") or ""
     for it in items(ZIPS["obd_ru"]):
         ru_of_rid[str(it.get("reference_id"))] = it.get("title") or ""
     rid_of_norm: dict[str, str] = {}
-    for it in items(ZIPS["bkt_en"]) + items(ZIPS["obd"]):
+    for it in items(ZIPS["obd"]):
         rid_of_norm[norm(it.get("title") or "")] = str(it.get("reference_id", ""))
     n_ru = 0
     for nl, c in con.items():

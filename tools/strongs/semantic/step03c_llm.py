@@ -24,13 +24,14 @@
   курированные стихи, размазывание по соседям размыло бы точность.
 """
 
+import os
 import json
 import re
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SEM = DATA / "work" / "strongs" / "semantic"
 
 W_HI, W_LO, W_PEN = 240, 225, 150   # conf>=9 / 7–8 / water-штраф

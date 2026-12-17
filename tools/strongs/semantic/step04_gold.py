@@ -11,13 +11,14 @@ OSIS-ссылки раскрываются в отдельные стихи (д�
 Темы без стихов в корпусе пропускаются.
 """
 
+import os
 import json
 import re
 import sqlite3
 import sys
 from pathlib import Path
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 NAVE = DATA / "sources" / "topical" / "nave-parsed.json"
 IDX = DATA / "work" / "strongs" / "semantic" / "semantic-vec.sb"
 OUT = DATA / "work" / "strongs" / "semantic" / "eval_topics.tsv"
