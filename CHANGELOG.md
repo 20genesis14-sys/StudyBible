@@ -74,6 +74,10 @@ Usability and intuitiveness — fixing visual rough edges.
   of the prototype placeholder.
 - Second comparison translation: your choice is remembered; the
   default is the first installed module different from the main one.
+- Two reading panes side by side (wide screens): panes can be linked
+  to scroll together, layouts are saved as presets.
+- Modules: import a whole bundle at once — pick a .zip with .sb/.sbz
+  module files and they all land in the library.
 - Various fixes of visual rough edges across the app.
 - Miscellaneous fixes.
 
