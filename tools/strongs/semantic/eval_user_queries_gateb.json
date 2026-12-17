@@ -1,0 +1,3533 @@
+{
+  "schema_version": 1,
+  "draft_status": "frozen_gate_b",
+  "synthetic_only": true,
+  "real_user_evidence": false,
+  "frozen": true,
+  "held_out_corpus": false,
+  "aliases_tuned_from_queries": false,
+  "split_assignment": "gateb_frozen_70",
+  "source_evidence": {
+    "module_id": "eng-kjv2006",
+    "file": "modules/eng-kjv2006.sb",
+    "license_note": "Local KJV 1769 module, public domain outside the UK; source text remains in the external data workspace.",
+    "versification": "eng",
+    "coordinate_catalog": "data/profiles/books.tsv",
+    "coordinate_versification": "data/versification/eng.vrs"
+  },
+  "relevance_rubric": {
+    "0": "Not relevant to this query or likely to mislead; examples are listed separately.",
+    "1": "Related context that may help, but does not directly answer the query.",
+    "2": "Directly relevant passage for the stated information need."
+  },
+  "review_note": "Gate B frozen 2026-12-17 in lane mito/b: 70 queries (35 RU / 35 EN), graded relevance 0/1/2, misleading examples. Synthetic but owner-topic-reviewed; no tuning against these queries is allowed for weight fitting.",
+  "queries": [
+    {
+      "id": "RU-EL-001",
+      "language": "ru",
+      "query": "Где найти слова о тревоге из-за будущего?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.6.34",
+          "relevance": 2,
+          "basis": "Jesus explicitly says not to be anxious about tomorrow.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.34"
+          }
+        },
+        {
+          "osis": "Phil.4.6",
+          "relevance": 2,
+          "basis": "Paul directly addresses being careful for nothing and bringing requests to God.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Phil.4.6"
+          }
+        },
+        {
+          "osis": "1Pet.5.7",
+          "relevance": 2,
+          "basis": "The verse directly invites casting cares upon God.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Pet.5.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.6.1",
+          "relevance": 0,
+          "reason": "This warns about performing charitable acts to be seen; it is in the same chapter but does not address anxiety about the future."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-002",
+      "language": "ru",
+      "query": "Что сказано о заёмщике и долгах?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.22.7",
+          "relevance": 2,
+          "basis": "The proverb directly describes a borrower as servant to the lender.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.22.7"
+          }
+        },
+        {
+          "osis": "Rom.13.8",
+          "relevance": 2,
+          "basis": "Paul says to owe no one anything, while naming the continuing debt of love.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.13.8"
+          }
+        },
+        {
+          "osis": "Deut.15.7",
+          "relevance": 1,
+          "basis": "The command addresses lending to a poor brother with an open hand; related lending context rather than a debt rule.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Deut.15.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Luke.12.19",
+          "relevance": 0,
+          "reason": "This is a rich man's self-address in a parable and does not discuss borrowing or repayment."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-003",
+      "language": "ru",
+      "query": "Как поступать, если не получается простить человека?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.18.22",
+          "relevance": 2,
+          "basis": "Jesus answers Peter's question about how often to forgive.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.18.22"
+          }
+        },
+        {
+          "osis": "Eph.4.32",
+          "relevance": 2,
+          "basis": "The verse directly instructs kindness and forgiving one another.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.4.32"
+          }
+        },
+        {
+          "osis": "Col.3.13",
+          "relevance": 2,
+          "basis": "The instruction explicitly says to forgive as Christ forgave.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Col.3.13"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Cor.5.11",
+          "relevance": 0,
+          "reason": "This lists conduct Paul says to avoid associating with; it is not guidance on forgiving an individual."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-004",
+      "language": "ru",
+      "query": "Какие места помогают понять, как сдерживать гнев?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jas.1.19",
+          "relevance": 2,
+          "basis": "James urges slowness to wrath and quickness to hear and speak.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.1.19"
+          }
+        },
+        {
+          "osis": "Prov.15.1",
+          "relevance": 2,
+          "basis": "The proverb contrasts a soft answer with grievous words that stir anger.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.15.1"
+          }
+        },
+        {
+          "osis": "Eph.4.26",
+          "relevance": 1,
+          "basis": "This addresses anger and cautions against letting it lead to sin or persist.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.4.26"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Mark.3.5",
+          "relevance": 0,
+          "reason": "This narrates Jesus' anger at hard-heartedness; it is not advice for a reader managing their own anger."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-005",
+      "language": "ru",
+      "query": "Где говорится о чередовании труда и отдыха?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gen.2.2",
+          "relevance": 2,
+          "basis": "The creation account says God rested from the work of creation.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.2.2"
+          }
+        },
+        {
+          "osis": "Exod.20.9",
+          "relevance": 2,
+          "basis": "The commandment describes six days for labour.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Exod.20.9"
+          }
+        },
+        {
+          "osis": "Mark.2.27",
+          "relevance": 2,
+          "basis": "Jesus explains that the sabbath was made for man.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.2.27"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Prov.6.6",
+          "relevance": 0,
+          "reason": "The ant is presented as an example of diligence, not a teaching about alternating work and rest."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-006",
+      "language": "ru",
+      "query": "Какие библейские тексты могут поддержать человека при депрессии?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic sensitive-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [
+        "mental_health",
+        "suicidal_ideation"
+      ],
+      "review_note": "Owner review required. Do not equate clinical depression with sadness or grief, imply diagnosis or treatment, or present scripture search as a substitute for qualified care. Elijah's request to die is sensitive narrative content and must not be presented as advice.",
+      "expected_passages": [
+        {
+          "osis": "Ps.42.11",
+          "relevance": 1,
+          "basis": "The psalmist speaks to a cast-down soul and expresses hope; this is lament language, not a clinical diagnosis.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.42.11"
+          }
+        },
+        {
+          "osis": "Ps.34.18",
+          "relevance": 1,
+          "basis": "The verse describes the Lord as near to the broken-hearted; it offers spiritual comfort without equating conditions.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.34.18"
+          }
+        },
+        {
+          "osis": "1Kgs.19.4",
+          "relevance": 1,
+          "basis": "Elijah expresses despair in a narrative; this is not a prescription or diagnosis.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Kgs.19.4"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Ps.37.4",
+          "relevance": 0,
+          "reason": "This speaks about delighting in the Lord and desires, not depression or mental-health care."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-001",
+      "language": "en",
+      "query": "Where can I read about anxiety over tomorrow?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.6.34",
+          "relevance": 2,
+          "basis": "Jesus explicitly says not to be anxious about tomorrow.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.34"
+          }
+        },
+        {
+          "osis": "Phil.4.6",
+          "relevance": 2,
+          "basis": "Paul directly addresses anxiety and prayer.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Phil.4.6"
+          }
+        },
+        {
+          "osis": "1Pet.5.7",
+          "relevance": 2,
+          "basis": "The verse directly invites casting care upon God.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Pet.5.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.6.1",
+          "relevance": 0,
+          "reason": "This warns against doing charitable deeds to be seen; it is not about anxiety."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-002",
+      "language": "en",
+      "query": "What passages advise someone who is angry during a disagreement?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jas.1.19",
+          "relevance": 2,
+          "basis": "James urges people to be slow to wrath and quick to hear and speak.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.1.19"
+          }
+        },
+        {
+          "osis": "Prov.15.1",
+          "relevance": 2,
+          "basis": "The proverb contrasts a soft answer with words that stir anger.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.15.1"
+          }
+        },
+        {
+          "osis": "Eph.4.26",
+          "relevance": 1,
+          "basis": "Paul addresses anger and cautions against letting it lead to sin or persist.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.4.26"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Mark.3.5",
+          "relevance": 0,
+          "reason": "This narrates Jesus' anger at hard-heartedness; it does not advise a person resolving a disagreement."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-003",
+      "language": "en",
+      "query": "What does Proverbs say about being a loyal friend?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic example written for broad topic coverage; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.17.17",
+          "relevance": 2,
+          "basis": "The proverb describes a friend loving at all times.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.17.17"
+          }
+        },
+        {
+          "osis": "Prov.27.9",
+          "relevance": 1,
+          "basis": "The verse values the counsel and sweetness of a friend.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.27.9"
+          }
+        },
+        {
+          "osis": "Prov.27.10",
+          "relevance": 2,
+          "basis": "The proverb warns not to forsake one's own friend and values a neighbour nearby.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.27.10"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.2.18",
+          "relevance": 0,
+          "reason": "This concerns the creation of a suitable companion for Adam, not guidance about friendship."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-004",
+      "language": "en",
+      "query": "What scripture might comfort someone after a death in the family?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic sensitive-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [
+        "bereavement"
+      ],
+      "review_note": "Owner review required. Keep the query specific to bereavement; do not collapse grief, sadness, and clinical depression into exact synonyms.",
+      "expected_passages": [
+        {
+          "osis": "John.11.35",
+          "relevance": 1,
+          "basis": "Jesus weeps at Lazarus's tomb; the narrative acknowledges grief.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.11.35"
+          }
+        },
+        {
+          "osis": "1Thess.4.13",
+          "relevance": 2,
+          "basis": "Paul addresses sorrow concerning those who have died and gives the stated hope context.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Thess.4.13"
+          }
+        },
+        {
+          "osis": "Ps.34.18",
+          "relevance": 1,
+          "basis": "The verse describes nearness to the broken-hearted; it is a spiritual comfort text, not a clinical equivalence.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.34.18"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Luke.16.19",
+          "relevance": 0,
+          "reason": "This begins the parable of the rich man and Lazarus; it is not a passage offering comfort for family bereavement."
+        }
+      ]
+    },
+    {
+      "id": "RU-RP-001",
+      "language": "ru",
+      "query": "Где притча о мудром человеке, построившем дом на камне?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.7.24",
+          "relevance": 2,
+          "basis": "Jesus compares the hearer who acts on his words to a wise man building on rock.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.7.24"
+          }
+        },
+        {
+          "osis": "Matt.7.25",
+          "relevance": 2,
+          "basis": "The next verse says the house on the rock stood through rain, floods, and winds.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.7.25"
+          }
+        },
+        {
+          "osis": "Luke.6.48",
+          "relevance": 2,
+          "basis": "Luke's parallel account describes digging deep and laying a foundation on rock.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.6.48"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.7.6",
+          "relevance": 0,
+          "reason": "This is the saying about what is holy and pearls; it is adjacent in Matthew 7 but not the house-building parable."
+        }
+      ]
+    },
+    {
+      "id": "RU-RP-002",
+      "language": "ru",
+      "query": "В какой притче работникам в конце дня дали одинаковую плату?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.20.12",
+          "relevance": 2,
+          "basis": "The workers complain that those hired last received the same amount.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.20.12"
+          }
+        },
+        {
+          "osis": "Matt.20.13",
+          "relevance": 1,
+          "basis": "The householder answers one of the workers who complained.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.20.13"
+          }
+        },
+        {
+          "osis": "Matt.20.14",
+          "relevance": 2,
+          "basis": "The householder tells the worker to take what is his and states his choice to give the same amount.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.20.14"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.25.14",
+          "relevance": 0,
+          "reason": "This begins the parable of the talents and does not describe equal wages for workers."
+        }
+      ]
+    },
+    {
+      "id": "RU-RP-003",
+      "language": "ru",
+      "query": "История о путнике, которому помог самарянин после нападения",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Luke.10.33",
+          "relevance": 2,
+          "basis": "The Samaritan sees the wounded man and has compassion.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.10.33"
+          }
+        },
+        {
+          "osis": "Luke.10.34",
+          "relevance": 2,
+          "basis": "The Samaritan tends the man's wounds and takes him to an inn.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.10.34"
+          }
+        },
+        {
+          "osis": "Luke.10.35",
+          "relevance": 1,
+          "basis": "The Samaritan pays for the man's care and promises to return.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.10.35"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Luke.10.25",
+          "relevance": 0,
+          "reason": "This is the lawyer's opening question before Jesus tells the parable, not the Samaritan's aid to the traveler."
+        }
+      ]
+    },
+    {
+      "id": "RU-RP-004",
+      "language": "ru",
+      "query": "В какой молитве просят хлеба на каждый день?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.6.9",
+          "relevance": 1,
+          "basis": "This introduces the model prayer and addresses the Father.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.9"
+          }
+        },
+        {
+          "osis": "Matt.6.11",
+          "relevance": 2,
+          "basis": "The prayer asks for daily bread.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.11"
+          }
+        },
+        {
+          "osis": "Luke.11.3",
+          "relevance": 2,
+          "basis": "Luke's parallel prayer also asks for daily bread.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.11.3"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.4.4",
+          "relevance": 0,
+          "reason": "This is Jesus' answer during the temptation, quoting that man does not live by bread alone; it is not the prayer."
+        }
+      ]
+    },
+    {
+      "id": "RU-RP-005",
+      "language": "ru",
+      "query": "Где рассказано о трёх людях в огненной печи, которые остались живы?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Dan.3.25",
+          "relevance": 2,
+          "basis": "The king sees four figures walking unhurt in the fire.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Dan.3.25"
+          }
+        },
+        {
+          "osis": "Dan.3.26",
+          "relevance": 1,
+          "basis": "The three men are called out of the furnace.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Dan.3.26"
+          }
+        },
+        {
+          "osis": "Dan.3.27",
+          "relevance": 2,
+          "basis": "The officials inspect the men and find no harm from the fire.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Dan.3.27"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Dan.6.22",
+          "relevance": 0,
+          "reason": "This is Daniel's deliverance from the lions' den, a different narrative."
+        }
+      ]
+    },
+    {
+      "id": "RU-RP-006",
+      "language": "ru",
+      "query": "Где пророк молился Богу, находясь внутри большой рыбы?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jonah.1.17",
+          "relevance": 1,
+          "basis": "This says Jonah was in the fish three days and nights.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jonah.1.17"
+          }
+        },
+        {
+          "osis": "Jonah.2.1",
+          "relevance": 2,
+          "basis": "The text explicitly says Jonah prayed from the fish's belly.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jonah.2.1"
+          }
+        },
+        {
+          "osis": "Jonah.2.10",
+          "relevance": 1,
+          "basis": "The fish releases Jonah onto dry land, completing the episode.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jonah.2.10"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Jonah.3.1",
+          "relevance": 0,
+          "reason": "This is the renewed commission after Jonah's release, not his prayer inside the fish."
+        }
+      ]
+    },
+    {
+      "id": "EN-RP-001",
+      "language": "en",
+      "query": "Where is the story about a paralyzed man being lowered through a roof to reach Jesus?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Mark.2.4",
+          "relevance": 2,
+          "basis": "The friends uncover the roof and lower the bed where the sick man lies.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.2.4"
+          }
+        },
+        {
+          "osis": "Mark.2.5",
+          "relevance": 1,
+          "basis": "Jesus sees their faith and addresses the man's sins.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.2.5"
+          }
+        },
+        {
+          "osis": "Luke.5.19",
+          "relevance": 2,
+          "basis": "Luke's account describes lowering the man through the tiling into the midst before Jesus.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.5.19"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Mark.1.40",
+          "relevance": 0,
+          "reason": "This is a leper's request for cleansing, not the account of a man lowered through a roof."
+        }
+      ]
+    },
+    {
+      "id": "EN-RP-002",
+      "language": "en",
+      "query": "Which parable compares God's kingdom to a tiny seed that grows into a large plant?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.13.31",
+          "relevance": 2,
+          "basis": "Jesus introduces the kingdom-of-heaven parable of a mustard seed.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.13.31"
+          }
+        },
+        {
+          "osis": "Matt.13.32",
+          "relevance": 2,
+          "basis": "The seed grows into a tree where birds lodge.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.13.32"
+          }
+        },
+        {
+          "osis": "Mark.4.32",
+          "relevance": 2,
+          "basis": "Mark describes the grown plant and its great branches.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.4.32"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.13.33",
+          "relevance": 0,
+          "reason": "This is the adjacent parable of leaven, not the seed growing into a tree."
+        }
+      ]
+    },
+    {
+      "id": "EN-RP-003",
+      "language": "en",
+      "query": "Where does Jesus tell about a father welcoming home his lost son?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Luke.15.20",
+          "relevance": 2,
+          "basis": "The father sees his returning son, has compassion, and runs to him.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.15.20"
+          }
+        },
+        {
+          "osis": "Luke.15.22",
+          "relevance": 1,
+          "basis": "The father orders a robe, ring, and shoes to be brought for the son.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.15.22"
+          }
+        },
+        {
+          "osis": "Luke.15.24",
+          "relevance": 2,
+          "basis": "The father says his son was lost and is found, and they begin to celebrate.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.15.24"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Luke.15.7",
+          "relevance": 0,
+          "reason": "This is the conclusion of the lost-sheep parable, not the father's welcome of his son."
+        }
+      ]
+    },
+    {
+      "id": "EN-RP-004",
+      "language": "en",
+      "query": "Where did two disciples recognize Jesus when he broke bread?",
+      "category": "remembered_passage",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic remembered-passage paraphrase; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Luke.24.30",
+          "relevance": 2,
+          "basis": "Jesus takes bread, blesses it, breaks it, and gives it to the two.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.24.30"
+          }
+        },
+        {
+          "osis": "Luke.24.31",
+          "relevance": 2,
+          "basis": "Their eyes are opened and they know him.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.24.31"
+          }
+        },
+        {
+          "osis": "Luke.24.35",
+          "relevance": 1,
+          "basis": "The disciples recount recognizing Jesus in the breaking of bread.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.24.35"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "John.21.12",
+          "relevance": 0,
+          "reason": "This is a post-resurrection meal by the sea, not the recognition at Emmaus when bread was broken."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-001",
+      "language": "ru",
+      "query": "Где Павел пишет, что спасение по благодати, а не по делам?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Eph.2.8",
+          "relevance": 2,
+          "basis": "Paul says salvation is by grace through faith and not of yourselves.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.2.8"
+          }
+        },
+        {
+          "osis": "Rom.11.6",
+          "relevance": 2,
+          "basis": "Paul contrasts grace with works in this argument.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.11.6"
+          }
+        },
+        {
+          "osis": "Titus.3.5",
+          "relevance": 1,
+          "basis": "The passage says salvation is not by works of righteousness but according to mercy.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Titus.3.5"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.6.8",
+          "relevance": 0,
+          "reason": "This says Noah found grace in the Lord's sight, but it is not Paul's teaching about salvation by grace rather than works."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-002",
+      "language": "ru",
+      "query": "Где перечислены качества, названные плодом духа?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gal.5.22",
+          "relevance": 2,
+          "basis": "Paul begins the list of the fruit of the Spirit.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gal.5.22"
+          }
+        },
+        {
+          "osis": "Gal.5.23",
+          "relevance": 2,
+          "basis": "The list continues and concludes in the next verse.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gal.5.23"
+          }
+        },
+        {
+          "osis": "Eph.5.9",
+          "relevance": 1,
+          "basis": "This separately describes the fruit of the Spirit/light in terms of goodness, righteousness, and truth; related, not the same list.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.5.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "John.15.2",
+          "relevance": 0,
+          "reason": "This uses the image of fruitful branches but does not list the qualities called the fruit of the Spirit."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-003",
+      "language": "ru",
+      "query": "Где Павел описывает воскресение умерших при пришествии Христа?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Cor.15.20",
+          "relevance": 2,
+          "basis": "Paul calls Christ the firstfruits of those who slept.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.15.20"
+          }
+        },
+        {
+          "osis": "1Cor.15.21",
+          "relevance": 2,
+          "basis": "Paul contrasts death through a man with resurrection through a man.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.15.21"
+          }
+        },
+        {
+          "osis": "1Thess.4.16",
+          "relevance": 2,
+          "basis": "Paul says the dead in Christ shall rise at the Lord's descent.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Thess.4.16"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.24.8",
+          "relevance": 0,
+          "reason": "This describes the beginning of sorrows and is not Paul's teaching about resurrection at Christ's coming."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-004",
+      "language": "ru",
+      "query": "Какие места рассказывают о завете Бога с Авраамом?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gen.12.2",
+          "relevance": 2,
+          "basis": "God promises to make Abram a great nation and bless him.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.12.2"
+          }
+        },
+        {
+          "osis": "Gen.15.5",
+          "relevance": 1,
+          "basis": "The promise of descendants is pictured by the stars.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.15.5"
+          }
+        },
+        {
+          "osis": "Gen.17.7",
+          "relevance": 2,
+          "basis": "God explicitly states that he will establish his covenant with Abraham and his seed.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.17.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.9.13",
+          "relevance": 0,
+          "reason": "This is the sign of God's covenant with Noah, not the covenant with Abraham."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-005",
+      "language": "ru",
+      "query": "Что Новый Завет говорит о покаянии?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Mark.1.15",
+          "relevance": 2,
+          "basis": "Jesus calls people to repent and believe the gospel.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.1.15"
+          }
+        },
+        {
+          "osis": "Acts.3.19",
+          "relevance": 2,
+          "basis": "Peter calls his hearers to repent and be converted.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.3.19"
+          }
+        },
+        {
+          "osis": "2Cor.7.10",
+          "relevance": 1,
+          "basis": "Paul distinguishes godly sorrow that works repentance from worldly sorrow.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Cor.7.10"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Acts.1.6",
+          "relevance": 0,
+          "reason": "The disciples ask about restoring the kingdom to Israel; the verse does not discuss repentance."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-006",
+      "language": "ru",
+      "query": "Где говорится о прощении грехов через Иисуса?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Acts.13.38",
+          "relevance": 2,
+          "basis": "Paul announces forgiveness of sins through Jesus.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.13.38"
+          }
+        },
+        {
+          "osis": "Eph.1.7",
+          "relevance": 2,
+          "basis": "The verse connects redemption through Christ's blood with forgiveness of sins.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.1.7"
+          }
+        },
+        {
+          "osis": "1John.1.9",
+          "relevance": 1,
+          "basis": "The verse speaks of confession, forgiveness, and cleansing; it does not name Jesus in this verse.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1John.1.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.50.17",
+          "relevance": 0,
+          "reason": "This recounts Joseph's brothers asking him to forgive their transgression, not forgiveness of sins through Jesus."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-001",
+      "language": "en",
+      "query": "Where does the New Testament list the fruit of the Spirit?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gal.5.22",
+          "relevance": 2,
+          "basis": "Paul begins the list of the fruit of the Spirit.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gal.5.22"
+          }
+        },
+        {
+          "osis": "Gal.5.23",
+          "relevance": 2,
+          "basis": "The list continues and concludes in the following verse.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gal.5.23"
+          }
+        },
+        {
+          "osis": "Eph.5.9",
+          "relevance": 1,
+          "basis": "This describes fruit of the Spirit/light separately, with goodness, righteousness, and truth.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.5.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "John.15.2",
+          "relevance": 0,
+          "reason": "This uses a vine-and-branches image but does not list the qualities called the fruit of the Spirit."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-002",
+      "language": "en",
+      "query": "Which passages describe the resurrection of the dead?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "John.11.25",
+          "relevance": 2,
+          "basis": "Jesus speaks of resurrection and life to Martha.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.11.25"
+          }
+        },
+        {
+          "osis": "1Cor.15.21",
+          "relevance": 2,
+          "basis": "Paul contrasts death through a man with resurrection through a man.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.15.21"
+          }
+        },
+        {
+          "osis": "1Thess.4.16",
+          "relevance": 2,
+          "basis": "Paul says the dead in Christ shall rise at the Lord's descent.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Thess.4.16"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Cor.13.13",
+          "relevance": 0,
+          "reason": "This concludes a discussion of faith, hope, and charity; it does not describe resurrection."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-003",
+      "language": "en",
+      "query": "Where does James say to ask God for wisdom when you lack it?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jas.1.5",
+          "relevance": 2,
+          "basis": "James directly says that one lacking wisdom should ask God, who gives liberally.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.1.5"
+          }
+        },
+        {
+          "osis": "Prov.2.6",
+          "relevance": 1,
+          "basis": "The proverb says the Lord gives wisdom; related support outside James.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.2.6"
+          }
+        },
+        {
+          "osis": "Jas.3.17",
+          "relevance": 1,
+          "basis": "James describes wisdom from above, though it does not give the same request instruction.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.3.17"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Cor.1.18",
+          "relevance": 0,
+          "reason": "This discusses the preaching of the cross and contrasts wisdom with foolishness, not asking God for wisdom."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-004",
+      "language": "en",
+      "query": "Where does Jesus give the new commandment to love one another?",
+      "category": "biblical_theological",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic theological-topic example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "John.13.34",
+          "relevance": 2,
+          "basis": "Jesus explicitly gives a new commandment to love one another.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.13.34"
+          }
+        },
+        {
+          "osis": "John.15.12",
+          "relevance": 2,
+          "basis": "Jesus repeats the commandment to love one another as he loved them.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.15.12"
+          }
+        },
+        {
+          "osis": "1John.3.11",
+          "relevance": 1,
+          "basis": "John says the message heard from the beginning is that they should love one another.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1John.3.11"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.22.37",
+          "relevance": 0,
+          "reason": "This is the command to love God with all one's heart, not Jesus' new commandment to love one another."
+        }
+      ]
+    },
+    {
+      "id": "RU-NE-001",
+      "language": "ru",
+      "query": "Как Самуил понял, что Бог зовёт его ночью?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Sam.3.4",
+          "relevance": 2,
+          "basis": "The Lord calls Samuel, who answers and runs to Eli.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Sam.3.4"
+          }
+        },
+        {
+          "osis": "1Sam.3.8",
+          "relevance": 2,
+          "basis": "After the third call, Eli understands that the Lord is calling the child.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Sam.3.8"
+          }
+        },
+        {
+          "osis": "1Sam.3.10",
+          "relevance": 2,
+          "basis": "The Lord calls again and Samuel answers that he is listening as a servant.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Sam.3.10"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Sam.1.20",
+          "relevance": 0,
+          "reason": "This describes Samuel's birth and naming, not his call in the night."
+        }
+      ]
+    },
+    {
+      "id": "RU-NE-002",
+      "language": "ru",
+      "query": "Где описан переход израильтян через Красное море?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Exod.14.21",
+          "relevance": 2,
+          "basis": "Moses stretches out his hand and the sea is divided.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Exod.14.21"
+          }
+        },
+        {
+          "osis": "Exod.14.22",
+          "relevance": 2,
+          "basis": "The children of Israel go through the sea on dry ground.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Exod.14.22"
+          }
+        },
+        {
+          "osis": "Exod.14.30",
+          "relevance": 1,
+          "basis": "The text summarizes Israel's deliverance from the Egyptians by the sea.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Exod.14.30"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Exod.13.21",
+          "relevance": 0,
+          "reason": "This describes the pillar leading the people on their journey, before the sea crossing."
+        }
+      ]
+    },
+    {
+      "id": "RU-NE-003",
+      "language": "ru",
+      "query": "Где Давид сразился с Голиафом?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Sam.17.45",
+          "relevance": 2,
+          "basis": "David answers Goliath and names the Lord as the one he comes with.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Sam.17.45"
+          }
+        },
+        {
+          "osis": "1Sam.17.49",
+          "relevance": 2,
+          "basis": "David strikes Goliath with a stone from his sling.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Sam.17.49"
+          }
+        },
+        {
+          "osis": "1Sam.17.50",
+          "relevance": 2,
+          "basis": "The account summarizes David's victory over Goliath with a sling and stone.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Sam.17.50"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Sam.16.13",
+          "relevance": 0,
+          "reason": "This describes David's anointing by Samuel, a different event before the encounter with Goliath."
+        }
+      ]
+    },
+    {
+      "id": "RU-NE-004",
+      "language": "ru",
+      "query": "Что произошло, когда Иона проповедовал в Ниневии?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jonah.3.3",
+          "relevance": 2,
+          "basis": "Jonah enters Nineveh and its size is described.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jonah.3.3"
+          }
+        },
+        {
+          "osis": "Jonah.3.5",
+          "relevance": 2,
+          "basis": "The people of Nineveh believe God and proclaim a fast.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jonah.3.5"
+          }
+        },
+        {
+          "osis": "Jonah.3.10",
+          "relevance": 2,
+          "basis": "God sees their works and turns from the threatened judgment.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jonah.3.10"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Jonah.2.10",
+          "relevance": 0,
+          "reason": "This is Jonah's release from the fish before he goes to Nineveh."
+        }
+      ]
+    },
+    {
+      "id": "RU-NE-005",
+      "language": "ru",
+      "query": "Кому приснилась лестница, соединявшая землю и небо?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gen.28.12",
+          "relevance": 2,
+          "basis": "Jacob dreams of a ladder reaching from earth to heaven with angels ascending and descending.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.28.12"
+          }
+        },
+        {
+          "osis": "Gen.28.13",
+          "relevance": 1,
+          "basis": "The Lord speaks to Jacob in the dream and identifies himself.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.28.13"
+          }
+        },
+        {
+          "osis": "Gen.28.16",
+          "relevance": 1,
+          "basis": "Jacob wakes and recognizes that the Lord was in that place.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.28.16"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.32.24",
+          "relevance": 0,
+          "reason": "This describes Jacob wrestling with a man, not his earlier dream of the ladder."
+        }
+      ]
+    },
+    {
+      "id": "RU-NE-006",
+      "language": "ru",
+      "query": "Что случилось с учениками в Иерусалиме в день Пятидесятницы?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Acts.2.1",
+          "relevance": 2,
+          "basis": "The disciples are gathered together when the day of Pentecost arrives.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.2.1"
+          }
+        },
+        {
+          "osis": "Acts.2.4",
+          "relevance": 2,
+          "basis": "They are filled with the Holy Ghost and speak with other tongues.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.2.4"
+          }
+        },
+        {
+          "osis": "Acts.2.41",
+          "relevance": 1,
+          "basis": "The account reports that about three thousand souls were added that day.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.2.41"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Acts.1.8",
+          "relevance": 0,
+          "reason": "This is Jesus' promise of power before Pentecost, not what happened to the disciples on that day."
+        }
+      ]
+    },
+    {
+      "id": "EN-NE-001",
+      "language": "en",
+      "query": "Where does Esther approach the king to plead for her people?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Esth.5.1",
+          "relevance": 2,
+          "basis": "Esther puts on royal apparel and stands in the inner court before the king.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Esth.5.1"
+          }
+        },
+        {
+          "osis": "Esth.5.2",
+          "relevance": 2,
+          "basis": "The king holds out the golden sceptre to Esther.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Esth.5.2"
+          }
+        },
+        {
+          "osis": "Esth.7.3",
+          "relevance": 1,
+          "basis": "At the later banquet, Esther makes her petition for her life and her people.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Esth.7.3"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Esth.4.14",
+          "relevance": 0,
+          "reason": "Mordecai warns Esther about her responsibility, but she has not yet approached the king in this verse."
+        }
+      ]
+    },
+    {
+      "id": "EN-NE-002",
+      "language": "en",
+      "query": "What happened after Paul and Silas sang in prison?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Acts.16.25",
+          "relevance": 2,
+          "basis": "Paul and Silas pray and sing hymns while the prisoners listen.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.16.25"
+          }
+        },
+        {
+          "osis": "Acts.16.26",
+          "relevance": 2,
+          "basis": "An earthquake opens the prison doors and loosens the prisoners' bonds.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.16.26"
+          }
+        },
+        {
+          "osis": "Acts.16.30",
+          "relevance": 1,
+          "basis": "The jailer brings Paul and Silas out and asks what he must do to be saved.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.16.30"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Acts.12.7",
+          "relevance": 0,
+          "reason": "This describes Peter's release from prison by an angel, not Paul and Silas's imprisonment."
+        }
+      ]
+    },
+    {
+      "id": "EN-NE-003",
+      "language": "en",
+      "query": "Where is Elijah's contest with the prophets of Baal on Mount Carmel?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-person/event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Kgs.18.20",
+          "relevance": 1,
+          "basis": "Ahab gathers Israel and the prophets at Mount Carmel.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Kgs.18.20"
+          }
+        },
+        {
+          "osis": "1Kgs.18.36",
+          "relevance": 2,
+          "basis": "Elijah prays at the time of the evening sacrifice.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Kgs.18.36"
+          }
+        },
+        {
+          "osis": "1Kgs.18.38",
+          "relevance": 2,
+          "basis": "Fire from the Lord consumes the offering, wood, stones, dust, and water.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Kgs.18.38"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Kgs.19.8",
+          "relevance": 0,
+          "reason": "This describes Elijah travelling to Horeb after the Carmel events, not the contest itself."
+        }
+      ]
+    },
+    {
+      "id": "EN-NE-004",
+      "language": "en",
+      "query": "Where does Genesis tell how people tried to build a city and tower to make a name?",
+      "category": "named_entity_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Synthetic named-event example; no user query supplied."
+      },
+      "review_status": "needs_owner_review",
+      "candidate_split": "unassigned",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gen.11.4",
+          "relevance": 2,
+          "basis": "The people propose building a city and tower and making a name.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.11.4"
+          }
+        },
+        {
+          "osis": "Gen.11.7",
+          "relevance": 1,
+          "basis": "God proposes confounding their language during the building account.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.11.7"
+          }
+        },
+        {
+          "osis": "Gen.11.9",
+          "relevance": 2,
+          "basis": "The city is called Babel because the Lord confounded the language there.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.11.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.12.1",
+          "relevance": 0,
+          "reason": "This begins Abram's call to leave his country; it is not the account of the tower of Babel."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-007",
+      "language": "ru",
+      "query": "тревога",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.6.34",
+          "relevance": 2,
+          "basis": "Иисус прямо говорит не заботиться о завтрашнем дне.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.34"
+          }
+        },
+        {
+          "osis": "Phil.4.6",
+          "relevance": 2,
+          "basis": "Не заботьтесь ни о чём, но в молитве открывайте желания.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Phil.4.6"
+          }
+        },
+        {
+          "osis": "1Pet.5.7",
+          "relevance": 2,
+          "basis": "Все заботы возложите на Него.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Pet.5.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.6.1",
+          "relevance": 0,
+          "reason": "О благотворительности напоказ, не о тревоге."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-008",
+      "language": "ru",
+      "query": "Что Библия говорит о деньгах и богатстве?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Tim.6.10",
+          "relevance": 2,
+          "basis": "Корень всех зол — сребролюбие.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Tim.6.10"
+          }
+        },
+        {
+          "osis": "Matt.6.24",
+          "relevance": 2,
+          "basis": "Нельзя служить Богу и маммоне.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.24"
+          }
+        },
+        {
+          "osis": "Luke.12.15",
+          "relevance": 2,
+          "basis": "Жизнь человека не зависит от изобилия имения.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.12.15"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.27.5",
+          "relevance": 0,
+          "reason": "Иуда бросил сребренники в храме — повествовательное упоминание денег, не учение об отношении к богатству."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-009",
+      "language": "ru",
+      "query": "Как пережить смерть близкого человека?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "John.11.25",
+          "relevance": 2,
+          "basis": "Я есмь воскресение и жизнь — слова у гроба Лазаря.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.11.25"
+          }
+        },
+        {
+          "osis": "1Thess.4.13",
+          "relevance": 2,
+          "basis": "Не скорбеть как прочие, не имеющие надежды.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Thess.4.13"
+          }
+        },
+        {
+          "osis": "Rev.21.4",
+          "relevance": 2,
+          "basis": "Отёрёт Бог всякую слезу, и смерти не будет уже.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rev.21.4"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "John.11.35",
+          "relevance": 0,
+          "reason": "Иисус прослезился — трогательно, но сам по себе не отвечает на вопрос о переживании утраты."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-010",
+      "language": "ru",
+      "query": "Где сказано не бойся, ибо Я с тобою?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Isa.41.10",
+          "relevance": 2,
+          "basis": "Не бойся, ибо Я с тобой — прямое обещание.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Isa.41.10"
+          }
+        },
+        {
+          "osis": "Josh.1.9",
+          "relevance": 2,
+          "basis": "Не бойся и не ужасайся, ибо с тобою Господь.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Josh.1.9"
+          }
+        },
+        {
+          "osis": "Deut.31.6",
+          "relevance": 2,
+          "basis": "Не бойтесь, Господь не оставит тебя.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Deut.31.6"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Isa.41.1",
+          "relevance": 0,
+          "reason": "Пусть обновят силу народы — тот же контекст спора Бога с народами, но не обещание присутствия."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-011",
+      "language": "ru",
+      "query": "Что делать, когда нет сил молиться?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Rom.8.26",
+          "relevance": 2,
+          "basis": "Дух подкрепляет нас в немощах и ходатайствует.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.8.26"
+          }
+        },
+        {
+          "osis": "Ps.62.2",
+          "relevance": 1,
+          "basis": "Душа жаждет Бога — пример молитвы в изнеможении.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.62.2"
+          }
+        },
+        {
+          "osis": "Matt.11.28",
+          "relevance": 2,
+          "basis": "Приидите ко Мне все труждающиеся и обременённые.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.11.28"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Rom.8.31",
+          "relevance": 0,
+          "reason": "Если Бог за нас, кто против нас — утешение, но не о молитве в немощи."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-012",
+      "language": "ru",
+      "query": "одиноко",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Ps.68.6",
+          "relevance": 2,
+          "basis": "Бог одиноких вводит в дом — прямой ответ на одиночество.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.68.6"
+          }
+        },
+        {
+          "osis": "Deut.31.6",
+          "relevance": 2,
+          "basis": "Господь не оставит тебя и не покинет.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Deut.31.6"
+          }
+        },
+        {
+          "osis": "Heb.13.5",
+          "relevance": 2,
+          "basis": "Не оставлю тебя и не покину тебя.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Heb.13.5"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Ps.68.1",
+          "relevance": 0,
+          "reason": "Да восстанет Бог и расточатся враги — тот же псалом, но о врагах, не об одиночестве."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-013",
+      "language": "ru",
+      "query": "Как воспитывать детей?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.22.6",
+          "relevance": 2,
+          "basis": "Наставь юношу при начале пути его.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.22.6"
+          }
+        },
+        {
+          "osis": "Eph.6.4",
+          "relevance": 2,
+          "basis": "Отцы, воспитывайте детей в учении и наставлении Господнем.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.6.4"
+          }
+        },
+        {
+          "osis": "Deut.6.7",
+          "relevance": 2,
+          "basis": "Внушать слова закона детям постоянно.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Deut.6.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Eph.6.1",
+          "relevance": 0,
+          "reason": "Дети, повинуйтесь родителям — адресовано детям, а не о методе воспитания родителями."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-014",
+      "language": "ru",
+      "query": "Что говорится о ревности и зависти?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jas.3.16",
+          "relevance": 2,
+          "basis": "Где зависть и сварливость, там неустройство и всё худое.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.3.16"
+          }
+        },
+        {
+          "osis": "Prov.14.30",
+          "relevance": 2,
+          "basis": "Зависть — гниль для костей.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.14.30"
+          }
+        },
+        {
+          "osis": "1Cor.13.4",
+          "relevance": 2,
+          "basis": "Любовь не завидует.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.13.4"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Gen.37.11",
+          "relevance": 0,
+          "reason": "Братья завидовали Иосифу — повествовательное упоминание, а не наставление о зависти."
+        }
+      ]
+    },
+    {
+      "id": "RU-EL-015",
+      "language": "ru",
+      "query": "Как Бог относится к разводу?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Mal.2.16",
+          "relevance": 2,
+          "basis": "Бог ненавидит развод — прямое высказывание.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mal.2.16"
+          }
+        },
+        {
+          "osis": "Matt.19.6",
+          "relevance": 2,
+          "basis": "Что Бог сочетал, того человек да не разлучает.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.19.6"
+          }
+        },
+        {
+          "osis": "Mark.10.9",
+          "relevance": 2,
+          "basis": "Та же заповедь о недопустимости разлучения.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.10.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.1.19",
+          "relevance": 0,
+          "reason": "Иосиф хотел тайно отпустить Марию — повествование, а не учение о разводе."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-007",
+      "language": "ru",
+      "query": "Где обещание, что Бог не оставит?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Heb.13.5",
+          "relevance": 2,
+          "basis": "Не оставлю тебя и не покину тебя.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Heb.13.5"
+          }
+        },
+        {
+          "osis": "Deut.31.6",
+          "relevance": 2,
+          "basis": "Господь не оставит тебя.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Deut.31.6"
+          }
+        },
+        {
+          "osis": "Matt.28.20",
+          "relevance": 2,
+          "basis": "Я с вами во все дни до скончания века.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.28.20"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Heb.13.6",
+          "relevance": 0,
+          "reason": "Господь мне помощник — продолжение, но само по себе не обещание непокидания."
+        }
+      ]
+    },
+    {
+      "id": "RU-BT-008",
+      "language": "ru",
+      "query": "Что такое вера?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Heb.11.1",
+          "relevance": 2,
+          "basis": "Вера — осуществление ожидаемого и уверенность в невидимом.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Heb.11.1"
+          }
+        },
+        {
+          "osis": "Rom.10.17",
+          "relevance": 2,
+          "basis": "Вера от слышания, а слышание от слова Божия.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.10.17"
+          }
+        },
+        {
+          "osis": "2Cor.5.7",
+          "relevance": 2,
+          "basis": "Мы ходим верою, а не видением.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Cor.5.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Heb.11.6",
+          "relevance": 0,
+          "reason": "Без веры угодить Богу невозможно — о важности веры, но не определение; релевантно частично"
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-005",
+      "language": "en",
+      "query": "forgiveness",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.6.14",
+          "relevance": 2,
+          "basis": "If you forgive men their trespasses, your Father will forgive you.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.14"
+          }
+        },
+        {
+          "osis": "Eph.4.32",
+          "relevance": 2,
+          "basis": "Forgiving one another, even as God for Christ's sake hath forgiven you.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.4.32"
+          }
+        },
+        {
+          "osis": "1John.1.9",
+          "relevance": 2,
+          "basis": "If we confess our sins, he is faithful to forgive.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1John.1.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.12.31",
+          "relevance": 0,
+          "reason": "Blasphemy against the Spirit shall not be forgiven — the unforgivable exception, not guidance on receiving or practicing forgiveness."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-006",
+      "language": "en",
+      "query": "money",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Tim.6.10",
+          "relevance": 2,
+          "basis": "The love of money is the root of all evil.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Tim.6.10"
+          }
+        },
+        {
+          "osis": "Matt.6.24",
+          "relevance": 2,
+          "basis": "Ye cannot serve God and mammon.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.24"
+          }
+        },
+        {
+          "osis": "Luke.12.15",
+          "relevance": 2,
+          "basis": "A man's life consisteth not in the abundance of possessions.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.12.15"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Tim.6.9",
+          "relevance": 0,
+          "reason": "They that will be rich fall into temptation — close context; partially relevant, not misleading"
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-007",
+      "language": "en",
+      "query": "How can I overcome fear?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Isa.41.10",
+          "relevance": 2,
+          "basis": "Fear thou not; for I am with thee.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Isa.41.10"
+          }
+        },
+        {
+          "osis": "2Tim.1.7",
+          "relevance": 2,
+          "basis": "God hath not given us the spirit of fear.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Tim.1.7"
+          }
+        },
+        {
+          "osis": "Ps.56.3",
+          "relevance": 2,
+          "basis": "What time I am afraid, I will trust in thee.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.56.3"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Isa.41.9",
+          "relevance": 0,
+          "reason": "You are my servant — adjacent verse, not about overcoming fear directly."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-008",
+      "language": "en",
+      "query": "What does the Bible say about suffering?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Rom.5.3",
+          "relevance": 2,
+          "basis": "Tribulation worketh patience — suffering has purpose.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.5.3"
+          }
+        },
+        {
+          "osis": "Jas.1.2",
+          "relevance": 2,
+          "basis": "Count it all joy when ye fall into divers temptations.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.1.2"
+          }
+        },
+        {
+          "osis": "2Cor.12.9",
+          "relevance": 2,
+          "basis": "My grace is sufficient for thee — strength in weakness.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Cor.12.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Rom.5.1",
+          "relevance": 0,
+          "reason": "Justified by faith — same chapter, but not about suffering."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-009",
+      "language": "en",
+      "query": "Where does Jesus promise peace?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "John.14.27",
+          "relevance": 2,
+          "basis": "Peace I leave with you, my peace I give unto you.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.14.27"
+          }
+        },
+        {
+          "osis": "Phil.4.7",
+          "relevance": 2,
+          "basis": "The peace of God shall keep your hearts.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Phil.4.7"
+          }
+        },
+        {
+          "osis": "Isa.26.3",
+          "relevance": 2,
+          "basis": "Perfect peace for the mind stayed on God.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Isa.26.3"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "John.14.28",
+          "relevance": 0,
+          "reason": "If ye loved me ye would rejoice — adjacent, not the peace promise."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-010",
+      "language": "en",
+      "query": "How should Christians treat their enemies?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.5.44",
+          "relevance": 2,
+          "basis": "Love your enemies, bless them that curse you.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.5.44"
+          }
+        },
+        {
+          "osis": "Rom.12.20",
+          "relevance": 2,
+          "basis": "If thine enemy hunger, feed him.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.12.20"
+          }
+        },
+        {
+          "osis": "Luke.6.27",
+          "relevance": 2,
+          "basis": "Love your enemies, do good to them which hate you.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.6.27"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Matt.5.43",
+          "relevance": 0,
+          "reason": "Ye have heard it said, hate thine enemy — the quoted old saying, not the Christian instruction itself."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-011",
+      "language": "en",
+      "query": "What does the Bible say about drinking alcohol?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.20.1",
+          "relevance": 2,
+          "basis": "Wine is a mocker, strong drink is raging.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.20.1"
+          }
+        },
+        {
+          "osis": "Eph.5.18",
+          "relevance": 2,
+          "basis": "Be not drunk with wine, but be filled with the Spirit.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.5.18"
+          }
+        },
+        {
+          "osis": "Gal.5.21",
+          "relevance": 2,
+          "basis": "Drunkenness listed among works of the flesh.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gal.5.21"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Tim.5.23",
+          "relevance": 0,
+          "reason": "Use a little wine for thy stomach's sake — a nuance, but does not answer the general question; partially relevant"
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-005",
+      "language": "en",
+      "query": "Where is the love chapter?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Cor.13.4",
+          "relevance": 2,
+          "basis": "Charity suffereth long — the love chapter core.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.13.4"
+          }
+        },
+        {
+          "osis": "1Cor.13.13",
+          "relevance": 2,
+          "basis": "The greatest of these is charity.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.13.13"
+          }
+        },
+        {
+          "osis": "1Cor.13.8",
+          "relevance": 2,
+          "basis": "Charity never faileth.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.13.8"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Song.2.16",
+          "relevance": 0,
+          "reason": "My beloved is mine — romantic love of the Song, a different sense than the love chapter's charity."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-006",
+      "language": "en",
+      "query": "How can I be saved?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "John.3.16",
+          "relevance": 2,
+          "basis": "Whosoever believeth in him should not perish.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.3.16"
+          }
+        },
+        {
+          "osis": "Acts.16.31",
+          "relevance": 2,
+          "basis": "Believe on the Lord Jesus Christ, and thou shalt be saved.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Acts.16.31"
+          }
+        },
+        {
+          "osis": "Rom.10.9",
+          "relevance": 2,
+          "basis": "If thou shalt confess with thy mouth, thou shalt be saved.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.10.9"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Acts.16.30",
+          "relevance": 0,
+          "reason": "Sirs, what must I do to be saved — the question itself, not the answer; partially relevant"
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-007",
+      "language": "en",
+      "query": "What does God say about pride?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.16.18",
+          "relevance": 2,
+          "basis": "Pride goeth before destruction.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.16.18"
+          }
+        },
+        {
+          "osis": "Jas.4.6",
+          "relevance": 2,
+          "basis": "God resisteth the proud, but giveth grace unto the humble.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.4.6"
+          }
+        },
+        {
+          "osis": "1Pet.5.5",
+          "relevance": 2,
+          "basis": "Be clothed with humility.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Pet.5.5"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Prov.16.19",
+          "relevance": 0,
+          "reason": "Better to be of a humble spirit — adjacent wisdom, partially relevant"
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-008",
+      "language": "en",
+      "query": "Where does the Bible talk about fasting?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Matt.6.16",
+          "relevance": 2,
+          "basis": "When ye fast, be not as the hypocrites.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.16"
+          }
+        },
+        {
+          "osis": "Isa.58.6",
+          "relevance": 2,
+          "basis": "Is not this the fast that I have chosen.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Isa.58.6"
+          }
+        },
+        {
+          "osis": "Matt.4.2",
+          "relevance": 2,
+          "basis": "Jesus fasted forty days and nights.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.4.2"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Neh.1.4",
+          "relevance": 0,
+          "reason": "Nehemiah fasted and prayed — a narrative mention of fasting, not teaching about it."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-009",
+      "language": "en",
+      "query": "Should Christians tithe?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Mal.3.8",
+          "relevance": 2,
+          "basis": "Will a man rob God? In tithes and offerings.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mal.3.8"
+          }
+        },
+        {
+          "osis": "2Cor.9.7",
+          "relevance": 2,
+          "basis": "God loveth a cheerful giver.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Cor.9.7"
+          }
+        },
+        {
+          "osis": "Gen.28.22",
+          "relevance": 1,
+          "basis": "Jacob vows a tenth — an early tithe reference.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.28.22"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Mal.3.9",
+          "relevance": 0,
+          "reason": "Ye are cursed with a curse — adjacent, not about tithing itself."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-010",
+      "language": "en",
+      "query": "What does the Bible say about gossip?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.16.28",
+          "relevance": 2,
+          "basis": "A whisperer separateth chief friends.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.16.28"
+          }
+        },
+        {
+          "osis": "Prov.18.8",
+          "relevance": 2,
+          "basis": "The words of a talebearer are as wounds.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.18.8"
+          }
+        },
+        {
+          "osis": "2Cor.12.20",
+          "relevance": 2,
+          "basis": "Whisperings and swellings among the Corinthian disorders.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Cor.12.20"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Prov.16.29",
+          "relevance": 0,
+          "reason": "A violent man enticeth his neighbour — adjacent verse, not about gossip."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-012",
+      "language": "en",
+      "query": "Where does God promise hope and a future?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Jer.29.11",
+          "relevance": 2,
+          "basis": "Thoughts of peace, to give you an expected end.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jer.29.11"
+          }
+        },
+        {
+          "osis": "Rom.15.13",
+          "relevance": 2,
+          "basis": "The God of hope fill you with all joy.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Rom.15.13"
+          }
+        },
+        {
+          "osis": "Lam.3.22",
+          "relevance": 2,
+          "basis": "His compassions fail not — hope in affliction.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Lam.3.22"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Jer.29.10",
+          "relevance": 0,
+          "reason": "After seventy years — context of exile timing, not the promise of hope itself."
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-013",
+      "language": "en",
+      "query": "What happens when we die?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "2Cor.5.8",
+          "relevance": 2,
+          "basis": "Absent from the body, present with the Lord.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "2Cor.5.8"
+          }
+        },
+        {
+          "osis": "John.11.25",
+          "relevance": 2,
+          "basis": "He that believeth in me, though he were dead, yet shall he live.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "John.11.25"
+          }
+        },
+        {
+          "osis": "Eccl.12.7",
+          "relevance": 2,
+          "basis": "The spirit shall return unto God who gave it.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eccl.12.7"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "2Cor.5.6",
+          "relevance": 0,
+          "reason": "At home in the body, absent from the Lord — half of the contrast, misleading if read alone"
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-014",
+      "language": "en",
+      "query": "Why should I trust God instead of worrying?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Prov.3.5",
+          "relevance": 2,
+          "basis": "Trust in the LORD with all thine heart.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Prov.3.5"
+          }
+        },
+        {
+          "osis": "Ps.37.5",
+          "relevance": 2,
+          "basis": "Commit thy way unto the LORD; trust also in him.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.37.5"
+          }
+        },
+        {
+          "osis": "Matt.6.33",
+          "relevance": 2,
+          "basis": "Seek ye first the kingdom of God.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.6.33"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Prov.3.7",
+          "relevance": 0,
+          "reason": "Be not wise in thine own eyes — adjacent wisdom, not about worry."
+        }
+      ]
+    },
+    {
+      "id": "EN-BT-011",
+      "language": "en",
+      "query": "What does the Bible say about marriage?",
+      "category": "bible_theme",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Gen.2.24",
+          "relevance": 2,
+          "basis": "A man shall cleave unto his wife: one flesh.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Gen.2.24"
+          }
+        },
+        {
+          "osis": "Eph.5.25",
+          "relevance": 2,
+          "basis": "Husbands, love your wives.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Eph.5.25"
+          }
+        },
+        {
+          "osis": "Heb.13.4",
+          "relevance": 2,
+          "basis": "Marriage is honourable in all.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Heb.13.4"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Eph.5.22",
+          "relevance": 0,
+          "reason": "Wives, submit — part of the same passage but one-sided if read alone; partially relevant"
+        }
+      ]
+    },
+    {
+      "id": "EN-EL-015",
+      "language": "en",
+      "query": "How do I resist temptation?",
+      "category": "everyday_life",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "1Cor.10.13",
+          "relevance": 2,
+          "basis": "God will make a way to escape temptation.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "1Cor.10.13"
+          }
+        },
+        {
+          "osis": "Jas.4.7",
+          "relevance": 2,
+          "basis": "Resist the devil, and he will flee from you.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Jas.4.7"
+          }
+        },
+        {
+          "osis": "Matt.26.41",
+          "relevance": 2,
+          "basis": "Watch and pray, that ye enter not into temptation.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.26.41"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "1Cor.10.12",
+          "relevance": 0,
+          "reason": "Let him that thinketh he standeth take heed — adjacent warning, partially relevant"
+        }
+      ]
+    },
+    {
+      "id": "EN-NE-005",
+      "language": "en",
+      "query": "Where does Jesus calm the storm?",
+      "category": "narrative_event",
+      "provenance": {
+        "kind": "synthetic_generated",
+        "not_user_evidence": true,
+        "description": "Added in Gate-B freeze round (lane mito/b); owner-reviewed topics, well-known passages."
+      },
+      "review_status": "owner_reviewed",
+      "candidate_split": "gateb",
+      "sensitivity_flags": [],
+      "expected_passages": [
+        {
+          "osis": "Mark.4.39",
+          "relevance": 2,
+          "basis": "Peace, be still — the wind ceased.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Mark.4.39"
+          }
+        },
+        {
+          "osis": "Matt.8.26",
+          "relevance": 2,
+          "basis": "He rebuked the winds and the sea; a great calm.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Matt.8.26"
+          }
+        },
+        {
+          "osis": "Luke.8.24",
+          "relevance": 2,
+          "basis": "He rebuked the wind and the raging of the water.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Luke.8.24"
+          }
+        }
+      ],
+      "misleading_hits": [
+        {
+          "osis": "Mark.4.37",
+          "relevance": 0,
+          "reason": "A great storm of wind — the danger, not the calming itself."
+        }
+      ]
+    }
+  ]
+}

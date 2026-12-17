@@ -481,3 +481,27 @@ can be attached to base-layer words deterministically.
   — FAIL recorded** (`report-recall.json` `"pass": false`); fused
   channels did beat the v0.1 lexical ceiling (~0.46). WP4
   paraphrase bank blocked pending owner gate decision (OQ 59).
+- 2026-12-17 — **Гейт B построен и заморожен; починки рантайма и
+  RU-алиасы измерены (lane mito/b)**: аудит показал, что гейт r50 по
+  Nave/Torrey меряет не то — см. [GATE-B.md](GATE-B.md). Этап 1:
+  `semantic.rs` — сортировка scored до взятия top150 в перикопном
+  сглаживании (рантайм расходился с eval) и fn-фильтрация извлечения
+  терминов (STOP ∪ FN_EXTRA en+ru: служебные слова не едят бюджет
+  MAX_TERMS=12, pos_w=1.0 у первого содержательного токена,
+  FTS-подзапросы по «что»/«не»/«the» отфильтрованы); cargo check +
+  5/5 тестов зелёные с реальными данными. Этап 2: корпус
+  `eval_user_queries_gateb.json` — 70 запросов (35/35 RU/EN, graded
+  0/1/2 + misleading, `frozen:true`); harness `step08_gateb.py` меряет
+  nDCG@10/MRR/hit@5/misl@10 по **russyn.idx** с конвертацией rsc→eng.
+  Дельта этапа 1 на Гейте B: nDCG@10 0.107→0.142, hit@5 0.186→0.257.
+  Этап 3: статистические ко-occurrence-алиасы (17 290 шт) замерены как
+  ОТРИЦАТЕЛЬНЫЙ результат (nDCG 0.142→0.105, полисемия) и откачены;
+  курированный ресурс `ru_alias_curated.tsv` (316 ключей, бытовая RU
+  лексика → канонические термины) даёт nDCG@10 0.142→0.150,
+  hit@5 0.257→0.300; по языкам RU hit@5 0.229→0.314, EN без изменений
+  (контроль). Регрессия Nave/Torrey: holdout r50 0.590/0.367 →
+  0.590/0.368 — не сломано. Этап 4 (query routing) не делался — гейт
+  стоит, но время сессии исчерпано; оценка в отчёте Mito. OQ 61:
+  решение владельца не принято — напоминание, что biblica-keyterms
+  (CC BY-SA) остаются в сборке semantic-vec (зафиксировано в lane-4
+  2026-12-15).

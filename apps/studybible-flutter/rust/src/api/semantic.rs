@@ -223,17 +223,29 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     // PLEASURES» не должно подмешивать 120 стихов с союзом «and».
     // Список — модульный STOP, он же решает содержательность
     // FTS-свидетельства в пороге пустой выдачи.
-    for (ti, tok) in nq.split_whitespace().enumerate() {
-        if STOP.contains(&tok) {
-            continue;
-        }
+    // Извлечение: функциональные слова пропускаются (is_fn — STOP ∪
+    // FN_EXTRA, en+ru) — не тратят бюджет MAX_TERMS=12, первое служебное
+    // слово не получает pos_w=1.0, его post_topic/vec_term не
+    // подмешиваются в запрос («что», «не», «где», «you», «he» — валидные
+    // записи term_norm с постингами n=120). Если в запросе нет ни одного
+    // содержательного токена — fallback: обрабатываются исходные токены
+    // целиком (пустого разбора быть не должно). pos_w=1.0 — у первого
+    // СОДЕРЖАТЕЛЬНОГО токена (индекс ci после фильтрации).
+    let raw: Vec<&str> = nq.split_whitespace().collect();
+    let has_content = raw.iter().any(|t| !is_fn(t));
+    for (ci, tok) in raw
+        .iter()
+        .copied()
+        .filter(|t| !has_content || !is_fn(t))
+        .enumerate()
+    {
         let nchar = tok.chars().count();
         // 2-буквенные существительные — валидные термины (ax, ox);
         // стем/префикс для них не имеет смысла.
         if nchar < 2 || seen.len() >= MAX_TERMS {
             continue;
         }
-        let pos_w = if ti == 0 { 1.0 } else { 0.75 };
+        let pos_w = if ci == 0 { 1.0 } else { 0.75 };
         let mut hit = false;
         let rows = st_exact.query_map([tok], |r| r.get::<_, i64>(0))?;
         for v in rows {
@@ -472,8 +484,18 @@ fn fused_candidates_full(
             ) {
                 let cat = BookCatalog::builtin();
                 let nq_loc = norm(query);
-                let mut words: Vec<String> =
+                // FTS-подзапросы по функциональным словам («the», «не»,
+                  // «что») заливали выдачу союзным шумом — фильтруем is_fn
+                // с тем же fallback, что в match_terms: запрос целиком из
+                // функциональных слов использует исходные токены. Фраза
+                // целиком (первый запрос) не фильтруется.
+                let raw_words: Vec<String> =
                     nq_loc.split_whitespace().map(str::to_string).collect();
+                let has_content_words = raw_words.iter().any(|w| !is_fn(w));
+                let mut words: Vec<String> = raw_words
+                    .into_iter()
+                    .filter(|w| !has_content_words || !is_fn(w))
+                    .collect();
                 words.truncate(6);
                 // Третий элемент — «содержательная лексема»: подзапрос
                 // порождён НЕ функциональным словом (is_fn — расширенный
@@ -771,6 +793,11 @@ pub(crate) fn search_ranked(
     // 63% золотых стихов имеют золотого соседа в ±3. Если в окне ±3
     // той же главы уже есть ≥2 кандидата из топ-150, промежуточные
     // стихи получают +0.04. Одиночные хиты не сглаживаются.
+    // Сортировка ДО взятия top150: eval (step05_eval.py) берёт топ-150 из
+    // уже отсортированного пула, рантайм брал из произвольного порядка —
+    // сглаживание промахивалось. Финальная пересортировка после бонуса
+    // остаётся ниже.
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     {
         let top150: HashSet<i64> = scored.iter().take(150).map(|s| s.1).collect();
         let ch_of: HashMap<i64, (i64, i64)> = scored.iter().map(|s| (s.1, (s.2, s.3))).collect();

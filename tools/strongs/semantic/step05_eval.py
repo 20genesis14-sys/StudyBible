@@ -30,6 +30,7 @@ topic | topic-nollm | xref(off) | sem. Конфиг `*-nollm` выключает
 Выход: work/strongs/semantic/report-eval-v02.json + таблица в stdout.
 """
 
+import os
 import argparse
 import json
 import re
@@ -41,13 +42,13 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SEM = DATA / "work" / "strongs" / "semantic"
 MODULE = SEM / "semantic-vec.sb"
 FTS_IDX = DATA / "modules" / "engbsb.idx"
 GOLD_NAVE = SEM / "eval_topics.tsv"
 GOLD_TORREY = DATA / "sources" / "topical" / "torrey-bible-topics.json"
-BOOKS_TSV = Path(r"C:\StudyBible\data\profiles\books.tsv")
+BOOKS_TSV = Path(__file__).resolve().parents[3] / "data" / "profiles" / "books.tsv"
 OUT = SEM / "report-eval-v02.json"
 
 MAX_TERMS = 12
