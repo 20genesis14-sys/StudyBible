@@ -18,6 +18,11 @@ name = "stem_dump"
 path = "src/bin/stem_dump.rs"
 test = false
 
+[[bin]]
+name = "semantic_gateb"
+path = "src/bin/semantic_gateb.rs"
+test = false
+
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
 studybible-core.workspace = true

@@ -52,8 +52,10 @@ misleading-пример (строка, которая всплывает по к
   с конвертацией координат rsc→org→eng через `.vrs`-карты — как у
   живого русскоязычного пользователя приложения;
 - метрики топ-10: **nDCG@10** (graded 0/1/2), **MRR** (первый rel≥1),
-  **hit@5** (rel≥2 в топ-5), **misl@10** (доля misleading-стихов в
-  топ-10), misl_queries (доля запросов с misleading в топ-10), empty.
+  **hit@5** (rel≥2 в топ-5), **hit@5_pericope** (с калибровки раунда 2:
+  hit топ-5 в пределах ±3 стихов той же главы от rel≥2), **misl@10**
+  (доля misleading-стихов в топ-10), misl_queries (доля запросов с
+  misleading в топ-10), empty.
 
 Варианты `--variant pre|post` воспроизводят поведение рантайма до/после
 починок 2026-12-17 (fn-фильтрация извлечения терминов). Известное
@@ -73,6 +75,11 @@ cd <repo> && STUDYBIBLE_DATA=/home/ged300/StudyBible-data \
 venv: `python3 -m venv venv && pip install numpy scipy snowballstemmer`
 (venv в StudyBible-data — Windows-формата, на Linux не работает).
 Выход: `work/strongs/semantic/report-gateb.json` с per-query разбором.
+
+С раунда 2 (2026-12-18) контрольной точкой переноса является Rust-runner
+`apps/studybible-flutter/rust/src/bin/semantic_gateb.rs`: он вызывает сам
+`search_ranked` и выводит strict/pericope hit@5. Python `step08` остаётся
+зеркалом для офлайн-абляций, но не источником релизных чисел при расхождении.
 
 ## Числа (2026-12-17, fused, russyn.idx)
 

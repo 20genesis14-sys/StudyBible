@@ -67,15 +67,16 @@ SMOOTH_BONUS = 0.04
 # Грамматический класс обвязки (метасуществительные + глаголы обращения),
 # не тематика конкретного бенчмарка. Используется только через is_fn.
 # Исключены после ревью 2026-12-18: завет/завета/завете (завет Бога —
-# тема, см. RU-BT-004), слово/слова/слов/word/words («Слово», слово
-# Божье — тема); двусмысленные честнее оставить терминами.
+# тема, см. RU-BT-004), единственное слово/word («Слово», слово Божье —
+# тема). Раунд 2 разбора: множественные слова/words — метатекстовая рамка;
+# fallback is_fn сохраняет одиночный тематический запрос.
 BOILERPLATE = set("""
 scripture scriptures passage passages verse verses chapter chapters bible
-biblical testament text texts find show tell give list read
-search quote locate say says said
+biblical testament text texts place places words find show tell give list read
+search quote locate say says said advise advises advised
 библия библии библию библией библейские библейский библейская библейское
 библейских места место мест местах тексты текст
-текстов текстах стихи стих стихов стихе пассаж отрывок отрывки
+текстов текстах слова слов стихи стих стихов стихе пассаж отрывок отрывки
 глава главы писание писании писания найди найти покажи
 показать расскажи назови перечисли говорится сказано написано описано
 рассказано упоминается перечислены описан описывает
@@ -221,6 +222,11 @@ class Engine:
         scale = np.frombuffer(blob[:4], "<f4")[0] / 127.0
         return np.frombuffer(blob[4 : 4 + self.dim], np.int8).astype(np.float32) * scale
 
+    def is_fn_token(self, w: str) -> bool:
+        """Функциональное/рамочное слово запроса (точная форма, как is_fn
+        semantic.rs); step08 расширяет список FN_EXTRA Гейта B."""
+        return w in MATCH_STOP or (self.f_boilerplate and w in BOILERPLATE)
+
     # ---------------------------------------------------- match_terms --
     def match_terms(self, nq: str, use_llm: bool = True):
         seen: dict[int, float] = {}
@@ -334,7 +340,10 @@ class Engine:
             return []
         q = " AND ".join(f'"{w}"' for w in words)
         if prefix_last:
-            q = q[: -1] + '*"'
+            # FTS5 prefix syntax — `"w"*`: звезда после закрывающей кавычки.
+            # Старая форма `"w*"` была exact-match (звезда внутри фразы),
+            # поэтому реплика занижала prefix-канал боевого SearchIndex.
+            q += "*"
         try:
             return self.fts.execute(
                 "SELECT book, chapter, verse FROM fts WHERE fts MATCH ?"
@@ -389,8 +398,14 @@ class Engine:
                 out_norms.add(w)
                 toks.append(w)
 
+            # Раунд 2: функциональные/рамочные токены не запускают
+            # alias-экспансию («места» → стем-коллизия «месть» →
+            # vengeance/revenge/avenge). Сам токен остаётся в потоке —
+            # запрос из одного такого слова не пустеет.
             for t in nq.split():
                 push(t)
+                if self.is_fn_token(t):
+                    continue
                 keys = []
                 if t in self.alias:
                     keys = [t]

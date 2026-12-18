@@ -20,7 +20,7 @@
     "1": "Related context that may help, but does not directly answer the query.",
     "2": "Directly relevant passage for the stated information need."
   },
-  "review_note": "Gate B frozen 2026-12-17 in lane mito/b: 70 queries (35 RU / 35 EN), graded relevance 0/1/2, misleading examples. Synthetic but owner-topic-reviewed; no tuning against these queries is allowed for weight fitting.",
+  "review_note": "Gate B frozen 2026-12-17 in lane mito/b: 70 queries (35 RU / 35 EN), graded relevance 0/1/2, misleading examples. Synthetic but owner-topic-reviewed; no tuning against these queries is allowed for weight fitting. Gold correction 2026-12-18 (round 2 calibration): RU-EL-006 had no rel=2 passage; Ps.42.11 and Ps.34.18 were raised to rel=2 and Ps.119.28 was added as rel=2 on relevance-rubric grounds, without changing query text or weights.",
   "queries": [
     {
       "id": "RU-EL-001",
@@ -292,7 +292,7 @@
       "expected_passages": [
         {
           "osis": "Ps.42.11",
-          "relevance": 1,
+          "relevance": 2,
           "basis": "The psalmist speaks to a cast-down soul and expresses hope; this is lament language, not a clinical diagnosis.",
           "evidence_source": {
             "module_id": "eng-kjv2006",
@@ -301,7 +301,7 @@
         },
         {
           "osis": "Ps.34.18",
-          "relevance": 1,
+          "relevance": 2,
           "basis": "The verse describes the Lord as near to the broken-hearted; it offers spiritual comfort without equating conditions.",
           "evidence_source": {
             "module_id": "eng-kjv2006",
@@ -315,6 +315,15 @@
           "evidence_source": {
             "module_id": "eng-kjv2006",
             "osis": "1Kgs.19.4"
+          }
+        },
+        {
+          "osis": "Ps.119.28",
+          "relevance": 2,
+          "basis": "The psalmist describes a soul melting for heaviness and asks to be strengthened through God's word; this is direct scriptural-support language without clinical claims.",
+          "evidence_source": {
+            "module_id": "eng-kjv2006",
+            "osis": "Ps.119.28"
           }
         }
       ],

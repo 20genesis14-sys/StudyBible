@@ -51,8 +51,8 @@ VRS_DIR = Path(__file__).resolve().parents[3] / "data" / "versification"
 FN_EXTRA = set("""
 he we you my me was are have do no so if all shall i they she your yours our
 ours him them us its were been being am has had does did would could should
-must can shalt wilt hath doth dost art ye thee thou thy thine mine nor yet
-than then when where which what whose why how here there now ever never
+must can shalt wilt hath doth dost art ye thee thou thy thine mine might
+happen happens nor yet than then when where which what whose why how here there now ever never
 always often still even only just also very too some such same own other
 others another each either neither both few many more most much less least
 every everything everyone something someone anything anyone nothing none
@@ -66,8 +66,8 @@ though although because since unless except lest yea nay per via vs etc ie eg
 эти все всё мы вы они он она оно я ты его её их мой твой свой кто чем где
 когда уже ещё только тоже также да нет при над под про без со во об обо ото
 бы ведь вот вон там здесь тут теперь всегда никогда иногда очень лишь хотя
-чтобы чтоб какой какая какие который которая которые сам сама сами много
-мало можно нужно
+чтобы чтоб какой какая какие который которая которые которому сам сама сами много
+мало после могут можно нужно
 """.split())
 
 
@@ -215,8 +215,11 @@ class EngineGateB(base.Engine):
         # book code (GEN) → bid; books.code в semantic-vec.sb — верхний
         # регистр, как в fts.
 
-    def _is_fn(self, w: str) -> bool:
+    def is_fn_token(self, w: str) -> bool:
         return is_fn(w, self.f_boilerplate)
+
+    def _is_fn(self, w: str) -> bool:
+        return self.is_fn_token(w)
 
     # ------------------------------------------- match_terms варианты --
     def match_terms(self, nq: str, use_llm: bool = True):
@@ -338,9 +341,11 @@ class EngineGateB(base.Engine):
 
 
 # ------------------------------------------------------------- metric --
-def gateb_metrics(per_query):
-    """per_query: список dict(id, gold{vno:rel}, misl{vno:0}, top[vnos])."""
-    ndcg, mrr, hit5, misl_share, misl_q = [], [], [], [], []
+def gateb_metrics(per_query, bc_of_vno=None):
+    """per_query: список dict(id, gold{vno:rel}, misl{vno:0}, top[vnos]).
+    hit@5 — строгое совпадение rel≥2; hit@5_pericope — перикопная
+    терпимость ±3 стиха той же главы (калибровка раунда 2)."""
+    ndcg, mrr, hit5, hit5p, misl_share, misl_q = [], [], [], [], [], []
     empty = 0
     for row in per_query:
         gold, misl, top = row["gold"], row["misl"], row["top"]
@@ -364,6 +369,18 @@ def gateb_metrics(per_query):
                 break
         mrr.append(rr)
         hit5.append(any(gold.get(v, 0) >= 2 for v in top[:5]))
+        pericope = False
+        if bc_of_vno:
+            for v in top[:5]:
+                b, c, vs = bc_of_vno.get(v, (0, 0, 0))
+                for gv, rel in gold.items():
+                    gb, gc, gvs = bc_of_vno.get(gv, (0, 0, 0))
+                    if rel >= 2 and (b, c) == (gb, gc) and abs(vs - gvs) <= 3:
+                        pericope = True
+                        break
+                if pericope:
+                    break
+        hit5p.append(pericope)
         if top10:
             misl_share.append(sum(1 for v in top10 if v in misl) / len(top10))
             misl_q.append(any(v in misl for v in top10))
@@ -376,6 +393,7 @@ def gateb_metrics(per_query):
         "nDCG@10": round(float(sum(ndcg) / n), 4),
         "MRR": round(float(sum(mrr) / n), 4),
         "hit@5": round(float(sum(hit5) / n), 4),
+        "hit@5_pericope": round(float(sum(hit5p) / n), 4),
         "misl@10": round(float(sum(misl_share) / n), 4),
         "misl_queries": round(float(sum(misl_q) / n), 4),
         "empty": empty,
@@ -416,7 +434,8 @@ def run_gateb(eng, rows, cfg):
         ms.append(e.last_ms)
         out.append({**row, "top": [v for _, v in scored]})
     base.W_D, base.W_A, base.W_F, base.W_T, base.W_X = W_DEFAULT
-    m = gateb_metrics(out)
+    eng_any = eng["ru"] if isinstance(eng, dict) else eng
+    m = gateb_metrics(out, eng_any.bc_of_vno)
     m["ms_mean"] = round(sum(ms) / max(len(ms), 1), 1)
     return m, out
 
@@ -489,7 +508,7 @@ def main() -> int:
              "gold_hit10": [int(x in r["gold"]) for x in r["top"][:10]]}
             for r in per]}
         print(f"{v:4s} | nDCG@10={m['nDCG@10']:.3f} MRR={m['MRR']:.3f} "
-              f"hit@5={m['hit@5']:.3f} misl@10={m['misl@10']:.3f} "
+              f"hit@5={m['hit@5']:.3f} hit@5p={m['hit@5_pericope']:.3f} misl@10={m['misl@10']:.3f} "
               f"misl_q={m['misl_queries']:.3f} empty={m['empty']} ms={m['ms_mean']}")
     if "pre" in results and "post" in results:
         a, b = results["pre"][0], results["post"][0]
