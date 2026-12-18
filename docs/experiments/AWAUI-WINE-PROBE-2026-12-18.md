@@ -8,9 +8,9 @@
 
 ## Скриншоты и артефакты
 
-- Основной скриншот default/D3D11: `.empryo/tmp/wine-probe/awaui-gpu.png`
-- Software-режим: `.empryo/tmp/wine-probe/awaui-software-text.png`
-- Первый software-запуск без шрифтов в префиксе, контролы есть, текста нет: `.empryo/tmp/wine-probe/awaui-software.png`
+- Основной скриншот default/D3D11: `docs/experiments/wine-probe-2026-12-18/awaui-gpu.png`
+- Software-режим: `docs/experiments/wine-probe-2026-12-18/awaui-software-text.png`
+- Первый software-запуск без шрифтов в префиксе, контролы есть, текста нет: `docs/experiments/wine-probe-2026-12-18/awaui-software.png`
 - Публикация: `.empryo/tmp/wine-probe/publish-sc/` — 93 МиБ, 250 файлов, `ControlCatalog.Desktop.exe` PE32+ x86-64
 - Логи: `.empryo/tmp/wine-probe/*.log`
 
