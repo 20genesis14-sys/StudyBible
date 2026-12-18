@@ -22,6 +22,7 @@ post_topic — БЕЗ перекодирования трансформером.
 затем step03b (постинги) и step03 (модуль; синтез векторов).
 """
 
+import os
 import json
 import re
 import sqlite3
@@ -29,7 +30,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SEM = DATA / "work" / "strongs" / "semantic"
 SRC_STRONGS = DATA / "sources" / "strongs"
 KJV_DIR = DATA / "sources" / "eng-kjv2006"
@@ -141,26 +142,15 @@ def main() -> int:
                 if len(w) >= 3 and w not in STOP and w not in have and w not in cands:
                     cands[w] = (src, 1)
 
-    # 1. тематические словари (EN)
+    # 1-3. Тематические словари: Dictionary of Bible Themes (Manser),
+    # Tyndale OBD (aquifer-obd) и Biblica key terms ИСКЛЮЧЕНЫ из сборки —
+    # все три CC BY-SA 4.0, решения владельца 2026-12-15 (цена известна и
+    # принята: r50 −0.037 Nave / −0.022 Torrey по замеру OQ 61; biblica
+    # давал всего 6 zip-постингов, потеря ничтожна). Остаются только
+    # пермиссивные по решению источники — zip-канал заголовков пуст.
     n_th = 0
-    for t in titles_from_zip(SRC_STRONGS / "dict-themes" / "English-json.zip"):
-        add(t, "theme")
-        n_th += 1
-    print(f"  dict-themes заголовков: {n_th}", flush=True)
-
-    # 2. Aquifer OBD + Biblica keyterms (EN + RU)
     n_obd = 0
-    for zp in [
-        SRC_STRONGS / "aquifer-obd" / "English-json.zip",
-        SRC_STRONGS / "aquifer-obd" / "Russian-json.zip",
-        SRC_STRONGS / "biblica-keyterms" / "English-json.zip",
-        SRC_STRONGS / "biblica-keyterms" / "Russian-json.zip",
-    ]:
-        ts = titles_from_zip(zp)
-        for t in ts:
-            add(t, "obd")
-        n_obd += len(ts)
-    print(f"  aquifer/biblica заголовков: {n_obd}", flush=True)
+    print(f"  aquifer/biblica заголовков: {n_obd} (источники исключены)", flush=True)
 
     # 3. лексика KJV (>=1 стих — шаг 11.4: гапаксы вроде backbiting/
     # backbiters/apothecary встречаются ровно раз и несут темы Nave)

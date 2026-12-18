@@ -20,6 +20,7 @@
 step03 упаковывает в post_topic тем же Δvarint+int8 блобом, что post_sem.
 """
 
+import os
 import bisect
 import json
 import math
@@ -31,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SEM = DATA / "work" / "strongs" / "semantic"
 KNOW = DATA / "modules" / "knowledge.sb"
 IDX = DATA / "work" / "strongs" / "orig" / "step-orig-idx.sb"
@@ -58,20 +59,19 @@ SRC_PRIO = {
 }
 SRC_STRONGS = DATA / "sources" / "strongs"
 KJV_DIR = DATA / "sources" / "eng-kjv2006"
-THEME_ZIPS = [
-    (SRC_STRONGS / "dict-themes" / "English-json.zip", "theme"),
-    (SRC_STRONGS / "aquifer-obd" / "English-json.zip", "obd"),
-    (SRC_STRONGS / "aquifer-obd" / "Russian-json.zip", "obd"),
-    (SRC_STRONGS / "biblica-keyterms" / "English-json.zip", "obd"),
-    (SRC_STRONGS / "biblica-keyterms" / "Russian-json.zip", "obd"),
-]
+# Решение владельца 2026-12-15: dict-themes (Manser), aquifer-obd
+# (Tyndale OBD) и biblica-keyterms исключены из сборки — все три
+# CC BY-SA 4.0, лицензия поставляемого индекса должна быть чистой
+# полностью (biblica давал всего 6 zip-постингов, потеря ничтожна).
+# Список пуст намеренно: zip-канал тематических словарей отключён.
+THEME_ZIPS: list[tuple[Path, str]] = []
 import zipfile  # noqa: E402  (локально: нужен только новым каналам)
 
 sys.path.insert(0, str(Path(__file__).parent))
 from step01_corpus import norm  # единая нормализация со словарём
 
 TOPICAL = DATA / "sources" / "topical"
-BOOKS_TSV = Path(r"C:\StudyBible\data\profiles\books.tsv")
+BOOKS_TSV = Path(__file__).resolve().parents[3] / "data" / "profiles" / "books.tsv"
 
 
 def rvarint(buf: bytes, pos: list[int]) -> int:

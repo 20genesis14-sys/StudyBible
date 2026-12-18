@@ -22,6 +22,7 @@
 int8 с per-vector scale.
 """
 
+import os
 import argparse
 import re
 import sqlite3
@@ -36,7 +37,7 @@ import numpy as np
 _RE_PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
 _RE_WS = re.compile(r"\s+")
 
-SEM = Path(r"C:\StudyBible-data\work\strongs\semantic")
+SEM = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data")) / "work" / "strongs" / "semantic"
 OUT = SEM / "semantic-vec.sb"
 
 TOP_N = 20          # A: стихов на термин (src='text')

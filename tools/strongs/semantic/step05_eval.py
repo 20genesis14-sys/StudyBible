@@ -30,6 +30,7 @@ topic | topic-nollm | xref(off) | sem. Конфиг `*-nollm` выключает
 Выход: work/strongs/semantic/report-eval-v02.json + таблица в stdout.
 """
 
+import os
 import argparse
 import json
 import re
@@ -41,13 +42,13 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SEM = DATA / "work" / "strongs" / "semantic"
 MODULE = SEM / "semantic-vec.sb"
 FTS_IDX = DATA / "modules" / "engbsb.idx"
 GOLD_NAVE = SEM / "eval_topics.tsv"
 GOLD_TORREY = DATA / "sources" / "topical" / "torrey-bible-topics.json"
-BOOKS_TSV = Path(r"C:\StudyBible\data\profiles\books.tsv")
+BOOKS_TSV = Path(__file__).resolve().parents[3] / "data" / "profiles" / "books.tsv"
 OUT = SEM / "report-eval-v02.json"
 
 MAX_TERMS = 12
@@ -61,6 +62,25 @@ P_A, P_F, P_T, P_X = 0.25, 0.25, 0.20, 0.05
 # кластерное сглаживание перикоп (шаг 9): ≥2 кандидата топ-150 в окне
 # ±3 той же главы → +0.04 кандидату между ними.
 SMOOTH_BONUS = 0.04
+# Метатекстовая обвязка вопросов (semantic.rs BOILERPLATE, починки
+# 2026-12-18): слова, которыми спрашивают ПРО текст, а не тему.
+# Грамматический класс обвязки (метасуществительные + глаголы обращения),
+# не тематика конкретного бенчмарка. Используется только через is_fn.
+# Исключены после ревью 2026-12-18: завет/завета/завете (завет Бога —
+# тема, см. RU-BT-004), слово/слова/слов/word/words («Слово», слово
+# Божье — тема); двусмысленные честнее оставить терминами.
+BOILERPLATE = set("""
+scripture scriptures passage passages verse verses chapter chapters bible
+biblical testament text texts find show tell give list read
+search quote locate say says said
+библия библии библию библией библейские библейский библейская библейское
+библейских места место мест местах тексты текст
+текстов текстах стихи стих стихов стихе пассаж отрывок отрывки
+глава главы писание писании писания найди найти покажи
+показать расскажи назови перечисли говорится сказано написано описано
+рассказано упоминается перечислены описан описывает
+""".split())
+
 # STOP-слова match_terms (semantic.rs): не термины даже при длине ≥3.
 MATCH_STOP = {
     "a", "an", "and", "any", "as", "at", "be", "but", "by", "for",
@@ -172,6 +192,26 @@ class Engine:
             self.st_ru = snowballstemmer.stemmer("russian")
         except ImportError:
             self.st_en = self.st_ru = None
+        # починки разбора запросов 2026-12-18 — флаги реплики рантайма:
+        # alias_stem — fallback расширения term_alias по стему токена
+        # (только кириллица ≥4 букв); boilerplate — метатекстовая обвязка
+        # в is_fn (вешается в step08); dedup — повторы norm-токенов не
+        # перепрогоняются и не плодятся при alias-расширении; max_terms —
+        # бюджет терминов (рантайм 12).
+        self.f_alias_stem = True
+        self.f_boilerplate = True
+        self.f_dedup = True
+        self.max_terms = MAX_TERMS
+        # стем-ключи term_alias (semantic.rs search_ranked): stem →
+        # ключи словаря алиасов (до 2 на стем, порядок таблицы).
+        self.alias_stem: dict[str, list[str]] = {}
+        if self.alias and self.st_ru is not None:
+            for k in self.alias:
+                cyr = any("а" <= c <= "я" or c == "ё" for c in k)
+                st = (self.st_ru if cyr else self.st_en).stemWord(k)
+                keys = self.alias_stem.setdefault(st, [])
+                if k not in keys and len(keys) < 2:
+                    keys.append(k)
         # FTS-кэш перевода
         self.fts = None
         if fts_idx.exists():
@@ -187,7 +227,7 @@ class Engine:
         tmpl: list[np.ndarray] = []
 
         def add(vid: int, factor: float = 1.0):
-            if vid in seen or len(seen) >= MAX_TERMS:
+            if vid in seen or len(seen) >= self.max_terms:
                 return
             if not use_llm and vid in self.llm_vids:
                 return
@@ -207,9 +247,14 @@ class Engine:
 
         # слова: точное → (+стем топ-2 ×0.5) | стем ×0.6 LIMIT 4 →
         # префикс; pos_w: первое слово 1.0, остальные 0.75 (semantic.rs)
+        processed: set[str] = set()
         for ti, tok in enumerate(nq.split()):
-            if tok in MATCH_STOP or len(seen) >= MAX_TERMS:
+            if tok in MATCH_STOP or len(seen) >= self.max_terms:
                 continue
+            if self.f_dedup:
+                if tok in processed:
+                    continue
+                processed.add(tok)
             if len(tok) < 2:
                 continue
             pos_w = 1.0 if ti == 0 else 0.75
@@ -335,9 +380,29 @@ class Engine:
         # после своего токена — термины и FTS видят их, как
         # semantic.rs::search_ranked.
         if self.alias:
-            nq = " ".join(
-                w for t in nq.split()
-                for w in (t, *self.alias.get(t, ())))
+            toks: list[str] = []
+            out_norms: set[str] = set()
+
+            def push(w: str):
+                if self.f_dedup and w in out_norms:
+                    return
+                out_norms.add(w)
+                toks.append(w)
+
+            for t in nq.split():
+                push(t)
+                keys = []
+                if t in self.alias:
+                    keys = [t]
+                elif self.f_alias_stem and self.st_ru is not None:
+                    cyr = any("а" <= c <= "я" or c == "ё" for c in t)
+                    if cyr and len(t) >= 4:
+                        keys = self.alias_stem.get(
+                            self.st_ru.stemWord(t), [])
+                for k in keys:
+                    for w in self.alias.get(k, ()):
+                        push(w)
+            nq = " ".join(toks)
         t0 = time.perf_counter()
         terms, tmpls = self.match_terms(nq, use_llm)
         own = set(terms)

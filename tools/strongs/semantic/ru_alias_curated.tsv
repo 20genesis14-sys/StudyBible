@@ -1,0 +1,326 @@
+# Кросс-языковые алиасы term_alias: бытовая русская лексика → канонические
+# библейские термины (EN каталожные + RU синодальные). Общий синонимический
+# ресурс запросов — НЕ измерялся и не подгонялся по запросам Гейта B;
+# принцип отбора: частотные слова современного русского языка из житейских
+# тем (чувства, отношения, деньги, здоровье, смерть, вера), у которых
+# библейский эквивалент выражен другой лексикой (церковной/архаичной или
+# английской каталожной). Формат: норм_ру <TAB> термины через пробел.
+# Цели проверены по term_norm (все существуют в словаре semantic-vec).
+тревога	anxiety worry care забота страх
+тревожно	anxiety worry care забота
+тревожусь	anxiety worry care забота
+беспокойство	anxiety worry care забота
+беспокоюсь	anxiety worry care забота
+волнение	anxiety worry care забота страх
+волнуюсь	anxiety worry care забота
+страх	fear afraid боязнь страх
+страшно	fear afraid страх
+боюсь	fear afraid страх
+испуг	fear afraid terror страх
+ужас	terror fear dread страх
+депрессия	depression sorrow grief печаль скорбь
+тоска	sorrow grief heaviness печаль скорбь
+грусть	sorrow sadness печаль
+печаль	sorrow grief sadness скорбь
+скорбь	sorrow grief tribulation печаль
+страдание	suffering affliction pain скорбь
+страдания	suffering affliction скорбь
+боль	pain sorrow suffering болезнь
+болезнь	sickness disease healing болезнь
+здоровье	healing health болезнь
+лечение	healing болезнь
+исцеление	healing болезнь
+смерть	death die смерть
+умерла	death died смерть
+умер	death died смерть
+умереть	death die смерть
+умираю	death dying смерть
+гибель	destruction death смерть
+похороны	burial death смерть
+вдовство	widow вдова
+одиночество	lonely solitary одинокий
+одиноко	lonely solitary забота
+одинок	lonely solitary
+покинут	lonely forsaken solitary
+брошен	lonely forsaken
+отвержен	rejected forsaken
+прощение	forgiveness forgive прощение грехи
+простить	forgive forgiveness прощение
+прощать	forgive forgiveness прощение
+неприятность	trouble affliction скорбь
+обида	offense hurt anger гнев
+обидел	offense forgive гнев прощение
+обижаюсь	offense anger гнев
+гнев	anger wrath гнев ярость
+злюсь	anger wrath гнев
+злость	anger wrath гнев ярость
+раздражение	anger wrath гнев
+ярость	wrath anger fury гнев ярость
+деньги	money wealth riches богатство имение
+долг	debt owe заёмщик
+долги	debt owe money
+заем	debt lend loan
+кредит	debt loan owe
+зарплата	wages hire reward
+богатство	riches wealth money богатство
+бедность	poverty poor нужда
+нищета	poverty poor нищий
+нищий	poor beggar poverty
+нужда	need poverty want
+работа	work labor labour работа труд
+труд	work labor labour работа
+усталость	weariness rest усталость
+отдых	rest sabbath покой
+сон	sleep rest сон
+бессонница	sleep rest care забота
+сыновья	sons children дети сын
+ребенок	child children дитя
+дети	children child дети
+воспитание	teach instruction children дети
+брак	marriage wife husband муж жена
+муж	husband man муж
+жена	wife woman жена
+супруг	husband муж
+супруга	wife жена
+развод	divorce marriage прелюбодеяние
+измена	adultery unfaithful прелюбодеяние
+прелюбодеяние	adultery блуд
+изменил	adultery unfaithful
+секс	fornication adultery блуд
+порнография	lust fornication блуд
+похоть	lust concupiscence блуд
+вино	wine drunkard пьянство
+алкоголь	wine drunkard пьянство
+пьянство	drunkenness wine пьянство
+пью	wine drink drunkard
+наркотики	sorcery drunkenness пьянство
+курение	appetite temperance
+азартные	gambling lots
+лотерея	gambling lots casting
+игра	gambling play lots
+зависть	envy jealousy зависть ревность
+ревность	jealousy envy ревность зависть
+завидую	envy зависть
+гордость	pride proud гордость
+гордый	proud pride гордость
+тщеславие	vainglory pride гордость
+смирение	humility meekness смирение
+скромность	humility meekness смирение
+мудрость	wisdom wise мудрость
+глупость	foolishness folly глупость
+терпение	patience longsuffering терпение
+спешка	haste patience терпение
+правда	truth righteousness правда
+ложь	lie lying falsehood ложь
+обман	deceit lie falsehood ложь
+вранье	lie lying ложь
+украл	theft steal кража
+воровство	theft steal кража
+кража	theft steal кража
+осуждение	judgment condemnation осуждение
+суд	judgment суд осуждение
+справедливость	righteousness justice правда
+несправедливость	injustice unrighteousness неправда
+месть	vengeance revenge avenge месть
+мщение	vengeance avenge месть
+отомстить	vengeance avenge месть
+враг	enemy hate враг
+ненависть	hatred hate враг
+ненавижу	hate hatred враг
+друг	friend friendship друг
+дружба	friendship friend друг
+один	solitary lonely alone
+общение	fellowship communion
+церковь	church assembly церковь
+богослужение	worship service церковь
+молитва	prayer pray молитва
+молиться	prayer pray молитва
+молюсь	prayer pray молитва
+пост	fasting fast пост
+пощусь	fasting пост
+вера	faith believe вера
+верую	faith believe вера
+неверие	unbelief faith вера
+сомнение	doubt unbelief вера
+сомневаюсь	doubt unbelief вера
+надежда	hope trust надежда
+надеюсь	hope trust надежда
+отчаяние	despair hope sorrow печаль
+спасение	salvation saved спасение
+спастись	salvation saved спасение
+грех	sin transgression грех
+грехи	sins iniquity грехи
+согрешил	sin transgression грех
+грешник	sinner sin грех
+покаяние	repentance repent покаяние
+каюсь	repentance repent покаяние
+совесть	conscience совесть
+искушение	temptation tempter искушение
+испытание	trial temptation искушение
+бесы	devils demons бесы
+бес	devil demon бесы
+сатана	satan devil сатана
+дьявол	devil satan диавол
+ад	hell gehenna ад
+рай	paradise heaven рай
+небо	heaven небо
+небеса	heaven heavens небо
+царство	kingdom царство
+воскресение	resurrection воскресение
+воскрес	resurrection rose воскресение
+душа	soul душа
+дух	spirit дух
+сердце	heart сердце
+закон	law commandments закон
+заповедь	commandment заповедь
+заповеди	commandments заповедь
+завет	covenant testament завет
+жертва	sacrifice offering жертва
+суббота	sabbath суббота
+воскресенье	sabbath week суббота
+праздник	feast festival праздник
+пасха	passover easter пасха
+идол	idol idols идол
+идолы	idols idol идолы
+проклятие	curse cursing проклятие
+благословение	blessing blessed благословение
+чудо	miracle wonder чудо
+чудеса	miracles wonders чудо
+ангел	angel angels ангел
+ангелы	angels angel ангелы
+пророк	prophet пророк
+пророчество	prophecy пророчество
+благодать	grace благодать
+милость	mercy милость
+милосердие	mercy compassion милость
+прощать	forgive forgiveness прощение
+любовь	love charity любовь
+люблю	love любовь
+ненавижу	hate hatred
+радость	joy gladness радость
+мир	peace мир
+спокойствие	peace quietness мир
+умиротворение	peace peacemaker мир
+война	war battle война
+миротворец	peacemaker peace
+сила	strength power сила
+слабость	weakness infirmity сила
+устал	weary faint усталость
+болен	sick disease болезнь
+врач	physician healing болезнь
+учитель	teacher master учитель
+ученик	disciple ученик
+пастырь	shepherd pastor пастырь
+овца	sheep lamb овца
+овцы	sheep flock овцы
+хлеб	bread food хлеб
+еда	food meat bread хлеб
+голод	hunger famine голод
+голодный	hungry hunger голод
+жажда	thirst water жажда
+вода	water вода
+дом	house household дом
+семья	family house дом
+родители	parents father mother отец мать
+отец	father отец
+мать	mother мать
+старость	age old старость
+юность	youth young юность
+свобода	liberty freedom свобода
+рабство	slavery bondage рабство
+раб	slave servant раб
+царь	king царь
+король	king царь
+власть	authority power власть
+начальство	authority ruler власть
+правительство	government authority власть
+налоги	tribute tax taxes
+мытарь	publican tax мытарь
+убийство	murder kill убийство
+убил	killed murder убийство
+кровь	blood кровь
+завещание	testament covenant завет
+наследство	inheritance heritage наследство
+спор	strife contention спор
+ссора	strife contention спор
+ругань	evil speaking railing
+мат	evil speaking corrupt
+оскорбление	railing reproach
+клевета	slander false accusation
+сплетни	gossip slander whispering
+сплетник	gossip talebearer whisperer
+язык	tongue language язык
+слова	words speech слова
+молчание	silence quiet
+совет	counsel advice совет
+попечение	care anxiety забота
+заботы	cares anxiety забота
+будущее	future tomorrow hope завтра
+завтра	tomorrow future
+сегодня	today day
+вечность	eternity everlasting вечность
+вечный	eternal everlasting вечный
+бессмертие	immortality eternal вечность
+воскреснут	resurrection rise воскресение
+антихрист	antichrist
+армагеддон	armageddon
+апокалипсис	revelation armageddon antichrist
+конец	end последние
+последние	last end
+пришествие	coming advent пришествие
+второе	second coming пришествие
+судный	judgment day суд
+половина	half middle
+десятина	tithe tenth десятина
+пожертвование	offering gift жертва
+богатей	rich man wealth богатство
+маммона	mammon money богатство
+сребролюбие	covetousness money богатство
+стяжание	covetousness greed богатство
+алчность	covetousness greed
+жадность	greed covetousness
+скупость	greed covetousness stingy
+щедрость	generosity liberal gift
+благотворительность	alms charity giving
+милостыня	alms charity
+благодарение	thanksgiving thanks благодарение
+благодарность	thanksgiving gratitude благодарение
+хвала	praise хвала
+прославление	praise glorify хвала
+пение	singing songs пение
+псалом	psalm псалом
+псалмы	psalms psalm псалмы
+дьявольский	devilish demonic диавол
+окультизм	sorcery witchcraft
+магия	sorcery magic witchcraft
+ворожба	sorcery divination witchcraft
+гадание	divination sorcery
+астрология	astrologers stargazers
+зодиак	astrologers stars
+медитация	meditation meditate
+йога	meditation sorcery
+судьба	fate destiny lot
+удача	luck fortune lot
+счастье	happiness joy blessed радость
+блаженство	blessedness happiness блаженство
+блажен	blessed блажен
+святость	holiness sanctification святость
+святой	holy saint святой
+святые	saints holy святые
+нечистый	unclean нечистый
+чистый	pure clean чистый
+чистота	purity clean чистый
+девственница	virgin девственница
+девство	virginity virgin
+блуд	fornication блуд
+блудник	fornicator блуд
+блудница	harlot блудница
+проститутка	harlot блудница
+содом	sodom sodomy содом
+мужеложство	sodomy homosexual мужеложство
+гомосексуализм	sodomy homosexual мужеложство
+супружеский	marriage bed брак
+брачный	marriage wedding брак
+венчание	marriage wedding брак
+свадьба	wedding marriage брак
+помолвка	betrothal marriage брак

@@ -24,13 +24,14 @@
   курированные стихи, размазывание по соседям размыло бы точность.
 """
 
+import os
 import json
 import re
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-DATA = Path(r"C:\StudyBible-data")
+DATA = Path(os.environ.get("STUDYBIBLE_DATA", r"C:\StudyBible-data"))
 SEM = DATA / "work" / "strongs" / "semantic"
 
 W_HI, W_LO, W_PEN = 240, 225, 150   # conf>=9 / 7–8 / water-штраф
@@ -96,16 +97,42 @@ def main() -> int:
         r = ln.rstrip("\n").split("\t")
         vno_of.setdefault((int(r[1]), int(r[2]), int(r[3])), i)
 
+    # --- русские названия концептов (2026-12-18): перевод каталога
+    # тремя файлами concepts-ru-labels*.tsv (sbc,label_ru,aliases_ru,
+    # status; статус ok/review — берём ВСЕ строки). Склейка здесь, в
+    # сборке: сами файлы и concepts.tsv не модифицируются. Лейбл и
+    # алиасы становятся ru-терминами концепта наравне с label_en —
+    # русский запрос находит концепт напрямую через term_norm. ---
+    ru_extra: dict[str, list[str]] = {}
+    for fname in ("concepts-ru-labels.tsv", "concepts-ru-labels-3301-5700.tsv",
+                  "concepts-ru-labels-5701-8023.tsv"):
+        fp = SEM / fname
+        if not fp.exists():
+            continue
+        for ln in fp.open(encoding="utf-8"):
+            r = ln.rstrip("\n").split("\t")
+            if len(r) < 3 or r[0] == "sbc":
+                continue
+            terms = [r[1]] + [a.strip() for a in (r[2] or "").split(",") if a.strip()]
+            ru_extra.setdefault(r[0], []).extend(t for t in terms if t)
+    print(f"  ru-лейблы концептов: {len(ru_extra)} sbc из concepts-ru-labels*")
+
     # --- концепты: sbc → [(term,lang)…] ---
     concepts = {}
     for ln in (SEM / "concepts.tsv").open(encoding="utf-8"):
         r = ln.rstrip("\n").split("\t")
         if r[0] == "sbc":
             continue
-        sbc, en, ru, _src, seeds = r
+        # concepts.tsv может нести 6-ю колонку aliases_ru из частичного
+        # мержа (2026-12-17) — терпимый разбор; полные данные всё равно
+        # даёт overlay из concepts-ru-labels*.tsv, дедуп по norm.
+        sbc, en, ru, _src, seeds = r[0], r[1], r[2], r[3], r[4]
+        aliases_ru = r[5] if len(r) > 5 else ""
         lab, sed = set(), set()
         for t, lang, into in (
             [(en, "en", lab), (ru, "ru", lab)]
+            + [(a, "ru", lab) for a in (aliases_ru or "").split(",")]
+            + [(t2, "ru", lab) for t2 in ru_extra.get(sbc, [])]
             + ([(s, "en", sed) for s in (seeds or "").split(",")]
                if not args.labels_only else [])
         ):
