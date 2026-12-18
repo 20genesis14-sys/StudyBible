@@ -3091,3 +3091,31 @@ they yielded postings on only 2 articles and are not public domain. The
 (Nave/Torrey release profile) and/or teacher fine-tuning on T4. The
 rebuild is deferred until the release-index phase; it does not block
 current device acceptance or the memory track.
+
+## Migration direction — variant E: .NET 11 + NativeAOT on all platforms including iOS (2026-12-18)
+
+Owner decision, based on the iOS NativeAOT probe
+(`docs/experiments/IOS-NATIVEAOT-PROBE-2026-12-18.md`): the migration
+direction is **variant E — .NET 11 + NativeAOT on every platform,
+including iOS**. The probe proved the previously unproven leg: NativeAOT
+on iOS runs end-to-end (simulator cold FIRST_FRAME 37.7 ms, GPU/Metal
+backend, 27.0 MB bundle vs 434.5 MB CoreCLR, ios-arm64 device
+compile/link succeeds).
+
+Conditions and caveats attached to the decision:
+
+- the iOS workload for .NET 11 is still a preview line (no RTM
+  manifests) — we accept the preview and move to .NET 12 as it reaches
+  GA;
+- the stock `dotnet publish -p:PublishAot=true` for iOS is broken in the
+  SDK; builds use the Microsoft-documented workaround
+  `dotnet build -r <rid> -p:_IsPublishing=true -p:EnableCodeSigning=false`;
+- no real-device iOS run yet (no signing) — device validation remains an
+  open gate.
+
+Consequence: migration Stage 0 continues; next gates are the text golden
+tests (Gen 1:1 cantillation, John 1:1 polytonic in AwAUI.Text vs
+harfrust), the Windows/Linux AwAUI backends, and a live memory
+measurement with real modules (`russyn.sbz` + layers). The probe covered
+the NativeAOT runtime, not the `AwAUI.iOS` backend — that backend on our
+app is still unverified.
