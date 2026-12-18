@@ -182,8 +182,43 @@ const FN_EXTRA: &[&str] = &[
     "который", "которая", "которые", "сам", "сама", "сами", "много", "мало", "можно", "нужно",
 ];
 
+/// Метатекстовая обвязка вопросов (починки разбора запросов 2026-12-18):
+/// слова, которыми спрашивают ПРО текст («где места, слова, сказано,
+/// написано, scripture, passages…»), а не тему запроса. Список составлен
+/// по грамматическому классу обвязки (повелительные глаголы «найди/
+/// покажи/расскажи»; метатекстовые существительные «места/тексты/
+/// стихи/библия/глава»; прямые EN-эквиваленты), а не по тематике
+/// конкретного бенчмарка. Участвует только через is_fn — как FN_EXTRA:
+/// слово не бывает термином, FTS-подзапросом и якорем, но точная форма
+/// словаря («words») не блокируется вне фильтра (фильтр снимается, если
+/// в запросе нет ни одного содержательного токена).
+const BOILERPLATE: &[&str] = &[
+    // метатекстовые существительные — «текст» как артефакт, не тема
+    "scripture", "scriptures", "passage", "passages", "verse", "verses", "chapter",
+    "chapters", "bible", "biblical", "testament", "text", "texts",
+    // НЕ включены «word/words»: «Слово» (Логос, слово Божье) — тема, не обвязка
+    // повелительные/вспомогательные глаголы обращения к поиску
+    "find", "show", "tell", "give", "list", "read", "search", "quote", "locate",
+    "say", "says", "said",
+    // русские метатекстовые существительные (ед./мн. и частые падежи —
+    // фильтр точный, стема здесь нет)
+    "библия", "библии", "библию", "библией", "библейские", "библейский",
+    "библейская", "библейское", "библейских",
+    "места", "место", "мест", "местах",
+    "тексты", "текст", "текстов", "текстах", "стихи", "стих", "стихов",
+    "стихе", "пассаж", "отрывок", "отрывки",
+    "глава", "главы", "писание", "писании", "писания",
+    // НЕ включены «завет/завета/завете» (завет Бога с Авраамом — тема
+    // запроса, не обвязка) и «слово/слова/слов» («слово Божье» — тема);
+    // двусмысленное честнее оставить термином, чем резать тему
+    // русские глаголы обращения + метаглаголы «говорить/писать/находить»
+    "найди", "найти", "покажи", "показать", "расскажи", "назови", "перечисли",
+    "говорится", "сказано", "написано", "описано", "рассказано", "упоминается",
+    "перечислены", "описан", "описывает",
+];
+
 fn is_fn(w: &str) -> bool {
-    STOP.contains(&w) || FN_EXTRA.contains(&w)
+    STOP.contains(&w) || FN_EXTRA.contains(&w) || BOILERPLATE.contains(&w)
 }
 
 /// Совпадения запроса со словарём: целая фраза, слова (точное, при
@@ -233,6 +268,7 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
     // СОДЕРЖАТЕЛЬНОГО токена (индекс ci после фильтрации).
     let raw: Vec<&str> = nq.split_whitespace().collect();
     let has_content = raw.iter().any(|t| !is_fn(t));
+    let mut processed: HashSet<String> = HashSet::new();
     for (ci, tok) in raw
         .iter()
         .copied()
@@ -242,7 +278,10 @@ fn match_terms(m: &Module, nq: &str) -> Result<Matches> {
         let nchar = tok.chars().count();
         // 2-буквенные существительные — валидные термины (ax, ox);
         // стем/префикс для них не имеет смысла.
-        if nchar < 2 || seen.len() >= MAX_TERMS {
+        // Дедупликация norm-токенов (починки 2026-12-18): term_alias
+        // дописывает канонические слова в поток, и повторы («тревога …
+        // тревога») перепрогоняли матчинг — лишние SQL и шум позиций.
+        if nchar < 2 || seen.len() >= MAX_TERMS || !processed.insert(tok.to_string()) {
             continue;
         }
         let pos_w = if ci == 0 { 1.0 } else { 0.75 };
@@ -665,17 +704,64 @@ pub(crate) fn search_ranked(
     // расширенную строку. В старых модулях таблицы нет — prepare
     // неуспешен, расширение пропускается.
     let nq = {
+        // Починки 2026-12-18, дефект 1: точный lookup алиаса промахивался
+        // на падежных формах («тревоге»↛«тревога», «деньгах»↛«деньги» —
+        // 17/35 RU-запросов Гейта B). Fallback по стему токена: заранее
+        // стеммы ключей term_alias тем же snowball-стеммером, что
+        // term_stem; по стему запросного токена находим ключ(и) и
+        // применяем их расширение. Только кириллические токены ≥4 букв:
+        // в русском падежная вариативность — норма, а в английском
+        // стем-fallback не нужен (ключи — канонические формы) и вредит
+        // (сноуболл-обрезки вроде «anxieti» расширяли бы мусор).
+        // Дедупликация: повторы токенов (в т.ч. после дописывания
+        // канонических слов) вычёркиваются, бюджет MAX_TERMS не тратится.
         let mut toks: Vec<String> = Vec::new();
         if let Ok(mut st_alias) = idx
             .conn()
-            .prepare("SELECT terms FROM term_alias WHERE norm=?1")
+            .prepare("SELECT norm, terms FROM term_alias")
         {
+            let rows: Vec<(String, String)> = st_alias
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map(|it| it.flatten().collect())
+                .unwrap_or_default();
+            let mut alias_exact: HashMap<&str, &str> = HashMap::new();
+            let mut alias_stem: HashMap<String, Vec<&str>> = HashMap::new();
+            let st_en_a = Stemmer::create(Algorithm::English);
+            let st_ru_a = Stemmer::create(Algorithm::Russian);
+            for (k, t) in &rows {
+                alias_exact.insert(k.as_str(), t.as_str());
+                let cyr = k.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
+                let stem = (if cyr { &st_ru_a } else { &st_en_a }).stem(k);
+                let keys = alias_stem.entry(stem.to_string()).or_default();
+                if !keys.contains(&k.as_str()) && keys.len() < 2 {
+                    keys.push(k.as_str());
+                }
+            }
+            let mut out_norms: HashSet<String> = HashSet::new();
             for tok in nq.split_whitespace() {
-                toks.push(tok.to_string());
-                if let Ok(mut rows) = st_alias.query_map([tok], |r| r.get::<_, String>(0))
-                    && let Some(Ok(t)) = rows.next()
-                {
-                    toks.extend(t.split_whitespace().map(str::to_string));
+                if out_norms.insert(tok.to_string()) {
+                    toks.push(tok.to_string());
+                }
+                let mut keys: Vec<&str> = Vec::new();
+                if alias_exact.contains_key(tok) {
+                    keys.push(tok);
+                } else {
+                    let cyr = tok.chars().any(|c| ('а'..='я').contains(&c) || c == 'ё');
+                    if cyr && tok.chars().count() >= 4 {
+                        let stem = st_ru_a.stem(tok);
+                        if let Some(ks) = alias_stem.get(stem.as_ref()) {
+                            keys.extend(ks.iter().copied());
+                        }
+                    }
+                }
+                for k in keys {
+                    if let Some(t) = alias_exact.get(k) {
+                        for w in t.split_whitespace() {
+                            if out_norms.insert(w.to_string()) {
+                                toks.push(w.to_string());
+                            }
+                        }
+                    }
                 }
             }
         } else {

@@ -71,8 +71,10 @@ though although because since unless except lest yea nay per via vs etc ie eg
 """.split())
 
 
-def is_fn(w: str) -> bool:
-    return w in base.MATCH_STOP or w in FN_EXTRA
+def is_fn(w: str, boilerplate: bool = True) -> bool:
+    if w in base.MATCH_STOP or w in FN_EXTRA:
+        return True
+    return boilerplate and w in base.BOILERPLATE
 
 
 # ------------------------------------------------------ versification --
@@ -196,14 +198,25 @@ def parse_osis(s: str, name_of):
 
 # ------------------------------------------------------------- engine --
 class EngineGateB(base.Engine):
-    def __init__(self, module, fts_idx, variant: str, target_vrs: str = "rsc"):
+    def __init__(self, module, fts_idx, variant: str, target_vrs: str = "rsc",
+                 flags: dict | None = None):
         super().__init__(module, fts_idx)
         self.variant = variant
         self.target_vrs = target_vrs
+        # флаги починок 2026-12-18 (абляции): базовые значения включены
+        # в base.Engine — здесь переопределяются по варианту.
+        flags = flags or {}
+        self.f_alias_stem = flags.get("alias_stem", True)
+        self.f_boilerplate = flags.get("boilerplate", True)
+        self.f_dedup = flags.get("dedup", True)
+        self.max_terms = flags.get("max_terms", base.MAX_TERMS)
         self.rsc = Vrs(target_vrs)
         self.eng = Vrs("eng")
         # book code (GEN) → bid; books.code в semantic-vec.sb — верхний
         # регистр, как в fts.
+
+    def _is_fn(self, w: str) -> bool:
+        return is_fn(w, self.f_boilerplate)
 
     # ------------------------------------------- match_terms варианты --
     def match_terms(self, nq: str, use_llm: bool = True):
@@ -213,7 +226,7 @@ class EngineGateB(base.Engine):
         tmpl: list = []
 
         def add(vid: int, factor: float = 1.0):
-            if vid in seen or len(seen) >= base.MAX_TERMS:
+            if vid in seen or len(seen) >= self.max_terms:
                 return
             if not use_llm and vid in self.llm_vids:
                 return
@@ -231,13 +244,18 @@ class EngineGateB(base.Engine):
             ).fetchall()
 
         raw = nq.split()
-        has_content = any(not is_fn(t) for t in raw)
+        has_content = any(not self._is_fn(t) for t in raw)
         ci = 0
+        processed: set[str] = set()
         for tok in raw:
-            if has_content and is_fn(tok):
+            if has_content and self._is_fn(tok):
                 continue
-            if len(tok) < 2 or len(seen) >= base.MAX_TERMS:
+            if len(tok) < 2 or len(seen) >= self.max_terms:
                 continue
+            if self.f_dedup:
+                if tok in processed:
+                    continue
+                processed.add(tok)
             pos_w = 1.0 if ci == 0 else 0.75
             ci += 1
             rows = self.db.execute(
@@ -284,9 +302,9 @@ class EngineGateB(base.Engine):
         if self.fts is None:
             return {}
         words_all = nq.split()
-        if self.variant in ("post", "routing"):
-            has_content = any(not is_fn(w) for w in words_all)
-            words = [w for w in words_all if not has_content or not is_fn(w)]
+        if self.variant in ("post", "routing", "fix1", "fix12", "fix123"):
+            has_content = any(not self._is_fn(w) for w in words_all)
+            words = [w for w in words_all if not has_content or not self._is_fn(w)]
         else:
             words = words_all
         queries = [(query, 1.0)]
@@ -381,13 +399,21 @@ def route_weights(query: str):
 
 
 def run_gateb(eng, rows, cfg):
+    """eng — один движок ИЛИ dict lang→engine (fix3: EN-запросы идут по
+    engbsb.idx в версификации eng напрямую, как у живого англоязычного
+    пользователя; RU — russyn.idx с конверсией rsc→org→eng)."""
     out, ms = [], []
-    routing = eng.variant == "routing"
+    eng_of = eng if isinstance(eng, dict) else None
+    single = None if eng_of else eng
+    routing = (single or next(iter(eng_of.values()))).variant == "routing"
     for row in rows:
+        e = eng_of.get(row["lang"]) if eng_of else single
+        if e is None:
+            e = next(iter(eng_of.values()))
         w = route_weights(row["query"]) if routing else W_DEFAULT
         base.W_D, base.W_A, base.W_F, base.W_T, base.W_X = w
-        scored, _pool = eng.ranked(row["query"], cfg)
-        ms.append(eng.last_ms)
+        scored, _pool = e.ranked(row["query"], cfg)
+        ms.append(e.last_ms)
         out.append({**row, "top": [v for _, v in scored]})
     base.W_D, base.W_A, base.W_F, base.W_T, base.W_X = W_DEFAULT
     m = gateb_metrics(out)
@@ -403,14 +429,47 @@ def main() -> int:
     ap.add_argument("--module", default=str(MODULE),
                     help="semantic-vec модуль (для замера копии с RU-алиасами)")
     ap.add_argument("--per-query", action="store_true", help="печатать разбор по запросам")
+    ap.add_argument("--max-terms", type=int, default=base.MAX_TERMS,
+                    help="бюджет терминов match_terms (эксперимент 12→16)")
     args = ap.parse_args()
 
     cfg = base.CONFIGS["fused"]
     d, rows = load_gateb(GOLD_JSON, {})
     # vno_of_eng нужен для золота — поднимем из первого движка
+    # Варианты починок 2026-12-18 (абляции поверх замороженного post):
+    #   post   — эталон заморозки: ВСЕ починки выключены;
+    #   fix1   — стем-fallback term_alias + дедупликация norm-токенов;
+    #   fix12  — fix1 + метатекстовый boilerplate-стоплист;
+    #   fix123 — fix12 + честный FTS для EN (engbsb.idx, версификация
+    #            eng напрямую — методологическая правка harness).
+    FIX_FLAGS = {
+        "post": {"alias_stem": False, "boilerplate": False, "dedup": False},
+        "fix1": {"alias_stem": True, "boilerplate": False, "dedup": True},
+        "fix12": {"alias_stem": True, "boilerplate": True, "dedup": True},
+        "fix123": {"alias_stem": True, "boilerplate": True, "dedup": True},
+    }
     variants = ["pre", "post"] if args.variant == "both" else args.variant.split(",")
-    engines = {v: EngineGateB(Path(args.module), Path(args.fts), v) for v in variants}
-    vno_of_eng = engines[variants[0]].vno_of_eng
+    engines = {}
+    eng_ru = Path(args.fts)
+    eng_en = DATA / "modules" / "engbsb.idx"
+    for v in variants:
+        if v == "pre":
+            engines[v] = EngineGateB(Path(args.module), eng_ru, v, "rsc",
+                                     {"alias_stem": False, "boilerplate": False,
+                                      "dedup": False})
+            continue
+        flags = dict(FIX_FLAGS.get(v, FIX_FLAGS["post"]))
+        flags["max_terms"] = args.max_terms
+        if v == "fix123" and eng_en.exists():
+            # per-lang: RU как раньше, EN — честный английский канал
+            engines[v] = {
+                "ru": EngineGateB(Path(args.module), eng_ru, v, "rsc", flags),
+                "en": EngineGateB(Path(args.module), eng_en, v, "eng", flags),
+            }
+        else:
+            engines[v] = EngineGateB(Path(args.module), eng_ru, v, "rsc", flags)
+    first = engines[variants[0]]
+    vno_of_eng = (first["ru"] if isinstance(first, dict) else first).vno_of_eng
     d, rows = load_gateb(GOLD_JSON, vno_of_eng)
     n_ru = sum(1 for r in rows if r["lang"] == "ru")
     print(f"gate B: {len(rows)} запросов (ru {n_ru} / en {len(rows)-n_ru}), "
@@ -423,9 +482,10 @@ def main() -> int:
         eng = engines[v]
         m, per = run_gateb(eng, rows, cfg)
         results[v] = (m, per)
+        eng_any = eng["ru"] if isinstance(eng, dict) else eng
         report["variants"][v] = {"metrics": m, "per_query": [
             {"id": r["id"], "query": r["query"],
-             "top10_eng": [list(eng.bc_of_vno.get(x, (0, 0, 0))) for x in r["top"][:10]],
+             "top10_eng": [list(eng_any.bc_of_vno.get(x, (0, 0, 0))) for x in r["top"][:10]],
              "gold_hit10": [int(x in r["gold"]) for x in r["top"][:10]]}
             for r in per]}
         print(f"{v:4s} | nDCG@10={m['nDCG@10']:.3f} MRR={m['MRR']:.3f} "
