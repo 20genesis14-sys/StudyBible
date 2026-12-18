@@ -90,6 +90,30 @@ MATCH_STOP = {
     "whom", "with",
 }
 
+# FN_EXTRA — точная копия списка semantic.rs (en+ru). Держится в step05,
+# чтобы базовое зеркало и step08 использовали один источник.
+FN_EXTRA = set("""
+he we you my me was are have do no so if all shall i they she your yours our
+ours him them us its were been being am has had does did would could should
+must can shalt wilt hath doth dost art ye thee thou thy thine mine might
+happen happens nor yet than then when where which what whose why how here there now ever never
+always often still even only just also very too some such same own other
+others another each either neither both few many more most much less least
+every everything everyone something someone anything anyone nothing none
+nobody everybody somebody anybody about above across after again against
+along among around before behind below beneath beside besides between beyond
+down during off out over through throughout till under until up within
+without therefore thus hence thence whence wherein whereby wherefore howbeit
+nevertheless nonetheless notwithstanding else rather whether while whilst
+though although because since unless except lest yea nay per via vs etc ie eg
+не что и в на с по за к у от до из для как но же ли или если то это этот эта
+эти все всё мы вы они он она оно я ты его её их мой твой свой кто чем где
+когда уже ещё только тоже также да нет при над под про без со во об обо ото
+бы ведь вот вон там здесь тут теперь всегда никогда иногда очень лишь хотя
+чтобы чтоб какой какая какие который которая которые которому сам сама сами много
+мало после могут можно нужно
+""".split())
+
 CONFIGS = {
     # имя → (fts, a, d, topic, xref, llm)
     "fused": (True, True, True, True, True, True),
@@ -224,8 +248,12 @@ class Engine:
 
     def is_fn_token(self, w: str) -> bool:
         """Функциональное/рамочное слово запроса (точная форма, как is_fn
-        semantic.rs); step08 расширяет список FN_EXTRA Гейта B."""
-        return w in MATCH_STOP or (self.f_boilerplate and w in BOILERPLATE)
+        semantic.rs): MATCH_STOP ∪ FN_EXTRA ∪ BOILERPLATE."""
+        return (
+            w in MATCH_STOP
+            or w in FN_EXTRA
+            or (self.f_boilerplate and w in BOILERPLATE)
+        )
 
     # ---------------------------------------------------- match_terms --
     def match_terms(self, nq: str, use_llm: bool = True):
