@@ -1,0 +1,186 @@
+[
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/lib.rs",
+    "lines": 17,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Только объявления модулей и реэкспорты; порт — список using'ов.",
+    "key_types": ["pub mod book/frag/normalize/reference/speech/text/versification", "pub use Book, BookCatalog, BookCode, BookOrder, NameProfile, ParseError, Point, Reference, VerseKey, Versification"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/normalize.rs",
+    "lines": 45,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "NFD-нормализация + фильтр combining-диакритики и дореформенных букв. В C# — String.Normalize(FormD) + свои диапазоны Mn; трюк с PUA для 'й' переносится.",
+    "key_types": ["for_search", "is_combining"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/speech.rs",
+    "lines": 46,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Порт Speech (trait) + чистая функция speakable. Trait → C# interface; реализация TTS — на платформе.",
+    "key_types": ["trait Speech (say/speaking/stop)", "speakable", "Error"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/frag.rs",
+    "lines": 96,
+    "category": "pure-logic",
+    "port_difficulty": "medium",
+    "notes": "Селектор фрагмента стиха: нормализация в char+byte-map, поиск exact/pre/post. Тонкость — байтовые смещения UTF-8; в C# строки UTF-16, нужен пересчёт или работа по char.",
+    "key_types": ["find_frag", "normalized", "ByteRange"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/text.rs",
+    "lines": 171,
+    "category": "pure-logic",
+    "port_difficulty": "medium",
+    "notes": "Модель главы USFM (Block/Span/Chapter), verse_texts, токенизатор words, collapse_spaces. Много эвристик склейки пробелов и классификации маркеров — аккуратный, но механический порт.",
+    "key_types": ["Chapter::verse_texts", "Block::kind", "words", "collapse_spaces", "Span", "WORDS_VERSION"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/reference.rs",
+    "lines": 221,
+    "category": "pure-logic",
+    "port_difficulty": "medium",
+    "notes": "Парсер ссылок ('Ин 3:16', диапазоны, одноглавные книги) + convert через org + verse_bounds + osis. Много ветвлений конца диапазона; зависит от book/versification.",
+    "key_types": ["parse", "Reference::convert", "verse_bounds", "osis", "Point", "ParseError"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/book.rs",
+    "lines": 224,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "Каталог книг из встроенного books.tsv (include_str!), BookCode [u8;3], профили названий, lookup по name_key. &'static str-поля → в C# обычные string/ intern; OnceLock → Lazy.",
+    "key_types": ["BookCatalog::parse/builtin/lookup/ordered", "BookCode", "NameProfile", "name_key"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/src/versification.rs",
+    "lines": 327,
+    "category": "pure-logic",
+    "port_difficulty": "medium",
+    "notes": "Парсер .vrs (соответствия с неравными диапазонами, стих 0), VerseMap-исключения, convert через org с переносом сегмента a..z. Самая хитрая логика ядра: zip-по-порядку длинных/коротких сторон.",
+    "key_types": ["Versification::parse/convert/convert_mapped", "VerseMap", "VerseKey::parse", "expand", "to_org/from_org"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-text/src/lib.rs",
+    "lines": 16,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Объявления модулей layout/model/shape и реэкспорты.",
+    "key_types": ["pub mod layout/model/shape", "pub use layout_chapter, parse_usfm, Shaper, FontSet"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-text/src/shape.rs",
+    "lines": 154,
+    "category": "pure-logic",
+    "port_difficulty": "hard",
+    "notes": "Обёртка над harfrust (Rust-порт HarfBuzz): Font::new из байтов, Buffer/shape, glyph infos/positions. В .NET нужен HarfBuzzSharp или SkiaSharp-текст; кэш-логика тривиальна, шейпинг — нет.",
+    "key_types": ["FontSet", "Shaper::shape", "ShapeKey", "ShapedWord", "GlyphOut"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-text/src/model.rs",
+    "lines": 275,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Ручной побайтовый разбор USFM с \\zaln-выравниванием (стек вложенных маркеров, атрибуты x-content/x-strong). UTF-8 byte-slicing в C# требует аккуратности; логика конечного автомата переносима.",
+    "key_types": ["parse_usfm", "Token", "AlignUnit", "Verse", "Book", "attr"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-text/src/layout.rs",
+    "lines": 346,
+    "category": "pure-logic",
+    "port_difficulty": "hard",
+    "notes": "Двухъярусный composer: стеки перевод/оригинал, перенос по словам, WordBox/hit_test. Раскладка зависит от шейпинга harfrust (единицы upem→px); в C# нужен тот же шейпер для паритета.",
+    "key_types": ["layout_chapter", "hit_test", "LayoutConfig", "WordBox", "ChapterLayout", "Tier"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-text/examples/probe_width.rs",
+    "lines": 19,
+    "category": "platform",
+    "port_difficulty": "trivial",
+    "notes": "Пример-зонд: читает шрифты с диска, шейпит слова, печатает ширины. fs + harfrust.",
+    "key_types": ["main (probe_width)"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-text/tests/golden.rs",
+    "lines": 286,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Golden-тест: читает USFM ru_rob, строит Book, сравнивает layout с эталонным JSON (и режим перезаписи). fs + serde_json + harfrust.",
+    "key_types": ["golden test main", "parse_usfm", "layout_chapter", "serde_json compare"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-accent/src/lib.rs",
+    "lines": 318,
+    "category": "pure-logic",
+    "port_difficulty": "hard",
+    "notes": "RUAccent на tract_onnx: загрузка ONNX из байтов, посимвольная токенизация, logits→softmax→U+0301, словари ё/лексикон. В .NET — Microsoft.ML.OnnxRuntime; tensor API tract специфичен, но логика argmax/softmax простая.",
+    "key_types": ["Accentor::new/accent_word/accent_text", "AccentError", "ACCENT", "is_vowel/is_word_char"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-accent/examples/dump.rs",
+    "lines": 37,
+    "category": "platform",
+    "port_difficulty": "trivial",
+    "notes": "Дамп-пример: std::fs читает accent.onnx/vocab/TSV из assets, гоняет accent_text по списку слов.",
+    "key_types": ["main", "Accentor::new", "accent_text"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-accent/tests/accent.rs",
+    "lines": 48,
+    "category": "platform",
+    "port_difficulty": "medium",
+    "notes": "Тест на реальной ONNX-модели: fs-пути к assets приложения, OnceLock-синглтон Accentor, assert'ы ударений. Портируется как интеграционный тест с OnnxRuntime.",
+    "key_types": ["accentor() OnceLock", "known_words", "text_keeps_structure"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/tests/it/main.rs",
+    "lines": 7,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Модульный корень интеграционных тестов.",
+    "key_types": ["mod fixtures/references_ext/text/versification_ext/vrs_golden"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/tests/it/references_ext.rs",
+    "lines": 47,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "Краевые тесты parse/convert/osis (смещение псалмов rsc↔org).",
+    "key_types": ["psalm_shift_rsc_to_org", "parse", "convert", "osis"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/tests/it/text.rs",
+    "lines": 53,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Тест verse_texts: надписание=0, заголовки и сноски исключаются.",
+    "key_types": ["verse_texts_excludes_non_verse_content", "Chapter", "Block", "Span"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/tests/it/fixtures.rs",
+    "lines": 74,
+    "category": "data-pipeline",
+    "port_difficulty": "easy",
+    "notes": "Прогон data/tests/*.tsv через parse/convert/to_org/from_org; include_str! вшивает TSV в бинарь.",
+    "key_types": ["references", "versification_mappings", "rows"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/tests/it/versification_ext.rs",
+    "lines": 81,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "Тесты to_org/from_org/convert, сегменты a..z, исправления vul.vrs (DAG/SUS/BEL).",
+    "key_types": ["mappings", "vul_dag_mappings_fixed", "to_org", "from_org", "convert"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-core/tests/it/vrs_golden.rs",
+    "lines": 195,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Генератор/чекер vrs_golden.json: fs read/write .vrs и JSON, ручная JSON-сериализация, expand() дублирует приватную логику. fs + ручной JSON.",
+    "key_types": ["generate", "vrs_golden_matches", "expand", "cross_queries", "json_escape"]
+  }
+]

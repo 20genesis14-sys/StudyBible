@@ -1,0 +1,64 @@
+[
+  {
+    "screen": "home_screen.dart",
+    "needs": [
+      {"need": "Вертикальный скролл-контейнер со списком карточек (ListView)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/Panels.cs:40 ScrollViewer; src/AwAUI.Controls/Controls/Panels.cs:9 StackPanel", "note": "ScrollViewer с VerticalScroll + StackPanel column; скролл-жесты через PanGestureRecognizer (src/AwAUI.UI/Gestures/PanGestureRecognizer.cs)"},
+      {"need": "Карточка с tap-эффектом (Card + InkWell)", "verdict": "yes", "evidence": "src/AwAUI.Shadcn/Card.awaui, CardContent.awaui; src/AwAUI.Controls/Controls/Buttons.cs:11 Button; src/AwAUI.UI/Gestures/TapGestureRecognizer.cs", "note": "Shadcn Card — markup-компонент; tap через Button/gesture. Material-ripple отсутствует — только CSS :active/:hover (src/AwAUI.Css/Selectors/SelectorMatcher.cs)"},
+      {"need": "Read-only поле поиска-заглушка (тап открывает экран)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/TextBox.cs:40 ReadOnly, :47 IsReadOnly; src/AwAUI.Shadcn/Input.awaui", "note": "TextBox с ReadOnly либо композиция Border+Icon+Text+tap"},
+      {"need": "IconButton (шестерёнка настроек)", "verdict": "yes", "evidence": "src/AwAUI.UI/Components/Icon.cs:14 Icon; src/AwAUI.Controls/Controls/Buttons.cs:11 Button", "note": "Icon(SvgDocument) внутри Button; пример в XML-doc Icon.cs"},
+      {"need": "ActionChip-ряд в Wrap (история)", "verdict": "partial", "evidence": "src/AwAUI.Controls/Controls/Panels.cs WrapPanel (flex-wrap); src/AwAUI.Shadcn/Badge.awaui", "note": "Готового ActionChip нет; чип = Badge.awaui или Button с pill-классами внутри WrapPanel"},
+      {"need": "LinearProgressIndicator (прогресс чтения)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ProgressBar.cs:71 ProgressBar, :91 IsIndeterminate, Value/Minimum/Maximum :78-88", "note": "Детерминированный и indeterminate режимы"},
+      {"need": "ListTile-паттерн (иконка+заголовок+подзаголовок+chevron)", "verdict": "partial", "evidence": "src/AwAUI.Controls/Controls/DockPanel.cs:23 DockPanel; src/AwAUI.Layout/LayoutEngine.Flex.cs", "note": "ListTile-контрола нет; собирается из DockPanel/Grid + Icon + Text + chevron-иконки"},
+      {"need": "Навигация push на другой экран (Navigator.push)", "verdict": "yes", "evidence": "src/AwAUI.Router/Engine/Router.cs:277 PushAsync, :357 GoBackAsync; src/AwAUI.Router/Components/RouterView.cs", "note": "Императивный стек PushAsync/GoBackAsync + декларативный RouterView"},
+      {"need": "Реактивные listenable-обновления (ListenableBuilder)", "verdict": "yes", "evidence": "src/AwAUI.UI/Reactive/State.cs:18 State<T>, :145 Computed<T>; src/AwAUI.Mvvm/ObservableObject.cs:11", "note": "State<T>/Computed<T> и ObservableObject(INPC) покрывают progress/history/settings"},
+      {"need": "Async-загрузка данных (FutureBuilder: план, стих дня, модуль)", "verdict": "yes", "evidence": "src/AwAUI.UI/Components/Component.cs (async/Task в lifecycle); samples/WorkspaceApp async usage", "note": "C# async/await + State<T> для результата; отдельного FutureBuilder нет и не нужен"},
+      {"need": "Локализация tr() RU/EN", "verdict": "yes", "evidence": "Localization/AwAUI.Localization/Components/LocalizedText.cs, LocalizationProvider.cs; src/AwAUI.Localization.Json/JsonLocalizationSource.cs, Po/, Xml/", "note": "JSON/PO/XML источники + LocalizedText-компонент"},
+      {"need": "Иконки: search, settings, book, play, chevron, calendar, sun, bookmark, check, history, translate", "verdict": "partial", "evidence": "src/AwAUI.UI/Components/Icon.cs:14; src/AwAUI.Icons.Lucide/Generated/LucideIcons.g.cs (всего ~33 иконки: Search, Settings, Sun, Calendar, Check, ChevronRight…)", "note": "Встроенный набор Lucide мал (~33 SVG в Icons/); book/play/bookmark/history/languages отсутствуют — но Icon принимает любой SvgDocument (AwAUI.Svg), иконки можно добавить"},
+      {"need": "Wrap-раскладка (чипы истории, легенда)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/Panels.cs WrapPanel; src/AwAUI.Layout/LayoutEngine.Flex.cs:45,137 Wrap/FlexWrap", "note": "WrapPanel и CSS flex-wrap"},
+      {"need": "Кастомная палитра/тема (Palette: card, edge, accent, muted, ink)", "verdict": "yes", "evidence": "src/AwAUI.Themes.Fluent/FluentTheme.cs; src/AwAUI.Shadcn/ShadcnTheme.cs; src/AwAUI.Tailwind/Theme/Theme.cs; CSS variables", "note": "CSS custom properties + Tailwind theme + Fluent/Shadcn темы"},
+      {"need": "Типографика: font-size/weight/height/color/text-align", "verdict": "yes", "evidence": "src/AwAUI.Text/Layout/TextStyle.cs, ParagraphStyle.cs; CSS computed style (src/AwAUI.Css/Generated/ComputedStyle.g.cs)", "note": "Полный CSS-набор + AwAUI.Text движок"},
+      {"need": "Тултип на иконке настроек", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ToolTip.cs:16; src/AwAUI.Shadcn/Tooltip.cs:89", "note": "Два варианта: Fluent ToolTip и Shadcn Tooltip"},
+      {"need": "SafeArea (отступы от краёв экрана)", "verdict": "yes", "evidence": "src/AwAUI.Css/CssEnvironment.cs:42-52 env(safe-area-inset-*)", "note": "env() safe-area инсеты в CSS"},
+      {"need": "Скругления/бордеры/тени карточек", "verdict": "yes", "evidence": "src/AwAUI.Css (border-radius, border, box-shadow — стандартные свойства; src/AwAUI.Tailwind/Utilities/CoreUtilities.Effects.cs)", "note": "Полный CSS box model"}
+    ]
+  },
+  {
+    "screen": "book_grid_screen.dart",
+    "needs": [
+      {"need": "Сетка 5/8 колонок плиток книг с aspect ratio", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/Panels.cs UniformGrid (grid-template-columns:repeat(N,minmax(0,1fr))); src/AwAUI.Css aspect-ratio (ComputedStyle.g.cs); src/AwAUI.Layout/LayoutEngine.Grid.cs", "note": "UniformGrid для равных ячеек или CSS grid + aspect-ratio"},
+      {"need": "Виртуализация списка/сетки (SliverGrid.builder)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Primitives/Virtualization/Virtualizer.cs:152 Virtualizer; src/AwAUI.Controls/Controls/ItemsRepeater.cs:19 ItemsRepeater (VirtualizerHost, поддержка колонок — '列数' в VirtualizerOptions)", "note": "ItemsRepeater виртуализирует и списки, и сетки с числом колонок"},
+      {"need": "Прилипающие заголовки секций (SliverPersistentHeader pinned)", "verdict": "yes", "evidence": "src/AwAUI.UI/Rendering/LayoutMapper.cs:101 position:sticky → Position.Sticky; src/AwAUI.UI/Rendering/RenderPipeline.Gutter.cs _stickyElements; src/AwAUI.Css/Generated/CssKeywords.g.cs:1168 CssPosition.Sticky", "note": "CSS position:sticky реализован в layout+render"},
+      {"need": "Адаптивность: брейкпоинт ≥700px (wide)", "verdict": "yes", "evidence": "src/AwAUI.Css/Media/MediaQuery.cs:535 width-ограничения, :543 prefers-color-scheme; src/AwAUI.Tailwind breakpoints", "note": "@media (min-width) и prefers-color-scheme поддержаны"},
+      {"need": "Центрированный контейнер max-width 1200", "verdict": "yes", "evidence": "CSS max-width + margin:auto (src/AwAUI.Css computed style)", "note": "Стандартный CSS"},
+      {"need": "Чип основного перевода с выбором из шторки", "verdict": "partial", "evidence": "src/AwAUI.Controls/Controls/DropDownButton.cs:8 DropDownButton; src/AwAUI.Shadcn/Badge.awaui; src/AwAUI.Shadcn/Select.cs:14", "note": "Готового Chip нет; DropDownButton/Badge+popup покрывают паттерн"},
+      {"need": "Modal bottom sheet со списком модулей (showModalBottomSheet)", "verdict": "yes", "evidence": "src/AwAUI.Shadcn/Drawer.cs:19 Drawer (default side = bottom, drag-to-dismiss, snap points); src/AwAUI.Controls/Primitives/BottomSheetDragBehavior.cs:13; src/AwAUI.Controls/Primitives/Dialog/Dialog.cs:14", "note": "Drawer — Vaul-аналог: нижняя шторка с drag; либо Dialog primitive"},
+      {"need": "Легенда групп Wrap (цветной квадратик + подпись)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/Panels.cs WrapPanel; CSS border-radius/background", "note": "Тривиальная композиция"},
+      {"need": "Цветные плитки по группам + ellipsis до 2 строк", "verdict": "yes", "evidence": "src/AwAUI.Css/Generated/ComputedStyle.g.cs:83 WebkitLineClamp (-webkit-line-clamp); CSS background/border-radius", "note": "line-clamp для maxLines:2, ellipsis через text-overflow (CssIntrospection.g.cs:345)"},
+      {"need": "Навигация на ChapterGridScreen", "verdict": "yes", "evidence": "src/AwAUI.Router/Engine/Router.cs:277 PushAsync", "note": "PushAsync с параметрами роута"},
+      {"need": "Реактивность на смену настроек/модуля (ListenableBuilder)", "verdict": "yes", "evidence": "src/AwAUI.UI/Reactive/State.cs:18 State<T>; src/AwAUI.Mvvm/ObservableObject.cs:11", "note": "State<T>/ObservableObject"},
+      {"need": "Async загрузка ModuleDoc", "verdict": "yes", "evidence": "async/await в компонентах (src/AwAUI.UI/Components/Component.cs)", "note": "Стандартный C# async"},
+      {"need": "Иконки: translate, arrow_drop_down, check_circle, circle_outlined", "verdict": "partial", "evidence": "src/AwAUI.Icons.Lucide/Generated/LucideIcons.g.cs: ArrowDown, Check/CircleCheck/Circle есть; translate/languages нет", "note": "3 из 4 покрыты; languages/translate добавить как SvgDocument"},
+      {"need": "Тёмная/светлая тема с адаптивными цветами", "verdict": "yes", "evidence": "src/AwAUI.Css/Media/MediaQuery.cs:543 prefers-color-scheme; src/AwAUI.Themes.Fluent/FluentTheme.cs; Tailwind dark variants (src/AwAUI.Tailwind/Variants/CoreVariants.cs)", "note": "prefers-color-scheme + темы"},
+      {"need": "Tooltip", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ToolTip.cs:16; src/AwAUI.Shadcn/Tooltip.cs:89", "note": ""}
+    ]
+  },
+  {
+    "screen": "chapter_grid_screen.dart",
+    "needs": [
+      {"need": "AppBar: заголовок (цветная точка+имя+счётчик) + нижний прогресс-бар", "verdict": "partial", "evidence": "src/AwAUI.Controls/Controls/Panels.cs DockPanel/Grid; src/AwAUI.Controls/Controls/ProgressBar.cs:71; кастомный titlebar — samples/WorkspaceApp", "note": "AppBar-контрола нет; собирается из Grid/DockPanel + Border + ProgressBar. Есть кастомный titlebar в WorkspaceApp sample"},
+      {"need": "GridView.builder виртуализированная сетка глав (6/10 колонок)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ItemsRepeater.cs:19 ItemsRepeater + Virtualizer.cs:152 (колонки в VirtualizerOptions); UniformGrid Panels.cs", "note": "ItemsRepeater с virtualization и column count"},
+      {"need": "Детерминированный прогресс в appbar (readCount/n)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ProgressBar.cs:78-91 Value/Minimum/Maximum", "note": ""},
+      {"need": "CircularProgressIndicator (загрузка модуля)", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ProgressRing.cs:17 ProgressRing; src/AwAUI.Shadcn/Spinner.awaui", "note": "Два варианта"},
+      {"need": "Error-состояние с кнопкой Retry", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/Buttons.cs:11 Button; src/AwAUI.UI/Reactive/State.cs:18 State<T>", "note": "State-флаг ошибки + Button onClick"},
+      {"need": "Modal bottom sheet с сеткой выбора стиха (_VersePicker)", "verdict": "yes", "evidence": "src/AwAUI.Shadcn/Drawer.cs:19 Drawer (bottom, snap points, drag); src/AwAUI.Controls/Primitives/Dialog/Dialog.cs:14; UniformGrid внутри", "note": "Drawer или Dialog + UniformGrid(7 колонок)"},
+      {"need": "Плитка главы: рамка по состоянию (read/current), бейдж check, иконка закладки поверх (Stack/Positioned)", "verdict": "yes", "evidence": "src/AwAUI.Layout/LayoutEngine.Absolute.cs (position:absolute/fixed); CSS border/border-radius; Icon.cs:14", "note": "Absolute-позиционирование + CSS borders; оверлеи через position:absolute"},
+      {"need": "Адаптивные колонки (6 mobile / 10 wide ≥700)", "verdict": "yes", "evidence": "src/AwAUI.Css/Media/MediaQuery.cs:535 (min-width)", "note": "@media (min-width:700px) меняет grid-template-columns"},
+      {"need": "Навигация на ReadingScreen с параметрами (book, chapter, verse)", "verdict": "yes", "evidence": "src/AwAUI.Router/Engine/Router.cs:277 PushAsync(location, extra)", "note": "PushAsync с extra/route params"},
+      {"need": "Реактивный прогресс чтения (ListenableBuilder progress)", "verdict": "yes", "evidence": "src/AwAUI.UI/Reactive/State.cs:18 State<T>, :145 Computed<T>", "note": ""},
+      {"need": "Иконки: check, bookmark", "verdict": "partial", "evidence": "src/AwAUI.Icons.Lucide/Generated/LucideIcons.g.cs: Check есть; bookmark нет (33 иконки всего)", "note": "Bookmark добавить как SvgDocument — Icon принимает любой SVG"},
+      {"need": "SafeArea для шторки", "verdict": "yes", "evidence": "src/AwAUI.Css/CssEnvironment.cs:42-52 env(safe-area-inset-*)", "note": ""},
+      {"need": "Типографика/цвета/скругления", "verdict": "yes", "evidence": "src/AwAUI.Text/Layout/TextStyle.cs; CSS computed style", "note": ""},
+      {"need": "Tooltip", "verdict": "yes", "evidence": "src/AwAUI.Controls/Controls/ToolTip.cs:16", "note": ""}
+    ]
+  }
+]

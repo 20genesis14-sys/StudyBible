@@ -1,0 +1,162 @@
+[
+  {
+    "file": "crates/studybible-store/src/lib.rs",
+    "lines": 27,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Только реэкспорты модулей и доки. Порт — набор using/namespace.",
+    "key_types": ["pub mod cache/derive/hash/module/pack/sbz/search/userdata", "re-exports Module, SearchIndex, UserData"]
+  },
+  {
+    "file": "crates/studybible-store/src/hash.rs",
+    "lines": 37,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "Потоковый SHA-256 content_hash по главам/спанам. В C# — System.Security.Cryptography.SHA256, форматирование идентично.",
+    "key_types": ["new() -> Sha256", "feed(h, book, chapter, &Chapter)", "hex(Output<Sha256>)"]
+  },
+  {
+    "file": "crates/studybible-store/src/sbz.rs",
+    "lines": 133,
+    "category": "data-pipeline",
+    "port_difficulty": "easy",
+    "notes": "Контейнер .sbz: magic SBZ1 + codec_id + payload; распаковка zstd/brotli с лимитом 1 ГиБ. В C# — K4os.Compression.LZ4? нет: ZstdSharp + Brotli.Net, логика тривиальна.",
+    "key_types": ["MAGIC/HEADER_LEN/MAX_UNPACKED", "enum Codec {Zstd,Brotli,Xz,Reserved}", "enum SbzError", "is_sbz(bytes)", "unpack/unpack_limited"]
+  },
+  {
+    "file": "crates/studybible-store/src/cache.rs",
+    "lines": 197,
+    "category": "platform",
+    "port_difficulty": "medium",
+    "notes": "Дисковый LRU-кэш распакованных .sb: стриминг-декомпрессия во временный файл + atomic rename, ключ = SHA-256 первых 16 байт дайджеста, evict по mtime. Файловая система + потоки; в C# — FileStream + ZstdSharp, rename через File.Move.",
+    "key_types": ["cache_dir_for(source)", "cached_path(source, dir)", "unpack_to(source, target)", "touch(path)", "evict(dir, budget, keep)", "DEFAULT_BUDGET"]
+  },
+  {
+    "file": "crates/studybible-store/src/pack.rs",
+    "lines": 425,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Бинарный varint-формат блобов span_pack/token_pack/align_pack/xrefs_pack: LEB128 + пул строк на блоб. Чистый кодек без зависимостей — портится 1:1 в C#, но формат надо держать байт-в-байт.",
+    "key_types": ["PackedSpan/PackedToken/PackedAlign/PackedXref", "wvarint/Reader::rvarint", "struct Pool", "encode_spans/decode_spans", "encode_tokens/decode_tokens", "encode_align/decode_align", "encode_xrefs/decode_xrefs"]
+  },
+  {
+    "file": "crates/studybible-store/src/derive.rs",
+    "lines": 155,
+    "category": "sqlite",
+    "port_difficulty": "easy",
+    "notes": "Идемпотентные производные индексы: CREATE INDEX IF NOT EXISTS, таблица links_extra (вторые номера strong через пробел), PRAGMA index_list/index_info. SQL переезжает как есть в Microsoft.Data.Sqlite.",
+    "key_types": ["LINKS_EXTRA_SCHEMA", "ensure_search_indexes(conn)", "fill_links_extra(conn)", "rows(conn, table)", "has_index_on_first_column"]
+  },
+  {
+    "file": "crates/studybible-store/src/module.rs",
+    "lines": 1936,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "Ядро: схема модуля (meta/books/blocks/spans/verses/tokens/alignment/variants/readings/witnesses/entries/marks/span_pack/token_pack/align_pack/xrefs_pack/links), ModuleWriter (BEGIN…COMMIT, content_hash), Module::open с PRAGMA mmap_size/cache_size, open_bytes через sqlite3_deserialize (unsafe FFI!), читатели chapter/tokens/alignment/variants/entries/xrefs/links. Критично: unsafe sqlite3_malloc+deserialize, defensive pragmas, проверка application_id и обязательных таблиц, FTS5-таблица fts в build_search_index.",
+    "key_types": ["SCHEMA (const SQL)", "Meta::from_map/pairs", "ModuleWriter::create/add_book/add_chapter/finish", "Module::open/open_as/open_bytes/finish", "Module::chapter/tokens/alignment/variants/entries/xrefs/links", "structs Link/Token/Mark/XrefTarget/Alignment/Reading/Variant", "build_search_index (FTS5)"]
+  },
+  {
+    "file": "crates/studybible-store/src/search.rs",
+    "lines": 1142,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "FTS5-поиск: внешний кэш .idx (CREATE VIRTUAL TABLE fts5 unicode61) или встроенный fts модуля; parse_query (слова/фразы/префиксы/glob), scan-fallback, search_notes со сканом spans f/n/x и конверсией стихов через Versification, обратный поиск по Стронгу: strong_chain с фолбэками (uW-добивка, суффикс→база), strong_fast_rows через GLOB по индексу links/links_extra (GLOB вместо LIKE ради index range), strong_scan по 4 источникам (token_pack/tokens/span_pack/spans). Самое сложное место крейта.",
+    "key_types": ["SearchIndex::open/without_cache/rebuild", "parse_query/Term", "search/search_notes_with_layer", "search_strong_window/strong_chain/strong_scan", "strong_fast_rows + STRONG_*_SQL", "strong_key/strong_keys/strong_eq", "Hit/StrongHit"]
+  },
+  {
+    "file": "crates/studybible-store/src/userdata.rs",
+    "lines": 1087,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "Пользовательская БД (WAL, busy_timeout): таблица entries + meta; миграции схемы 1→2→3→4 через ALTER TABLE + backfill_canon по Versification; CRUD с tombstones (deleted/rev/device), export_zip/import_zip (serde_json + zip crate), export_markdown, merge (added/updated/skipped), relink — перепривязка записей к модулям по vrs/canon-диапазонам, entries_foreign. Много бизнес-логики поверх SQL.",
+    "key_types": ["UserData::open (миграции 1-4)", "Entry/Anchor/Bind/Kind", "add/add_ex/add_frag/entries/remove/update/all", "export_zip/import_zip/export_markdown/merge", "relink/orphan_ids/entries_foreign", "backfill_canon/canon_range"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/main.rs",
+    "lines": 11,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Только mod-декларации 8 интеграционных тестов в один бинарь (ADR 0043).",
+    "key_types": ["mod disk_cache/module/module_extra/pack/search/userdata/userdata_extra/userdata_relink/userdata_upgrade_restore"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/disk_cache.rs",
+    "lines": 155,
+    "category": "sqlite",
+    "port_difficulty": "medium",
+    "notes": "Тесты дискового кэша .sbz: unpack_to/cached_path/evict, атомарность, LRU. Портируется вместе с cache.rs; проверяет файловое поведение.",
+    "key_types": ["тесты cache::unpack_to/cached_path/evict/touch", "проверка .sb результата и LRU-вытеснения"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/module.rs",
+    "lines": 143,
+    "category": "sqlite",
+    "port_difficulty": "medium",
+    "notes": "Тесты ModuleWriter/Module: сборка модуля, чтение глав/токенов/alignment, PRAGMA mmap_size=8MiB, open_bytes. Оракул для порта схемы и читателей.",
+    "key_types": ["ModuleWriter::create/add_book/add_chapter/finish", "Module::open/open_bytes/chapter/tokens", "assert mmap_size"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/module_extra.rs",
+    "lines": 121,
+    "category": "sqlite",
+    "port_difficulty": "medium",
+    "notes": "Дополнительные тесты модуля: variants/entries/marks/xrefs/links, pack-таблицы. Те же зависимости, что module.rs.",
+    "key_types": ["Module::variants/entries/marks/xrefs/links", "span_pack/token_pack чтение"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/pack.rs",
+    "lines": 108,
+    "category": "data-pipeline",
+    "port_difficulty": "easy",
+    "notes": "Round-trip тесты pack.rs: encode/decode spans/tokens/align/xrefs, битые блобы. Чистый кодек — тривиальный порт.",
+    "key_types": ["encode/decode_spans/tokens/align/xrefs", "BadFormat на обрезанных блобах"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/search.rs",
+    "lines": 219,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "Тесты SearchIndex: FTS5-поиск, glob-scan, search_notes, strong-поиск с фолбэками и быстрым GLOB-путём, .idx-кэш. Главный регрессионный набор для порта поиска.",
+    "key_types": ["SearchIndex::open/search/search_notes", "search_strong*/strong_chain", "кэш .idx rebuild"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/userdata.rs",
+    "lines": 72,
+    "category": "sqlite",
+    "port_difficulty": "medium",
+    "notes": "Базовые тесты UserData: add/entries/remove, tombstones, zip round-trip. Вместе с userdata_extra/relink/upgrade_restore покрывают весь файл.",
+    "key_types": ["UserData::open/add/entries/remove", "export_zip/import_zip"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/userdata_extra.rs",
+    "lines": 53,
+    "category": "sqlite",
+    "port_difficulty": "medium",
+    "notes": "Доп. тесты userdata: merge-конфликты, обновления, повторный импорт zip.",
+    "key_types": ["UserData::merge/import_zip/export_zip", "ImportStats"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/userdata_relink.rs",
+    "lines": 127,
+    "category": "sqlite",
+    "port_difficulty": "medium",
+    "notes": "Тесты relink: перепривязка записей по vrs/canon, orphans, entries_foreign. Сложная доменная логика — портить вместе с userdata.rs.",
+    "key_types": ["UserData::relink/orphan_ids/entries_foreign", "RelinkStats"]
+  },
+  {
+    "file": "crates/studybible-store/tests/it/userdata_upgrade_restore.rs",
+    "lines": 326,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "Тесты миграций схемы userdata 1→4 и restore из zip: пишет старые версии БД руками (ALTER/INSERT), проверяет backfill_canon и upgrade. Критично для порта миграций.",
+    "key_types": ["UserData::open на старых схемах", "import_zip restore", "проверка canon_* полей"]
+  },
+  {
+    "file": "crates/studybible-store/examples/open_rss.rs",
+    "lines": 110,
+    "category": "platform",
+    "port_difficulty": "easy",
+    "notes": "Windows-only бенчмарк пиковой памяти: FFI GetProcessMemoryInfo/K32GetProcessMemoryInfo, открытие .sbz в память vs дисковый кэш. Не часть порта (утилита замера).",
+    "key_types": ["memory() через K32GetProcessMemoryInfo", "open(mode mem|disk)", "main"]
+  }
+]

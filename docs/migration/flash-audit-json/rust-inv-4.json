@@ -1,0 +1,218 @@
+[
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/lib.rs",
+    "lines": 12,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Только pub mod-объявления шести конвертеров; логики нет.",
+    "key_types": ["biblequote", "mybible", "osis", "tsv", "usfm", "zefania"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/zefania.rs",
+    "lines": 317,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Стриминговый парсер Zefania XML (quick-xml) в Block/Span ядра: книга/глава/стих, STYLE/NOTE/GRAM/CAPTION. Состояние в Parser-структуре — переносимо на XmlReader LINQ-to-XML.",
+    "key_types": ["Error", "Parser", "book_of", "style_of", "strong_of", "parse"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/tsv.rs",
+    "lines": 356,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "TSV-подстрочник/слои: строки «КОД ГЛ:СТ ↹ оригинал ↹ глосса…», варианты чтений, словарные статьи. Чистый разбор текста + сборка Span.",
+    "key_types": ["Row", "ReadingInput", "VariantInput", "EntryInput", "parse", "parse_variants"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/usfm.rs",
+    "lines": 447,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "USFM-подмножество: токенизация маркеров, стили символов, абзацы/стихи, обратная запись to_usfm. Общий Book/normalize используется всеми остальными конвертерами.",
+    "key_types": ["Book", "Error", "Token", "parse", "normalize", "to_usfm"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/mybible.rs",
+    "lines": 604,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "Читает модули MyBible *.SQLite3 (info/books/verses/stories) + commentaries + dictionary через rusqlite; таблица номеров книг 10..730, разбор HTML-подобной разметки стихов и <S> Стронга.",
+    "key_types": ["book_code", "parse_file", "parse_commentary_file", "parse_dictionary_file", "verse_html_blocks", "attach_strong"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/biblequote.rs",
+    "lines": 667,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "BibleQuote: каталог или .zip, bibleqt.ini (INI), htm-файлы книг, авто-детект UTF-8/cp1251, StrongNumbers, режим комментария. Много мелких хелперов, но без хитрой логики.",
+    "key_types": ["Source", "Ini", "book_by_name_strict", "book_by_name_tokens", "parse", "decode"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/src/osis.rs",
+    "lines": 695,
+    "category": "data-pipeline",
+    "port_difficulty": "hard",
+    "notes": "Самый сложный конвертер: OSIS XML с вложенными div/chapter/verse (sID/eID-вехи), lg/l, note/crossReference, transChange, divineName, w lemma→strong; плюс обратная запись в OSIS. Глубокий конечный автомат.",
+    "key_types": ["Error", "Parser", "id_num", "w_attrs", "parse", "to_osis"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/tests/it/main.rs",
+    "lines": 7,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Корень интеграционных тестов: пять mod-объявлений (ADR 0043, один бинарь).",
+    "key_types": ["biblequote", "mybible", "osis", "stage0_fixtures", "usfm"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/tests/it/usfm.rs",
+    "lines": 28,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Два теста USFM: superscription=verse 0 и roundtrip to_usfm.",
+    "key_types": ["superscription_is_verse_zero", "roundtrip_usfm"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/tests/it/osis.rs",
+    "lines": 59,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Тесты OSIS: канонизация Chapter для сравнения и roundtrip.",
+    "key_types": ["canon", "GEN", "roundtrip_osis"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/tests/it/biblequote.rs",
+    "lines": 86,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Тест BibleQuote на синтетике: temp-каталог, cp1251 через encoding_rs, bibleqt.ini + htm.",
+    "key_types": ["write1251", "bq_dir", "parses_cp1251_books_strong"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/tests/it/stage0_fixtures.rs",
+    "lines": 87,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "Испытательные наборы Этапа 0: читает реальные тексты из STUDYBIBLE_DATA, сверка RST/RSC/LXX-вставок; пропуск при отсутствии данных.",
+    "key_types": ["texts_dir", "load", "vrs", "russyn_follows_rsc_except_lxx_insertions"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/studybible-convert/tests/it/mybible.rs",
+    "lines": 101,
+    "category": "sqlite",
+    "port_difficulty": "easy",
+    "notes": "Тесты MyBible-конвертера: синтетические SQLite-базы через rusqlite в tempdir (info/books/verses/stories).",
+    "key_types": ["bible_db", "parse", "commentary", "dictionary"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/speech.rs",
+    "lines": 30,
+    "category": "platform",
+    "port_difficulty": "easy",
+    "notes": "Тонкий адаптер порта Speech на крейт tts (системный синтезатор ОС); в C# — обёртка над System.Speech/платформенным TTS.",
+    "key_types": ["TtsSpeech", "new", "say", "speaking", "stop"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/bin/export.rs",
+    "lines": 132,
+    "category": "data-pipeline",
+    "port_difficulty": "easy",
+    "notes": "Выгрузка модуля .sb в JSON для Flutter-прототипа: span_json/block_json + фильтр по ссылкам КОД:гл-гл.",
+    "key_types": ["span_json", "block_json", "main"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/bin/xref_layer.rs",
+    "lines": 143,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Сборка .sb-слоя перекрёстных ссылок OpenBible: парсинг «Gen.1.1» OSIS-ссылок, топ-N, запись через ModuleWriter.",
+    "key_types": ["parse_ref", "parse_to", "fmt_osis", "TOP_N", "main"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/bin/build_lexicon.rs",
+    "lines": 150,
+    "category": "data-pipeline",
+    "port_difficulty": "medium",
+    "notes": "Лексикон ударений: gz-JSON RUAccent ∩ словоформы русских .sb-модулей, омографы исключаются, вывод слово↹с_ударением (U+0301).",
+    "key_types": ["VOWELS", "module_words", "read_gz_json", "to_u301", "main"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/bin/strongs_layer.rs",
+    "lines": 287,
+    "category": "data-pipeline",
+    "port_difficulty": "hard",
+    "notes": "Слой Стронга из bsb_tables.tsv: спаны выравниваются по токенизатору w1 целевого модуля — нетривиальное соответствие «англ. спан ↔ индекс слова оригинала».",
+    "key_types": ["Row", "parse_ref", "ChapKey", "VerseKey3", "main"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/bin/inject_xrefs.rs",
+    "lines": 395,
+    "category": "sqlite",
+    "port_difficulty": "hard",
+    "notes": "Инъекция xref-спанов в готовый .sb: читает модуль через rusqlite, конвертирует координаты eng→версификация модуля, переписывает БД (PackedItem/verse_key/inject_packed).",
+    "key_types": ["parse_ref", "fmt_ref", "PackedItem", "verse_key", "inject_packed", "main"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/apps/studybible-cli/src/main.rs",
+    "lines": 1984,
+    "category": "platform",
+    "port_difficulty": "hard",
+    "notes": "CLI-диспетчер: module build/check (все конвертеры), search, say (TTS), работа с .sb через rusqlite, sha2-хэши, brotli/zstd. Оркестрация всего стека — порт = переписать CLI целиком.",
+    "key_types": ["USAGE", "build", "check", "search", "say", "TtsSpeech"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/src/lib.rs",
+    "lines": 23,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Модули харнеса + пути к забандленным шрифтам Flutter-приложения.",
+    "key_types": ["corpus", "cosmic_impl", "model", "parley_impl", "refs", "font_bytes"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/src/corpus.rs",
+    "lines": 41,
+    "category": "pure-logic",
+    "port_difficulty": "trivial",
+    "notes": "Загрузчики текстовых фикстур data/*.txt: иврит с никудом, политор. греческий, русские Пс 119/Руфь, смешанный BiDi.",
+    "key_types": ["hebrew_ruth", "greek_eph", "russian_psalm119", "russian_ruth", "mixed_bidi"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/src/refs.rs",
+    "lines": 44,
+    "category": "platform",
+    "port_difficulty": "hard",
+    "notes": "Эталонный шейпинг голым harfrust 0.16.2 — тот же путь, что studybible-text; порт требует HarfBuzz-уровня шейпера.",
+    "key_types": ["RefGlyph", "shape_ref"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/src/model.rs",
+    "lines": 71,
+    "category": "pure-logic",
+    "port_difficulty": "easy",
+    "notes": "Нормализованная модель результата вёрстки (GlyphRec/RunRec/LineRec) + compare_glyphs для A/B движков.",
+    "key_types": ["GlyphRec", "RunRec", "LineRec", "compare_glyphs"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/src/parley_impl.rs",
+    "lines": 136,
+    "category": "platform",
+    "port_difficulty": "hard",
+    "notes": "Адаптер parley 0.14/fontique: FontContext только с забандленными шрифтами, layout абзаца → модель глифов. Привязка к Rust-экосистеме parley.",
+    "key_types": ["font_context_with", "ParleyWorld", "layout", "extract", "font_key_of"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/src/cosmic_impl.rs",
+    "lines": 165,
+    "category": "platform",
+    "port_difficulty": "hard",
+    "notes": "Адаптер cosmic-text 0.19: FontSystem на пустой fontdb + load_font_data, shape_line_probe/layout_extract → та же модель. Rust-only стек.",
+    "key_types": ["font_system_with", "CosmicWorld", "font_key", "shape_line_probe", "layout_extract"]
+  },
+  {
+    "file": "/home/ged300/StudyBible/crates/text-layout-bakeoff/tests/bakeoff.rs",
+    "lines": 725,
+    "category": "platform",
+    "port_difficulty": "hard",
+    "notes": "Bakeoff-тесты: паритет глифов parley/cosmic против harfrust-эталона, BiDi, переносы, fallback, перф-замеры. Умрёт вместе со стендом.",
+    "key_types": ["word_parity", "parley_ids_advs", "scale_adv", "SIZE", "hebrew_line"]
+  }
+]

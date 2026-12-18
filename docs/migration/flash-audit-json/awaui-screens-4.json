@@ -1,0 +1,193 @@
+{
+  "screens": [
+    {
+      "screen": "/home/ged300/StudyBible/apps/studybible-flutter/lib/screens/modules_screen.dart",
+      "needs": [
+        {
+          "need": "Файловый пикер .sb/.json (importSbModule, importStrongsDict) — на Android через SAF",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Platform/StorageProvider.cs:90-113; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/Mobile/AwAUI.Android/AndroidStorageProvider.cs:34-73",
+          "note": "StorageProvider.OpenFileAsync + Android ACTION_OPEN_DOCUMENT с persistable URI permission, MIME-фильтры и multi-select. Расширение .sb нет в s_extToMime — передавать FilePickerFileType.MimeTypes (application/octet-stream) или полагаться на fallback */* (MobilePlatformLogic.cs:161-173)."
+        },
+        {
+          "need": "Файловый пикер zip-пачки модулей (importModulesZip)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/Mobile/AwAUI.Android/AndroidStorageProvider.cs:34-73; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/Mobile/Shared/MobilePlatformLogic.cs:48",
+          "note": "zip → application/zip уже в карте расширений; StorageFile.OpenReadAsync даёт Stream для распаковки."
+        },
+        {
+          "need": "Распаковка zip-архива модулей",
+          "verdict": "no",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Imaging/Zlib.cs (единственный inflate — для картинок)",
+          "note": "В AwAUI нет ZipArchive/распаковки архивов; zip-парсинг придётся реализовать в приложении поверх Stream из StorageFile."
+        },
+        {
+          "need": "Прогресс/индикация во время импорта и перескана модулей",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ProgressBar.cs:71-115; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ProgressRing.cs",
+          "note": "ProgressBar с IsIndeterminate и ProgressRing покрывают оба сценария."
+        },
+        {
+          "need": "Список модулей карточками с tap-навигацией (ListTile → DictScreen)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ListBox.cs:16; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ItemsRepeater.cs:19",
+          "note": "ListBox/ItemsRepeater + виртуализация (VirtualizerHost); «карточка» собирается из Border/Decorator + CSS, отдельного Card-контрола нет."
+        },
+        {
+          "need": "Поиск по словарю с живой фильтрацией (TextField onChanged)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/TextBox.cs:10; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/AutoCompleteBox.cs",
+          "note": "TextBox с change-событиями; AutoCompleteBox — если нужен dropdown-подсказчик. Сама фильтрация lexiconSearch — логика приложения."
+        },
+        {
+          "need": "Раскрывающиеся карточки статей словаря (expand/collapse)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Disclosures.cs:11; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Shadcn/Accordion.cs:14",
+          "note": "Expander (Fluent-стиль) и Accordion (Shadcn) — оба варианта."
+        },
+        {
+          "need": "SnackBar с результатом импорта",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Shadcn/Sonner.cs:341; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/InfoBar.cs:24",
+          "note": "Toaster (Sonner) для toast-уведомлений, InfoBar для inline-статуса."
+        },
+        {
+          "need": "Wrap-раскладка шапки раздела (Row→Wrap при узком экране)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Panels.cs (WrapPanel)",
+          "note": "WrapPanel есть в Panels.cs рядом со StackPanel/Grid/UniformGrid."
+        },
+        {
+          "need": "AppBar с «назад» при pushed-открытии",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Platform/BackButtonService.cs; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/Mobile/Shared/MobilePlatformLogic.cs",
+          "note": "BackButtonService + мобильная платформа (AwAUI.Android/iOS/HarmonyOS) покрывают системную навигацию; AppBar собирается из панелей."
+        }
+      ]
+    },
+    {
+      "screen": "/home/ged300/StudyBible/apps/studybible-flutter/lib/screens/settings_screen.dart",
+      "needs": [
+        {
+          "need": "Скроллящаяся форма настроек (длинный ListView, maxWidth 760 на десктопе)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Panels.cs:40-56",
+          "note": "ScrollViewer (overflow-y:auto) + StackPanel/Grid/WrapPanel; max-width через CSS. Виртуализация — VirtualizerHost для больших списков."
+        },
+        {
+          "need": "Switch-переключатели (Switch, SwitchListTile)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Buttons.cs:196",
+          "note": "ToggleSwitch — прямой аналог; CheckBox (:73) для чекбоксов."
+        },
+        {
+          "need": "Слайдеры с числовым значением (fontScale, footScale, xrefScale, voiceRate)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Slider.cs:10-34; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Primitives/Slider/SliderBehavior.cs:13",
+          "note": "Slider: Minimum/Maximum/Value/ValueChanged/FormatValueText. Flutter divisions=8 (шаг 0.1) — в AwAUI явных divisions нет, snapping делать округлением в обработчике."
+        },
+        {
+          "need": "SegmentedButton single-select (тема, язык, вёрстка, вес шрифта, бумага, движок, ночная тема)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Shadcn/ToggleGroup.cs:12-19; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/RadioButton.cs:12",
+          "note": "ToggleGroup с Multiple=false (default) — single-select; RadioButton-группа как fallback."
+        },
+        {
+          "need": "DropdownMenu выбора шрифта и DropdownButton движков/голосов TTS",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ComboBox.cs:16; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/DropDownButton.cs:8; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/MenuFlyout.cs:13",
+          "note": "ComboBox/DropDownButton/MenuFlyout покрывают оба паттерна; flutter_tts-движки — нативная логика приложения."
+        },
+        {
+          "need": "Выбор времени ночного режима (showTimePicker)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/TimePicker.cs:29",
+          "note": "TimePicker контрол есть; показ в диалоге — через Dialog primitive."
+        },
+        {
+          "need": "Диалог редактирования кэша модулей с валидацией (AlertDialog + TextFormField + validator)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Primitives/Dialog/Dialog.cs:14-51; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Primitives/Form/FormValidation.cs; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/TextBox.cs:10",
+          "note": "Dialog (modal) + DialogHost + TextBox + FormValidation — полный набор."
+        },
+        {
+          "need": "CheckboxListTile с кнопками reorder up/down (переводы для сравнения)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Buttons.cs:73; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ListBox.cs:16",
+          "note": "CheckBox + ListBox + обычные кнопки; перестановка — логика приложения."
+        },
+        {
+          "need": "Нижний лист диагностики (showModalBottomSheet со списком ошибок)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Shadcn/Sheet.cs; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Primitives/BottomSheetDragBehavior.cs",
+          "note": "Shadcn Sheet + BottomSheetDragBehavior — bottom-sheet паттерн есть."
+        },
+        {
+          "need": "Копирование журнала ошибок в буфер (Clipboard.setData)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Platform/Clipboard.cs:21-27",
+          "note": "Clipboard.SetTextAsync с лимитом 16M и защитой от разрыва суррогатных пар."
+        },
+        {
+          "need": "Выбор темы карточками-превью + смена темы на лету",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Themes.Fluent/FluentTheme.cs; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Css/Cascade/StyleEngine.cs",
+          "note": "FluentTheme + CSS-каскад с переменными; превью-карточки — обычный layout. Три темы (light/dark/amoled) — через CSS-переменные."
+        },
+        {
+          "need": "Кастомные шрифты чтения: загрузка, выбор, предпросмотр строки",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Text/Fonts/FontCollection.cs:141-162; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Text/Fonts/FontSource.cs:19-21",
+          "note": "FontCollection.RegisterFile/Register(ReadOnlyMemory) + FontSource.FromFile/FromMemory — загрузка ttf/otf из файла или байт."
+        },
+        {
+          "need": "Клавиатурный Escape → maybePop (CallbackShortcuts)",
+          "verdict": "partial",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.UI/Events/Shortcuts.cs:8-88; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Platform/Input.cs:146-178",
+          "note": "RawKeyEvent + Shortcuts matching есть, но отдельного app-level Shortcut/KeyBinding контрола не найдено — обработчик вешается на key-события вручную."
+        },
+        {
+          "need": "Реактивные обновления настроек (ListenableBuilder → settings.update)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Primitives/State/ControllableState.cs; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/tests/AwAUI.UI.UnitTests/ReactiveStoreTests.cs",
+          "note": "Реактивная модель (ControllableState, bind-Value) покрывает controlled/uncontrolled паттерн."
+        },
+        {
+          "need": "SnackBar «Скопировано» из bottom sheet",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Shadcn/Sonner.cs:341",
+          "note": "Toaster/Sonner — toast-уведомления."
+        }
+      ]
+    },
+    {
+      "screen": "/home/ged300/StudyBible/apps/studybible-flutter/lib/screens/licenses_screen.dart",
+      "needs": [
+        {
+          "need": "Скроллящийся список лицензий (ListView + ListTile)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/Panels.cs:40-56; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/ListBox.cs:16",
+          "note": "ScrollViewer + ListBox/ItemsControl; maxWidth 760 через CSS."
+        },
+        {
+          "need": "Тап по строке → открыть URL в браузере (launchUrl https)",
+          "verdict": "yes",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Platform/Launcher.cs:13-24; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Controls/Controls/HyperlinkButton.cs:11",
+          "note": "Launcher.LaunchUriAsync разрешает http/https/mailto; HyperlinkButton для ссылочного вида."
+        },
+        {
+          "need": "Системная страница лицензий пакетов (showLicensePage, офлайн, полные тексты)",
+          "verdict": "no",
+          "evidence": "grep 'license' по src/AwAUI.* — только совпадения в Unicode-таблицах и CSS-парсере, готового license-page контрола нет",
+          "note": "В AwAUI нет аналога Flutter showLicensePage; список лицензий зависимостей и их тексты придётся собирать и показывать самим (ListBox + TextBox/SelectableTextBlock)."
+        },
+        {
+          "need": "Escape → maybePop, кнопка «назад»",
+          "verdict": "partial",
+          "evidence": "/home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.UI/Events/Shortcuts.cs:8-88; /home/ged300/StudyBible/.empryo/tmp/awaui-lab/AwAUI/src/AwAUI.Platform/BackButtonService.cs",
+          "note": "BackButtonService покрывает системную «назад»; Escape — через key-event обработчик вручную (см. settings)."
+        }
+      ]
+    }
+  ]
+}

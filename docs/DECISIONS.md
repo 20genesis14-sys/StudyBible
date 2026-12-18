@@ -3119,3 +3119,21 @@ harfrust), the Windows/Linux AwAUI backends, and a live memory
 measurement with real modules (`russyn.sbz` + layers). The probe covered
 the NativeAOT runtime, not the `AwAUI.iOS` backend — that backend on our
 app is still unverified.
+
+## Migration Stage 1 preparation: fan-out flash audits collected (2026-12-18)
+
+Parallel read-only audit lines scanned the whole codebase for the .NET
+port; results are in `docs/migration/`:
+
+- `RUST-INVENTORY-2026-12-18.md` — per-file portability inventory of the
+  Rust core (core+text+accent, store, api bridge, convert+cli) with
+  pure-logic/sqlite/platform/data-pipeline classification and port
+  difficulty;
+- `AWAUI-SCREENS-AUDIT-2026-12-18.md` — screen-by-screen coverage of the
+  app's UI needs by AwAUI controls (yes/partial/no with evidence);
+- `TEST-CATALOG-2026-12-18.md` — port/rewrite/drop verdicts for every
+  Dart and Rust test;
+- `FLASH-AUDIT-REVIEW-2026-12-18.md` — independent 15-claim sample
+  review: accuracy 80%, no fabrications, three known corrections noted
+  in the headers of the merged documents. Structured JSON data in
+  `docs/migration/flash-audit-json/`.
