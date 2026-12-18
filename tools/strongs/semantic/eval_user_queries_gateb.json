@@ -20,7 +20,7 @@
     "1": "Related context that may help, but does not directly answer the query.",
     "2": "Directly relevant passage for the stated information need."
   },
-  "review_note": "Gate B frozen 2026-12-17 in lane mito/b: 70 queries (35 RU / 35 EN), graded relevance 0/1/2, misleading examples. Synthetic but owner-topic-reviewed; no tuning against these queries is allowed for weight fitting. Gold correction 2026-12-18 (round 2 calibration): RU-EL-006 had no rel=2 passage; Ps.42.11 and Ps.34.18 were raised to rel=2 and Ps.119.28 was added as rel=2 on relevance-rubric grounds, without changing query text or weights.",
+  "review_note": "Gate B frozen 2026-12-17 in lane mito/b: 70 queries (35 RU / 35 EN), graded relevance 0/1/2, misleading examples. Synthetic but owner-topic-reviewed; no tuning against these queries is allowed for weight fitting. Gold correction 2026-12-18 (round 2 calibration): RU-EL-006 had no rel=2 passage; Ps.42.11 and Ps.34.18 were raised to rel=2 and Ps.119.28 was added as rel=2 on relevance-rubric grounds, without changing query text or weights. Post-review 2026-12-18: an independent re-judgment of RU-EL-006 from verse text alone, written before any comparison with engine output (docs/strongs/RU-EL-006-GOLD-REVIEW-2026-12-18.md), confirmed every relevance grade on content grounds; the gold was not changed by that review.",
   "queries": [
     {
       "id": "RU-EL-001",
