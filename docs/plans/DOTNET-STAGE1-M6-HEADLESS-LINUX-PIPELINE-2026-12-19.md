@@ -35,7 +35,17 @@ Pipeline, everything inside the same published NativeAOT process:
 
 The M3 golden `ruth-ch1-layout.txt` is an interlinear USFM fixture — it does not apply 1:1 to the russyn reading flow (no alignment tiers), so it is inherited through the shaper and breaking contract rather than re-compared digit-for-digit; the pixel/geometry evidence below is the M6-level oracle.
 
-## 3. Measured evidence (all artifacts of the native ELF, not managed)
+## 3. Measured evidence — SUPERSEDED (phase-1, pre-fix artifacts)
+
+**This section is historical.** It describes the pre-fix phase-1 render (before the §9 fix round):
+numbers, hashes and sizes below no longer match the artifacts on disk. The current evidence is in
+§9 (phase 2). Current key facts: binary `StudyBible.Headless` **20 734 704 bytes** (linux-x64
+publish of commit `4406772`); RUT 1 `ruth-ch1.png` 800×2044, 420 217 bytes, sha256
+`529c3f0710131cef0b793f2d9f149db7d6e29df2380c0a9e040e6fef9a608d96`; GEN 1 `gen-ch1.png`
+800×2374, 484 860 bytes, sha256 `31431be51a69d0ede5574714947a9475a49d3629964ad18acef488ef12e1eb6c`;
+PSA 2 `psa-ch2.png` sha256 `5e53ba299b7db7be78123f46ad13dbccc1ab23d0cf61737361780e49afc10c43`.
+
+---
 
 Publish: `dotnet publish src/StudyBible.Headless -c Release -r linux-x64` — **14 s**, log at `.empryo/tmp/stage1-shared/m6/publish-log.txt`.
 IL/NETSDK warnings: **0** (grep of the publish log; zero warning lines at all).
@@ -77,7 +87,7 @@ $BIN render ../apps/studybible-flutter/assets/modules/russyn.sbz RUT 1 ruth-ch1.
 $BIN render ../apps/studybible-flutter/assets/modules/russyn.sbz GEN 1 gen-ch1.png --layout gen-ch1-layout.tsv
 ```
 
-Expected: `RENDER-RESULT: ALL-PASS`, exit 0, sha256 as in §3.
+Expected: `RENDER-RESULT: ALL-PASS`, exit 0, sha256 as in §3 **(the current post-fix values in the superseded-note header, not the historical table)** — ruth `529c3f07…`, gen `31431be5…`. The pixel-level superscript assertion (`PASS superscript: bottom-offset=6px num-ink=11px`) must appear in every runlog.
 
 ## 7. Time spent
 
@@ -105,7 +115,7 @@ ReadingLayouter.cs, csproj). Воспроизведение из чистого 
   (реальный отображаемый кегль токена), и superscript-проверка меряет пиксели, а не константы.
 - находка 7 (italic): добавлена проверка `italic-font` — встроенный шрифт валиден (sfnt-магия)
   и реально используется при шейпинге: advance одного и того же слова regular vs italic
-  различается (3859 vs 3616) — доказывает и регистрацию, и влияние на вывод.
+  различается (3859 vs 3614) — доказывает и регистрацию, и влияние на вывод.
 - находка 8 (документы): §5 перепрогнан из HEAD — `dotnet test -c Release`: **63/63 passed**
   (2026-12-19; ранее заявленные 54/54 относились к моменту M6 и больше не цитируются как
   актуальные). Все числа §9 воспроизводимы из коммита `4406772`.
