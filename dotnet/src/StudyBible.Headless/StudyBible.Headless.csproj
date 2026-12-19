@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>StudyBible.Headless</AssemblyName>
+    <RootNamespace>StudyBible.Headless</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Headless" Version="0.2.26" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
+    <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
+    <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
+    <ProjectReference Include="..\StudyBible.UI.AwAUI\StudyBible.UI.AwAUI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Regular.ttf" LogicalName="StudyBible.Headless.Literata-Regular.ttf" />
+  </ItemGroup>
+</Project>

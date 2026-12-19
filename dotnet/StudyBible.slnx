@@ -5,6 +5,7 @@
     <Project Path="src/StudyBible.App/StudyBible.App.csproj" />
     <Project Path="src/StudyBible.UI.AwAUI/StudyBible.UI.AwAUI.csproj" />
     <Project Path="src/StudyBible.Smoke/StudyBible.Smoke.csproj" />
+    <Project Path="src/StudyBible.Headless/StudyBible.Headless.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/StudyBible.Tests/StudyBible.Tests.csproj" />
