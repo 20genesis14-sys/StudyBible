@@ -55,8 +55,9 @@ by the lane brief; the work and measurements were made on 2026-12-19 MSK.
 Rust does **not** NFC-normalize in Module::chapter: rusqlite hands it the stored UTF-8 text and
 spans remain byte-identical to the module. The divergence is deliberate architecture, not a local
 improvisation: `DOTNET-ARCHITECTURE-AND-STAGE1-PROPOSAL-2026-12-18.md` §5.1, row
-"NFD-деградация в AwAUI.Text", gives the hard rule: "NFC-нормализация входных текстовых прогонов
-при загрузке/импорте; тест на NFD→NFC паритет в CI". The implemented boundary is therefore:
+"NFD-деградация в AwAUI.Text", gives the hard rule (quoted verbatim from the Russian original): "NFC-нормализация входных текстовых прогонов
+при загрузке/импорте; тест на NFD→NFC паритет в CI" — "NFC normalization of input text runs
+at load/import time; an NFD→NFC parity test in CI". The implemented boundary is therefore:
 
 1. slice exactly by stored UTF-8 bytes;
 2. decode that slice strictly;

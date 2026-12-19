@@ -75,7 +75,7 @@ In-binary self-checks, both chapters: `PASS glyphs / PASS reconstruct (0 mismatc
 
 ## 5. Control test run
 
-`dotnet test -c Release` (test lane owned by M5, control only): **63/63 passed, 0 failed** — re-run из HEAD после коммита `4406772` (2026-12-19; изначальные 54/54 относились к составу тестов на момент M6).
+`dotnet test -c Release` (test lane owned by M5, control only): **63/63 passed, 0 failed** — re-run from HEAD after commit `4406772` (2026-12-19; the original 54/54 referred to the test suite composition as of M6).
 
 ## 6. Reproduce
 
@@ -99,38 +99,38 @@ Nothing deleted; no files moved to trash.
 
 ## 9. Fix round after review FAIL (2026-12-20, phase 2)
 
-**Всё ниже — в HEAD**: коммит `4406772` `fix(headless): M6 review round — superscript verse
-numbers, unnumbered italic superscriptions, hardened self-checks` (3 файла: Program.cs,
-ReadingLayouter.cs, csproj). Воспроизведение из чистого архива: `git archive HEAD` →
+**Everything below is in HEAD**: commit `4406772` `fix(headless): M6 review round — superscript verse
+numbers, unnumbered italic superscriptions, hardened self-checks` (3 files: Program.cs,
+ReadingLayouter.cs, csproj). Reproduction from a clean archive: `git archive HEAD` →
 `.empryo/tmp/repro-m6-head-archive/` → `dotnet publish -c Release -r linux-x64` (exit 0) →
-все три главы `RENDER-RESULT: ALL-PASS` (прогон №2 от 2026-12-19, таблица ниже — его цифры).
+all three chapters `RENDER-RESULT: ALL-PASS` (run #2 of 2026-12-19; the table below carries its numbers).
 
-Ответ на второй раунд ревью (9 находок), честно:
+Answer to the second review round (9 findings), honestly:
 
-- находки 2/5 (raster-слепота): **ревьюер прав** — ink-coverage НЕ различает старое и новое
-  (доремонтные PNG: 8.35 %/6.95 %/8.36 % — все выше порога). Она оставлена как tripwire
-  против пустого/битого растра, но дискриминатором дефектов является **новая пиксельная
-  superscript-проверка** (ниже) — она измеряет растр в районе номера/первого слова.
-- находка 4 (тавтология 0.72×): убрана из проверок; вместо неё TSV несёт колонку `size`
-  (реальный отображаемый кегль токена), и superscript-проверка меряет пиксели, а не константы.
-- находка 7 (italic): добавлена проверка `italic-font` — встроенный шрифт валиден (sfnt-магия)
-  и реально используется при шейпинге: advance одного и того же слова regular vs italic
-  различается (3859 vs 3614) — доказывает и регистрацию, и влияние на вывод.
-- находка 8 (документы): §5 перепрогнан из HEAD — `dotnet test -c Release`: **63/63 passed**
-  (2026-12-19; ранее заявленные 54/54 относились к моменту M6 и больше не цитируются как
-  актуальные). Все числа §9 воспроизводимы из коммита `4406772`.
-- находка про ADR 0015: ADR фиксирует стиль (суперскрипт, бронза) но не числа. Измеренный
-  результат: номер 0.72× кегля (15.8/22), сдвиг baseline-а вверх даёт bottom-offset 6px и
-  высоту цифровых чернил 11px против 15px у слова — визуально читается как типографский
-  суперскрипт (подтверждено чтением PNG). Flutter-версия использует FontVariation-настройки
-  шрифта — иной механизм, недоступный в headless-рендере; наши числа зафиксированы здесь как
-  обоснование.
+- findings 2/5 (raster blindness): **the reviewer is right** — ink coverage does NOT distinguish old and new
+  (pre-fix PNGs: 8.35 %/6.95 %/8.36 % — all above the threshold). It is kept as a tripwire
+  against an empty/broken raster, but the defect discriminator is the **new pixel-level
+  superscript check** (below) — it measures the raster in the region of the number/first word.
+- finding 4 (the 0.72× tautology): removed from the checks; instead the TSV carries a `size` column
+  (the real displayed font size of the token), and the superscript check measures pixels, not constants.
+- finding 7 (italic): the `italic-font` check was added — the embedded font is valid (sfnt magic)
+  and genuinely used during shaping: the advance of the same word in regular vs italic
+  differs (3859 vs 3614) — proving both registration and effect on output.
+- finding 8 (documents): §5 re-run from HEAD — `dotnet test -c Release`: **63/63 passed**
+  (2026-12-19; the previously stated 54/54 referred to the moment of M6 and is no longer cited as
+  current). All §9 numbers are reproducible from commit `4406772`.
+- finding about ADR 0015: the ADR fixes the style (superscript, bronze) but not the numbers. Measured
+  result: the number is 0.72× of body size (15.8/22), the upward baseline shift gives bottom-offset 6px and
+  digit-ink height 11px vs 15px for the word — visually reads as a typographic
+  superscript (confirmed by reading the PNG). The Flutter version uses FontVariation
+  font settings — a different mechanism, unavailable in the headless render; our numbers are fixed here as
+  the rationale.
 
 Review FAIL findings and their resolution:
 
 - **Дефект «30а» — root cause found and fixed.** GEN 1:30 begins with the single-letter word «а»; verse-number labels were rendered as ordinary inline text at the same size as the verse (digit-width *estimate*, not shaped advance), so the label visually merged with the first word: «30а всем зверям». Fix: per-word positioned rendering (position: absolute at exact layout coordinates, one Text node per word); verse numbers are small (0.72×) raised digits in bronze (#8a6d3b), label width is the shaped advance scaled to the label size — no estimate. The space-padded line-string approximation is gone entirely.
 - **Суперскрипции (psalm superscriptions).** Verse 0 («Псалом Давида.») was rendered with a raw «0» label as a service artifact. Fix: verse 0 renders without any numeric label, in italic (Literata-Italic embedded as a second font resource) — proper superscription display.
-- **Ложноположительные самопроверки hardened:**
+- **False-positive self-checks hardened:**
   - new **raw-verses cross-check**: assembled verses compared against `ReadRawVerseTexts` — an independent lower-level read path without span merging (whitespace-normalized, must match exactly);
   - **glyph check** extended: every letter-bearing word must shape with no .notdef (glyph 0) anywhere in the run, not only Cyrillic-containing words;
   - **raster check** replaced: the old `pngBytes > 4000` heuristic could pass on garbage. Now the written PNG is re-decoded (`PngCodec.Load` — the truthful artifact bytes) and ink coverage is measured: dark pixels must exceed 0.5 % of the frame AND be spread across at least 4 of 8 horizontal bands. Gotcha found while implementing: AwAUI `Color` channels are normalized floats 0..1, not bytes — white is (1,1,1,1); a byte-style threshold passes trivially (100 % «dark»). Verified against an independent PIL measurement: 6.8 % both.
