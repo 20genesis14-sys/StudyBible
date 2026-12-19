@@ -3137,3 +3137,26 @@ port; results are in `docs/migration/`:
   review: accuracy 80%, no fabrications, three known corrections noted
   in the headers of the merged documents. Structured JSON data in
   `docs/migration/flash-audit-json/`.
+
+## Migration Stage 1 accepted: .NET 11 + NativeAOT pilot merged to dev (2026-12-19)
+
+Owner decision after reviewing the rendered chapters: the .NET 11 +
+NativeAOT + AwAUI direction is confirmed, and the Stage 1 pilot branch
+`mito/net-core` is merged into `dev` locally (merge commit `c460dba`;
+31 pilot commits + the Russian translation of the final report). Nothing
+is pushed to GitHub.
+
+The pilot (factory, 9/9 milestones, under 12 h wall clock) proved: published
+NativeAOT apps on linux-x64 and android-arm64 render a chapter from a real
+`.sbz` to PNG (layout byte-identical, rasters pixel-identical), `Core`
+ported with green oracles, TierComposer goldens 877/877 lines exact, FTS5 on
+a prepared test index, two data layers with stale-request cancellation,
+63/63 tests, 0 IL warnings. Evidence and honest caveats:
+`docs/plans/DOTNET-STAGE1-FINAL-REPORT-2026-12-20.md` (+ `.ru.md`),
+`docs/plans/DOTNET-STAGE1-DEVIATIONS-2026-12-20.md`; decision record:
+ADR 0045.
+
+Consequences: the migration continues; Flutter + Rust remain the shipped
+app and the oracle until replaced stage by stage; next is Stage 2 —
+`docs/plans/DOTNET-STAGE2-PLAN-2026-12-19.md`, starting with the Android
+`.sbz` crypto path.

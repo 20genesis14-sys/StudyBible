@@ -55,6 +55,9 @@ Execution clarification: [0041](adr/0041-next-cycle-execution.md) records
 next-cycle authorization, parallel ownership and evidence boundaries.
 Small critical test suite: [0042](adr/0042-small-critical-test-suite.md);
 fast development builds: [0043](adr/0043-fast-dev-builds.md).
+Migration to .NET 11 + NativeAOT + AwAUI and Stage 1 acceptance:
+[0045](adr/0045-dotnet-nativeaot-stage1-accepted.md); Stage 2 plan:
+[DOTNET-STAGE2-PLAN-2026-12-19.md](plans/DOTNET-STAGE2-PLAN-2026-12-19.md).
 Disk cache for unpacked modules: [0039](adr/0039-disk-lru-sb-mmap-cache.md),
 400 MiB default with a persisted native Settings budget (100–2000 MiB).
 
