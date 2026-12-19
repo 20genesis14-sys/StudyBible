@@ -496,6 +496,30 @@ public sealed class ModuleReader : IModuleReader
     private static long? NullableI64(IDataRecord reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : Convert.ToInt64(reader.GetValue(ordinal));
 
+    /// <summary>
+    /// Cross-reference rows of one chapter as (verse, text), ordered by block/seq —
+    /// mirror of Rust Module::xrefs: spans kind='x' with a non-null verse. Serves both
+    /// layer modules (kind='layer', block=0 shared xref-set, ADR 0023) and stray x-rows
+    /// outside the reading flow. Empty when the book is absent.
+    /// </summary>
+    public IReadOnlyList<(ushort Verse, string Text)> ReadXrefs(string bookCode, ushort chapter)
+    {
+        var result = new List<(ushort, string)>();
+        if (!BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        using var command = Command(_connection,
+            "SELECT verse, CAST(text AS BLOB) FROM spans WHERE book_id=?1 AND chapter=?2 AND kind='x' AND verse IS NOT NULL ORDER BY block, seq",
+            bid, (long)chapter);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add((U16(reader.GetValue(0), "spans.verse"), Text(reader, 1)));
+        }
+        return result;
+    }
+
     /// <summary>Parameterized read-only query on the module connection (FTS5 search surface, M5).</summary>
     public SqliteCommand CreateQuery(string sql, params object?[] parameters) => Command(_connection, sql, parameters);
 
