@@ -85,6 +85,10 @@ verifies that the database row remains NFD, and requires NFC on every reader out
    shape was changed. The pre-existing 46 Core/App/UI tests still pass unchanged.
 6. **CanonicalDump is oracle infrastructure**, not a public app format. Its per-span verse field
    is the reading-flow context; rawverses lines independently preserve the stored verses.text rows.
+   Meta keys are ordered by unsigned UTF-8 bytes, matching SQLite `ORDER BY key` with BINARY
+   collation. `ModuleReaderTests.Canonical_dump_orders_meta_keys_by_utf8_bytes` pins the divergent
+   U+E000/U+10000 pair: factually UTF-16 ordinal places U+10000 first because it starts with a
+   surrogate, while UTF-8 byte order and SQLite place U+E000 first.
 7. Microsoft.Data.Sqlite has no public sqlite3_deserialize API, so the memory-image path of Rust
    open_bytes was not mirrored. The disk-cache path is the correct pilot equivalent.
 
@@ -110,6 +114,10 @@ Commands:
 
 Both PSA 117 and PSA 118 exist in russyn.sbz; both were compared rather than guessing which
 numbering the brief intended. Totals: **7/7 chapters byte-identical, 0 diffs**.
+
+After the meta ordering fix, RUT 1, PSA 118 and MAT 5 were regenerated against Rust: all three
+remained byte-identical with exactly the hashes in the table. That is expected, not assumed: every
+russyn meta key is ASCII, so UTF-8 byte order and UTF-16 ordinal coincide there.
 
 ## Verification numbers
 

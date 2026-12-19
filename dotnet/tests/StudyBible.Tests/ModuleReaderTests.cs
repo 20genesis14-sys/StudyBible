@@ -208,6 +208,46 @@ public class ModuleReaderTests
     }
 
     [Fact]
+    public void Canonical_dump_orders_meta_keys_by_utf8_bytes()
+    {
+        var bmp = "\uE000";       // UTF-8: EE 80 80
+        var astral = "\U00010000"; // UTF-8: F0 90 80 80, but UTF-16 starts with U+D800.
+        Assert.True(string.CompareOrdinal(astral, bmp) < 0); // UTF-16 ordinal reverses this pair.
+        var path = CreateModule(db =>
+        {
+            Exec(db, "INSERT INTO meta VALUES($key,'bmp')", ("$key", bmp));
+            Exec(db, "INSERT INTO meta VALUES($key,'astral')", ("$key", astral));
+            Exec(db, "INSERT INTO verses VALUES(1,1,1,'x')");
+            Exec(db, "INSERT INTO blocks VALUES(1,1,0,'p')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,0,1,'t',NULL,NULL,NULL,NULL,'','','','x')");
+            using var ordered = db.CreateCommand();
+            ordered.CommandText = "SELECT key FROM meta WHERE key IN ($bmp,$astral) ORDER BY key";
+            ordered.Parameters.AddWithValue("$bmp", bmp);
+            ordered.Parameters.AddWithValue("$astral", astral);
+            using var reader = ordered.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal(bmp, reader.GetString(0)); // SQLite BINARY collation is UTF-8 byte order.
+            Assert.True(reader.Read());
+            Assert.Equal(astral, reader.GetString(0));
+            Assert.False(reader.Read());
+        }, required: string.Empty);
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            var dump = CanonicalDump.Chapter(module, "GEN", 1);
+            var bmpPos = dump.IndexOf("meta \"" + bmp + "\"", StringComparison.Ordinal);
+            var astralPos = dump.IndexOf("meta \"" + astral + "\"", StringComparison.Ordinal);
+            Assert.True(bmpPos >= 0);
+            Assert.True(astralPos >= 0);
+            Assert.True(bmpPos < astralPos, "canonical meta order must be UTF-8 byte order, not UTF-16 ordinal");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Pack_decoder_rejects_non_utf8_pool_string()
     {
         var blob = new byte[] { 1, 1, 0xff, 0 };

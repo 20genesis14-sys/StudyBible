@@ -13,6 +13,8 @@ namespace StudyBible.Data;
 /// </summary>
 public static class CanonicalDump
 {
+    private static readonly IComparer<string> Utf8ByteOrder = Comparer<string>.Create(CompareUtf8);
+
     public static string Chapter(ModuleReader reader, string bookCode, ushort chapterNumber)
     {
         var chapter = reader.ReadChapter(bookCode, chapterNumber);
@@ -34,7 +36,7 @@ public static class CanonicalDump
             .Append(" required=").Q(string.Join(',', meta.Required))
             .Append(" span_pack=").Append(reader.HasSpanPack ? "1" : "0")
             .Append('\n');
-        foreach (var pair in meta.Raw.OrderBy(p => p.Key, StringComparer.Ordinal))
+        foreach (var pair in meta.Raw.OrderBy(p => p.Key, Utf8ByteOrder))
         {
             outText.Append("meta ").Q(pair.Key).Append('=').Q(pair.Value).Append('\n');
         }
@@ -97,6 +99,21 @@ public static class CanonicalDump
             .Append('\n');
         outText.Append("end\n");
         return outText.ToString();
+    }
+
+    private static int CompareUtf8(string left, string right)
+    {
+        var leftBytes = Encoding.UTF8.GetBytes(left);
+        var rightBytes = Encoding.UTF8.GetBytes(right);
+        var shared = Math.Min(leftBytes.Length, rightBytes.Length);
+        for (var i = 0; i < shared; i++)
+        {
+            if (leftBytes[i] != rightBytes[i])
+            {
+                return leftBytes[i].CompareTo(rightBytes[i]);
+            }
+        }
+        return leftBytes.Length.CompareTo(rightBytes.Length);
     }
 
     private static string VerseTag(ushort? verse) =>
