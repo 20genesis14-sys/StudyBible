@@ -10,11 +10,13 @@
 //!   STUDYBIBLE_DATA=/home/ged300/StudyBible-data \
 //!     cargo run --release -p studybible_flutter_bridge --bin semantic_gateb \
 //!       > report-rust-gateb.json
+//! Для A/B индекса без подмены production-файла путь переопределяется
+//! `GATEB_MODULE=/path/to/semantic-vec.sb`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use studybible_flutter_bridge::api::semantic::search_ranked;
 use studybible_store::Module;
@@ -112,7 +114,9 @@ fn main() -> Result<()> {
     let gate: GateFile = serde_json::from_str(&gold_text).context("parse gate gold")?;
     let books = load_books(&books_path)?;
 
-    let idx_path = data.join("work/strongs/semantic/semantic-vec.sb");
+    let idx_path = std::env::var_os("GATEB_MODULE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data.join("work/strongs/semantic/semantic-vec.sb"));
     let ru_path = data.join("modules/russyn.sb");
     let en_path = data.join("modules/engbsb.sb");
     for p in [&idx_path, &ru_path, &en_path] {

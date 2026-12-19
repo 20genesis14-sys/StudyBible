@@ -2,18 +2,25 @@
 //! A+C+D+SIF): нормализация запроса → словарь (фразы, слова точное +
 //! префиксное, шаблоны вопросов со слотом) → кандидаты: постинг-листы
 //! A терминов + постинги соседей C + лексическая база FTS по исходному
-//! запросу → реранк D (SIF-взвешенное среднее int8-векторов терминов,
-//! косинус к векторам стихов) → топ-K. Чистый SQL + арифметика: ни
-//! модели, ни сети на базовом пути.
+//! запросу → реранк D → топ-K. Legacy-индексы используют SIF-среднее
+//! int8-векторов терминов; harrier-индексы (dim=640 + внешние файлы
+//! model_quantized.onnx/tokenizer.json рядом с модулем) — полнозапросный
+//! ONNX-вектор и dense-скан корпуса. Сети на пути поиска нет: модель
+//! локальная, а при её отсутствии рантайм откатывается на legacy D-канал.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
+use ndarray::Array2;
+use ort::session::Session;
+use ort::value::Tensor;
 use rust_stemmers::{Algorithm, Stemmer};
 use studybible_core::normalize::for_search;
 use studybible_core::{BookCatalog, BookCode};
 use studybible_store::{Module, SearchIndex};
+use tokenizers::{Tokenizer, TruncationParams};
 
 use super::module::{SearchHitInfo, find_aux_module, lock_module, open_cached};
 use super::orig_idx::translated_verse;
@@ -88,6 +95,166 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
 
+/// Скалярное произведение запроса с int8-строкой без материализации
+/// вектора стиха. Формат тот же, что в dequant(): scale f32le + int8[dim].
+fn dot_quant(q: &[f32], blob: &[u8]) -> Option<f32> {
+    let dim = q.len();
+    if blob.len() < 4 + dim {
+        return None;
+    }
+    let scale = f32::from_le_bytes(blob[..4].try_into().ok()?) / 127.0;
+    let mut acc = 0.0f32;
+    for (x, &b) in q.iter().zip(blob[4..4 + dim].iter()) {
+        acc += x * f32::from(b as i8);
+    }
+    Some(acc * scale)
+}
+
+const HARRIER_QUERY_PREFIX: &str =
+    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: ";
+const HARRIER_ONNX: &str = "model_quantized.onnx";
+const HARRIER_TOKENIZER: &str = "tokenizer.json";
+const HARRIER_MAX_LEN: usize = 128;
+const HARRIER_DIM: usize = 640;
+const DENSE_UNION: usize = 200;
+
+struct HarrierEncoder {
+    tokenizer: Tokenizer,
+    session: Session,
+}
+
+static HARRIER_ENCODERS: LazyLock<Mutex<HashMap<PathBuf, Option<HarrierEncoder>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn harrier_load(dir: &Path) -> Result<HarrierEncoder> {
+    let tok_path = dir.join(HARRIER_TOKENIZER);
+    let onnx_path = dir.join(HARRIER_ONNX);
+    let mut tokenizer = Tokenizer::from_file(&tok_path)
+        .map_err(|e| anyhow!("harrier tokenizer {}: {e}", tok_path.display()))?;
+    tokenizer
+        .with_truncation(Some(TruncationParams {
+            max_length: HARRIER_MAX_LEN,
+            ..Default::default()
+        }))
+        .map_err(|e| anyhow!("harrier truncation: {e}"))?;
+    let env = ort::init()
+        .build()
+        .map_err(|e| anyhow!("onnxruntime init: {e}"))?;
+    let builder = Session::builder(&env).map_err(|e| anyhow!("onnxruntime builder: {e}"))?;
+    let mut builder = builder
+        .with_intra_threads(2)
+        .map_err(|e| anyhow!("onnxruntime threads: {e}"))?;
+    let session = builder
+        .commit_from_file(&onnx_path)
+        .map_err(|e| anyhow!("harrier onnx {}: {e}", onnx_path.display()))?;
+    Ok(HarrierEncoder { tokenizer, session })
+}
+
+impl HarrierEncoder {
+    fn encode_query(&mut self, query: &str) -> Result<Vec<f32>> {
+        let prompt = format!("{HARRIER_QUERY_PREFIX}{query}");
+        let enc = self
+            .tokenizer
+            .encode(prompt.as_str(), true)
+            .map_err(|e| anyhow!("harrier encode: {e}"))?;
+        let ids_vec: Vec<i64> = enc.get_ids().iter().map(|&x| i64::from(x)).collect();
+        let mask_vec: Vec<i64> = enc
+            .get_attention_mask()
+            .iter()
+            .map(|&x| i64::from(x))
+            .collect();
+        let n = ids_vec.len();
+        let ids = Array2::from_shape_vec((1, n), ids_vec)?;
+        let mask = Array2::from_shape_vec((1, n), mask_vec)?;
+        let outputs = self
+            .session
+            .run(ort::inputs![
+                "input_ids" => Tensor::from_array(ids)
+                    .map_err(|e| anyhow!("harrier input_ids: {e}"))?,
+                "attention_mask" => Tensor::from_array(mask)
+                    .map_err(|e| anyhow!("harrier attention_mask: {e}"))?,
+            ])
+            .map_err(|e| anyhow!("harrier run: {e}"))?;
+        let mut v = {
+            let arr = outputs["sentence_embedding"]
+                .try_extract_array::<f32>()
+                .map_err(|e| anyhow!("harrier output: {e}"))?;
+            arr.iter().copied().collect::<Vec<f32>>()
+        };
+        let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if norm > 0.0 {
+            for x in &mut v {
+                *x /= norm;
+            }
+        }
+        Ok(v)
+    }
+}
+
+fn harrier_assets_in(dir: &Path) -> bool {
+    dir.join(HARRIER_ONNX).exists() && dir.join(HARRIER_TOKENIZER).exists()
+}
+
+/// Каталог внешних harrier-артефактов. Боевой индекс обычно открывается как
+/// `modules/semantic-vec.sbz`, а модель при этом лежит либо рядом с ним,
+/// либо в developer-дереве `work/strongs/semantic/` корня данных.
+fn harrier_asset_dir(idx: &Module) -> Option<PathBuf> {
+    let mut cur = idx.path().parent();
+    while let Some(p) = cur {
+        if harrier_assets_in(p) {
+            return Some(p.to_path_buf());
+        }
+        for cand in [p.join("work/strongs/semantic"), p.join("modules")] {
+            if harrier_assets_in(&cand) {
+                return Some(cand);
+            }
+        }
+        cur = p.parent();
+    }
+    None
+}
+
+/// ONNX-вектор запроса harrier-270m int8. Модель — внешний данные-артефакт:
+/// model_quantized.onnx(+_data) и tokenizer.json рядом с semantic-vec или
+/// в work/strongs/semantic корня данных. Отсутствие файлов не является
+/// ошибкой поиска: рантайм откатывается на legacy D-канал из vec_term.
+/// Ошибка загрузки кэшируется как None, чтобы не читать 328 МБ на каждый запрос.
+fn harrier_query_vector(idx: &Module, query: &str, dim: usize) -> Option<Vec<f32>> {
+    if dim != HARRIER_DIM {
+        return None;
+    }
+    let dir = harrier_asset_dir(idx)?;
+    let mut cache = HARRIER_ENCODERS.lock().ok()?;
+    if let Some(slot) = cache.get_mut(&dir) {
+        let out = slot.as_mut()?.encode_query(query).ok()?;
+        return (out.len() == dim).then_some(out);
+    }
+    let mut loaded = harrier_load(&dir).ok();
+    let out = loaded.as_mut().and_then(|enc| enc.encode_query(query).ok());
+    cache.insert(dir, loaded);
+    out.filter(|v| v.len() == dim)
+}
+
+/// Полный dense-скан vec_verse: 31 тыс. × 640 int8 — около 20 млн
+/// умножений, допустимо для интерактивного запроса и не требует ANN-индекса.
+fn dense_scan(idx: &Module, qv: &[f32]) -> Vec<(i64, f32)> {
+    let mut out = Vec::new();
+    let Ok(mut st) = idx.conn().prepare("SELECT vid, blob FROM vec_verse") else {
+        return out;
+    };
+    let rows = match st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?))) {
+        Ok(rows) => rows,
+        Err(_) => return out,
+    };
+    for row in rows.flatten() {
+        if let Some(d) = dot_quant(qv, &row.1) {
+            out.push((row.0, d));
+        }
+    }
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
+}
+
 /// Занести термин с его SIF-весом (1..256; нет в sif_w — вес по умолчанию).
 fn add_term(seen: &mut HashMap<i64, f32>, m: &Module, vid: i64) -> Result<()> {
     add_term_f(seen, m, vid, 1.0)
@@ -155,33 +322,271 @@ const STOP: &[&str] = &[
 /// («не», «что», «о») — тоже валидные термины term_norm, но как
 /// единственное основание выдачи топически пусты.
 const FN_EXTRA: &[&str] = &[
-    "he", "we", "you", "my", "me", "was", "are", "have", "do", "no", "so", "if", "all", "shall",
-    "i", "they", "she", "your", "yours", "our", "ours", "him", "them", "us", "its",
-    "were", "been", "being", "am", "has", "had", "does", "did", "would", "could", "should",
-    "must", "can", "shalt", "wilt", "hath", "doth", "dost", "art", "ye", "thee", "thou",
-    "thy", "thine", "mine", "might", "happen", "happens", "nor", "yet", "than", "then",
-    "when", "where", "which",
-    "what", "whose", "why", "how", "here", "there", "now", "ever", "never", "always", "often",
-    "still", "even", "only", "just", "also", "very", "too", "some", "such", "same", "own",
-    "other", "others", "another", "each", "either", "neither", "both", "few", "many", "more",
-    "most", "much", "less", "least", "every", "everything", "everyone", "something", "someone",
-    "anything", "anyone", "nothing", "none", "nobody", "everybody", "somebody", "anybody",
-    "about", "above", "across", "after", "again", "against", "along", "among", "around",
-    "before", "behind", "below", "beneath", "beside", "besides", "between", "beyond", "down",
-    "during", "off", "out", "over", "through", "throughout", "till", "under", "until", "up",
-    "within", "without", "therefore", "thus", "hence", "thence", "whence", "wherein",
-    "whereby", "wherefore", "howbeit", "nevertheless", "nonetheless", "notwithstanding",
-    "else", "rather", "whether", "while", "whilst", "though", "although", "because", "since",
-    "unless", "except", "lest", "yea", "nay", "per", "via", "vs", "etc", "ie", "eg",
-    "не", "что", "и", "в", "на", "с", "по", "за", "к", "у", "от", "до", "из", "для",
-    "как", "но", "же", "ли", "или", "если", "то", "это", "этот", "эта", "эти", "все",
-    "всё", "мы", "вы", "они", "он", "она", "оно", "я", "ты", "его", "её", "их", "мой",
-    "твой", "свой", "кто", "чем", "где", "когда", "уже", "ещё", "только", "тоже", "также",
-    "да", "нет", "при", "над", "под", "про", "без", "со", "во", "об", "обо", "ото",
-    "бы", "ведь", "вот", "вон", "там", "здесь", "тут", "теперь", "всегда", "никогда",
-    "иногда", "очень", "лишь", "хотя", "чтобы", "чтоб", "какой", "какая", "какие",
-    "который", "которая", "которые", "которому", "сам", "сама", "сами", "много", "мало",
-    "после", "могут", "можно", "нужно",
+    "he",
+    "we",
+    "you",
+    "my",
+    "me",
+    "was",
+    "are",
+    "have",
+    "do",
+    "no",
+    "so",
+    "if",
+    "all",
+    "shall",
+    "i",
+    "they",
+    "she",
+    "your",
+    "yours",
+    "our",
+    "ours",
+    "him",
+    "them",
+    "us",
+    "its",
+    "were",
+    "been",
+    "being",
+    "am",
+    "has",
+    "had",
+    "does",
+    "did",
+    "would",
+    "could",
+    "should",
+    "must",
+    "can",
+    "shalt",
+    "wilt",
+    "hath",
+    "doth",
+    "dost",
+    "art",
+    "ye",
+    "thee",
+    "thou",
+    "thy",
+    "thine",
+    "mine",
+    "might",
+    "happen",
+    "happens",
+    "nor",
+    "yet",
+    "than",
+    "then",
+    "when",
+    "where",
+    "which",
+    "what",
+    "whose",
+    "why",
+    "how",
+    "here",
+    "there",
+    "now",
+    "ever",
+    "never",
+    "always",
+    "often",
+    "still",
+    "even",
+    "only",
+    "just",
+    "also",
+    "very",
+    "too",
+    "some",
+    "such",
+    "same",
+    "own",
+    "other",
+    "others",
+    "another",
+    "each",
+    "either",
+    "neither",
+    "both",
+    "few",
+    "many",
+    "more",
+    "most",
+    "much",
+    "less",
+    "least",
+    "every",
+    "everything",
+    "everyone",
+    "something",
+    "someone",
+    "anything",
+    "anyone",
+    "nothing",
+    "none",
+    "nobody",
+    "everybody",
+    "somebody",
+    "anybody",
+    "about",
+    "above",
+    "across",
+    "after",
+    "again",
+    "against",
+    "along",
+    "among",
+    "around",
+    "before",
+    "behind",
+    "below",
+    "beneath",
+    "beside",
+    "besides",
+    "between",
+    "beyond",
+    "down",
+    "during",
+    "off",
+    "out",
+    "over",
+    "through",
+    "throughout",
+    "till",
+    "under",
+    "until",
+    "up",
+    "within",
+    "without",
+    "therefore",
+    "thus",
+    "hence",
+    "thence",
+    "whence",
+    "wherein",
+    "whereby",
+    "wherefore",
+    "howbeit",
+    "nevertheless",
+    "nonetheless",
+    "notwithstanding",
+    "else",
+    "rather",
+    "whether",
+    "while",
+    "whilst",
+    "though",
+    "although",
+    "because",
+    "since",
+    "unless",
+    "except",
+    "lest",
+    "yea",
+    "nay",
+    "per",
+    "via",
+    "vs",
+    "etc",
+    "ie",
+    "eg",
+    "не",
+    "что",
+    "и",
+    "в",
+    "на",
+    "с",
+    "по",
+    "за",
+    "к",
+    "у",
+    "от",
+    "до",
+    "из",
+    "для",
+    "как",
+    "но",
+    "же",
+    "ли",
+    "или",
+    "если",
+    "то",
+    "это",
+    "этот",
+    "эта",
+    "эти",
+    "все",
+    "всё",
+    "мы",
+    "вы",
+    "они",
+    "он",
+    "она",
+    "оно",
+    "я",
+    "ты",
+    "его",
+    "её",
+    "их",
+    "мой",
+    "твой",
+    "свой",
+    "кто",
+    "чем",
+    "где",
+    "когда",
+    "уже",
+    "ещё",
+    "только",
+    "тоже",
+    "также",
+    "да",
+    "нет",
+    "при",
+    "над",
+    "под",
+    "про",
+    "без",
+    "со",
+    "во",
+    "об",
+    "обо",
+    "ото",
+    "бы",
+    "ведь",
+    "вот",
+    "вон",
+    "там",
+    "здесь",
+    "тут",
+    "теперь",
+    "всегда",
+    "никогда",
+    "иногда",
+    "очень",
+    "лишь",
+    "хотя",
+    "чтобы",
+    "чтоб",
+    "какой",
+    "какая",
+    "какие",
+    "который",
+    "которая",
+    "которые",
+    "которому",
+    "сам",
+    "сама",
+    "сами",
+    "много",
+    "мало",
+    "после",
+    "могут",
+    "можно",
+    "нужно",
 ];
 
 /// Метатекстовая обвязка вопросов (починки разбора запросов 2026-12-18):
@@ -198,8 +603,21 @@ const FN_EXTRA: &[&str] = &[
 /// тема речи); общие функциональные слова доказательством не становятся.
 const BOILERPLATE: &[&str] = &[
     // метатекстовые существительные — «текст» как артефакт, не тема
-    "scripture", "scriptures", "passage", "passages", "verse", "verses", "chapter",
-    "chapters", "bible", "biblical", "testament", "text", "texts", "place", "places",
+    "scripture",
+    "scriptures",
+    "passage",
+    "passages",
+    "verse",
+    "verses",
+    "chapter",
+    "chapters",
+    "bible",
+    "biblical",
+    "testament",
+    "text",
+    "texts",
+    "place",
+    "places",
     // «word» единственного числа НЕ включено: «Слово» (Логос, слово Божье) —
     // тема, не обвязка. Множественное «words» вопросов вида «where are the
     // words about…» — метатекстовая рамка; если другого содержательного
@@ -208,25 +626,76 @@ const BOILERPLATE: &[&str] = &[
     // слова («the», «you») тематически пусты и fallback'ом не становятся.
     "words",
     // повелительные/вспомогательные глаголы обращения к поиску
-    "find", "show", "tell", "give", "list", "read", "search", "quote", "locate",
-    "say", "says", "said", "advise", "advises", "advised",
+    "find",
+    "show",
+    "tell",
+    "give",
+    "list",
+    "read",
+    "search",
+    "quote",
+    "locate",
+    "say",
+    "says",
+    "said",
+    "advise",
+    "advises",
+    "advised",
     // русские метатекстовые существительные (ед./мн. и частые падежи —
     // фильтр точный, стема здесь нет)
-    "библия", "библии", "библию", "библией", "библейские", "библейский",
-    "библейская", "библейское", "библейских",
-    "места", "место", "мест", "местах",
-    "тексты", "текст", "текстов", "текстах", "слова", "слов", "стихи", "стих", "стихов",
-    "стихе", "пассаж", "отрывок", "отрывки",
-    "глава", "главы", "писание", "писании", "писания",
+    "библия",
+    "библии",
+    "библию",
+    "библией",
+    "библейские",
+    "библейский",
+    "библейская",
+    "библейское",
+    "библейских",
+    "места",
+    "место",
+    "мест",
+    "местах",
+    "тексты",
+    "текст",
+    "текстов",
+    "текстах",
+    "слова",
+    "слов",
+    "стихи",
+    "стих",
+    "стихов",
+    "стихе",
+    "пассаж",
+    "отрывок",
+    "отрывки",
+    "глава",
+    "главы",
+    "писание",
+    "писании",
+    "писания",
     // НЕ включены «завет/завета/завете» (завет Бога с Авраамом — тема
     // запроса, не обвязка) и единственное «слово» («слово Божье» — тема).
     // Множественные «слова/слов» — рамка «где найти слова о…»; без другого
     // содержания они допустимы как тематический fallback, в отличие от
     // топически пустых функциональных слов.
     // русские глаголы обращения + метаглаголы «говорить/писать/находить»
-    "найди", "найти", "покажи", "показать", "расскажи", "назови", "перечисли",
-    "говорится", "сказано", "написано", "описано", "рассказано", "упоминается",
-    "перечислены", "описан", "описывает",
+    "найди",
+    "найти",
+    "покажи",
+    "показать",
+    "расскажи",
+    "назови",
+    "перечисли",
+    "говорится",
+    "сказано",
+    "написано",
+    "описано",
+    "рассказано",
+    "упоминается",
+    "перечислены",
+    "описан",
+    "описывает",
 ];
 
 fn is_fn(w: &str) -> bool {
@@ -438,11 +907,11 @@ fn query_vector(m: &Module, dim: usize, matches: &Matches) -> Option<Vec<f32>> {
     Some(acc)
 }
 
-/// Кандидаты и слияние трёх сигналов: постинги A (термины + соседи C),
-/// лексическая база FTS по исходному запросу, реранк D-косинусом.
-/// Финальный счёт = 0.4·D + 0.2·A_норм + 0.4·FTS: эмбеддинг
-/// семантика рассчитана на парафразы без лексического пересечения, лексика спасает темы-имена (на сыром золоте Nave/Torrey лексика сильнее — см. report-semantic-vec.md)
-/// (золото Nave содержит стихи, буквально называющие предмет).
+/// Кандидаты и слияние сигналов: постинги A (термины + соседи C),
+/// лексическая база FTS по исходному запросу, картотека T/X, реранк
+/// D-косинусом. В legacy-индексе D — SIF-среднее vec_term; в harrier —
+/// полнозапросный ONNX-вектор, поэтому финальный вес смещён в dense
+/// (точные веса и их калибровка — в search_ranked и docs/strongs/GATE-B.md).
 /// Полная версия fused_candidates: кроме кандидатов возвращает
 /// (maxA, maxT, maxX, fts_content_hit) — сырые максимумы каналов до
 /// нормировки, по ним абсолютная сила канала восстанавливается
@@ -541,7 +1010,7 @@ fn fused_candidates_full(
                 let cat = BookCatalog::builtin();
                 let nq_loc = norm(query);
                 // FTS-подзапросы по функциональным словам («the», «не»,
-                  // «что») заливали выдачу союзным шумом — фильтруем is_fn
+                // «что») заливали выдачу союзным шумом — фильтруем is_fn
                 // с тем же fallback, что в match_terms: запрос целиком из
                 // функциональных слов использует исходные токены. Фраза
                 // целиком (первый запрос) не фильтруется.
@@ -711,11 +1180,7 @@ type CandHit = (i64, f32, f32, f32, f32);
 /// Полный путь до реранка без сниппетов: `RankedHit` по убыванию
 /// score. Общий код API и eval-теста.
 #[doc(hidden)]
-pub fn search_ranked(
-    idx: &Module,
-    tm: Option<&Module>,
-    query: &str,
-) -> Result<Vec<RankedHit>> {
+pub fn search_ranked(idx: &Module, tm: Option<&Module>, query: &str) -> Result<Vec<RankedHit>> {
     let nq = norm(query);
     if nq.is_empty() {
         return Ok(vec![]);
@@ -738,10 +1203,7 @@ pub fn search_ranked(
         // Дедупликация: повторы токенов (в т.ч. после дописывания
         // канонических слов) вычёркиваются, бюджет MAX_TERMS не тратится.
         let mut toks: Vec<String> = Vec::new();
-        if let Ok(mut st_alias) = idx
-            .conn()
-            .prepare("SELECT norm, terms FROM term_alias")
-        {
+        if let Ok(mut st_alias) = idx.conn().prepare("SELECT norm, terms FROM term_alias") {
             let rows: Vec<(String, String)> = st_alias
                 .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
                 .map(|it| it.flatten().collect())
@@ -809,9 +1271,19 @@ pub fn search_ranked(
         .and_then(|s| s.parse().ok())
         .unwrap_or(256);
     let matches = match_terms(idx, &nq)?;
+    // harrier-270m ONNX — полнозапросный dense-вектор. Он заменяет
+    // legacy SIF-среднее vec_term, когда индекс и внешняя модель уже
+    // перешли на dim=640; без файлов модели поведение прежнее.
+    let harrier_qv = harrier_query_vector(idx, query, dim);
     // OOV-запрос (ни одного термина) — НЕ выход: лексический канал
     // и картотека всё равно дают кандидатов; D-реранк просто выключается.
-    let qv = query_vector(idx, dim, &matches);
+    let qv = harrier_qv
+        .clone()
+        .or_else(|| query_vector(idx, dim, &matches));
+    let dense = harrier_qv
+        .as_ref()
+        .map(|qv| dense_scan(idx, qv))
+        .unwrap_or_default();
     // off_verse → карта eng-координат в verse_no (31 тыс. коротких строк)
     let mut vno_of_eng: HashMap<(i64, i64, i64), i64> = HashMap::with_capacity(32_000);
     let mut st_off = idx
@@ -829,8 +1301,16 @@ pub fn search_ranked(
         let (vno, bid, ch, vs) = v?;
         vno_of_eng.insert((bid, ch, vs), vno);
     }
-    let (cands, _, _, _, fts_content_hit) =
+    let (mut cands, _, _, _, fts_content_hit) =
         fused_candidates_full(idx, tm, &matches, &nq, &vno_of_eng)?;
+    if !dense.is_empty() {
+        let mut have: HashSet<i64> = cands.iter().map(|c| c.0).collect();
+        for (vno, _) in dense.iter().take(DENSE_UNION) {
+            if have.insert(*vno) {
+                cands.push((*vno, 0.0, 0.0, 0.0, 0.0));
+            }
+        }
+    }
     // Порог пустой выдачи (дефект живого прогона 2026-12-11, «Найдено:
     // 50» на бессмыслице). Fused-скор порогом служить не может: каналы
     // A/T/X нормируются по максимуму САМОГО запроса (топ-1 мусорного
@@ -907,7 +1387,13 @@ pub fn search_ranked(
         // замерен на Гейте B 2026-12-18 как ОТРИЦАТЕЛЬНЫЙ результат
         // (nDCG@10 0.150→0.146, Nave r50 0.590→0.587) и откачан —
         // веса остаются фиксированными, см. docs/strongs/GATE-B.md.
-        let fused = 0.20 * (d * 0.5 + 0.5) + 0.10 * a + 0.20 * f + 0.45 * t + 0.05 * x;
+        let fused = if harrier_qv.is_some() {
+            // dense-first состав harrier: полнозапросный косинус — основной
+            // сигнал, лексика/картотека остаются опорой для имён и тем.
+            0.95 * (d * 0.5 + 0.5) + 0.01 * a + 0.015 * f + 0.02 * t + 0.005 * x
+        } else {
+            0.20 * (d * 0.5 + 0.5) + 0.10 * a + 0.20 * f + 0.45 * t + 0.05 * x
+        };
         scored.push((fused, vno, bid, ch, vs));
     }
     // Кластерное сглаживание перикоп (шаг 9): золото идёт блоками —
@@ -932,7 +1418,7 @@ pub fn search_ranked(
                     }
                 }
             }
-            if nbr >= 2 {
+            if nbr >= 2 && harrier_qv.is_none() {
                 s.0 += 0.04;
             }
         }
@@ -1070,7 +1556,9 @@ mod tests {
             });
         let translation = data.join("modules").join("engbsb.sbz");
         if !translation.exists() {
-            eprintln!("SKIPPED (вхолостую!): нет engbsb.sbz — задайте STUDYBIBLE_DATA=/home/ged300/StudyBible-data");
+            eprintln!(
+                "SKIPPED (вхолостую!): нет engbsb.sbz — задайте STUDYBIBLE_DATA=/home/ged300/StudyBible-data"
+            );
             return;
         }
         let idx_path = find_aux_module(&translation, IDX_SUBDIR, IDX_NAME)

@@ -661,3 +661,15 @@ can be attached to base-layer words deterministically.
   errata RU-EL-006 дописана. Контрольный semantic_gateb на финальном
   gold не изменился: strict hit@5 0.4714, pericope 0.5000, empty 0,
   hit-флипов нет. Проверки: 5 Rust semantic-тестов, 13 Python unit-тестов.
+  - 2026-12-18 — **Пересборка production-индекса semantic-vec на
+  harrier-270m int8 ONNX** (ветка mito/harrier-int8, решение владельца):
+  все четыре векторных слоя пересчитаны, ONNX-энкодер запросов встроен
+  в Rust через ort (fallback на legacy SIF при отсутствии модели).
+  Гейт на реальном пайплайне: strict hit@5 0.4714→**0.6429**,
+  pericope 0.5000→**0.6714**, empty 0; выигрыш целиком RU
+  (0.4286→0.7714), EN плоско (0.5143). Флипы +18/−6 — шесть регрессий
+  зафиксированы честно. fp32-матрица корпуса зонда переиспользована
+  (квантизация cos 0.99991), термины перекодированы query-side.
+  Открыто: Android-кросс-компиляция ort не проверена, дистрибуция
+  +348 MiB ассетов не спроектирована. Полный отчёт:
+  `docs/strongs/HARRIER-INT8-2026-12-18.md`.
