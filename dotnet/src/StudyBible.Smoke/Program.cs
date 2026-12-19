@@ -12,5 +12,18 @@ var converted = reference.Convert(rsc, org)!;
 Console.WriteLine($"org: {converted.Osis(catalog)}");
 Console.WriteLine($"norm: {Normalize.ForSearch("Ёлка ИЕГОВА мой мои")}");
 Console.WriteLine($"books: {catalog.Books.Count}, rsc skipped: {rsc.Skipped.Count}");
+// Tier-composer path inside the AOT binary: AwAUI shaper behind the Core interface.
+var shaper = new StudyBible.UI.AwAUI.AwAuiTextShaper();
+byte[] fontBytes;
+using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("StudyBible.Smoke.NotoSerifHebrew.ttf")!)
+using (var ms = new System.IO.MemoryStream())
+{
+    stream.CopyTo(ms);
+    fontBytes = ms.ToArray();
+}
+shaper.AddFont(0, fontBytes);
+var shaped = shaper.Shape(0, "בְּ⁠רֵאשִׁ֖ית", ShapeScript.Hebrew, true);
+Console.WriteLine($"shape: advance={shaped.Advance} glyphs={shaped.Glyphs.Count} upem={shaper.UnitsPerEm(0)}");
+
 var acc = DictAccentor.Builtin;
 Console.WriteLine($"accent: {acc.AccentText("В начале сотворил Бог небо и землю.")}");

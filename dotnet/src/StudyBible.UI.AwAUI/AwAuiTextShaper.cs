@@ -1,0 +1,90 @@
+// Thin adapter of AwAUI.Text onto StudyBible.Core.ITextShaper.
+// NFC-normalizes at the data boundary (UnicodeNormalization.ComposeNfc — pure C#,
+// InvariantGlobalization-safe), shapes at size = upem so logical pixels equal font
+// units, and flips the y-axis: AwAUI is y-down, the interface contract is harfrust y-up.
+using System;
+using System.Collections.Generic;
+using AwAUI.Text;
+using AwAUI.Text.OpenType;
+using AwAUI.Text.Shaping;
+using AwAUI.Unicode;
+using StudyBible.Core;
+
+namespace StudyBible.UI.AwAUI;
+
+public sealed class AwAuiTextShaper : ITextShaper
+{
+    private readonly Dictionary<uint, OpenTypeFace> _faces = new();
+    private readonly Dictionary<(uint Font, string Text), ShapedWord> _cache = new();
+
+    public ulong CacheHits { get; private set; }
+    public ulong CacheMisses { get; private set; }
+
+    public void AddFont(uint fontId, byte[] ttfBytes)
+    {
+        _faces[fontId] = OpenTypeFace.Load(ttfBytes);
+    }
+
+    public int UnitsPerEm(uint fontId) => _faces[fontId].Metrics.UnitsPerEm;
+
+    public ShapedWord Shape(uint fontId, string text, ShapeScript script, bool rightToLeft)
+    {
+        var key = (fontId, text);
+        if (_cache.TryGetValue(key, out var hit))
+        {
+            CacheHits++;
+            return hit;
+        }
+        CacheMisses++;
+        var face = _faces[fontId];
+        string nfc = UnicodeNormalization.ComposeNfc(text);
+        var request = new ShapeRequest(nfc.AsSpan(), face, face.Metrics.UnitsPerEm)
+        {
+            Script = script switch
+            {
+                ShapeScript.Hebrew => Script.Hebrew,
+                ShapeScript.Greek => Script.Greek,
+                _ => Script.Cyrillic,
+            },
+            RightToLeft = rightToLeft,
+        };
+        var run = OpenTypeShaper.Instance.Shape(in request);
+        var glyphs = new List<ShapedGlyph>(run.Glyphs.Length);
+        int advance = 0;
+        for (int i = 0; i < run.Glyphs.Length; i++)
+        {
+            int xa = (int)Math.Round(run.Advances[i].X);
+            // harfbuzz-compatible fallback for space separators missing from the font cmap:
+            // harfbuzz synthesizes their advance from Unicode em ratios (U+2009 thin space =
+            // upem/5, confirmed against the Rust crate's harfrust output on the ruth fixture),
+            // while AwAUI substitutes a wider fallback. The tier composer joins surplus original
+            // words into clusters with U+2009, so this edge is on the golden path.
+            int cl = run.Clusters[i];
+            if (cl >= 0 && cl < nfc.Length && nfc[cl] >= '\u2000' && nfc[cl] <= '\u200A'
+                && !face.TryGetGlyph(nfc[cl], out _))
+            {
+                int upem = face.Metrics.UnitsPerEm;
+                xa = nfc[cl] switch
+                {
+                    '\u2000' or '\u2002' => upem / 2,
+                    '\u2001' or '\u2003' => upem,
+                    '\u2004' => upem / 3,
+                    '\u2005' => upem / 4,
+                    '\u2006' => upem / 6,
+                    '\u2009' => upem / 5,
+                    '\u200A' => upem / 10,
+                    _ => upem / 4, // U+2007 figure / U+2008 punctuation — best-effort, unused in our pipeline
+                };
+            }
+            // y-axis inversion vs AwAUI (y-down) to match the harfrust y-up contract
+            int ya = -(int)Math.Round(run.Advances[i].Y);
+            int xo = (int)Math.Round(run.Offsets[i].X);
+            int yo = -(int)Math.Round(run.Offsets[i].Y);
+            glyphs.Add(new ShapedGlyph(run.Glyphs[i], (uint)run.Clusters[i], xa, ya, xo, yo));
+            advance += xa;
+        }
+        var shaped = new ShapedWord(advance, glyphs);
+        _cache[key] = shaped;
+        return shaped;
+    }
+}

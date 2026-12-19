@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\StudyBible.Core\StudyBible.Core.csproj" />
     <ProjectReference Include="..\..\src\StudyBible.Data\StudyBible.Data.csproj" />
     <ProjectReference Include="..\..\src\StudyBible.App\StudyBible.App.csproj" />
+    <ProjectReference Include="..\..\src\StudyBible.UI.AwAUI\StudyBible.UI.AwAUI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
@@ -23,5 +24,12 @@
     <EmbeddedResource Include="..\..\..\data\tests\versification.tsv" LogicalName="StudyBible.Tests.versification.tsv" />
     <EmbeddedResource Include="..\..\..\data\tests\vrs_golden.json" LogicalName="StudyBible.Tests.vrs_golden.json" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\data\plans.json" LogicalName="StudyBible.Tests.plans.json" />
+    <!-- Tier composer goldens and inputs, linked from the crate (single source of truth). -->
+    <EmbeddedResource Include="..\..\..\crates\studybible-text\tests\golden\gen-1-1.txt" LogicalName="StudyBible.Tests.gen-1-1.txt" />
+    <EmbeddedResource Include="..\..\..\crates\studybible-text\tests\golden\jhn-1-1.txt" LogicalName="StudyBible.Tests.jhn-1-1.txt" />
+    <EmbeddedResource Include="..\..\..\crates\studybible-text\tests\golden\ruth-ch1-layout.txt" LogicalName="StudyBible.Tests.ruth-ch1-layout.txt" />
+    <EmbeddedResource Include="..\..\..\crates\studybible-text\data\08-RUT.usfm" LogicalName="StudyBible.Tests.08-RUT.usfm" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\NotoSerifHebrew.ttf" LogicalName="StudyBible.Tests.NotoSerifHebrew.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Regular.ttf" LogicalName="StudyBible.Tests.GentiumBookPlus-Regular.ttf" />
   </ItemGroup>
 </Project>

@@ -4,6 +4,9 @@
     <RootNamespace>StudyBible.UI.AwAUI</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="AwAUI" Version="0.2.26" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
     <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
   </ItemGroup>

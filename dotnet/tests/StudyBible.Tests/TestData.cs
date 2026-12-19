@@ -33,5 +33,15 @@ internal static class TestData
         return rows;
     }
 
+    internal static byte[] Bytes(string logicalName)
+    {
+        var asm = typeof(TestData).Assembly;
+        using var stream = asm.GetManifestResourceStream(logicalName)
+            ?? throw new System.InvalidOperationException($"embedded resource missing: {logicalName}");
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
+    }
+
     private static string[] Skip(string[] a, int n) => a[n..];
 }

@@ -69,6 +69,14 @@ public static class Normalize
                 case 'Ϲ':
                     outSb.Append('σ');
                     break;
+                // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE: the only unconditional
+                // multi-char lowercase mapping in Unicode (i + U+0307). .NET invariant
+                // casing leaves it unchanged (probed), Rust char::to_lowercase expands it —
+                // mirror Rust (review finding M1/M2-2). The combining dot lands in the output
+                // unfiltered exactly as in the Rust original.
+                case '\u0130':
+                    outSb.Append("i\u0307");
+                    break;
                 default:
                     if (!IsCombining(c))
                     {

@@ -64,9 +64,11 @@ public static class Frag
     /// single spaces) survive; punctuation, footnote marks <c>°</c> and caller letters are
     /// dropped. Returns normalized chars and a map normalized index → (start, length) in
     /// UTF-16 code units of the source string.</summary>
-    private static (List<char> Chars, List<(int Start, int Len)> Map) Normalized(string s)
+    // chars are Unicode scalar values (int), not UTF-16 units: astral letters must not
+    // collide by shared high surrogate — mirrors Rust char iteration (review finding M1/M2-1).
+    private static (List<int> Chars, List<(int Start, int Len)> Map) Normalized(string s)
     {
-        var chars = new List<char>();
+        var chars = new List<int>();
         var map = new List<(int, int)>();
         var prevWs = true; // no leading space
         for (var i = 0; i < s.Length; i++)
@@ -81,13 +83,14 @@ public static class Frag
                 chars.Add(' ');
                 map.Add((i, 1));
                 prevWs = true;
+
             }
             else if (char.IsLetterOrDigit(s, i))
             {
                 // Surrogate pairs (astral letters) count as one alphanumeric char,
                 // mirroring Rust char iteration over Unicode scalar values.
                 var len = char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? 2 : 1;
-                chars.Add(c);
+                chars.Add(len == 2 ? char.ConvertToUtf32(s, i) : c);
                 map.Add((i, len));
                 if (len == 2)
                 {

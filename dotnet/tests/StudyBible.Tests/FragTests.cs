@@ -72,4 +72,16 @@ public class FragTests
         Assert.Equal(TextEncodingBridge.ToUtf8(text, u16), u8);
         Assert.Equal(TextEncodingBridge.ToUtf16(text, u8), u16);
     }
+
+    [Fact]
+    public void Astral_letters_do_not_collide_by_high_surrogate()
+    {
+        // U+10400 and U+10428 share the high surrogate D801 — a char-wise (UTF-16)
+        // comparison would equate them; Rust iterates Unicode scalar values and does not.
+        var text = "abc \U00010400def";
+        Assert.Empty(Frag.Find(text, "\U00010428", "", ""));
+        var hit = Assert.Single(Frag.Find(text, "\U00010400", "", ""));
+        Assert.Equal("𐐀", text[hit.Start..hit.End]);
+        Assert.Equal(2, hit.End - hit.Start); // the pair is one logical char but 2 UTF-16 units
+    }
 }
