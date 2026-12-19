@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Globalization;
 using StudyBible.Core;
 using StudyBible.Data;
@@ -40,6 +41,49 @@ if (args.Length == 4 && args[0] == "ftsbench")
     using var module = ModuleReader.Open(args[1]);
     Console.WriteLine(FtsVerify.Bench(module, args[2], int.Parse(args[3], CultureInfo.InvariantCulture)));
     return 0;
+}
+if (args.Length == 5 && args[0] == "layers")
+{
+    // M8 real-module layer demo: one batched chapter load of layer.xrefs + layer.compare.
+    using var xrefs = ModuleReader.Open(args[1]);
+    using var compare = ModuleReader.Open(args[2]);
+    var registry = new StudyBible.App.ContributionRegistry();
+    var pipeline = new StudyBible.App.ChapterDataPipeline(registry);
+    pipeline.RegisterLayer(new StudyBible.App.XrefsLayer(), order: 20);
+    pipeline.RegisterLayer(new StudyBible.App.CompareLayer(), order: 10);
+    var source = new StudyBible.App.ModuleLayerDataSource(xrefs, compare);
+    var data = pipeline.LoadAsync(
+        new StudyBible.App.ChapterRef(args[3], int.Parse(args[4], CultureInfo.InvariantCulture)),
+        new[] { "layer.xrefs", "layer.compare" }, source, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+    var xr = (System.Collections.Generic.IReadOnlyList<(ushort Verse, string Text)>)data.Layers["layer.xrefs"]["xrefs"]!;
+    var cv = (System.Collections.Generic.IReadOnlyDictionary<ushort, string>)data.Layers["layer.compare"]["compare-verses"]!;
+    Console.WriteLine($"layers: queries={data.QueryCount} xrefs={xr.Count} compare-verses={cv.Count} reads={source.ReadsExecuted}");
+    foreach (var row in xr.Take(3))
+    {
+        Console.WriteLine($"xref {data.Chapter}:{row.Verse} {row.Text}");
+    }
+    return 0;
+}
+if (args.Length == 5 && args[0] == "layernav")
+{
+    // M8 cancellation demo over REAL modules: fast navigation GEN 1→2→3 with a deliberate
+    // per-need delay (harness only) so the stale batches die observably mid-pass.
+    using var xrefs = ModuleReader.Open(args[1]);
+    using var compare = ModuleReader.Open(args[2]);
+    var registry = new StudyBible.App.ContributionRegistry();
+    var pipeline = new StudyBible.App.ChapterDataPipeline(registry);
+    pipeline.RegisterLayer(new StudyBible.App.XrefsLayer(), order: 20);
+    pipeline.RegisterLayer(new StudyBible.App.CompareLayer(), order: 10);
+    var source = new StudyBible.App.ModuleLayerDataSource(xrefs, compare, perNeedDelay: int.Parse(args[4], CultureInfo.InvariantCulture));
+    var loader = new StudyBible.App.ChapterNavigationLoader(pipeline, source, new[] { "layer.xrefs", "layer.compare" });
+    var book = args[3];
+    var t1 = loader.NavigateAsync(new StudyBible.App.ChapterRef(book, 1));
+    var t2 = loader.NavigateAsync(new StudyBible.App.ChapterRef(book, 2));
+    var t3 = loader.NavigateAsync(new StudyBible.App.ChapterRef(book, 3));
+    System.Threading.Tasks.Task.WhenAll(t1, t2, t3).GetAwaiter().GetResult();
+    var finalChapter = loader.Data?.Chapter.ToString() ?? "none";
+    Console.WriteLine($"layernav: started={loader.Started} completed={loader.Completed} cancelled={loader.Cancelled} discarded={loader.Discarded} final={finalChapter} reads={source.ReadsExecuted}");
+    return loader.Data?.Chapter.Chapter == 3 && loader.Completed == 1 ? 0 : 1;
 }
 var catalog = BookCatalog.Builtin;
 var rsc = Versification.Builtin("rsc")!;
