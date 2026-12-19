@@ -110,6 +110,16 @@ numbering the brief intended. Totals: **7/7 chapters byte-identical, 0 diffs**.
 - Wall clock for M4 implementation, oracle, tests, publish proof and this report: about **35 minutes**
   (roughly 08:25–09:05 MSK). Rust oracle package build itself took 15.1 s after dependencies were warm.
 
+## AwAUI 0.2.27 evaluation
+
+The AwAUI update report `AWAUI-UPDATE-REPORT-2026-12-19.md` was read before the attempted bump: it found no breaking changes and no AwAUI.Text/Unicode/shaping movement since 16 December; upstream 0.2.27 adds #61 zero-reflection AOT bindings. The bump itself was nevertheless **rejected for now** because the package is not restorable:
+
+- nuget.org flat-container metadata still ends at AwAUI **0.2.26**;
+- the direct `awaui.0.2.27.nupkg` URL returns 404;
+- upstream release workflow v0.2.27 failed: **Pack success, Pack iOS cancelled, Publish to nuget.org skipped**.
+
+A local CI artifact was deliberately not used because repository builds must reproduce from restorable package sources. `StudyBible.UI.AwAUI.csproj` therefore remains on **0.2.26**. Re-evaluate when 0.2.27 or newer appears on nuget.org; no glyph/TierComposer regression test was meaningful before that because the requested package cannot restore.
+
 ## Open questions / next-lane items
 
 - Decide the final cache directory policy for installed modules (next to source is the Rust pilot
