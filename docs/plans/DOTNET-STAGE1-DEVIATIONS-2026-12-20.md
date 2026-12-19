@@ -23,7 +23,8 @@ Each entry: **what** — **why** — **where recorded** — **status**.
 
 3. **NFC normalization at the Data boundary** — Rust does not NFC-normalize in Module::chapter;
    .NET applies NormalizationForm.FormC to the decoded string after exact UTF-8 byte slicing.
-   Deliberate semantic deviation per arch doc §5.1 row "NFD-деградация в AwAUI.Text"; proven irrelevant
+   Deliberate semantic deviation per arch doc §5.1 row "NFD-деградация в AwAUI.Text" (row name quoted
+   verbatim from the Russian original — "NFD degradation in AwAUI.Text"); proven irrelevant
    for current modules (0 NFD strings of 38,716 in russyn; 6,959 row-span fields of eng-kjv2006 clean).
    Permanent CI pin: `ModuleReaderTests.Composes_nfd_text_only_after_utf8_byte_slicing`.
    Recorded: M4 doc, "NFC decision at the Data boundary". Status: **closed** (with permanent test).

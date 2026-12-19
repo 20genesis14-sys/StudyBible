@@ -149,16 +149,18 @@ error corrected in the translations — recorded here per the M9 brief.
 | M3 TierComposer | shaping boundary + layout port + AwAUI adapter | 3/3 golden fixtures 100%: gen-1-1 62/62 glyphs, jhn-1-1 51/51, ruth-ch1-layout 877/877 lines exact | U+2009 em-ratio root cause fixed in adapter; 46/46 tests | passed |
 | M4 data slice | read-only module v1 slice, real russyn parity | 7/7 russyn + 3/3 eng-kjv2006 chapters byte-identical vs Rust oracle | 54/54 tests; binary 11,419,656 bytes at the time; 0 IL warnings | passed after review round (meta ordering, provenance fix) |
 | M5 FTS5 | embedded FTS5 read + scan oracle on prepared index | 12/12 query hit-sets MATCH fts vs scan, ё/е parity proven | warm latency 0.22–1.3 ms median; 59/59 tests | passed |
-| M6 headless linux | end-to-end PNG render inside the native binary | ALL-PASS self-checks on RUT 1/GEN 1/PSA 2; managed-vs-AOT pixel-identical | binary 20,734,704 bytes; publish 14 s; pixel-proof superscript assertions FAIL-on-old/PASS-on-new | round-1 FAIL (9 findings) → fixed in 4406772 → round-2 pass |
+| M6 headless linux | end-to-end PNG render inside the native binary | ALL-PASS self-checks on RUT 1/GEN 1/PSA 2; managed-vs-AOT pixel-identical | binary 20,734,704 bytes; publish 14 s; pixel-proof superscript assertions FAIL-on-old/PASS-on-new | FAIL in three rounds — R1: 3 findings (the "30а" defect, superscriptions, false-positive self-checks), R2: 9 points (uncommitted state, blind checks, tautology), R3: 2 doc findings (italic advance 3614, superseded §3) → fixed in 4406772 + a3d6988 → PASS in round 3 |
 | M7 headless android | same pipeline on a real device | PKJ110 Android 17: 3 chapters ALL-PASS on device; layout TSVs byte-identical, rasters pixel-identical vs linux | binary 20,407,016 bytes bionic; 3 platform defects root-caused (sqlite RID, OpenSSL, ICU) | passed |
 | M8 data layers | ContributionRegistry + ChapterDataPipeline, batch, cancellation | 2 queries/chapter (31× saving); stale batches cancelled before first SQL read; counters provable | 63/63 tests; cancellation test 20/20 isolated, 3×63/63 full suite | passed after counter-race fix |
 
 ## 6. Review status of the whole stage
 
-Every milestone passed independent review; two milestones needed fix rounds (M6 — render defects
-"30а" superscript merging, superscription numbering, self-check hardening; M8 — Interlocked counter
-race). Both fix rounds are documented in the milestone files with FAIL-on-old evidence, not just
-claims. The M5 cross-lane build incident is recorded in its document and in the deviation log.
+Every milestone passed independent review; four milestones needed fix rounds or fixes:
+M1-M2 (3 findings fixed in the M3 lane), M4 (meta ordering, provenance fix), M6 (three FAIL rounds —
+render defects "30а" superscript merging, superscription numbering, self-check hardening — PASS only
+in round 3), M8 (Interlocked counter race). The fix rounds are documented in the milestone files with
+FAIL-on-old evidence, not just claims. The M5 cross-lane build incident is recorded in its document
+and in the deviation log.
 
 ## 7. Trash inventory (.empryo/tmp/trash/, nothing deleted or moved)
 
