@@ -1,0 +1,515 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.IO;
+using System.Linq;
+using Microsoft.Data.Sqlite;
+using StudyBible.Core;
+
+namespace StudyBible.Data;
+
+/// <summary>One book row of a module, in module order.</summary>
+public sealed record ModuleBook(string Code, long BookId, long Order, string Title);
+
+/// <summary>
+/// Defensive read-only reader of module format v1 (safe opening, chapter assembly,
+/// ADR 0022 packed spans). SQLite and byte-level UTF-8 details stop at this boundary.
+/// </summary>
+public sealed class ModuleReader : IModuleReader
+{
+    private const long ApplicationId = 0x53424D31; // SBM1
+    private const int DbConfigDefensive = 1010;
+    private const int DbConfigDqsDml = 1013;
+    private const int DbConfigDqsDdl = 1014;
+    private static readonly object ProviderLock = new();
+    private static bool _providerReady;
+
+    private readonly SqliteConnection _connection;
+
+    private ModuleReader(
+        SqliteConnection connection,
+        ModuleMeta meta,
+        IReadOnlyDictionary<string, long> bookIds,
+        IReadOnlyList<ModuleBook> books,
+        bool hasSpanPack,
+        bool hasEmbeddedFts)
+    {
+        _connection = connection;
+        Meta = meta;
+        BookIds = bookIds;
+        Books = books;
+        HasSpanPack = hasSpanPack;
+        HasEmbeddedFts = hasEmbeddedFts;
+    }
+
+    public ModuleMeta Meta { get; }
+
+    public IReadOnlyDictionary<string, long> BookIds { get; }
+
+    /// <summary>Books in module order, including their stored titles.</summary>
+    public IReadOnlyList<ModuleBook> Books { get; }
+
+    public bool HasSpanPack { get; }
+
+    public bool HasEmbeddedFts { get; }
+
+    /// <summary>Open a .sb or stream-unpack a .sbz through the pilot disk cache.</summary>
+    public static ModuleReader Open(string path, string? cacheDirectory = null)
+    {
+        EnsureProvider();
+        try
+        {
+            var cache = cacheDirectory ?? ModuleCache.DefaultDirectoryFor(path);
+            var physical = ModuleCache.EnsureUnpacked(path, cache);
+            var builder = new SqliteConnectionStringBuilder
+            {
+                DataSource = physical,
+                Mode = SqliteOpenMode.ReadOnly,
+                Cache = SqliteCacheMode.Private,
+            };
+            var connection = new SqliteConnection(builder.ConnectionString);
+            connection.Open();
+            try
+            {
+                return FinishOpen(connection);
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+        }
+        catch (SqliteException e)
+        {
+            throw new ModuleException(ModuleErrorKind.Sqlite, "SQLite: " + e.Message, e);
+        }
+        catch (IOException e)
+        {
+            throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
+        }
+        catch (InvalidDataException e)
+        {
+            throw ModuleException.BadFormat(e.Message);
+        }
+    }
+
+    /// <summary>Initialize the e_sqlite3 provider exactly once; exposed for tests/tools that build a module before opening it.</summary>
+    public static void EnsureProvider()
+    {
+        lock (ProviderLock)
+        {
+            if (_providerReady)
+            {
+                return;
+            }
+            SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
+            _providerReady = true;
+        }
+    }
+
+    private static ModuleReader FinishOpen(SqliteConnection connection)
+    {
+        // mmap_size is deliberately zero rather than Rust's 8 MiB: Android lmkd
+        // accounts mapped pages into PSS (arch doc §5.2). query_only goes last.
+        Execute(connection, "PRAGMA trusted_schema=OFF; PRAGMA mmap_size=0; PRAGMA cache_size=-2000; PRAGMA query_only=ON");
+        Configure(connection, DbConfigDefensive, 1);
+        Configure(connection, DbConfigDqsDml, 0);
+        Configure(connection, DbConfigDqsDdl, 0);
+
+        var appId = Convert.ToInt64(Scalar(connection, "PRAGMA application_id") ?? 0L);
+        if (appId != ApplicationId)
+        {
+            throw ModuleException.BadFormat($"application_id=0x{appId:x}");
+        }
+        foreach (var table in new[] { "meta", "books", "book_headers", "blocks", "spans", "verses" })
+        {
+            if (!TableExists(connection, table))
+            {
+                throw ModuleException.BadFormat("missing table " + table);
+            }
+        }
+        foreach (var sql in new[]
+        {
+            "SELECT key, value FROM meta LIMIT 0",
+            "SELECT book_id, code, ord, title FROM books LIMIT 0",
+            "SELECT book_id, marker, text FROM book_headers LIMIT 0",
+            "SELECT book_id, chapter, seq, marker FROM blocks LIMIT 0",
+            "SELECT book_id, chapter, block, seq, kind, num, verse, start, len, style, attrs, caller, text FROM spans LIMIT 0",
+            "SELECT book_id, chapter, verse, text FROM verses LIMIT 0",
+        })
+        {
+            try
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = sql;
+                using var reader = command.ExecuteReader();
+            }
+            catch (SqliteException)
+            {
+                throw ModuleException.BadFormat(sql);
+            }
+        }
+
+        var raw = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT CAST(key AS BLOB), CAST(value AS BLOB) FROM meta";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                raw[Text(reader, 0)] = Text(reader, 1);
+            }
+        }
+        var meta = MetaFrom(raw);
+        foreach (var required in meta.Required)
+        {
+            if (required != "pack")
+            {
+                throw ModuleException.Unsupported(required);
+            }
+        }
+
+        var bookIds = new Dictionary<string, long>(StringComparer.Ordinal);
+        var books = new List<ModuleBook>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT book_id, CAST(code AS BLOB), ord, CAST(title AS BLOB) FROM books ORDER BY ord";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var id = reader.GetInt64(0);
+                var code = Text(reader, 1);
+                var ord = reader.GetInt64(2);
+                var title = Text(reader, 3);
+                books.Add(new ModuleBook(code, id, ord, title));
+                if (BookCode.TryCreate(code, out _))
+                {
+                    bookIds[code] = id;
+                }
+            }
+        }
+
+        var hasSpanPack = HasRowsInOptionalTable(connection, "span_pack");
+        var hasFts = Convert.ToInt64(Scalar(connection,
+            "SELECT count(*) FROM sqlite_schema WHERE name='fts' AND sql LIKE '%VIRTUAL TABLE%'") ?? 0L) > 0;
+        return new ModuleReader(connection, meta, bookIds, books, hasSpanPack, hasFts);
+    }
+
+    private static ModuleMeta MetaFrom(IReadOnlyDictionary<string, string> raw)
+    {
+        string Get(string key) => raw.TryGetValue(key, out var value) ? value : string.Empty;
+        if (Get("format_version") != "1")
+        {
+            throw ModuleException.BadFormat(raw.TryGetValue("format_version", out var v) ? "format_version=" + v : "format_version missing");
+        }
+        var id = Get("id");
+        if (id.Length == 0)
+        {
+            throw ModuleException.BadFormat("empty id");
+        }
+        static IReadOnlyList<string> List(string value) =>
+            value.Length == 0 ? Array.Empty<string>() : value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        return new ModuleMeta(
+            id,
+            Get("title"),
+            Get("language"),
+            Get("direction"),
+            Get("versification"),
+            Get("name_profile"),
+            Get("book_order"),
+            Get("version"),
+            List(Get("required")),
+            new Dictionary<string, string>(raw, StringComparer.Ordinal));
+    }
+
+    /// <summary>Stored text of one book header marker, or null.</summary>
+    public string? BookHeader(string bookCode, string marker)
+    {
+        if (!BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return null;
+        }
+        using var command = Command(_connection,
+            "SELECT CAST(text AS BLOB) FROM book_headers WHERE book_id=?1 AND marker=?2", bid, marker);
+        var value = command.ExecuteScalar();
+        return value is byte[] bytes ? BoundaryText.FromUtf8(bytes) : null;
+    }
+
+    /// <summary>All stored headers of one book, keyed by marker in ascending order.</summary>
+    public IReadOnlyDictionary<string, string> ReadBookHeaders(string bookCode)
+    {
+        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (!BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        using var command = Command(_connection,
+            "SELECT CAST(marker AS BLOB), CAST(text AS BLOB) FROM book_headers WHERE book_id=?1 ORDER BY marker", bid);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result[Text(reader, 0)] = Text(reader, 1);
+        }
+        return result;
+    }
+
+    /// <summary>Raw verses.text rows of one chapter, verse ascending. Diagnostic/read surface used by the byte-parity oracle.</summary>
+    public IReadOnlyDictionary<ushort, string> ReadRawVerseTexts(string bookCode, ushort chapter)
+    {
+        var result = new SortedDictionary<ushort, string>();
+        if (!BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        using var command = Command(_connection,
+            "SELECT verse, CAST(text AS BLOB) FROM verses WHERE book_id=?1 AND chapter=?2 ORDER BY verse", bid, chapter);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result[U16(reader.GetValue(0), "verses.verse")] = Text(reader, 1);
+        }
+        return result;
+    }
+
+    /// <summary>Reassemble the reading flow of one chapter (Rust Module::chapter semantics).</summary>
+    public Chapter? ReadChapter(string bookCode, ushort chapter)
+    {
+        if (!BookCode.TryCreate(bookCode, out _) || !BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return null;
+        }
+
+        var verseTexts = new Dictionary<ushort, byte[]>();
+        using (var command = Command(_connection,
+            "SELECT verse, CAST(text AS BLOB) FROM verses WHERE book_id=?1 AND chapter=?2", bid, chapter))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                verseTexts[U16(reader.GetValue(0), "verses.verse")] = Bytes(reader.GetValue(1), "verses.text");
+            }
+        }
+
+        var blocks = new List<(long Seq, string Marker)>();
+        using (var command = Command(_connection,
+            "SELECT seq, CAST(marker AS BLOB) FROM blocks WHERE book_id=?1 AND chapter=?2 ORDER BY seq", bid, chapter))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                blocks.Add((reader.GetInt64(0), Text(reader, 1)));
+            }
+        }
+        if (blocks.Count == 0)
+        {
+            return null;
+        }
+
+        var result = new Chapter { Number = chapter };
+        ushort? current = null;
+        foreach (var (blockSeq, marker) in blocks)
+        {
+            var block = new Block { Marker = marker };
+            var merged = new List<SpanRow>();
+            using (var command = Command(_connection,
+                "SELECT seq, CAST(kind AS BLOB), num, verse, start, len, CAST(style AS BLOB), CAST(attrs AS BLOB), CAST(caller AS BLOB), CAST(text AS BLOB) FROM spans WHERE book_id=?1 AND chapter=?2 AND block=?3 ORDER BY seq",
+                bid, chapter, blockSeq))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    merged.Add(new SpanRow(
+                        U16(reader.GetValue(0), "spans.seq"),
+                        Text(reader, 1),
+                        NullableU16(reader, 2, "spans.num"),
+                        NullableU16(reader, 3, "spans.verse"),
+                        NullableI64(reader, 4),
+                        NullableI64(reader, 5),
+                        Text(reader, 6),
+                        Text(reader, 7),
+                        Text(reader, 8),
+                        Text(reader, 9)));
+                }
+            }
+
+            var hadPack = false;
+            if (HasSpanPack)
+            {
+                using var command = Command(_connection,
+                    "SELECT blob FROM span_pack WHERE book_id=?1 AND chapter=?2 AND block=?3", bid, chapter, blockSeq);
+                if (command.ExecuteScalar() is byte[] blob)
+                {
+                    hadPack = true;
+                    foreach (var entry in PackReader.DecodeSpans(blob))
+                    {
+                        merged.Add(new SpanRow(
+                            entry.Seq,
+                            "t",
+                            null,
+                            entry.Verse,
+                            entry.Start,
+                            entry.Len,
+                            entry.Style,
+                            entry.Attrs,
+                            string.Empty,
+                            entry.Text));
+                    }
+                }
+            }
+            if (hadPack)
+            {
+                // Rust sort_by_key is stable; OrderBy preserves the row-before-pack
+                  // insertion order if a malformed module repeats a seq.
+                merged = merged.OrderBy(static row => row.Seq).ToList();
+            }
+
+            foreach (var row in merged)
+            {
+                if (row.Verse is ushort verse)
+                {
+                    if (verse != 0 && current != verse)
+                    {
+                        block.Spans.Add(new Span.Verse(verse));
+                    }
+                    current = verse;
+                }
+                switch (row.Kind)
+                {
+                    case "v":
+                        block.Spans.Add(new Span.Verse(row.Num ?? 0));
+                        break;
+                    case "t":
+                    {
+                        string text;
+                        if (row.Verse is ushort v && row.Start is long start && row.Len is long len)
+                        {
+                            text = SliceOf(verseTexts, bookCode, chapter, v, start, len);
+                        }
+                        else
+                        {
+                            text = row.Text;
+                        }
+                        block.Spans.Add(new Span.Text(text, row.Style, row.Attrs));
+                        break;
+                    }
+                    case "f":
+                    case "x":
+                        block.Spans.Add(new Span.Note(row.Kind[0], row.Caller, row.Text, row.Attrs));
+                        break;
+                }
+            }
+            result.Blocks.Add(block);
+        }
+        return result;
+    }
+
+    /// <summary>FTS is milestone M5; the M4 slice deliberately does not implement it.</summary>
+    public IReadOnlyList<FtsHit> SearchFts(string ftsMatchParameter, int limit) =>
+        throw new NotSupportedException("embedded FTS is outside milestone M4");
+
+    private static string SliceOf(IReadOnlyDictionary<ushort, byte[]> verses, string book, ushort chapter, ushort verse, long start, long len)
+    {
+        static ModuleException Error(string book, ushort chapter, ushort verse, long start, long len) =>
+            ModuleException.BadFormat($"{book} {chapter}:{verse}: slice ({start},{len}) outside verse text");
+        if (!verses.TryGetValue(verse, out var bytes) || start < 0 || len < 0 || start > bytes.Length || len > bytes.Length - start)
+        {
+            throw Error(book, chapter, verse, start, len);
+        }
+        try
+        {
+            return BoundaryText.FromUtf8(bytes.AsSpan((int)start, (int)len));
+        }
+        catch (ModuleException e) when (e.Kind == ModuleErrorKind.BadFormat)
+        {
+            throw Error(book, chapter, verse, start, len);
+        }
+    }
+
+    private static SqliteCommand Command(SqliteConnection connection, string sql, params object?[] parameters)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            command.Parameters.AddWithValue("?" + (i + 1), parameters[i] ?? DBNull.Value);
+        }
+        return command;
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static object? Scalar(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
+    }
+
+    private static void Configure(SqliteConnection connection, int option, int value)
+    {
+        var handle = connection.Handle ?? throw new ModuleException(ModuleErrorKind.Sqlite, "SQLite: no open connection handle");
+        var rc = SQLitePCL.raw.sqlite3_db_config(handle, option, value, out _);
+        if (rc != 0)
+        {
+            throw new ModuleException(ModuleErrorKind.Sqlite, $"SQLite: sqlite3_db_config({option}) failed with {rc}");
+        }
+    }
+
+    private static bool TableExists(SqliteConnection connection, string table)
+    {
+        using var command = Command(connection,
+            "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?1", table);
+        return Convert.ToInt64(command.ExecuteScalar() ?? 0L) > 0;
+    }
+
+    private static bool HasRowsInOptionalTable(SqliteConnection connection, string table)
+    {
+        if (!TableExists(connection, table))
+        {
+            return false;
+        }
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM (SELECT 1 FROM " + table + " LIMIT 1)";
+        return Convert.ToInt64(command.ExecuteScalar() ?? 0L) > 0;
+    }
+
+    private static byte[] Bytes(object? value, string field) =>
+        value is byte[] bytes ? bytes : throw ModuleException.BadFormat(field + " is not bytes");
+
+    private static string Text(IDataRecord reader, int ordinal) => BoundaryText.FromUtf8(Bytes(reader.GetValue(ordinal), "text column"));
+
+    private static ushort U16(object value, string field)
+    {
+        var n = Convert.ToInt64(value);
+        if (n < 0 || n > ushort.MaxValue)
+        {
+            throw ModuleException.BadFormat(field + " outside u16");
+        }
+        return (ushort)n;
+    }
+
+    private static ushort? NullableU16(IDataRecord reader, int ordinal, string field) =>
+        reader.IsDBNull(ordinal) ? null : U16(reader.GetValue(ordinal), field);
+
+    private static long? NullableI64(IDataRecord reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : Convert.ToInt64(reader.GetValue(ordinal));
+
+    public void Dispose() => _connection.Dispose();
+
+    private sealed record SpanRow(
+        ushort Seq,
+        string Kind,
+        ushort? Num,
+        ushort? Verse,
+        long? Start,
+        long? Len,
+        string Style,
+        string Attrs,
+        string Caller,
+        string Text);
+}

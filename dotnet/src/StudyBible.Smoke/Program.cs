@@ -1,8 +1,16 @@
 using System;
+using System.Globalization;
 using StudyBible.Core;
+using StudyBible.Data;
 
 // Console smoke host: exercises the ported domain end-to-end and is the
 // NativeAOT publish target proving the toolchain (arch doc §4 step 1).
+if (args.Length == 4 && args[0] == "dump")
+{
+    using var module = ModuleReader.Open(args[1]);
+    Console.Write(CanonicalDump.Chapter(module, args[2], ushort.Parse(args[3], CultureInfo.InvariantCulture)));
+    return;
+}
 var catalog = BookCatalog.Builtin;
 var rsc = Versification.Builtin("rsc")!;
 var org = Versification.Builtin("org")!;
