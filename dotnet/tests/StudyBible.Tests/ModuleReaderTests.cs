@@ -63,6 +63,64 @@ public class ModuleReaderTests
     }
 
     [Fact]
+    public void Merges_row_and_packed_spans_with_edge_verse_semantics()
+    {
+        var path = CreateModule(db =>
+        {
+            Exec(db, "INSERT INTO verses VALUES(1,1,1,'abcdef'),(1,1,2,'XY')");
+            Exec(db, "INSERT INTO blocks VALUES(1,1,0,'p'),(1,1,1,'b'),(1,1,2,'p')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,0,1,'t',NULL,1,0,1,'row','','','')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,0,2,'f',NULL,1,NULL,NULL,'','q=\"a\" part=\"a\"','+','foot')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,0,4,'x',NULL,NULL,NULL,NULL,'','q=\"x\" part=\"b\"','-','cross')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,0,5,'t',NULL,0,NULL,NULL,'','','','zero')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,0,6,'t',NULL,NULL,NULL,NULL,'','','','loose')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,2,1,'v',2,NULL,NULL,NULL,'','','','')");
+            Exec(db, "INSERT INTO spans VALUES(1,1,2,2,'t',NULL,NULL,NULL,NULL,'','','','tail')");
+            var firstBlock = EncodeSpans(
+                new PackedTestSpan(1, 1, 1, 1, "pack", string.Empty, string.Empty),
+                new PackedTestSpan(3, 1, 2, 1, "pack", string.Empty, string.Empty));
+            Exec(db, "INSERT INTO span_pack VALUES(1,1,0,$blob)", ("$blob", firstBlock));
+            var lastBlock = EncodeSpans(new PackedTestSpan(0, 2, 0, 1, "pack", string.Empty, string.Empty));
+            Exec(db, "INSERT INTO span_pack VALUES(1,1,2,$blob)", ("$blob", lastBlock));
+        });
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            var chapter = Assert.IsType<Chapter>(module.ReadChapter("GEN", 1));
+            Assert.Equal(3, chapter.Blocks.Count);
+
+            var first = chapter.Blocks[0];
+            Assert.Equal(8, first.Spans.Count);
+            Assert.Equal(new Span.Verse(1), first.Spans[0]);
+            // Duplicate seq=1 proves stable merging: the row span stays before the packed span.
+            Assert.Equal(new Span.Text("a", "row", string.Empty), first.Spans[1]);
+            Assert.Equal(new Span.Text("b", "pack", string.Empty), first.Spans[2]);
+            Assert.Equal(new Span.Note('f', "+", "foot", "q=\"a\" part=\"a\""), first.Spans[3]);
+            Assert.Equal(new Span.Text("c", "pack", string.Empty), first.Spans[4]);
+            Assert.Equal(new Span.Note('x', "-", "cross", "q=\"x\" part=\"b\""), first.Spans[5]);
+            Assert.Equal(new Span.Text("zero", string.Empty, string.Empty), first.Spans[6]);
+            Assert.Equal(new Span.Text("loose", string.Empty, string.Empty), first.Spans[7]);
+
+            var empty = chapter.Blocks[1];
+            Assert.Equal("b", empty.Marker);
+            Assert.Empty(empty.Spans);
+
+            var last = chapter.Blocks[2];
+            Assert.Equal(4, last.Spans.Count);
+            Assert.Equal(new Span.Verse(2), last.Spans[0]);
+            Assert.Equal(new Span.Text("X", "pack", string.Empty), last.Spans[1]);
+            // Rust emits explicit v rows verbatim but does not use them to update the synthesized
+            // verse-boundary tracker; the repeated Verse(2) pins that exact edge behavior.
+            Assert.Equal(new Span.Verse(2), last.Spans[2]);
+            Assert.Equal(new Span.Text("tail", string.Empty, string.Empty), last.Spans[3]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Composes_nfd_text_only_after_utf8_byte_slicing()
     {
         // Rust Module::chapter returns the stored UTF-8 unchanged. This divergence is deliberate:
