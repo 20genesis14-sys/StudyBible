@@ -496,6 +496,12 @@ public sealed class ModuleReader : IModuleReader
     private static long? NullableI64(IDataRecord reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : Convert.ToInt64(reader.GetValue(ordinal));
 
+    /// <summary>Parameterized read-only query on the module connection (FTS5 search surface, M5).</summary>
+    public SqliteCommand CreateQuery(string sql, params object?[] parameters) => Command(_connection, sql, parameters);
+
+    /// <summary>Strict UTF-8 decode of a text column read as a blob, NFC-composed at the boundary.</summary>
+    public static string Utf8(object? value, string field) => BoundaryText.FromUtf8(Bytes(value, field));
+
     public void Dispose() => _connection.Dispose();
 
     private sealed record SpanRow(
