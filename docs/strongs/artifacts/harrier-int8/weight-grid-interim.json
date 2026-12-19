@@ -1,0 +1,39 @@
+{
+ "d1": {
+  "strict_hit5": 0.5429,
+  "pericope_hit5": 0.5714,
+  "ru": 0.6286,
+  "en": 0.4571
+ },
+ "d1nosmooth": {
+  "strict_hit5": 0.6,
+  "pericope_hit5": 0.6286,
+  "ru": 0.6286,
+  "en": 0.5714
+ },
+ "first": {
+  "strict_hit5": 0.5286,
+  "pericope_hit5": 0.5571,
+  "ru": 0.5143,
+  "en": 0.5429
+ },
+ "w80": {
+  "strict_hit5": 0.5286,
+  "pericope_hit5": 0.5714,
+  "ru": 0.5143,
+  "en": 0.5429
+ },
+ "w90": {
+  "strict_hit5": 0.5286,
+  "pericope_hit5": 0.6143,
+  "ru": 0.5714,
+  "en": 0.4857
+ },
+ "w95": {
+  "strict_hit5": 0.6571,
+  "pericope_hit5": 0.7143,
+  "ru": 0.7714,
+  "en": 0.5429
+ },
+ "_note": "weight grid on INTERIM index (harrier dense + e5 postings); final full-rebuild result is in gateb-harrier-full.json"
+}

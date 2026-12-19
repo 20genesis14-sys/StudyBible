@@ -10,7 +10,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use ndarray::Array2;
@@ -123,8 +125,29 @@ struct HarrierEncoder {
     session: Session,
 }
 
-static HARRIER_ENCODERS: LazyLock<Mutex<HashMap<PathBuf, Option<HarrierEncoder>>>> =
+/// Слот кеша энкодера: готовая сессия или отметка о сбое загрузки с
+/// моментом последней попытки (для отложенного retry — ревью harrier-int8,
+/// находка 2: разовый IO-сбой не должен навсегда выключать harrier).
+enum HarrierSlot {
+    Ready(HarrierEncoder),
+    Failed(Instant),
+}
+
+static HARRIER_ENCODERS: LazyLock<Mutex<HashMap<PathBuf, HarrierSlot>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Пауза перед повторной попыткой загрузки после сбоя: файл 328 МБ, поэтому
+/// retry не на каждый запрос, но и не «никогда до перезапуска процесса».
+const HARRIER_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+/// Предупреждения о fallback печатаются один раз за процесс, не на каждый запрос.
+static HARRIER_WARNED: AtomicBool = AtomicBool::new(false);
+
+fn harrier_warn(msg: &str) {
+    if !HARRIER_WARNED.swap(true, Ordering::Relaxed) {
+        eprintln!("semantic: {msg}");
+    }
+}
 
 fn harrier_load(dir: &Path) -> Result<HarrierEncoder> {
     let tok_path = dir.join(HARRIER_TOKENIZER);
@@ -217,22 +240,76 @@ fn harrier_asset_dir(idx: &Module) -> Option<PathBuf> {
 /// ONNX-вектор запроса harrier-270m int8. Модель — внешний данные-артефакт:
 /// model_quantized.onnx(+_data) и tokenizer.json рядом с semantic-vec или
 /// в work/strongs/semantic корня данных. Отсутствие файлов не является
-/// ошибкой поиска: рантайм откатывается на legacy D-канал из vec_term.
-/// Ошибка загрузки кэшируется как None, чтобы не читать 328 МБ на каждый запрос.
+/// ошибкой поиска: рантайм откатывается на legacy D-канал из vec_term, но
+/// переход логируется (один раз за процесс) — иначе некалиброванный режим
+/// включался бы незаметно (ревью harrier-int8, находка 1). Сбой загрузки
+/// кэшируется с таймстампом и повторяется через HARRIER_RETRY_AFTER, а не
+/// навсегда (находка 2).
 fn harrier_query_vector(idx: &Module, query: &str, dim: usize) -> Option<Vec<f32>> {
     if dim != HARRIER_DIM {
         return None;
     }
-    let dir = harrier_asset_dir(idx)?;
+    let dir = match harrier_asset_dir(idx) {
+        Some(d) => d,
+        None => {
+            harrier_warn(
+                "harrier dim=640, но model_quantized.onnx/tokenizer.json не найдены \
+                 рядом с semantic-vec — активен legacy SIF-путь (не калиброван для harrier-индекса)",
+            );
+            return None;
+        }
+    };
     let mut cache = HARRIER_ENCODERS.lock().ok()?;
-    if let Some(slot) = cache.get_mut(&dir) {
-        let out = slot.as_mut()?.encode_query(query).ok()?;
-        return (out.len() == dim).then_some(out);
+    if let Some(HarrierSlot::Ready(enc)) = cache.get_mut(&dir) {
+        return harrier_encode_logged(enc, query, dim, &dir);
     }
-    let mut loaded = harrier_load(&dir).ok();
-    let out = loaded.as_mut().and_then(|enc| enc.encode_query(query).ok());
-    cache.insert(dir, loaded);
-    out.filter(|v| v.len() == dim)
+    if let Some(HarrierSlot::Failed(at)) = cache.get(&dir) {
+        if at.elapsed() < HARRIER_RETRY_AFTER {
+            return None;
+        }
+    }
+    match harrier_load(&dir) {
+        Ok(mut enc) => {
+            let out = harrier_encode_logged(&mut enc, query, dim, &dir);
+            cache.insert(dir, HarrierSlot::Ready(enc));
+            out
+        }
+        Err(e) => {
+            harrier_warn(&format!(
+                "harrier load failed in {}: {e} — legacy SIF-путь активен, retry через {}s",
+                dir.display(),
+                HARRIER_RETRY_AFTER.as_secs(),
+            ));
+            cache.insert(dir, HarrierSlot::Failed(Instant::now()));
+            None
+        }
+    }
+}
+
+fn harrier_encode_logged(
+    enc: &mut HarrierEncoder,
+    query: &str,
+    dim: usize,
+    dir: &Path,
+) -> Option<Vec<f32>> {
+    match enc.encode_query(query) {
+        Ok(v) if v.len() == dim => Some(v),
+        Ok(v) => {
+            harrier_warn(&format!(
+                "harrier output dim {} != {dim} в {} — legacy SIF-путь активен",
+                v.len(),
+                dir.display(),
+            ));
+            None
+        }
+        Err(e) => {
+            harrier_warn(&format!(
+                "harrier encode failed in {}: {e} — legacy SIF-путь активен",
+                dir.display(),
+            ));
+            None
+        }
+    }
 }
 
 /// Полный dense-скан vec_verse: 31 тыс. × 640 int8 — около 20 млн
@@ -1694,5 +1771,89 @@ mod tests {
             let top = hits.first().map(|h| h.0).unwrap_or(0.0);
             println!("PROBE\t{q}\thits={}\ttop={top:.3}", hits.len());
         }
+    }
+
+    /// Ревью harrier-int8, находка 6: ONNX-путь harrier покрыт тестом,
+    /// который реально выполняется там, где лежит harrier-индекс. Skip
+    /// легитимен только для legacy-индекса (dim != 640); harrier-индекс
+    /// без ассетов модели — это сломанное окружение и FAIL, а не skip.
+    /// `cargo test -p studybible_flutter_bridge harrier_onnx_path -- --nocapture`.
+    /// harrier-индекс для ONNX-теста: production semantic-vec.sb может быть
+    /// ещё legacy (dim=256) до замены владельцем, поэтому сначала env-override
+    /// SEMANTIC_VEC, затем пересобранный semantic-vec-harrier-full.sb.
+    fn open_harrier_idx() -> Option<std::sync::Arc<std::sync::Mutex<Module>>> {
+        if let Some(p) = std::env::var_os("SEMANTIC_VEC").map(PathBuf::from) {
+            return p.exists().then(|| open_cached(&p).ok()).flatten();
+        }
+        let data = std::env::var_os("STUDYBIBLE_DATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(&std::env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(4)
+                    .unwrap()
+                    .join("StudyBible-data")
+            });
+        for name in ["semantic-vec-harrier-full.sb", "semantic-vec.sb"] {
+            let p = data.join("work/strongs/semantic").join(name);
+            if p.exists() {
+                return open_cached(&p).ok();
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn harrier_onnx_path() {
+        let Some(arc) = open_harrier_idx() else {
+            eprintln!("SKIPPED: нет модуля");
+            return;
+        };
+        let idx = lock_module(&arc).expect("lock");
+        let blob_len = idx
+            .conn()
+            .query_row("SELECT length(blob) FROM vec_verse LIMIT 1", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap_or(0) as usize;
+        let dim = blob_len.saturating_sub(4);
+        if dim != HARRIER_DIM {
+            eprintln!("SKIPPED: индекс не harrier (dim={dim})");
+            return;
+        }
+        // fallback-ветка по dim: заведомо не-harrier размерность — тихий None
+        assert!(harrier_query_vector(&idx, "faith", 256).is_none());
+        let dir = harrier_asset_dir(&idx)
+            .expect("harrier-индекс (dim=640) без ассетов model_quantized.onnx/tokenizer.json — окружение сломано, это FAIL, а не skip");
+        println!("harrier assets: {}", dir.display());
+        let qv = harrier_query_vector(&idx, "faith and doubt", dim)
+            .expect("harrier_query_vector обязан вернуть вектор при живых ассетах");
+        assert_eq!(qv.len(), HARRIER_DIM);
+        let norm: f32 = qv.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!(
+            (norm - 1.0).abs() < 1e-3,
+            "вектор запроса должен быть L2-нормирован, norm={norm}"
+        );
+        // повторный запрос идёт по кешированной сессии и тоже обязан работать
+        assert!(harrier_query_vector(&idx, "вера и сомнение", dim).is_some());
+        let dense = dense_scan(&idx, &qv);
+        assert!(!dense.is_empty(), "dense_scan пуст при живом harrier");
+        assert!(
+            dense[0].1 > dense[dense.len() - 1].1,
+            "dense_scan должен быть отсортирован по убыванию"
+        );
+        let tm_arc = open_translation();
+        let tm_guard = tm_arc.as_ref().map(|a| lock_module(a).expect("lock tm"));
+        let hits = search_ranked(&idx, tm_guard.as_deref(), "faith and doubt").expect("rank");
+        assert!(
+            !hits.is_empty(),
+            "search_ranked пуст на harrier-индексе при живом ONNX-пути"
+        );
+        println!(
+            "harrier path OK: dense {} rows, top {:.3}, hits {}",
+            dense.len(),
+            dense[0].1,
+            hits.len()
+        );
     }
 }

@@ -269,7 +269,7 @@ def main() -> int:
         "semantic_encoder": "onnx-community/harrier-oss-v1-270m-ONNX/model_quantized.onnx",
         "semantic_dim": str(DIM),
         "semantic_query_encoder": "harrier-270m-int8-onnx-runtime",
-        "semantic_document_vectors": "harrier-270m document embeddings; probe fp32 matrix reused when --verse-emb is set",
+        "semantic_document_vectors": "harrier-270m document embeddings; production build reuses the probe fp32 sentence-transformers matrix (validated: mean cosine 0.99994, min 0.99989 vs int8 ONNX doc encoding, 500 verses — docs/strongs/artifacts/harrier-int8/fp32-vs-int8-docspace.json)",
         "semantic_term_vectors": "harrier-270m query-side embeddings, direct ONNX",
         "semantic_topn": str(TOP_N),
         "semantic_topk": str(K_STORE),

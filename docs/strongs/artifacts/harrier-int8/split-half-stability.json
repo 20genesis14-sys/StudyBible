@@ -1,0 +1,17 @@
+{
+ "_note": "interleaved split-half stability of gateb-harrier-full vs e5 baseline; weights were grid-selected on the full 70-query set, so both halves are in-sample \u2014 this is a stability check, not true held-out",
+ "halves": {
+  "half0": {
+   "n": 35,
+   "harrier_strict": 0.7143,
+   "e5_strict": 0.5143,
+   "delta": 0.2
+  },
+  "half1": {
+   "n": 35,
+   "harrier_strict": 0.5714,
+   "e5_strict": 0.4286,
+   "delta": 0.1428
+  }
+ }
+}

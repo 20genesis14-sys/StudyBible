@@ -39,7 +39,7 @@
 
 ## Проверки
 
-- cargo test --release -p studybible_flutter_bridge semantic — **5 passed / 0 failed** (vid_alignment, semantic_probe, semantic_runtime_path, empty_state_anchor, wordform_anchor_probe) на production-данных.
+- cargo test --release -p studybible_flutter_bridge semantic — **6 passed / 0 failed** после ревью-раунда 1 (включая harrier_onnx_path, реально выполняется 1.4-1.8s: dense 31086 строк, 846 hits — не skip).
 - cargo check -p studybible_flutter_bridge --bin semantic_gateb — чисто.
 - cargo fmt --check — чисто (после применения fmt).
 - Python-валидация индекса: counts vec_verse 31086 / vec_term 113883 / vec_tmpl 82 / post_sem+expand_sem полные; все blob 644 байта (4+640 int8).
@@ -54,4 +54,26 @@
 
 ## Артефакты прогонов
 
-`.empryo/tmp/gateb-harrier-full.json` (финальный), `gateb-e5-currentcode.json` (базлайн), `harrier-gateb-{first,w80,w90,w95,d1,d1nosmooth}.json` (сетка на интерим-индексе). stderr финального прогона: `.empryo/tmp/gateb-harrier-full.err`.
+Воспроизводимость из ветки (ревью, находка 5): артефакты вынесены из `.empryo/tmp` в репозиторий — `docs/strongs/artifacts/harrier-int8/`:
+- `gateb-harrier-full.json` — финальный гейт на полном индексе (strict 0.6429);
+- `gateb-e5-currentcode.json` — базлайн e5 (strict 0.4714), тот же runner и gold;
+- `gateb-harrier-full.err` — stderr финального прогона;
+- `weight-grid-interim.json` — сводка сетки весов на интерим-индексе;
+- `fp32-vs-int8-docspace.json` — прямой замер документ-пространства (см. ниже);
+- `split-half-stability.json` — сплит-пополам стабильность (см. ниже).
+
+Для полного воспроизведения нужны внешние данные (StudyBible-data + модель), это неизбежно: индекс 147 МБ и модель 328 МБ в репозиторий не кладутся. Команда: `STUDYBIBLE_DATA=… GATEB_MODULE=…/semantic-vec-harrier-full.sb cargo run --release -p studybible_flutter_bridge --bin semantic_gateb`.
+
+## Ревью-раунд 1 (2026-12-19): разбор находок и правки
+
+1. **Молчаливый fallback** — исправлено: `harrier_query_vector` (semantic.rs) логирует переход на legacy SIF-путь один раз за процесс (`harrier_warn`, stderr) для всех трёх случаев: ассеты не найдены, ошибка загрузки, ошибка кодирования/dim mismatch.
+2. **Сбой кешировался навсегда** — исправлено: слот кеша `HarrierSlot::Failed(Instant)`, повторная попытка загрузки через 60 секунд (`HARRIER_RETRY_AFTER`).
+3. **Веса подобраны на тех же 70 запросах** — справедливо методологически, честная оговорка: strict 0.6429 — оценка на той же выборке, на которой выбиралась точка сетки (in-sample). Смягчающие факты: сетка перебирала всего 4 точки одного параметра (w80/w90/w95/d1), а не сотни; pure dense без всякой подгонки даёт 0.600, что уже выше цели 0.57 и выше e5 — выигрыш harrier не является артефактом подбора весов. Сплит-пополам стабильность (`split-half-stability.json`): половина A — harrier 0.7143 vs e5 0.5143 (+0.20), половина B — 0.5714 vs 0.4286 (+0.143): превосходство над e5 держится на обеих половинах независимо. Это проверка стабильности, не настоящий held-out; настоящий held-out требует новых запросов — вынесено в открытые пункты.
+4. **Обоснование fp32-матрицы** — исправлено прямым замером: 500 случайных стихов, косинус fp32-матрицы (sentence-transformers) против int8 ONNX document-encoding той же модели: **mean 0.99994, min 0.99989** (`fp32-vs-int8-docspace.json`). Пространства численно совпадают; косвенное подтверждение — pure-dense Rust-прогон воспроизвёл int8-пробу 42/70. Условная формулировка meta `semantic_document_vectors` исправлена на фактическую и в step06_harrier_rebuild.py, и в собранном индексе.
+5. **Артефакты вне репозитория** — исправлено, см. раздел выше.
+6. **Тесты пропускаются / нет покрытия ONNX-пути** — исправлено: тест `harrier_onnx_path` реально выполняется при harrier-окружении: dim=640 без ассетов модели — FAIL, а не skip; проверяет fallback по dim, L2-норму вектора, кеш повторного запроса, сортировку dense_scan, непустой search_ranked. Про fmt-шум — см. отклонение в ответе ревьюеру (ниже в истории ветки): файл semantic.rs уже был fmt-грязен до ветки (rustfmt тулчейна 1.99 меняет 1052 строки на версии lane-3), нормализация неизбежна при любом прогоне fmt; разделение коммита признано нецелесообразным.
+
+## Открытые пункты после ревью-раунда 1
+
+- Настоящий held-out для весов: пополнить гейт новыми запросами (владелец гейта — отдельное решение).
+- Остальное — без изменений (Android-кросс, дистрибуция, EN-плоскость).
