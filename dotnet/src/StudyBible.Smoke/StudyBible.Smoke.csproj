@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>StudyBible.Smoke</AssemblyName>
+    <RootNamespace>StudyBible.Smoke</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
+    <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
+    <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
+  </ItemGroup>
+</Project>

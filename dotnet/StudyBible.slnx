@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StudyBible.Core/StudyBible.Core.csproj" />
+    <Project Path="src/StudyBible.Data/StudyBible.Data.csproj" />
+    <Project Path="src/StudyBible.App/StudyBible.App.csproj" />
+    <Project Path="src/StudyBible.UI.AwAUI/StudyBible.UI.AwAUI.csproj" />
+    <Project Path="src/StudyBible.Smoke/StudyBible.Smoke.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StudyBible.Tests/StudyBible.Tests.csproj" />
+  </Folder>
+</Solution>
