@@ -38,13 +38,17 @@ by the lane brief; the work and measurements were made on 2026-12-19 MSK.
   format through the real Rust Module::chapter implementation.
 - **IModuleReader in StudyBible.Core** — a new narrow port introduced by this milestone, not a
   pre-existing skeleton file. Git truth: parent commit 84877da has no
-  dotnet/src/StudyBible.Core/IModuleReader.cs. The placement follows the architecture document's
-  modular-monolith rule that narrow replaceable ports live in Core while their v1 implementations
-  live in Data (§2.1/§2.2). The port is limited to metadata, book ids/capabilities and chapter
-  assembly; ModuleReader is the replaceable v1 implementation.
+  dotnet/src/StudyBible.Core/IModuleReader.cs. `git log --all` additionally shows the Empryo
+  checkpoint ref `refs/empryo/cp-tabmxtxa.c0b3875b-3-m4-data-m5-fts5`; it is not skeleton ancestry —
+  its parent is the same 84877da and it captured the M4 draft surface. The placement follows the
+  architecture document's modular-monolith rule that narrow replaceable ports live in Core while
+  their v1 implementations live in Data (§2.1/§2.2). The port is limited to metadata, book ids,
+  capabilities and chapter assembly; ModuleReader is the replaceable v1 implementation.
 - **Tests** — synthetic SQLite modules built by the test itself: metadata/books/headers,
-  packed/row span merge order, NFC after byte slicing, BadFormat on a slice cutting Cyrillic
-  UTF-8, unknown required refusal, wrong application_id refusal, non-UTF-8 pack pool refusal.
+  packed/row span merge order with duplicate-seq stability, f/x caller+attrs+part, explicit v,
+  verse zero/NULL, empty blocks, NFC after byte slicing, UTF-8-byte meta ordering, BadFormat on a
+  slice cutting Cyrillic UTF-8, unknown required refusal, wrong application_id refusal,
+  non-UTF-8 pack pool refusal.
 
 ## NFC decision at the Data boundary
 
@@ -61,8 +65,9 @@ improvisation: `DOTNET-ARCHITECTURE-AND-STAGE1-PROPOSAL-2026-12-18.md` §5.1, ro
 Normalization can never invalidate offsets because it happens after slicing. It also applies to
 direct span text, pack pool strings, markers, headers, book titles and meta values as they cross
 into string. This is a deliberate semantic deviation from Rust for future NFD modules, documented
-here rather than hidden. It does not affect the proof module: a scan of russyn.sbz found
-**0 NFD strings out of 38,716** inspected text/style/attrs/marker strings. Consequently every
+here rather than hidden. It does not affect the proof modules: a scan of russyn.sbz found
+**0 NFD strings out of 38,716** inspected text/style/attrs/marker strings, and the 6,959 row-span
+text/style/attrs/caller fields of eng-kjv2006 likewise contain no NFD. Consequently every
 Rust/.NET byte comparison below is exact. The AwAUI shaping adapter still performs its own NFC
 composition at the rendering boundary, as in M3. The required permanent CI proof is
 `ModuleReaderTests.Composes_nfd_text_only_after_utf8_byte_slicing`: it stores raw NFD in SQLite,
@@ -115,17 +120,46 @@ Commands:
 Both PSA 117 and PSA 118 exist in russyn.sbz; both were compared rather than guessing which
 numbering the brief intended. Totals: **7/7 chapters byte-identical, 0 diffs**.
 
+Coverage boundary: `SELECT kind,count(*) FROM spans GROUP BY kind` returns zero rows in russyn.sbz,
+so the table above proves packed `t`-spans but not row-span merging. That gap is covered permanently
+by `ModuleReaderTests.Merges_row_and_packed_spans_with_edge_verse_semantics` and by the eng-kjv2006
+proof below.
+
 After the meta ordering fix, RUT 1, PSA 118 and MAT 5 were regenerated against Rust: all three
 remained byte-identical with exactly the hashes in the table. That is expected, not assumed: every
 russyn meta key is ASCII, so UTF-8 byte order and UTF-16 ordinal coincide there.
 
+## Row-span byte-parity proof: eng-kjv2006
+
+The Rust oracle needed no kjv-specific extension: `dump_chapter.rs` already opens any `.sb`/`.sbz`
+through the same format detection and cache path. Exact reproduction: first run
+`cd dotnet && dotnet publish src/StudyBible.Smoke -c Release -r linux-x64`, return to the repository
+root, then compare these two outputs with `cmp`:
+
+- Rust: `target/debug/examples/dump_chapter apps/studybible-flutter/assets/modules/eng-kjv2006.sbz BOOK CH`
+- NativeAOT: `dotnet/src/StudyBible.Smoke/bin/Release/net11.0/linux-x64/publish/StudyBible.Smoke dump apps/studybible-flutter/assets/modules/eng-kjv2006.sbz BOOK CH`
+- comparison: `cmp` byte-for-byte; SHA-256 below is the hash of both identical outputs.
+
+eng-kjv2006 has **6,959** stored row spans, all kind `f`; there are no stored `x` rows in this module.
+The `x` branch is covered by the synthetic edge test. All runs below used the native binary, not the
+Debug managed assembly.
+
+| chapter | result | SHA-256 | bytes | f/x spans | blocks/spans/rawverses |
+|---|---|---|---:|---:|---|
+| DAN 11 | identical | 07f520a15b30256a693e9e772cdfddbcd296fa0200f3c519d3a3d9fb9cea2740 | 77,683 | 35 / 0 | 4 / 1,108 / 45 |
+| DAN 2 | identical | 1cc66983e7018bdb1f1832d185a5daa8330fad9232500991be6095403041d87d | 94,222 | 22 / 0 | 8 / 1,419 / 49 |
+| PSA 119 | identical | 7593742ce82d619e64f244f42fd951b283a4c7d3a43d360318e55d6bab5cf159 | 140,868 | 30 / 0 | 236 / 2,138 / 176 |
+
+Totals: **3/3 eng-kjv2006 chapters byte-identical, 0 diffs, 87 f-spans exercised**.
+
 ## Verification numbers
 
-- dotnet test: **51/51 green** — the previous 46 tests plus 5 new Data tests, 0 failed, 0 skipped.
-- dotnet publish src/StudyBible.Smoke -c Release -r linux-x64: success.
+- Final dotnet test after review fixes: **54/54 green**, 0 failed, 0 skipped — the previous 46 tests
+  plus 8 Data tests.
+- Final dotnet publish src/StudyBible.Smoke -c Release -r linux-x64: success.
 - IL2xxx/IL3xxx warnings: **0**; any-warning grep count: **0**.
-- NativeAOT binary: about 11 MiB. Running the native binary with dump russyn.sbz MAT 5 produced
-  SHA-256 c3f68d4750ba1f05c4539142c82c7d655581e767e866a8834689ab790e50cef0, byte-identical to Rust.
+- NativeAOT binary: **11,419,656 bytes**. Final native/Rust regeneration: russyn RUT 1, PSA 118
+  and MAT 5 plus eng-kjv2006 DAN 11, DAN 2 and PSA 119 — **6/6 byte-identical**, hashes above.
 - The ordinary Smoke mode still prints the existing Core/TierComposer/Accentor probe lines.
 - Wall clock for M4 implementation, oracle, tests, publish proof and this report: about **35 minutes**
   (roughly 08:25–09:05 MSK). Rust oracle package build itself took 15.1 s after dependencies were warm.
@@ -144,6 +178,4 @@ A local CI artifact was deliberately not used because repository builds must rep
 
 - Decide the final cache directory policy for installed modules (next to source is the Rust pilot
   behavior, but mobile install directories may be read-only) and port eviction when capacity policy lands.
-- Decide whether Data should keep post-slice NFC or revert to Rust's exact pass-through once a real
-  NFD module fixture exists; the current behavior follows the migration brief and is documented above.
 - FTS/token/alignment readers remain M5+, as requested.
