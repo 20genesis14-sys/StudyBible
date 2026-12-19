@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>StudyBible.Core</AssemblyName>
+    <RootNamespace>StudyBible.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="StudyBible.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Canonical data files, single source of truth in data/ (linked, not copied). -->
+    <EmbeddedResource Include="..\..\..\data\profiles\books.tsv" LogicalName="StudyBible.Data.books.tsv" />
+    <EmbeddedResource Include="..\..\..\data\versification\org.vrs" LogicalName="StudyBible.Data.org.vrs" />
+    <EmbeddedResource Include="..\..\..\data\versification\eng.vrs" LogicalName="StudyBible.Data.eng.vrs" />
+    <EmbeddedResource Include="..\..\..\data\versification\lxx.vrs" LogicalName="StudyBible.Data.lxx.vrs" />
+    <EmbeddedResource Include="..\..\..\data\versification\vul.vrs" LogicalName="StudyBible.Data.vul.vrs" />
+    <EmbeddedResource Include="..\..\..\data\versification\rso.vrs" LogicalName="StudyBible.Data.rso.vrs" />
+    <EmbeddedResource Include="..\..\..\data\versification\rsc.vrs" LogicalName="StudyBible.Data.rsc.vrs" />
+    <EmbeddedResource Include="..\..\..\data\versification\verse_map.tsv" LogicalName="StudyBible.Data.verse_map.tsv" />
+    <!-- Voice dictionary assets; canonical copies stay in the Flutter app assets until the app migrates. -->
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\voice\ru\yo_words.tsv" LogicalName="StudyBible.Data.yo_words.tsv" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\voice\ru\lexicon.tsv" LogicalName="StudyBible.Data.lexicon.tsv" />
+  </ItemGroup>
+</Project>

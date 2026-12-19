@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>StudyBible.Data</AssemblyName>
+    <RootNamespace>StudyBible.Data</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Android probe steering (2026-12-19): Microsoft.Data.Sqlite.Core + explicit
+         e_sqlite3 provider avoids the IL2104 warning the meta-package triggers under
+         NativeAOT. lib.e_sqlite3 >= 2.1.14 (2.1.11 carries CVE-2025-6965). -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.1" />
+    <PackageReference Include="SQLitePCLRaw.core" Version="3.0.5" />
+    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+    <!-- Managed-only zstd: the native zstd binding crashes on Android. -->
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.7" />
+  </ItemGroup>
+</Project>

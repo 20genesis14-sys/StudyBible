@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>StudyBible.App</AssemblyName>
+    <RootNamespace>StudyBible.App</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
+    <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
+  </ItemGroup>
+</Project>

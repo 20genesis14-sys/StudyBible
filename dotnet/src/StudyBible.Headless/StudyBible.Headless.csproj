@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>StudyBible.Headless</AssemblyName>
+    <RootNamespace>StudyBible.Headless</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Headless" Version="0.2.26" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
+    <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
+    <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
+    <ProjectReference Include="..\StudyBible.UI.AwAUI\StudyBible.UI.AwAUI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Regular.ttf" LogicalName="StudyBible.Headless.Literata-Regular.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Italic.ttf" LogicalName="StudyBible.Headless.Literata-Italic.ttf" />
+  </ItemGroup>
+  <!-- Android/bionic sqlite swap (M7): SQLitePCLRaw.lib.e_sqlite3 ships no linux-bionic
+       runtime asset, so NuGet's RID fallback silently picks the glibc linux-arm64 build,
+       which cannot load on Android (NEEDED libc.so.6 — bionic has libc.so). The same
+       package's android-arm64 asset IS the correct bionic build (NEEDED libc.so, liblog.so).
+       Pin 3.53.3 (first versioned line carrying android-* assets) and overwrite the
+       published native library after publish when the target is a bionic RID.
+       Version note: >= 2.1.14 required for CVE-2025-6965; 3.53.x is the new sqlite-aligned
+       versioning and carries the fix. -->
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+  </ItemGroup>
+  <Target Name="SwapSqliteNativeForBionic" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">
+    <PropertyGroup>
+      <_AndroidSqliteNative>$(NuGetPackageRoot)sqlitepclraw.lib.e_sqlite3/3.53.3/runtimes/android-arm64/native/libe_sqlite3.so</_AndroidSqliteNative>
+    </PropertyGroup>
+    <Copy SourceFiles="$(_AndroidSqliteNative)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="bionic publish: libe_sqlite3.so swapped to the android-arm64 (bionic) build" />
+  </Target>
+</Project>
