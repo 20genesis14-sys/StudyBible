@@ -9,7 +9,37 @@ if (args.Length == 4 && args[0] == "dump")
 {
     using var module = ModuleReader.Open(args[1]);
     Console.Write(CanonicalDump.Chapter(module, args[2], ushort.Parse(args[3], CultureInfo.InvariantCulture)));
-    return;
+    return 0;
+}
+if (args.Length == 3 && args[0] == "mkfts")
+{
+    // M5 reproducible index builder: unpack a copy of the source module and add the
+    // embedded FTS5 table per docs/spec/05-module-format-v1.md (book/chapter/verse
+    // UNINDEXED, norm = for_search of the collapsed verse text, tokenize unicode61).
+    Console.WriteLine(FtsIndexTool.Build(args[1], args[2]));
+    return 0;
+}
+if (args.Length >= 3 && args[0] == "fts")
+{
+    var limit = args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : 20;
+    using var module = ModuleReader.Open(args[1]);
+    foreach (var hit in FtsSearch.Search(module, args[2], limit))
+    {
+        Console.WriteLine($"{hit.Book} {hit.Chapter}:{hit.Verse} {hit.Snippet}");
+    }
+    return 0;
+}
+if (args.Length >= 2 && args[0] == "ftsverify")
+{
+    var limit = args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 100000;
+    using var module = ModuleReader.Open(args[1]);
+    return FtsVerify.Run(module, limit);
+}
+if (args.Length == 4 && args[0] == "ftsbench")
+{
+    using var module = ModuleReader.Open(args[1]);
+    Console.WriteLine(FtsVerify.Bench(module, args[2], int.Parse(args[3], CultureInfo.InvariantCulture)));
+    return 0;
 }
 var catalog = BookCatalog.Builtin;
 var rsc = Versification.Builtin("rsc")!;
@@ -35,3 +65,4 @@ Console.WriteLine($"shape: advance={shaped.Advance} glyphs={shaped.Glyphs.Count}
 
 var acc = DictAccentor.Builtin;
 Console.WriteLine($"accent: {acc.AccentText("В начале сотворил Бог небо и землю.")}");
+return 0;
