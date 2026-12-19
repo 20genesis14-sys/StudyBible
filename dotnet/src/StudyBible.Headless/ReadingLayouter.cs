@@ -11,7 +11,7 @@ using StudyBible.Core;
 namespace StudyBible.Headless;
 
 public readonly record struct LayoutWord(
-    string Text, float X, float Y, float Width, int Line, ushort Verse, bool IsVerseNum);
+    string Text, float X, float Y, float Width, int Line, ushort Verse, bool IsVerseNum, bool IsSuperscription = false);
 
 public sealed class ReadingLayout
 {
@@ -93,11 +93,17 @@ public static class ReadingLayouter
                 else { line++; x = 0f; y += lineHeight; }
             }
 
-            string label = number.ToString(CultureInfo.InvariantCulture);
-            float labelWidth = verseNumSize * 0.62f * label.Length; // digit estimate, same as TierComposer
-            words.Add(new LayoutWord(label, x, y, labelWidth, line, number, true));
-            lineWords.Add((label, x, labelWidth));
-            x += labelWidth + spaceWidth;
+            bool superscription = number == 0;
+            if (!superscription)
+            {
+                // Verse-number label: shaped width, not a digit estimate — the label is
+                // rendered as an independent superscript word, so the layout width must
+                // be the real advance or the first word collides with the digits.
+                float labelWidth = Measure(number.ToString(CultureInfo.InvariantCulture)) / fontSize * verseNumSize;
+                words.Add(new LayoutWord(number.ToString(CultureInfo.InvariantCulture), x, y, labelWidth, line, number, true));
+                lineWords.Add((number.ToString(CultureInfo.InvariantCulture), x, labelWidth));
+                x += labelWidth + spaceWidth;
+            }
 
             foreach (var word in SplitWhitespace(text))
             {
@@ -106,7 +112,7 @@ public static class ReadingLayouter
                 {
                     Newline();
                 }
-                words.Add(new LayoutWord(word, x, y, w, line, number, false));
+                words.Add(new LayoutWord(word, x, y, w, line, number, false, superscription));
                 lineWords.Add((word, x, w));
                 x += w + spaceWidth;
             }
