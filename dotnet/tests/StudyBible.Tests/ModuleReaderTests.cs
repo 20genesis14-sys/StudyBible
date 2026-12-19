@@ -63,6 +63,39 @@ public class ModuleReaderTests
     }
 
     [Fact]
+    public void Composes_nfd_text_only_after_utf8_byte_slicing()
+    {
+        // Rust Module::chapter returns the stored UTF-8 unchanged. This divergence is deliberate:
+        // the architecture document §5.1 requires NFC normalization at the StudyBible.Data boundary.
+        var nfd = "e\u0301x"; // UTF-8 bytes: 65 cc 81 78; the first slice is 3 bytes.
+        var path = CreateModule(db =>
+        {
+            Exec(db, "INSERT INTO verses VALUES(1,1,1,$text)", ("$text", nfd));
+            Exec(db, "INSERT INTO blocks VALUES(1,1,0,'p')");
+            var blob = EncodeSpans(new PackedTestSpan(1, 1, 0, 3, string.Empty, string.Empty, string.Empty));
+            Exec(db, "INSERT INTO span_pack VALUES(1,1,0,$blob)", ("$blob", blob));
+            using var stored = db.CreateCommand();
+            stored.CommandText = "SELECT text FROM verses WHERE book_id=1 AND chapter=1 AND verse=1";
+            Assert.Equal(nfd, stored.ExecuteScalar()); // the database row itself stays NFD.
+        });
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            var chapter = Assert.IsType<Chapter>(module.ReadChapter("GEN", 1));
+            var block = Assert.Single(chapter.Blocks);
+            Assert.Equal(new Span.Verse(1), block.Spans[0]);
+            var text = Assert.IsType<Span.Text>(block.Spans[1]);
+            Assert.Equal("\u00e9", text.Content);
+            Assert.True(text.Content.IsNormalized(NormalizationForm.FormC));
+            Assert.Equal("\u00e9x", module.ReadRawVerseTexts("GEN", 1)[1]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Rejects_slice_cutting_a_utf8_character()
     {
         var path = CreateModule(db =>

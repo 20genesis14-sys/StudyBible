@@ -49,8 +49,10 @@ by the lane brief; the work and measurements were made on 2026-12-19 MSK.
 ## NFC decision at the Data boundary
 
 Rust does **not** NFC-normalize in Module::chapter: rusqlite hands it the stored UTF-8 text and
-spans remain byte-identical to the module. The migration brief nevertheless requires NFC before
-the string world. The implemented boundary is therefore:
+spans remain byte-identical to the module. The divergence is deliberate architecture, not a local
+improvisation: `DOTNET-ARCHITECTURE-AND-STAGE1-PROPOSAL-2026-12-18.md` §5.1, row
+"NFD-деградация в AwAUI.Text", gives the hard rule: "NFC-нормализация входных текстовых прогонов
+при загрузке/импорте; тест на NFD→NFC паритет в CI". The implemented boundary is therefore:
 
 1. slice exactly by stored UTF-8 bytes;
 2. decode that slice strictly;
@@ -62,7 +64,9 @@ into string. This is a deliberate semantic deviation from Rust for future NFD mo
 here rather than hidden. It does not affect the proof module: a scan of russyn.sbz found
 **0 NFD strings out of 38,716** inspected text/style/attrs/marker strings. Consequently every
 Rust/.NET byte comparison below is exact. The AwAUI shaping adapter still performs its own NFC
-composition at the rendering boundary, as in M3.
+composition at the rendering boundary, as in M3. The required permanent CI proof is
+`ModuleReaderTests.Composes_nfd_text_only_after_utf8_byte_slicing`: it stores raw NFD in SQLite,
+verifies that the database row remains NFD, and requires NFC on every reader output surface.
 
 ## Deviations and scope decisions
 
