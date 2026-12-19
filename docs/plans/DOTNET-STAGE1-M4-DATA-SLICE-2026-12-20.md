@@ -36,6 +36,12 @@ by the lane brief; the work and measurements were made on 2026-12-19 MSK.
   and spans with kind/style/attrs/verse/number/text, LF newlines and deterministic escaping.
 - **Rust oracle** — crates/studybible-store/examples/dump_chapter.rs emits the same canonical
   format through the real Rust Module::chapter implementation.
+- **IModuleReader in StudyBible.Core** — a new narrow port introduced by this milestone, not a
+  pre-existing skeleton file. Git truth: parent commit 84877da has no
+  dotnet/src/StudyBible.Core/IModuleReader.cs. The placement follows the architecture document's
+  modular-monolith rule that narrow replaceable ports live in Core while their v1 implementations
+  live in Data (§2.1/§2.2). The port is limited to metadata, book ids/capabilities and chapter
+  assembly; ModuleReader is the replaceable v1 implementation.
 - **Tests** — synthetic SQLite modules built by the test itself: metadata/books/headers,
   packed/row span merge order, NFC after byte slicing, BadFormat on a slice cutting Cyrillic
   UTF-8, unknown required refusal, wrong application_id refusal, non-UTF-8 pack pool refusal.
@@ -66,11 +72,13 @@ composition at the rendering boundary, as in M3.
    The atomic content-keyed write and streaming behavior are present; cleanup policy is M5+ scope.
 3. **Brotli is supported** because the Rust reader supports it; xz remains reserved/unsupported.
    The primary required codec is zstd through the managed ZstdSharp.Port.
-4. **FTS is not implemented**. IModuleReader already contained SearchFts from the skeleton;
-   ModuleReader explicitly throws NotSupportedException because embedded FTS is milestone M5.
-   HasEmbeddedFts is detected, nothing more.
-5. **IModuleReader.cs in Core needed only using directives** to compile with ImplicitUsings off;
-   no domain model shape was changed. The pre-existing 46 Core/App/UI tests still pass unchanged.
+4. **FTS is not implemented and is not part of the M4 reader port**. The initial M4 draft had a
+   speculative SearchFts/FtsHit member, but embedded FTS is milestone M5 and the architecture
+   gives search its own narrow ISearchEngine port; review correctly rejected that premature surface.
+   It was removed. HasEmbeddedFts remains only as schema capability detection.
+5. **Core was changed exactly at the IModuleReader port** described above. This is a documented
+   architectural addition, not a hidden pre-existing skeleton edit; no existing Core domain model
+   shape was changed. The pre-existing 46 Core/App/UI tests still pass unchanged.
 6. **CanonicalDump is oracle infrastructure**, not a public app format. Its per-span verse field
    is the reading-flow context; rawverses lines independently preserve the stored verses.text rows.
 7. Microsoft.Data.Sqlite has no public sqlite3_deserialize API, so the memory-image path of Rust

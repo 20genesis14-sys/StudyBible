@@ -403,9 +403,6 @@ public sealed class ModuleReader : IModuleReader
         return result;
     }
 
-    /// <summary>FTS is milestone M5; the M4 slice deliberately does not implement it.</summary>
-    public IReadOnlyList<FtsHit> SearchFts(string ftsMatchParameter, int limit) =>
-        throw new NotSupportedException("embedded FTS is outside milestone M4");
 
     private static string SliceOf(IReadOnlyDictionary<ushort, byte[]> verses, string book, ushort chapter, ushort verse, long start, long len)
     {
