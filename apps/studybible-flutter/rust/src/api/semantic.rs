@@ -10,7 +10,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -140,12 +139,18 @@ static HARRIER_ENCODERS: LazyLock<Mutex<HashMap<PathBuf, HarrierSlot>>> =
 /// retry не на каждый запрос, но и не «никогда до перезапуска процесса».
 const HARRIER_RETRY_AFTER: Duration = Duration::from_secs(60);
 
-/// Предупреждения о fallback печатаются один раз за процесс, не на каждый запрос.
-static HARRIER_WARNED: AtomicBool = AtomicBool::new(false);
+/// Предупреждения о fallback печатаются один раз за процесс НА ПРИЧИНУ
+/// (ревью harrier-int8 раунд 2: единый флаг гасил разные причины друг за
+/// друга). Ключ — короткая статическая строка причины; повторы той же
+/// причины (например, retry с тем же сбоем) не спамят лог на каждый запрос.
+static HARRIER_WARNED: LazyLock<Mutex<HashSet<&'static str>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
-fn harrier_warn(msg: &str) {
-    if !HARRIER_WARNED.swap(true, Ordering::Relaxed) {
-        eprintln!("semantic: {msg}");
+fn harrier_warn(reason: &'static str, msg: &str) {
+    if let Ok(mut seen) = HARRIER_WARNED.lock() {
+        if seen.insert(reason) {
+            eprintln!("semantic: {msg}");
+        }
     }
 }
 
@@ -253,6 +258,7 @@ fn harrier_query_vector(idx: &Module, query: &str, dim: usize) -> Option<Vec<f32
         Some(d) => d,
         None => {
             harrier_warn(
+                "no-assets",
                 "harrier dim=640, но model_quantized.onnx/tokenizer.json не найдены \
                  рядом с semantic-vec — активен legacy SIF-путь (не калиброван для harrier-индекса)",
             );
@@ -275,11 +281,14 @@ fn harrier_query_vector(idx: &Module, query: &str, dim: usize) -> Option<Vec<f32
             out
         }
         Err(e) => {
-            harrier_warn(&format!(
-                "harrier load failed in {}: {e} — legacy SIF-путь активен, retry через {}s",
-                dir.display(),
-                HARRIER_RETRY_AFTER.as_secs(),
-            ));
+            harrier_warn(
+                "load-failed",
+                &format!(
+                    "harrier load failed in {}: {e} — legacy SIF-путь активен, retry через {}s",
+                    dir.display(),
+                    HARRIER_RETRY_AFTER.as_secs(),
+                ),
+            );
             cache.insert(dir, HarrierSlot::Failed(Instant::now()));
             None
         }
@@ -295,18 +304,24 @@ fn harrier_encode_logged(
     match enc.encode_query(query) {
         Ok(v) if v.len() == dim => Some(v),
         Ok(v) => {
-            harrier_warn(&format!(
-                "harrier output dim {} != {dim} в {} — legacy SIF-путь активен",
-                v.len(),
-                dir.display(),
-            ));
+            harrier_warn(
+                "dim-mismatch",
+                &format!(
+                    "harrier output dim {} != {dim} в {} — legacy SIF-путь активен",
+                    v.len(),
+                    dir.display(),
+                ),
+            );
             None
         }
         Err(e) => {
-            harrier_warn(&format!(
-                "harrier encode failed in {}: {e} — legacy SIF-путь активен",
-                dir.display(),
-            ));
+            harrier_warn(
+                "encode-error",
+                &format!(
+                    "harrier encode failed in {}: {e} — legacy SIF-путь активен",
+                    dir.display(),
+                ),
+            );
             None
         }
     }

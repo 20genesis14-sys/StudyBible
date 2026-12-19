@@ -39,7 +39,7 @@
 
 ## Проверки
 
-- cargo test --release -p studybible_flutter_bridge semantic — **6 passed / 0 failed** после ревью-раунда 1 (включая harrier_onnx_path, реально выполняется 1.4-1.8s: dense 31086 строк, 846 hits — не skip).
+- cargo test --release -p studybible_flutter_bridge semantic — **6 passed / 0 failed** после ревью-раунда 1 (включая harrier_onnx_path, реально выполняется 1.4-1.8s: dense 31086 строк, 846 hits — не skip). **Важно (ревью раунда 2): результат 6/6 достигается только с заданным `STUDYBIBLE_DATA=/home/ged300/StudyBible-data`** — без неё тесты, включая harrier_onnx_path, печатают `SKIPPED: нет модуля` и проходят зелёными вхолостую за 0.00s, как и все прочие data-dependent тесты этого crate. Полная команда: `STUDYBIBLE_DATA=/home/ged300/StudyBible-data cargo test --release -p studybible_flutter_bridge semantic`.
 - cargo check -p studybible_flutter_bridge --bin semantic_gateb — чисто.
 - cargo fmt --check — чисто (после применения fmt).
 - Python-валидация индекса: counts vec_verse 31086 / vec_term 113883 / vec_tmpl 82 / post_sem+expand_sem полные; все blob 644 байта (4+640 int8).
@@ -72,6 +72,12 @@
 4. **Обоснование fp32-матрицы** — исправлено прямым замером: 500 случайных стихов, косинус fp32-матрицы (sentence-transformers) против int8 ONNX document-encoding той же модели: **mean 0.99994, min 0.99989** (`fp32-vs-int8-docspace.json`). Пространства численно совпадают; косвенное подтверждение — pure-dense Rust-прогон воспроизвёл int8-пробу 42/70. Условная формулировка meta `semantic_document_vectors` исправлена на фактическую и в step06_harrier_rebuild.py, и в собранном индексе.
 5. **Артефакты вне репозитория** — исправлено, см. раздел выше.
 6. **Тесты пропускаются / нет покрытия ONNX-пути** — исправлено: тест `harrier_onnx_path` реально выполняется при harrier-окружении: dim=640 без ассетов модели — FAIL, а не skip; проверяет fallback по dim, L2-норму вектора, кеш повторного запроса, сортировку dense_scan, непустой search_ranked. Про fmt-шум — см. отклонение в ответе ревьюеру (ниже в истории ветки): файл semantic.rs уже был fmt-грязен до ветки (rustfmt тулчейна 1.99 меняет 1052 строки на версии lane-3), нормализация неизбежна при любом прогоне fmt; разделение коммита признано нецелесообразным.
+
+## Ревью-раунд 2 (2026-12-19): три мелкие находки закрыты
+
+1. **harrier_warn — один флаг на процесс** — исправлено: `HARRIER_WARNED` теперь `HashSet<&'static str>` с ключом причины (`no-assets`/`load-failed`/`dim-mismatch`/`encode-error`), каждая причина логируется своим первым случаем, повторы той же причины не спамят.
+2. **Скрипт замера fp32-vs-int8 не в ветке** — исправлено: `tools/strongs/semantic/measure_fp32_vs_int8_docspace.py` (самодостаточный, без зависимости от lane-зонда), воспроизведение проверено прогоном из ветки: n=64 mean 0.99994 — согласуется с зафиксированными n=500 mean 0.99994.
+3. **Skip без STUDYBIBLE_DATA** — оформлено явно в разделе проверок выше: 6/6 достигается только с заданным `STUDYBIBLE_DATA`; сам skip — общее устройство всех data-dependent тестов crate и меняется отдельным решением вне этой ветки.
 
 ## Открытые пункты после ревью-раунда 1
 
