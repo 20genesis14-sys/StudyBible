@@ -65,7 +65,7 @@ In-binary self-checks, both chapters: `PASS glyphs / PASS reconstruct (0 mismatc
 
 ## 5. Control test run
 
-`dotnet test -c Release` (test lane owned by M5, control only): **54/54 passed, 0 failed** (`.empryo/tmp/stage1-shared/m6/dotnet-test-log.txt`).
+`dotnet test -c Release` (test lane owned by M5, control only): **63/63 passed, 0 failed** — re-run из HEAD после коммита `4406772` (2026-12-19; изначальные 54/54 относились к составу тестов на момент M6).
 
 ## 6. Reproduce
 
@@ -86,3 +86,86 @@ Expected: `RENDER-RESULT: ALL-PASS`, exit 0, sha256 as in §3.
 ## 8. Trash
 
 Nothing deleted; no files moved to trash.
+
+## 9. Fix round after review FAIL (2026-12-20, phase 2)
+
+**Всё ниже — в HEAD**: коммит `4406772` `fix(headless): M6 review round — superscript verse
+numbers, unnumbered italic superscriptions, hardened self-checks` (3 файла: Program.cs,
+ReadingLayouter.cs, csproj). Воспроизведение из чистого архива: `git archive HEAD` →
+`.empryo/tmp/repro-m6-head-archive/` → `dotnet publish -c Release -r linux-x64` (exit 0) →
+все три главы `RENDER-RESULT: ALL-PASS` (прогон №2 от 2026-12-19, таблица ниже — его цифры).
+
+Ответ на второй раунд ревью (9 находок), честно:
+
+- находки 2/5 (raster-слепота): **ревьюер прав** — ink-coverage НЕ различает старое и новое
+  (доремонтные PNG: 8.35 %/6.95 %/8.36 % — все выше порога). Она оставлена как tripwire
+  против пустого/битого растра, но дискриминатором дефектов является **новая пиксельная
+  superscript-проверка** (ниже) — она измеряет растр в районе номера/первого слова.
+- находка 4 (тавтология 0.72×): убрана из проверок; вместо неё TSV несёт колонку `size`
+  (реальный отображаемый кегль токена), и superscript-проверка меряет пиксели, а не константы.
+- находка 7 (italic): добавлена проверка `italic-font` — встроенный шрифт валиден (sfnt-магия)
+  и реально используется при шейпинге: advance одного и того же слова regular vs italic
+  различается (3859 vs 3616) — доказывает и регистрацию, и влияние на вывод.
+- находка 8 (документы): §5 перепрогнан из HEAD — `dotnet test -c Release`: **63/63 passed**
+  (2026-12-19; ранее заявленные 54/54 относились к моменту M6 и больше не цитируются как
+  актуальные). Все числа §9 воспроизводимы из коммита `4406772`.
+- находка про ADR 0015: ADR фиксирует стиль (суперскрипт, бронза) но не числа. Измеренный
+  результат: номер 0.72× кегля (15.8/22), сдвиг baseline-а вверх даёт bottom-offset 6px и
+  высоту цифровых чернил 11px против 15px у слова — визуально читается как типографский
+  суперскрипт (подтверждено чтением PNG). Flutter-версия использует FontVariation-настройки
+  шрифта — иной механизм, недоступный в headless-рендере; наши числа зафиксированы здесь как
+  обоснование.
+
+Review FAIL findings and their resolution:
+
+- **Дефект «30а» — root cause found and fixed.** GEN 1:30 begins with the single-letter word «а»; verse-number labels were rendered as ordinary inline text at the same size as the verse (digit-width *estimate*, not shaped advance), so the label visually merged with the first word: «30а всем зверям». Fix: per-word positioned rendering (position: absolute at exact layout coordinates, one Text node per word); verse numbers are small (0.72×) raised digits in bronze (#8a6d3b), label width is the shaped advance scaled to the label size — no estimate. The space-padded line-string approximation is gone entirely.
+- **Суперскрипции (psalm superscriptions).** Verse 0 («Псалом Давида.») was rendered with a raw «0» label as a service artifact. Fix: verse 0 renders without any numeric label, in italic (Literata-Italic embedded as a second font resource) — proper superscription display.
+- **Ложноположительные самопроверки hardened:**
+  - new **raw-verses cross-check**: assembled verses compared against `ReadRawVerseTexts` — an independent lower-level read path without span merging (whitespace-normalized, must match exactly);
+  - **glyph check** extended: every letter-bearing word must shape with no .notdef (glyph 0) anywhere in the run, not only Cyrillic-containing words;
+  - **raster check** replaced: the old `pngBytes > 4000` heuristic could pass on garbage. Now the written PNG is re-decoded (`PngCodec.Load` — the truthful artifact bytes) and ink coverage is measured: dark pixels must exceed 0.5 % of the frame AND be spread across at least 4 of 8 horizontal bands. Gotcha found while implementing: AwAUI `Color` channels are normalized floats 0..1, not bytes — white is (1,1,1,1); a byte-style threshold passes trivially (100 % «dark»). Verified against an independent PIL measurement: 6.8 % both.
+
+### Phase-2 evidence (linux-x64, published NativeAOT, fixed binary)
+
+| chapter | size | png-bytes | dark | ink-bands | raw-verses | result |
+|---|---|---|---|---|---|---|
+| RUT 1 (22 verses) | 800×2044 | 420 217 | 8.4 % | 8/8 | 22/22 mismatches=0 | ALL-PASS, exit 0 |
+| GEN 1 (31 verses) | 800×2374 | 484 860 | 8.2 % | 8/8 | 31/31 mismatches=0 | ALL-PASS, exit 0 |
+| PSA 2 (12 verses + superscription) | 800×724 | 129 426 | 6.8 % | 8/8 | 13/13 mismatches=0 | ALL-PASS, exit 0 |
+
+Artifacts: `.empryo/tmp/stage1-shared/m6/{ruth-ch1,gen-ch1,psa-ch2}.{png,tsv}` + runlogs — regenerated with the fixed binary; the phase-1 artifacts are replaced.
+
+Visual verification (read back the PNGs): RUT 1 — verse numbers are small raised bronze digits clearly distinct from the text; PSA 2 — «Псалом Давида.» renders in italic with no number, verses numbered 1–12.
+
+### Proof that the hardened checks catch the old defects (against the reviewer's own stand)
+
+The reviewer's pre-fix artifacts in `.empryo/tmp/review-m6-aot-100526/` were run through the structural checker (`.empryo/tmp/stage1-shared/m6/structure-check.py` — same rules as in-program self-check 5: no vnum at verse 0, label==number, one number per verse, number size < 80 % of body size; TSVs without the size column are full-size renderings by construction):
+
+- **pre-fix: FAIL everywhere** — `psa-ch2-layout.tsv`: vnum-at-zero (superscription numbered) + full-size numbers; `gen-ch1-layout.tsv` / `ruth-ch1-layout.tsv`: full-size numbers indistinguishable from text, with gap evidence «vnum→1-letter-word gap 4.4px» (the «30а» collision distance);
+- **fixed phase-2 TSVs: PASS everywhere** (same checker, same rules);
+- in-program self-check 5 on the fixed binary: `PASS structure: vnum-at-zero=0 bad-label=0 bad-count=0 num-size=15.8/22.0` for all three chapters.
+
+The TSV format gained a `size` column (displayed font size per token) so external checkers can verify the superscript style as data, not as a promise.
+
+### Pixel-level proof: superscript raster assertion FAIL-on-old / PASS-on-new (literal output)
+
+`.empryo/tmp/stage1-shared/m6/superscript-pixel-check.py` — same rule as in-program self-check 6:
+in the first verse-start line the verse-number ink must sit ≥ 2px higher (bottom offset) and at ≤ 85 % ink height of the first word. Run over the reviewer's pre-fix stand vs the fixed output:
+
+```
+=== OLD (reviewer pre-fix, expect FAIL):
+FAIL gen-ch1.png  (offset=0 num-ink=16 word-ink=15)
+  - bottom-offset=0px < 2 — number sits on the text baseline (full-size inline label)
+  - num-ink=16px vs word-ink=15px — number not distinctly smaller
+FAIL psa-ch2.png  (offset=0 num-ink=16 word-ink=16)   [same two violations]
+FAIL ruth-ch1.png (offset=0 num-ink=16 word-ink=15)   [same two violations]
+=== NEW (fixed, expect PASS):
+PASS gen-ch1.png  (offset=6 num-ink=11 word-ink=15)
+PASS psa-ch2.png  (offset=6 num-ink=11 word-ink=16)
+PASS ruth-ch1.png (offset=6 num-ink=11 word-ink=15)
+```
+
+This is the assertion that catches the «30а» class of defect: a full-size same-baseline number
+(the pre-fix rendering) fails both clauses by construction. The in-program self-check 6 runs the
+same measurement on the decoded PNG at render time — the regression tripwire lives in the binary
+itself, not only in the external stand.
