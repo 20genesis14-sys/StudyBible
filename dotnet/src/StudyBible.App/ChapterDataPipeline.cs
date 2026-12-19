@@ -175,11 +175,19 @@ public sealed class ChapterNavigationLoader
         _activeLayers = activeLayers;
     }
 
+    // Settled batches finish on thread-pool continuations that run in parallel,
+    // so every counter is mutated with Interlocked and read with Volatile — plain
+    // int++ here loses increments under concurrent cancellation (lost update).
+    private int _started;
+    private int _completed;
+    private int _cancelled;
+    private int _discarded;
+
     public ChapterData? Data { get; private set; }
-    public int Started { get; private set; }
-    public int Completed { get; private set; }
-    public int Cancelled { get; private set; }
-    public int Discarded { get; private set; }
+    public int Started => Volatile.Read(ref _started);
+    public int Completed => Volatile.Read(ref _completed);
+    public int Cancelled => Volatile.Read(ref _cancelled);
+    public int Discarded => Volatile.Read(ref _discarded);
 
     /// <summary>
     /// Navigate to a chapter. The previous batch is cancelled first; the returned task
@@ -192,7 +200,7 @@ public sealed class ChapterNavigationLoader
         var cts = new CancellationTokenSource();
         _current = cts;
         var ct = cts.Token;
-        Started++;
+        Interlocked.Increment(ref _started);
         return LoadAndCommitAsync(chapter, cts, ct);
     }
 
@@ -204,17 +212,17 @@ public sealed class ChapterNavigationLoader
             if (ct.IsCancellationRequested)
             {
                 // Finished too late: a newer navigation owns the state — drop the stale batch.
-                Discarded++;
+                Interlocked.Increment(ref _discarded);
             }
             else
             {
                 Data = data;
-                Completed++;
+                Interlocked.Increment(ref _completed);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            Cancelled++;
+            Interlocked.Increment(ref _cancelled);
         }
     }
 }
