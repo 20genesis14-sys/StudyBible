@@ -48,6 +48,10 @@ ChapterDataPipeline в StudyBible.App (arch doc §5.3), needsData-батч на 
   (счётчик Cancelled), либо финиширует поздно и его результаты отбрасываются
   без записи в состояние (счётчик Discarded). Счётчики Started/Completed/
   Cancelled/Discarded публичны — факт отмены доказуем, а не только финал.
+  Continuation'ы устаревших батчей исполняются параллельно на потоках пула,
+  поэтому все счётчики мутируются через Interlocked.Increment и читаются через
+  Volatile.Read — plain int++ терял инкременты (lost update, сигнатура
+  cancelled=1 вместо 2); найдено ревью M8 и исправлено.
 - **ModuleLayerDataSource** — привязка к реальным модулям: "xrefs" →
   ModuleReader.ReadXrefs (порт Rust Module::xrefs: spans kind='x', verse NOT NULL,
   ORDER BY block,seq — добавлен в Data), "compare-verses" → ReadRawVerseTexts.
@@ -75,6 +79,11 @@ ChapterDataPipeline в StudyBible.App (arch doc §5.3), needsData-батч на 
 отменены; reads=2 — устаревшие батчи убиты ДО выполнения первого SQL-чтения
 (умерли внутри ct-aware ожидания), то есть ни один устаревший запрос не дошёл
 до базы. rc=0 только при final=GEN 3 и completed=1.
+
+**Стабильность теста отмены** (после фикса гонки счётчиков): сам тест прогнан
+изолированно 20 раз подряд — **20/20 green**; полный dotnet test — **3 прогона
+подряд 63/63, 0 failed**. До фикса ревьюер воспроизвёл 4 падения из 12 с
+сигнатурой cancelled=1 — потерянный инкремент (lost update).
 
 ## Тесты (xunit, ChapterPipelineTests.cs — 4 новых, всего 63/63 green)
 
