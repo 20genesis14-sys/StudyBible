@@ -36,39 +36,24 @@ public static class SearchQuery
         var i = 0;
         while (i < norm.Length)
         {
-            var len = TokenCharLength(norm, i);
-            if (len == 0)
+            if (!IsTokenChar(norm[i]))
             {
                 i++;
                 continue;
             }
             var start = i;
-            i += len;
-            for (var next = TokenCharLength(norm, i); next != 0; next = TokenCharLength(norm, i))
+            for (i++; i < norm.Length && IsTokenChar(norm[i]); i++)
             {
-                i += next;
             }
             result.Add(norm.Substring(start, i - start));
         }
         return result;
     }
 
-    /// <summary>Length of the letter/number char at <paramref name="i"/> (2 for a
-    /// surrogate pair that forms one letter), 0 when the char is not a token char.</summary>
-    private static int TokenCharLength(string s, int i)
-    {
-        if (i >= s.Length)
-        {
-            return 0;
-        }
-        var c = s[i];
-        if (char.IsLetterOrDigit(c))
-        {
-            return 1;
-        }
-        return char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])
-            && Rune.IsLetterOrDigit(new Rune(c, s[i + 1])) ? 2 : 0;
-    }
+    /// <summary>Token char = Unicode category L or N (Nd, Nl, No) — exactly what the
+    /// regex class <c>[\p{L}\p{N}]</c> matched. .NET regex is char-based, so astral
+    /// letters (surrogate halves, category Cs) are not token chars here either.</summary>
+    private static bool IsTokenChar(char c) => char.IsLetter(c) || char.IsNumber(c);
 
     /// <summary>Parse a query into lexemes; <c>?</c> or <c>*</c> inside a word make a glob.</summary>
     public static List<SearchTerm> Parse(string query)
@@ -207,17 +192,14 @@ public static class SearchQuery
         var i = 0;
         while (i < norm.Length)
         {
-            var len = TokenCharLength(norm, i);
-            if (len == 0)
+            if (!IsTokenChar(norm[i]))
             {
                 i++;
                 continue;
             }
             var start = i;
-            i += len;
-            for (var next = TokenCharLength(norm, i); next != 0; next = TokenCharLength(norm, i))
+            for (i++; i < norm.Length && IsTokenChar(norm[i]); i++)
             {
-                i += next;
             }
             if (count == capacity)
             {
