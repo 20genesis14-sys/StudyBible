@@ -73,6 +73,13 @@ public class ModuleCacheTests
     }
 
     [Fact]
+    public void Cache_constants_match_the_rust_budget_and_stale_tmp_age()
+    {
+        Assert.Equal(400L << 20, ModuleCache.DefaultBudgetBytes);
+        Assert.Equal(3600, ModuleCache.StaleTmpSeconds);
+    }
+
+    [Fact]
     public void Cached_path_is_stem_plus_first_32_lowercase_hex_sha256_chars()
     {
         using var scratch = Scratch();
@@ -82,6 +89,14 @@ public class ModuleCacheTests
         var cached = ModuleCache.CachedPath(source, Path.Combine(scratch.Path, "cache"));
         Assert.Equal("tiny-" + reference + ".sb", Path.GetFileName(cached));
         Assert.Equal(Path.Combine(scratch.Path, "cache"), Path.GetDirectoryName(cached));
+    }
+
+    [Fact]
+    public void Real_russyn_sbz_cache_name_is_pinned()
+    {
+        var source = Path.Combine(RepoRoot(), "apps", "studybible-flutter", "assets", "modules", "russyn.sbz");
+        var cached = ModuleCache.CachedPath(source, "cache");
+        Assert.Equal("russyn-77d9be76e7a63ac190962c7864252205.sb", Path.GetFileName(cached));
     }
 
     [Fact]
@@ -198,6 +213,10 @@ public class ModuleCacheTests
         var source = CreateZstdSbz(scratch.Path, "reused");
         var cache = Path.Combine(scratch.Path, "cache");
         var first = ModuleCache.EnsureUnpacked(source, cache);
+        using (var output = new FileStream(first, FileMode.Append, FileAccess.Write, FileShare.None))
+        {
+            output.WriteByte(0x5a);
+        }
         var firstBytes = File.ReadAllBytes(first);
         var oldTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(first, oldTime);
@@ -266,6 +285,20 @@ public class ModuleCacheTests
             command.ExecuteNonQuery();
         }
         return File.ReadAllBytes(path);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "apps", "studybible-flutter", "assets", "modules", "russyn.sbz")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("repository root with russyn.sbz not found above " + AppContext.BaseDirectory);
     }
 
     private static string WriteSizedFile(string dir, string name, int size, DateTime modifiedUtc)
