@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
+    <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
     <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
   </ItemGroup>
 </Project>
