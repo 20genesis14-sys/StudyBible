@@ -17,5 +17,8 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <!-- Managed-only zstd: the native zstd binding crashes on Android. -->
     <PackageReference Include="ZstdSharp.Port" Version="0.8.7" />
+      <!-- ONNX Runtime 1.32.0: linux-x64 inference verified under NativeAOT in M5;
+           mobile packaging constraints are documented in the Stage 2 search note. -->
+      <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
 </Project>

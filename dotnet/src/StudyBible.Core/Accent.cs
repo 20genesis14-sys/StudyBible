@@ -12,8 +12,8 @@ public static class AccentMark
 
 /// <summary>
 /// Accentuation port (ADR 0017). The v1 implementation is dictionary-based
-/// (<see cref="DictAccentor"/>); the neural RUAccent ONNX adapter is postponed
-/// by owner decision and plugs into the same port later.
+/// (<see cref="DictAccentor"/>); the neural RUAccent ONNX adapter plugs into
+/// the same port in StudyBible.Data.
 /// </summary>
 public interface IAccentor
 {

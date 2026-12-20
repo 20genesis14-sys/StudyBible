@@ -14,6 +14,7 @@ public static class Normalize
     /// </summary>
     public static string ForSearch(string s)
     {
+        SearchNormalizationRuntime.RequireActive();
         // «й» decomposes into «и»+breve, but for search «мой» and «мои» are different
         // forms: hide «й» behind a private-use char before NFD and restore it after.
         var hidden = s.Replace('й', YoGuard).Replace('Й', YoGuard);

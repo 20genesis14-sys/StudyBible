@@ -5,8 +5,8 @@ namespace StudyBible.Tests;
 
 /// <summary>
 /// DictAccentor oracles — the dictionary part of crates/studybible-accent/tests/accent.rs.
-/// The neural model is postponed (owner decision), so the assertions pin the behaviour
-/// that does not depend on it: dictionary hits for covered words, pass-through for
+/// The neural adapter is covered separately in AccentOnnxTests; these assertions pin
+/// the dictionary-only behaviour: dictionary hits for covered words, pass-through for
 /// single-vowel words, structure preservation.
 /// </summary>
 public class AccentTests
