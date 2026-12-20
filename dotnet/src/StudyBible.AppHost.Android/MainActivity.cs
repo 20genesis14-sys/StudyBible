@@ -44,8 +44,17 @@ public sealed class MainActivity : AwAUIAndroidActivity
         }
         """;
 
+    // One AwAUI Application per process: Android can create this Activity before the previous
+    // one is destroyed (relaunch with CLEAR_TASK, hot start after an install), and the old
+    // attachment still holds Application.Current, so Attach would throw "Another Application
+    // is already running". The previous session is therefore released before the new lifetime
+    // attaches; the old Activity's OnDestroy then finds its session already disposed.
+    private static readonly object SessionGate = new();
+    private static Session? s_session;
+
     protected override IDisposable? OnAttachPlatform(AndroidPlatform platform, Bundle? savedInstanceState)
     {
+        ReleasePreviousSession();
         PrepareDataDirectory();
 
         RenderBackend renderer = GlesRenderer.Create(preferGpu: true);
@@ -64,7 +73,23 @@ public sealed class MainActivity : AwAUIAndroidActivity
             },
         };
 
-        return new Session(lifetime.Attach(new StudyBibleApplication()), renderer);
+        var session = new Session(lifetime.Attach(new StudyBibleApplication()), renderer);
+        lock (SessionGate)
+        {
+            s_session = session;
+        }
+        return session;
+    }
+
+    private static void ReleasePreviousSession()
+    {
+        Session? previous;
+        lock (SessionGate)
+        {
+            previous = s_session;
+            s_session = null;
+        }
+        previous?.Dispose();
     }
 
     // Android has no home directory to read data from: the data directory is the app's
@@ -90,10 +115,13 @@ public sealed class MainActivity : AwAUIAndroidActivity
         System.Environment.SetEnvironmentVariable(AppPaths.DataEnvVar, data);
     }
 
+    // Idempotent: the same session is disposed twice on a relaunch — once by
+    // ReleasePreviousSession and again by the old Activity's OnDestroy.
     private sealed class Session : IDisposable
     {
         private readonly IDisposable _application;
         private readonly RenderBackend _renderer;
+        private bool _disposed;
 
         public Session(IDisposable application, RenderBackend renderer)
         {
@@ -103,8 +131,20 @@ public sealed class MainActivity : AwAUIAndroidActivity
 
         public void Dispose()
         {
-            _application.Dispose();
-            _renderer.Dispose();
+            lock (SessionGate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (ReferenceEquals(s_session, this)) s_session = null;
+            }
+            try
+            {
+                _application.Dispose();
+            }
+            finally
+            {
+                _renderer.Dispose();
+            }
         }
     }
 }
