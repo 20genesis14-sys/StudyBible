@@ -64,19 +64,21 @@ public sealed class ModuleReader : IModuleReader
         for (var attempt = 0; ; attempt++)
         {
             string? physical = null;
+            var reusedExisting = false;
             try
             {
-                physical = ModuleCache.EnsureUnpacked(path, cache);
+                physical = ModuleCache.EnsureUnpacked(path, cache, out reusedExisting);
                 var builder = new SqliteConnectionStringBuilder
                 {
                     DataSource = physical,
                     Mode = SqliteOpenMode.ReadOnly,
                     Cache = SqliteCacheMode.Private,
+                    Pooling = false,
                 };
                 var connection = new SqliteConnection(builder.ConnectionString);
-                connection.Open();
                 try
                 {
+                    connection.Open();
                     return FinishOpen(connection);
                 }
                 catch
@@ -85,7 +87,7 @@ public sealed class ModuleReader : IModuleReader
                     throw;
                 }
             }
-            catch (Exception) when (attempt == 0 && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
+            catch (Exception) when (attempt == 0 && reusedExisting && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
             {
                 // The cached copy is invalid: drop it, the next loop turn unpacks it again.
                 try
@@ -104,6 +106,10 @@ public sealed class ModuleReader : IModuleReader
                 throw new ModuleException(ModuleErrorKind.Sqlite, "SQLite: " + e.Message, e);
             }
             catch (IOException e)
+            {
+                throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
+            }
+            catch (UnauthorizedAccessException e)
             {
                 throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
             }

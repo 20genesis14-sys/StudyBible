@@ -44,7 +44,14 @@ public static class ModuleCache
 
     /// <inheritdoc cref="EnsureUnpacked(string, string)"/>
     public static string EnsureUnpacked(string source, string cacheDirectory, long budgetBytes)
+        => EnsureUnpacked(source, cacheDirectory, budgetBytes, out _);
+
+    internal static string EnsureUnpacked(string source, string cacheDirectory, out bool reusedExisting)
+        => EnsureUnpacked(source, cacheDirectory, DefaultBudgetBytes, out reusedExisting);
+
+    private static string EnsureUnpacked(string source, string cacheDirectory, long budgetBytes, out bool reusedExisting)
     {
+        reusedExisting = false;
         using (var probe = File.OpenRead(source))
         {
             if (!Sbz.IsSbz(probe))
@@ -54,12 +61,13 @@ public static class ModuleCache
         }
 
         var target = CachedPath(source, cacheDirectory);
-        if (!File.Exists(target))
+        reusedExisting = File.Exists(target);
+        if (!reusedExisting)
         {
-            Directory.CreateDirectory(cacheDirectory);
             var tmp = target + ".tmp." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N");
             try
             {
+                Directory.CreateDirectory(cacheDirectory);
                 using (var input = File.OpenRead(source))
                 using (var output = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.SequentialScan))
                 {
@@ -82,6 +90,21 @@ public static class ModuleCache
                 // bare EndOfStreamException on truncation; both are a corrupt module.
                 TryDelete(tmp);
                 throw new InvalidDataException("module: corrupt compressed stream: " + e.Message, e);
+            }
+            catch (InvalidDataException)
+            {
+                TryDelete(tmp);
+                throw;
+            }
+            catch (IOException e)
+            {
+                TryDelete(tmp);
+                throw new IOException("module cache directory is not writable: " + cacheDirectory, e);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                TryDelete(tmp);
+                throw new IOException("module cache directory is not writable: " + cacheDirectory, e);
             }
             catch
             {
