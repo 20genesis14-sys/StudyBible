@@ -3881,3 +3881,14 @@ with its own bubble. Reading mode stays exactly as M4 built it.
   the wide return pixel-identical to the first wide frame. The collapse the GLM line saw did not
   reproduce here on either binary (05d62a2 or 20804d3) with `xdotool windowsize`; the layout is
   now independent of that race by construction.
+- **Round 3 review fixes (2026-12-21, same branch).** `StudyChapterDataSource` now follows the
+  lease pattern of `ModuleChapterDataSource`: `TryBegin`/`End` count leased reads under a state
+  lock, `Dispose` retires the source at once (`_retired`) and releases the `ModuleReader`
+  connections and the `SemaphoreSlim` gate only when the last lease ends (`ReleaseLocked`), and
+  the readers open lazily inside the gate (`ReadXrefs`/`ReadParallel` take the gate first, then
+  `Open`), so racing first reads never open a second connection. `_disposed` is volatile and set
+  under the state lock; `_gate.Dispose()` can no longer run under a waiting or holding thread.
+  Two observability counters (`InFlight`, `ReadersOpened`) back two new tests in
+  `StudyLayersTests`: eight parallel xrefs/compare reads on one source over 20 rounds all answer
+  and leave `InFlight` 0 with `ReadersOpened` 2 (one per need), and a `Dispose` with eight reads
+  leased lets all of them finish before the source refuses new reads with `null`, idempotently.

@@ -96,6 +96,11 @@ public static class StudyModules
 /// and "compare-verses" through <see cref="ModuleReader.ReadRawVerseTexts"/> of the parallel
 /// translation. Both reads are one SQL query per chapter and run on a thread-pool thread,
 /// serialized by a gate because one <see cref="ModuleReader"/> wraps one SQLite connection.
+/// Two invariants hold under concurrent reads and a Dispose on another thread (the same lease
+/// pattern as <see cref="ModuleChapterDataSource"/>): the module readers open lazily inside the
+/// gate, so a racing first read never opens a second connection, and <see cref="Dispose"/>
+/// refuses new reads at once while closing the readers and the gate only after every read
+/// already leased has finished.
 /// </summary>
 public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
 {
@@ -103,10 +108,14 @@ public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
     private readonly string? _xrefModuleId;
     private readonly string? _parallelModuleId;
     private readonly string _versification;
+    private readonly object _stateGate = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private ModuleReader? _xrefs;
     private ModuleReader? _parallel;
-    private bool _disposed;
+    private int _leases;
+    private int _readersOpened;
+    private bool _retired;
+    private volatile bool _disposed;
 
     public StudyChapterDataSource(ModuleCatalog catalog, string? xrefModuleId, string? parallelModuleId, string versification)
     {
@@ -116,34 +125,60 @@ public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
         _versification = versification ?? string.Empty;
     }
 
+    /// <summary>Reads currently leased by this source (running or queued on the gate).</summary>
+    public int InFlight
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _leases;
+            }
+        }
+    }
+
+    /// <summary>Module readers opened lazily so far: at most one per need, opened under the gate.</summary>
+    public int ReadersOpened => Volatile.Read(ref _readersOpened);
+
     public async Task<object?> ReadAsync(string needKind, ChapterRef chapter, CancellationToken ct)
     {
-        return await Task.Run(() =>
+        if (!TryBegin())
         {
-            ct.ThrowIfCancellationRequested();
-            switch (needKind)
+            return null;
+        }
+        try
+        {
+            return await Task.Run(() =>
             {
-                case XrefsLayer.NeedXrefs:
-                    return ReadXrefs(chapter, ct);
-                case CompareLayer.NeedVerses:
-                    return ReadParallel(chapter, ct);
-                default:
-                    return (object?)null;
-            }
-        }, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                switch (needKind)
+                {
+                    case XrefsLayer.NeedXrefs:
+                        return ReadXrefs(chapter, ct);
+                    case CompareLayer.NeedVerses:
+                        return ReadParallel(chapter, ct);
+                    default:
+                        return (object?)null;
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            End();
+        }
     }
 
     private object? ReadXrefs(ChapterRef chapter, CancellationToken ct)
     {
-        var reader = XrefReaderFor();
-        if (reader is null)
-        {
-            return null;
-        }
         _gate.Wait(ct);
         try
         {
             ct.ThrowIfCancellationRequested();
+            var reader = _xrefs ??= Open(_xrefModuleId);
+            if (reader is null)
+            {
+                return null;
+            }
             return XrefReader.MergeLayerXrefs(reader, _versification, chapter.Book, checked((ushort)chapter.Chapter));
         }
         finally
@@ -154,15 +189,15 @@ public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
 
     private object? ReadParallel(ChapterRef chapter, CancellationToken ct)
     {
-        var reader = ParallelFor();
-        if (reader is null)
-        {
-            return null;
-        }
         _gate.Wait(ct);
         try
         {
             ct.ThrowIfCancellationRequested();
+            var reader = _parallel ??= Open(_parallelModuleId);
+            if (reader is null)
+            {
+                return null;
+            }
             return reader.ReadRawVerseTexts(chapter.Book, checked((ushort)chapter.Chapter));
         }
         finally
@@ -170,10 +205,6 @@ public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
             _gate.Release();
         }
     }
-
-    private ModuleReader? XrefReaderFor() => _xrefs ??= Open(_xrefModuleId);
-
-    private ModuleReader? ParallelFor() => _parallel ??= Open(_parallelModuleId);
 
     private ModuleReader? Open(string? moduleId)
     {
@@ -183,7 +214,9 @@ public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
         }
         try
         {
-            return ModuleReader.Open(module.Path, null);
+            var reader = ModuleReader.Open(module.Path, null);
+            Interlocked.Increment(ref _readersOpened);
+            return reader;
         }
         catch (Exception e) when (e is ModuleException or System.IO.IOException
             or System.IO.InvalidDataException or UnauthorizedAccessException)
@@ -192,7 +225,48 @@ public sealed class StudyChapterDataSource : IChapterDataSource, IDisposable
         }
     }
 
+    /// <summary>
+    /// Retire the source: no new read starts, and the readers and the gate are released once
+    /// every read already leased has finished. Never blocks the caller. Idempotent.
+    /// </summary>
     public void Dispose()
+    {
+        lock (_stateGate)
+        {
+            _retired = true;
+            if (_leases == 0)
+            {
+                ReleaseLocked();
+            }
+        }
+    }
+
+    private bool TryBegin()
+    {
+        lock (_stateGate)
+        {
+            if (_retired)
+            {
+                return false;
+            }
+            _leases++;
+            return true;
+        }
+    }
+
+    private void End()
+    {
+        lock (_stateGate)
+        {
+            _leases--;
+            if (_retired && _leases == 0)
+            {
+                ReleaseLocked();
+            }
+        }
+    }
+
+    private void ReleaseLocked()
     {
         if (_disposed)
         {

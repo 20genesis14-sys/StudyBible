@@ -142,4 +142,88 @@ public class StudyLayersTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             source.ReadAsync(XrefsLayer.NeedXrefs, new ChapterRef("GEN", 1), cts.Token));
     }
+
+    private static StudyChapterDataSource NewSource()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var (dataDir, _) = NewDataRoot("russyn.sb", "engbsb.sb", "xrefs-consensus.sbz");
+        var catalog = ModuleCatalog.Scan(Path.Combine(dataDir, "modules"));
+        return new StudyChapterDataSource(catalog, "xrefs-consensus", "engbsb", catalog.Find("russyn")!.Versification);
+    }
+
+    private static void AssertPanelPayload(object? result, int index)
+    {
+        if (index % 2 == 0)
+        {
+            var xrefs = Assert.IsAssignableFrom<IReadOnlyList<(ushort Verse, string Text)>>(result);
+            Assert.NotEmpty(xrefs);
+        }
+        else
+        {
+            var verses = Assert.IsAssignableFrom<IReadOnlyDictionary<ushort, string>>(result);
+            Assert.NotEmpty(verses);
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_reads_open_each_reader_once_and_dispose_retires_the_source()
+    {
+        using var source = NewSource();
+        for (var round = 0; round < 20; round++)
+        {
+            var reads = new List<Task<object?>>();
+            for (var i = 0; i < 8; i++)
+            {
+                reads.Add(source.ReadAsync(i % 2 == 0 ? XrefsLayer.NeedXrefs : CompareLayer.NeedVerses,
+                    new ChapterRef("GEN", (i % 3) + 1), CancellationToken.None));
+            }
+            var results = await Task.WhenAll(reads);
+            Assert.Equal(8, results.Length);
+            for (var i = 0; i < results.Length; i++)
+            {
+                AssertPanelPayload(results[i], i);
+            }
+            Assert.Equal(0, source.InFlight);
+        }
+
+        // One lazy reader per need, opened under the gate: racing first reads would open a
+        // second connection and leak it.
+        Assert.Equal(2, source.ReadersOpened);
+
+        // Dispose retires the source at once: later reads get null, InFlight drains and a second
+        // Dispose is a no-op.
+        source.Dispose();
+        source.Dispose();
+        Assert.Equal(0, source.InFlight);
+        Assert.Null(await source.ReadAsync(XrefsLayer.NeedXrefs, new ChapterRef("GEN", 1), CancellationToken.None));
+        Assert.Null(await source.ReadAsync(CompareLayer.NeedVerses, new ChapterRef("GEN", 1), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Dispose_mid_flight_lets_leased_reads_finish_then_refuses_new_ones()
+    {
+        using var source = NewSource();
+        var reads = new List<Task<object?>>();
+        for (var i = 0; i < 8; i++)
+        {
+            reads.Add(source.ReadAsync(i % 2 == 0 ? XrefsLayer.NeedXrefs : CompareLayer.NeedVerses,
+                new ChapterRef("GEN", (i % 3) + 1), CancellationToken.None));
+        }
+        Assert.Equal(8, source.InFlight);
+
+        // Dispose while the eight reads are leased: they keep their connections and finish.
+        source.Dispose();
+        Assert.True(source.InFlight > 0);
+        var results = await Task.WhenAll(reads);
+        Assert.Equal(8, results.Length);
+        for (var i = 0; i < results.Length; i++)
+        {
+            AssertPanelPayload(results[i], i);
+        }
+        Assert.Equal(0, source.InFlight);
+        Assert.Equal(2, source.ReadersOpened);
+        Assert.Null(await source.ReadAsync(XrefsLayer.NeedXrefs, new ChapterRef("GEN", 1), CancellationToken.None));
+        Assert.Null(await source.ReadAsync(CompareLayer.NeedVerses, new ChapterRef("GEN", 1), CancellationToken.None));
+        source.Dispose();
+    }
 }
