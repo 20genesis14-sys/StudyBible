@@ -20,7 +20,9 @@ internal sealed class StudyBibleApplication : Application
                 })
                 {
                     Content = new AppRoot(),
-                    MinWidth = 720,
+                    // The shell swaps its rail for the bottom bar under 600 CSS px, so the
+                    // window may shrink to a phone-width pane on the desktop.
+                    MinWidth = 320,
                     MinHeight = 480,
                 };
                 break;

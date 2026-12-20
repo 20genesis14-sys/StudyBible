@@ -1,27 +1,94 @@
 namespace StudyBible.AppHost;
 
-// Reader shell styling: one stylesheet for the rail and the routed pages. Colours come
-// from the Fluent theme variables so light/dark switch without touching these rules.
+// Reader shell styling: one stylesheet for the rail and the routed pages. The rail keeps the
+// Fluent theme variables; the reader screens (Stage 3 M3) use the reader palette under the
+// --sb-* names, switched by the sb-light / sb-dark class the shell puts on the window root.
+// Sizes follow the design tokens: page padding 16, gaps 12, radius 10-12, body 19 x fontScale.
 internal static class ShellStyles
 {
     public const string Css = """
         .app-shell {
             display: flex;
+            flex: 1;
             width: 100%;
             height: 100%;
+            min-height: 100%;
+            box-sizing: border-box;
+            --sb-bar: 0px;
+            /* Android status bar / navigation bar insets; zero on desktop. */
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
             background: var(--aw-bg);
             color: var(--aw-text);
             font-family: var(--aw-font-family);
             font-size: var(--aw-font-size);
         }
+        .sb-light {
+            --sb-bg: #F3EDDE;
+            --sb-surface: #FBF6EA;
+            --sb-border: #E3D8C2;
+            --sb-text: #2B2520;
+            --sb-muted: #7C6F5E;
+            --sb-accent: #9E2A20;
+            --sb-accent-text: #FBF6EA;
+            --sb-old: #E7DBC0;
+            --sb-new: #EAD3CB;
+        }
+        .sb-dark {
+            --sb-bg: #232326;
+            --sb-surface: #2E2E33;
+            --sb-border: #3F3F46;
+            --sb-text: #E8E6E0;
+            --sb-muted: #9CA0A8;
+            --sb-accent: #E0705C;
+            --sb-accent-text: #232326;
+            --sb-old: #35342F;
+            --sb-new: #3A3230;
+        }
+        .app-shell.narrow {
+            flex-direction: column;
+            --sb-bar: 40px;
+        }
         .nav-rail {
             width: 212px;
+            height: 100%;
+            box-sizing: border-box;
             padding: 16px 12px;
             display: flex;
             flex-direction: column;
+            align-items: stretch;
             gap: 4px;
             background: var(--aw-surface);
             border-right: 1px solid var(--aw-border);
+        }
+        .app-shell.wide .nav-bar {
+            display: none;
+        }
+        .app-shell.narrow .nav-rail {
+            display: none;
+        }
+        .nav-bar {
+            height: 40px;
+            box-sizing: border-box;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: row;
+            align-items: stretch;
+            gap: 2px;
+            padding: 4px 2px;
+            background: var(--aw-surface);
+            border-top: 1px solid var(--aw-border);
+        }
+        .nav-bar .nav-item {
+            flex: 1;
+            min-width: 0;
+            padding: 8px 2px;
+            font-size: 11px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
         }
         .brand {
             font-size: 15px;
@@ -42,6 +109,7 @@ internal static class ShellStyles
         .nav-footer {
             margin-top: auto;
             padding-top: 12px;
+            flex-shrink: 0;
             border-top: 1px solid var(--aw-border);
             display: flex;
             flex-direction: column;
@@ -54,19 +122,44 @@ internal static class ShellStyles
             font-size: 13px;
             cursor: pointer;
         }
+        .router-view,
+        .outlet {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .router-view {
+            width: 100%;
+            height: 100%;
+        }
         .nav-content {
             flex: 1;
             min-width: 0;
-            padding: 24px 32px;
+            height: 100%;
             display: flex;
             flex-direction: column;
-            gap: 16px;
-            overflow: auto;
+            align-items: stretch;
         }
-        .page {
+        .page,
+        .sb-page {
+            flex: 1;
+            min-height: 0;
+            height: calc(var(--sb-vh, 100vh) - var(--sb-bar, 0px) - env(safe-area-inset-top, 0px)
+                - env(safe-area-inset-bottom, 0px));
+            align-self: stretch;
+            overflow: auto;
+            padding: 16px;
             display: flex;
             flex-direction: column;
-            gap: 14px;
+            gap: 12px;
+        }
+        .sb-page {
+            background: var(--sb-bg);
+            color: var(--sb-text);
         }
         .page-title {
             font-size: 22px;
@@ -76,22 +169,36 @@ internal static class ShellStyles
             font-size: 13px;
             color: var(--aw-text-muted);
         }
-        .card {
+        .card,
+        .sb-card {
             display: flex;
             flex-direction: column;
             gap: 10px;
-            padding: 18px;
+            padding: 16px;
             background: var(--aw-surface);
             border: 1px solid var(--aw-border);
             border-radius: 10px;
+        }
+        .sb-card {
+            background: var(--sb-surface);
+            border-color: var(--sb-border);
+            border-radius: 12px;
         }
         .card-title {
             font-size: 16px;
             font-weight: 600;
         }
+        .sb-card-label {
+            font-size: 13px;
+            color: var(--sb-muted);
+        }
         .muted {
             font-size: 13px;
             color: var(--aw-text-muted);
+        }
+        .sb-muted {
+            font-size: 13px;
+            color: var(--sb-muted);
         }
         .row {
             display: flex;
@@ -109,6 +216,219 @@ internal static class ShellStyles
         .pill.active {
             background: var(--aw-accent);
             color: var(--aw-accent-text);
+        }
+        .sb-topbar {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 12px;
+        }
+        .sb-search {
+            flex: 1;
+            min-width: 0;
+            height: 42px;
+            padding: 0 14px;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            border-radius: 10px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+        }
+        .sb-search-text {
+            font-size: 14px;
+            color: var(--sb-muted);
+        }
+        .sb-icon-button {
+            width: 44px;
+            height: 44px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            color: var(--sb-text);
+            cursor: pointer;
+        }
+        .sb-header {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 12px;
+        }
+        .sb-header-text {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .sb-title {
+            font-size: 19px;
+            font-weight: 800;
+            line-height: 1.3;
+        }
+        .sb-subtitle {
+            font-size: 13px;
+            color: var(--sb-muted);
+        }
+        .sb-continue {
+            flex-direction: row;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+        }
+        .sb-play {
+            width: 40px;
+            height: 40px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 20px;
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+        }
+        .sb-continue-text {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .sb-continue-title {
+            font-size: 20px;
+            font-weight: 600;
+            line-height: 1.25;
+        }
+        .sb-translation {
+            padding: 8px 10px;
+            border-radius: 10px;
+            justify-content: space-between;
+            border: 1px solid var(--sb-border);
+            cursor: pointer;
+        }
+        .sb-translation.active {
+            border-color: var(--sb-accent);
+        }
+        .sb-row-title {
+            flex: 1;
+            min-width: 0;
+            font-size: 14px;
+            color: var(--sb-text);
+        }
+        .sb-translation.active .sb-row-title {
+            color: var(--sb-accent);
+            font-weight: 600;
+        }
+        .sb-tools {
+            display: flex;
+            flex-direction: row;
+            gap: 12px;
+        }
+        .sb-tool {
+            flex: 1;
+            min-width: 0;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            border-radius: 12px;
+            border: 1px solid var(--sb-border);
+            cursor: pointer;
+        }
+        .sb-tool-title {
+            font-size: 15px;
+            font-weight: 600;
+        }
+        .sb-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .sb-section-label {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--sb-text);
+        }
+        /* The Fluent theme paints an ItemsRepeater as a bordered control whose items are
+           padded rows with a bottom rule; the book and chapter grids are tile walls instead. */
+        .sb-page .sb-book-grid,
+        .sb-page .sb-chapter-grid {
+            flex: 1;
+            min-height: 220px;
+            border: 0;
+            border-radius: 0;
+            padding: 0;
+            background-color: transparent;
+        }
+        .sb-page .sb-book-grid [part="item"],
+        .sb-page .sb-chapter-grid [part="item"] {
+            display: flex;
+            align-items: stretch;
+            padding-inline: 0;
+            border-bottom: 0;
+            background-color: transparent;
+        }
+        .sb-book {
+            flex: 1;
+            align-self: stretch;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            padding: 6px;
+            border-radius: 10px;
+            border: 1px solid var(--sb-border);
+            cursor: pointer;
+        }
+        .sb-book-old {
+            background: var(--sb-old);
+        }
+        .sb-book-new {
+            background: var(--sb-new);
+        }
+        .sb-book-name {
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            line-height: 1.2;
+            color: var(--sb-text);
+        }
+        .sb-book-chapters {
+            font-size: 11px;
+            color: var(--sb-muted);
+        }
+        .sb-page .sb-chapter-grid {
+            min-height: 240px;
+        }
+        .sb-chapter {
+            flex: 1;
+            align-self: stretch;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            border: 1px solid var(--sb-border);
+            background: var(--sb-surface);
+            cursor: pointer;
+        }
+        .sb-chapter.active {
+            background: var(--sb-accent);
+            border-color: var(--sb-accent);
+        }
+        .sb-chapter-text {
+            font-size: 16px;
+            color: var(--sb-text);
+        }
+        .sb-chapter.active .sb-chapter-text {
+            color: var(--sb-accent-text);
+            font-weight: 700;
         }
         """;
 }

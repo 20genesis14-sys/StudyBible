@@ -3228,7 +3228,7 @@ Decisions taken in Stage 2:
 
 ## .NET migration Stage 3 — M2: UI data layer (2026-12-20)
 
-Branch `mito/ui-appservices` (not merged). The reader app takes settings, the module
+Branch `mito/ui-appservices`, merged into `dev` at `4123457`. The reader app takes settings, the module
 catalog and a chapter from StudyBible.UI.AwAUI; nothing in Core, Data, App or
 Headless changed.
 
@@ -3372,3 +3372,115 @@ host, the router and the theme/language plumbing are final.
   deep stack Reading → Chapters → Books → Home (each frame pixel-equal to the
   forward screen, `Alt+Right` inert); `dotnet test` 183 passed, 1 known env
   failure (`UserDataFlutterOracle`, missing Rust oracle zip).
+
+## Migration Stage 3 — M3: Home, Books and Chapters on real data (2026-12-20)
+
+Branch `mito/home` (worktree `mito-home-4b257d1965`). The reader shell now reads
+the data layer: Home shows the stored reading position and the installed
+translations, Books lists the books of the active translation in two testament
+sections, and Chapters opens a chapter and writes the position. Nothing in Core,
+Data, App or Headless changed.
+
+- **Host wired to `AppServices`.** `StudyBible.AppHost` gains a
+  `ProjectReference` to `StudyBible.UI.AwAUI` (which pulls App, Core and Data);
+  `ReaderSession` creates the single `AppServices` in `Program.Main` over
+  `AppPaths` (explicit path, `STUDYBIBLE_DATA`, else `~/StudyBible-data`) and
+  owns that directory's `userdata.db`. A data failure no longer kills the
+  process: the shell opens and the pages show the message.
+- **Bionic natives.** Linking SQLite and ONNX changed `publish -r
+  linux-bionic-arm64` from a program with no native assets into one that would
+  carry the glibc `libe_sqlite3.so` and `libonnxruntime.so` through the same RID
+  fallback as open question 87. The two swaps from `StudyBible.Headless` are
+  copied verbatim into `StudyBible.AppHost.csproj`, guarded by
+  `$(RuntimeIdentifier.StartsWith('linux-bionic'))` (SQLitePCLRaw.lib.e_sqlite3
+  3.53.3 + the onnxruntime Android AAR); `linux-x64` is untouched. Checked on
+  the published folders: bionic `libe_sqlite3.so` and `libonnxruntime.so`
+  `NEEDED` `liblog.so`/`libc.so`/`libandroid.so` (bionic) inside an ARM aarch64
+  ELF, linux-x64 keeps the glibc 1.45 MB / 34.8 MB builds.
+- **Additive edits inside M2 files (everything else unchanged).**
+  `ModuleCatalog.cs`: `CatalogModule` takes an optional trailing
+  `string Kind = ""` filled from `meta.kind`, so the translations block lists
+  `bible` modules only (16 of the 46 modules in the real data directory) —
+  open question 91. New `ReaderShell.cs` (not a rewrite of an M2 file):
+  `ReaderShell.Translations`, `ReaderShell.BooksOf` (testament split by canon
+  order 1–39 / 40–66, module order for books outside the canon, module titles
+  with the Synodal/English name profile as fallback and abbreviation) and
+  `ReaderShellState` (the writes the screens perform — `OpenChapter`,
+  `SelectTranslation`, `SaveLanguage`, `SaveTheme`).
+- **Books and Chapters grids.** `ItemsRepeater` with `Lanes` 6/3 (books) and
+  10/6 (chapters), gaps 8, `ItemHeight` null with `EstimatedItemHeight` 64/104 for
+  books and a fixed 44 for chapters; the lane count switches at a 1000 px window
+  width. `AppShell` subscribes to `UIRoot.LayoutCompleted` and publishes the
+  laid-out width and height into `AppSettings` cells the screens read. Chapter
+  counts come from the module versification through the catalog scan (open
+  question 86); book names come from the module, and the tile shows the full name
+  on a wide window and the abbreviation on a narrow one.
+- **Reading position.** Opening a chapter stores module/book/chapter/verse through
+  `ReaderSettingsStore` before the reading screen appears; a book tile stores its
+  first chapter, so the Continue card, the rail and the stored position never
+  disagree; the translations block stores `position.module` (which rewires the
+  reading module and keeps the book when the new module carries it, else lands on
+  its first book). `HomeScreen` reads the `AppSettings` cells, so a change made
+  on another screen rebuilds it — a stored position survives a restart.
+  Language and theme are saved on the same document, and only read back when
+  `userdata.db` already existed, so a first run keeps the system locale.
+- **AwAUI 0.2.26 facts learned the hard way (open question 90).** The Fluent theme
+  paints `.aw-items-repeater` as a bordered control with
+  `background-color: var(--aw-control)` and gives `[part="item"]` a padding-inline,
+  a bottom rule and `align-items: center`; the node an item template returns is
+  content-sized, so a tile smaller than its cell received clicks only on its
+  glyphs. Fixed with page-scoped overrides (own class on the repeater and on
+  `[part="item"]`, tiles at `width/height: 100%`). Percentage-height chains do
+  not stretch through `RouterView`/`RouterOutlet`: the shell sets its own pixel
+  height from `Root.ViewportSize.Height` and exports `--sb-vh` for the scroll
+  pages. The reader palette is `--sb-*` custom properties switched by
+  `sb-light`/`sb-dark` on the shell root; the settings/library/not-found pages
+  keep the Fluent variables.
+- **Header and back.** `ScreenChrome.UpButton` is the 44×44 arrow in the Books and
+  Chapters headers and calls `StudyBibleRoutes.UpLocation` — the M1 table finally
+  has its caller; `Alt+Left` history back is unchanged.
+- **Design items deliberately not in M3.** The Home search row is a stub
+  (AwAUI 0.2.26 has no SearchBox and the search screen is later); the plan card,
+  verse-of-the-day card and history chips have no data source in `AppServices`
+  (open question 92); Tools shows Modules and Settings only; the optional verse
+  picker of the chapter header is skipped because the verse count would need a
+  chapter read. The reading screen stays a stub that prints the three route
+  parameters and the stored position.
+- **Shell fixes handed over from M1b (the Android host lane).** The desktop review
+  had accepted the shell; the phone showed four defects, all fixed here:
+  (1) the rail was 212 px on a 360 px viewport — below 600 px the shell now swaps
+  it for a fixed 40 px bottom navigation bar (`AppSettings.IsNarrow`,
+  `.app-shell.narrow`), and the grid lane counts drop to 3 (books) and 6
+  (chapters); (2) `.nav-rail` had no height — it is `height: 100%` with
+  `box-sizing: border-box` and the chips sit in a `margin-top: auto`,
+  `flex-shrink: 0` footer; (3) `Router.IsActive` prefix-matched, so `books` lit up
+  on `/books/{book}` — the shell now compares the path with the query dropped, so
+  `/books` is only active on `/books` and `/books/GEN` lights up Chapters;
+  (4) Android safe area — `.app-shell` pads `env(safe-area-inset-*)` and the page
+  height is `calc(var(--sb-vh) - var(--sb-bar) - safe-area insets)`, so a status
+  bar shrinks the page instead of hiding it under it. The shell keeps one tree
+  shape (rail, outlet, bottom bar) and only the stylesheet hides one of the two
+  navigations: moving the outlet would remount the page component AwAUI holds for
+  the route ("component already mounted elsewhere"). `Window.MinWidth` drops from
+  720 to 320 so the desktop window can be shrunk to a phone-width pane for this
+  check. Narrow 360×792 frames: `.empryo/tmp/m3/20-narrow-home.png`,
+  `21-narrow-books.png` (3 lanes), `22-narrow-chapters.png` (6 lanes, 44 px),
+  `23-narrow-reading.png`, each with the accent on the right bottom-bar item
+  (x 2–59 → 62–118 → 121–178 → 181–238).
+- **Evidence.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings
+  0 errors; `publish -r linux-x64` 0 IL warnings; `publish -r
+  linux-bionic-arm64` 0 IL warnings with the six SDK-gap properties; `dotnet
+  test` 265 passed, 1 known env failure (`UserDataFlutterOracle`, no oracle zip
+  in the worktree), the 9 new `AppHostShellTests` green; the published linux-x64
+  binary under Xvfb walked Home → Books → Chapters → Reading → Home, stored
+  `russyn/NUM/7:1`, restarted to a pixel-identical Home frame, switched
+  translation (engbsb) and back, showed the dark palette (`#232326`/`#2E2E33`/
+  `#E0705C`) and the English interface, and returned to a pixel-identical chapter
+  grid on `Alt+Left`; **Chapters → Reading (stub) 20.3 ms median over seven
+  clicks, 19.4–33.1 ms** (X11 pixel probe, 0.18 ms per probe, on the published
+  binary) — the position write
+  and the stub build fit inside the 50 ms chapter-open budget, and that budget
+  stays untouched until M4 loads the chapter (a re-run after the shell fixes
+  measured median 20.3 ms over seven clicks, min 19.4, max 33.1, with a 0.18 ms
+  pixel probe); the narrow 360×792 pass confirms the bottom navigation, the 3/6
+  lane grids and the active-item rule; screenshots in `.empryo/tmp/m3/`.

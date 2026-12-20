@@ -35,13 +35,13 @@ internal sealed class SettingsScreen : Component
                                 {
                                     Class = dark ? "pill" : "pill active",
                                     Children = new NodeList { new Text(Localization.Tr("Светлая", "Light")) },
-                                    OnClick = _ => AppSettings.IsDark.Value = false,
+                                    OnClick = _ => ReaderSession.SetTheme(false),
                                 },
                                 new Div
                                 {
                                     Class = dark ? "pill active" : "pill",
                                     Children = new NodeList { new Text(Localization.Tr("Тёмная", "Dark")) },
-                                    OnClick = _ => AppSettings.IsDark.Value = true,
+                                    OnClick = _ => ReaderSession.SetTheme(true),
                                 },
                             },
                         },
@@ -62,13 +62,13 @@ internal sealed class SettingsScreen : Component
                                 {
                                     Class = ru ? "pill active" : "pill",
                                     Children = new NodeList { new Text("Русский") },
-                                    OnClick = _ => AppSettings.Language.Value = "ru",
+                                    OnClick = _ => ReaderSession.SetLanguage("ru"),
                                 },
                                 new Div
                                 {
                                     Class = ru ? "pill" : "pill active",
                                     Children = new NodeList { new Text("English") },
-                                    OnClick = _ => AppSettings.Language.Value = "en",
+                                    OnClick = _ => ReaderSession.SetLanguage("en"),
                                 },
                             },
                         },

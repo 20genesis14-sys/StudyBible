@@ -45,7 +45,12 @@ public static class AppPaths
 /// <summary>One book of a module as Home/Books shows it; <see cref="ChapterCount"/> is the versification's, 0 when unknown.</summary>
 public sealed record CatalogBook(string Code, string Title, int Order, int ChapterCount);
 
-/// <summary>One scanned module: meta plus the books it actually carries, ready for Home/Books.</summary>
+/// <summary>
+/// One scanned module: meta plus the books it actually carries, ready for Home/Books.
+/// <see cref="Kind"/> is the module's meta <c>kind</c> ("bible", "layer", "interlinear",
+/// "dictionary", "commentary", "knowledge"), empty when the file carries none — the
+/// translations block shows <c>bible</c> modules only (Stage 3 M3).
+/// </summary>
 public sealed record CatalogModule(
     string Id,
     string Title,
@@ -54,7 +59,8 @@ public sealed record CatalogModule(
     string Versification,
     string Version,
     string Path,
-    IReadOnlyList<CatalogBook> Books)
+    IReadOnlyList<CatalogBook> Books,
+    string Kind = "")
 {
     public int BookCount => Books.Count;
 
@@ -136,7 +142,8 @@ public sealed class ModuleCatalog
                     books.Add(new CatalogBook(book.Code, book.Title, (int)book.Order, chapters));
                 }
                 modules.Add(new CatalogModule(meta.Id, meta.Title, meta.Language, meta.Direction,
-                    meta.Versification, meta.Version, path, books));
+                    meta.Versification, meta.Version, path, books,
+                    meta.Raw.TryGetValue("kind", out var kind) ? kind : string.Empty));
             }
             catch (Exception e) when (e is ModuleException or IOException or InvalidDataException
                 or UnauthorizedAccessException)

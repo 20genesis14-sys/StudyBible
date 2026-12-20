@@ -34,7 +34,9 @@ internal static class Program
     public static int Main(string[] args)
     {
         bool preferGpu = Array.IndexOf(args, "--software") < 0;
-        AppSettings.IsDark.Value = Array.IndexOf(args, "--dark") >= 0;
+        bool forceDark = Array.IndexOf(args, "--dark") >= 0;
+        AppSettings.IsDark.Value = forceDark;
+        ReaderSession.Start(forceDark);
 
         return AwAppBuilder.Create()
             .UsePlatformDetect()

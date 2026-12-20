@@ -10,5 +10,5 @@ internal sealed class AppRoot : Component
 {
     private readonly Router _router = StudyBibleRoutes.Create();
 
-    protected override Node Build() => new RouterView { Router = _router };
+    protected override Node Build() => new RouterView { Router = _router, Class = "router-view" };
 }

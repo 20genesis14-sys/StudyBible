@@ -1,12 +1,17 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using AwAUI;
 using AwAUI.Router;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
 
 namespace StudyBible.AppHost;
 
-// Reader shell: a fixed navigation rail plus the outlet that renders the routed screen.
-// The rail is final; the screens behind the outlet are stubs in this milestone.
+// Reader shell: the navigation rail on a wide window, a bottom navigation bar under 600 CSS px,
+// and the outlet that renders the routed screen. The shell fills the window itself and honours
+// the platform safe area, so the rail and the bar never sit under a status bar or a home
+// indicator.
 internal sealed class AppShell : Component
 {
     // Alt+Left walks the router history back from anywhere in the shell.
@@ -15,17 +20,21 @@ internal sealed class AppShell : Component
     private FluentThemeVariant? _appliedTheme;
     private Router? _router;
     private InputManager? _input;
+    private UIRoot? _root;
 
     protected override void OnMount()
     {
         ApplyTheme();
         HookHistoryKeys();
+        HookViewportWidth();
     }
 
     protected override void OnUnmount()
     {
         if (_input is not null) _input.PreviewKeyDown -= OnPreviewKeyDown;
         _input = null;
+        if (_root is not null) _root.LayoutCompleted -= OnLayoutCompleted;
+        _root = null;
     }
 
     protected override Node Build()
@@ -34,67 +43,98 @@ internal sealed class AppShell : Component
         _router = router;
         ApplyTheme();
         HookHistoryKeys();
+        HookViewportWidth();
 
         string book = AppSettings.Book.Value;
         int chapter = AppSettings.Chapter.Value;
         string translation = AppSettings.Translation.Value;
+        string currentPath = router.FullPath;
 
-        return new Div
+        var navigation = new List<Node>(6)
         {
-            Class = "app-shell",
+            NavItem(router, Localization.Tr("Главная", "Home"), StudyBibleRoutes.HomePath, currentPath),
+            NavItem(router, Localization.Tr("Книги", "Books"), StudyBibleRoutes.BooksPath, currentPath),
+            NavItem(router, Localization.Tr("Главы", "Chapters"), StudyBibleRoutes.Chapters(book), currentPath),
+            NavItem(router, Localization.Tr("Чтение", "Reading"),
+                StudyBibleRoutes.Reading(translation, book, chapter), currentPath),
+            NavItem(router, Localization.Tr("Библиотека", "Library"), StudyBibleRoutes.ModulesPath, currentPath),
+            NavItem(router, Localization.Tr("Настройки", "Settings"), StudyBibleRoutes.SettingsPath, currentPath),
+        };
+
+        double height = AppSettings.WindowHeight.Value;
+        var shell = new Div
+        {
+            Class = (AppSettings.IsNarrow ? "app-shell narrow " : "app-shell wide ")
+                + (AppSettings.IsDark.Value ? "sb-dark" : "sb-light"),
+            // The shell fills the window explicitly: a percentage height chain does not reach
+            // the shell through the router view, which leaves the pages short of the bottom edge.
+            // --sb-vh hands the same height to the scroll pages.
+            Style = height > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"height:{height:0}px;--sb-vh:{height:0}px")
+                : string.Empty,
+        };
+
+        // The tree keeps the same shape in both layouts — rail, outlet, bottom bar — and only
+        // the stylesheet hides one of them: moving the outlet between layouts would remount the
+        // page component AwAUI holds for the current route.
+        var rail = new Div { Class = "nav-rail" };
+        rail.Children.Add(new Text("StudyBible") { Class = "brand" });
+        foreach (Node item in navigation)
+        {
+            rail.Children.Add(item);
+        }
+        rail.Children.Add(new Div
+        {
+            Class = "nav-footer",
             Children =
             {
                 new Div
                 {
-                    Class = "nav-rail",
-                    Children =
-                    {
-                        new Text("StudyBible") { Class = "brand" },
-                        NavItem(router, Localization.Tr("Главная", "Home"), StudyBibleRoutes.HomePath),
-                        NavItem(router, Localization.Tr("Книги", "Books"), StudyBibleRoutes.BooksPath),
-                        NavItem(router, Localization.Tr("Главы", "Chapters"), StudyBibleRoutes.Chapters(book)),
-                        NavItem(router, Localization.Tr("Чтение", "Reading"),
-                            StudyBibleRoutes.Reading(translation, book, chapter)),
-                        NavItem(router, Localization.Tr("Библиотека", "Library"), StudyBibleRoutes.ModulesPath),
-                        NavItem(router, Localization.Tr("Настройки", "Settings"), StudyBibleRoutes.SettingsPath),
-                        new Div
-                        {
-                            Class = "nav-footer",
-                            Children =
-                            {
-                                new Div
-                                {
-                                    Class = "chip",
-                                    Children = new NodeList { new Text(ThemeLabel()) },
-                                    OnClick = _ => AppSettings.IsDark.Value = !AppSettings.IsDark.Value,
-                                },
-                                new Div
-                                {
-                                    Class = "chip",
-                                    Children = new NodeList { new Text(LanguageLabel()) },
-                                    OnClick = _ => ToggleLanguage(),
-                                },
-                            },
-                        },
-                    },
+                    Class = "chip",
+                    Children = new NodeList { new Text(ThemeLabel()) },
+                    OnClick = _ => ReaderSession.ToggleTheme(),
                 },
                 new Div
                 {
-                    Class = "nav-content",
-                    Children = new NodeList { new RouterOutlet() },
+                    Class = "chip",
+                    Children = new NodeList { new Text(LanguageLabel()) },
+                    OnClick = _ => ReaderSession.ToggleLanguage(),
                 },
             },
-        };
+        });
+        shell.Children.Add(rail);
+        shell.Children.Add(Content());
+        shell.Children.Add(BottomBar(router, currentPath, translation, book, chapter));
+        return shell;
     }
+
+    private static Node BottomBar(Router router, string currentPath, string translation, string book, int chapter) =>
+        new Div
+        {
+            Class = "nav-bar",
+            Children =
+            {
+                NavItem(router, Localization.Tr("Главная", "Home"), StudyBibleRoutes.HomePath, currentPath),
+                NavItem(router, Localization.Tr("Книги", "Books"), StudyBibleRoutes.BooksPath, currentPath),
+                NavItem(router, Localization.Tr("Главы", "Chapters"), StudyBibleRoutes.Chapters(book), currentPath),
+                NavItem(router, Localization.Tr("Чтение", "Reading"),
+                    StudyBibleRoutes.Reading(translation, book, chapter), currentPath),
+                NavItem(router, Localization.Tr("Библиотека", "Library"), StudyBibleRoutes.ModulesPath, currentPath),
+                NavItem(router, Localization.Tr("Настройки", "Settings"), StudyBibleRoutes.SettingsPath, currentPath),
+            },
+        };
+
+    private static Node Content() => new Div
+    {
+        Class = "nav-content",
+        Children = new NodeList { new RouterOutlet { Class = "outlet" } },
+    };
 
     private static string ThemeLabel() => Localization.Tr("Тема", "Theme") + ": "
         + (AppSettings.IsDark.Value ? Localization.Tr("тёмная", "dark") : Localization.Tr("светлая", "light"));
 
     private static string LanguageLabel() => Localization.Tr("Язык", "Language") + ": "
         + (AppSettings.Language.Value == "ru" ? "RU" : "EN");
-
-    private static void ToggleLanguage() =>
-        AppSettings.Language.Value = AppSettings.Language.Value == "ru" ? "en" : "ru";
 
     // SetVariant walks theme resources, so it runs when the variant actually changes.
     private void ApplyTheme()
@@ -125,10 +165,45 @@ internal sealed class AppShell : Component
         _ = _router.GoBackAsync();
     }
 
-    private static Node NavItem(Router router, string label, string path) => new Div
+    // The layout follows the window size and the grids take their lane count from it, so the
+    // shell publishes every completed layout into AppSettings cells the screens read.
+    private void HookViewportWidth()
     {
-        Class = router.IsActive(path, false) ? "nav-item active" : "nav-item",
+        if (_root is not null || Root is not { } root) return;
+        _root = root;
+        _root.LayoutCompleted += OnLayoutCompleted;
+        PublishViewport(root.ViewportSize);
+    }
+
+    private void OnLayoutCompleted(UIRoot root) => PublishViewport(root.ViewportSize);
+
+    private static void PublishViewport(Size size)
+    {
+        if (size.Width > 0 && Math.Abs(size.Width - AppSettings.WindowWidth.Value) > 0.5)
+        {
+            AppSettings.WindowWidth.Value = size.Width;
+        }
+        if (size.Height > 0 && Math.Abs(size.Height - AppSettings.WindowHeight.Value) > 0.5)
+        {
+            AppSettings.WindowHeight.Value = size.Height;
+        }
+    }
+
+    private static Node NavItem(Router router, string label, string path, string currentPath) => new Div
+    {
+        Class = IsActive(currentPath, path) ? "nav-item active" : "nav-item",
         Children = new NodeList { new Text(label) },
         OnClick = ev => { _ = router.GoAsync(path); },
     };
+
+    // Exact location match of the path with the query dropped: /books is not active on
+    // /books/GEN (that is Chapters), and Chapters does not light up on /read/...
+    private static bool IsActive(string currentPath, string targetPath) =>
+        string.Equals(PathOnly(currentPath), PathOnly(targetPath), StringComparison.Ordinal);
+
+    private static string PathOnly(string path)
+    {
+        int query = path.IndexOf('?', StringComparison.Ordinal);
+        return query < 0 ? path : path.Substring(0, query);
+    }
 }
