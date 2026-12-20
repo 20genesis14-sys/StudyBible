@@ -3302,4 +3302,73 @@ minor ones; all four fixed on the same branch.
   return `ITextShaper`: any implementation is kept unchanged, `null` falls back to
   the AwAUI adapter; a counting fake shaper proves the instance is not replaced.
 
+## Migration Stage 3 — M1 app host and reader shell (2026-12-20)
 
+Stage 3 milestone M1 creates the reader application project
+`dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj` (RootNamespace
+`StudyBible.AppHost`, Exe, NativeAOT) and adds it to `dotnet/StudyBible.slnx`.
+It is the first windowed .NET app of the migration: the screens are stubs, the
+host, the router and the theme/language plumbing are final.
+
+- **Packages actually referenced (all 0.2.26, no 0.3.0-preview):** `AwAUI`,
+  `AwAUI.Desktop.Linux`, `AwAUI.Router`. `AwAUI.Desktop.Linux` registers the
+  Linux window backend through a module initializer it compiles into the app;
+  `AwAUI.Router` and the desktop package are not pulled by the `AwAUI`
+  metapackage, so both are explicit references.
+- **`AwAUI.Android` 0.2.26 cannot be referenced from this project:** the package
+  ships `lib/net10.0-android36.0` only, and NuGet rejects it for a `net11.0`
+  target (NU1202). The project stays single-target `net11.0` because the
+  milestone's publish commands (linux-x64 and linux-bionic-arm64, no `-f`) and
+  the solution build require one target; the Android activity host is deferred
+  to a follow-up that either multi-targets `net11.0-android` or lives in a
+  sibling project (open question 88). The bionic `-r` publish is still proven:
+  it yields an Android 24 aarch64 ELF that loads on PKJ110.
+- **Router in config mode (ADR 0049):** `Router.Create(configure,
+  new MemoryRouterHistory("/home"))`, one `Shell` route (`AppShell`: navigation
+  rail + `RouterOutlet`) and six pages — `/home`, `/books`, `/books/{book}`,
+  `/read/{book}/{chapter}` with the translation in the `translation` query
+  parameter, `/settings`, `/modules` — plus a not-found fallback. The shapes
+  follow the design-line navigation contract; the hierarchical "up" table
+  (chapter → book → books → home, settings/library → reading) is a contract
+  placeholder in one static method, `StudyBibleRoutes.UpLocation`, whose caller
+  is the screen header arrow of M3/M4. History navigation is implemented for the
+  keyboard: `AppShell` subscribes to `UIRoot.Input.PreviewKeyDown` (root-level
+  capture, so focus position does not matter) and maps `Alt+Left` to
+  `Router.GoBackAsync`; `Router` 0.2.26 has no forward-navigation API, so
+  `Alt+Right` is deliberately not wired, and `IBackButtonService.BackRequested`
+  stays unused while the AwAUI backends carry it as a TODO. `RouterView` at the
+  window root owns the router; the shell and the pages receive the context from
+  it (without `RouterView` the shell throws "No ancestor RouterView provides a
+  Router context"). No `.awaui` markup and no file-based route generator.
+- **State and UI (AwAUI 0.2.26 prohibitions):** no `AwAUI.Mvvm` string bindings,
+  no DataGrid; `State<T>` cells in `AppSettings` (language, theme, reading
+  position) drive rebuilds. Only base panels and `AwAUI.Controls.Button` are used
+  — no Card/Chip/IconButton/SegmentedButton/SearchBox controls, and no icons in
+  this milestone.
+- **Theme:** `FluentTheme.SetVariant(root, Light|Dark)` applied when the variant
+  changes; the shell and `/settings` toggle it, `--dark` starts dark. Colours
+  come from the Fluent theme variables, so the one stylesheet serves both.
+- **Localization ru/en:** `Localization.Tr(ru, en)` mirrors the Flutter reader
+  (`apps/studybible-flutter/lib/l10n.dart`); the language follows the system
+  locale and switches at runtime. Screen labels follow the Flutter wording
+  (`Библиотека`/`Library` for the module screen).
+- **Fonts:** Literata Regular/Italic/W700, Gentium Book Plus Regular/Bold and
+  one weight of Noto Serif Hebrew are embedded ttf resources from
+  `apps/studybible-flutter/assets/fonts/` and mapped to the generic families;
+  NFC normalization stays inside `AwAuiTextShaper`. Variable `*-VF` faces are
+  not embedded (memory budget) and no WOFF is used. This answers the Stage 3
+  "minimum fonts" question — the faces M1 embeds are these three families; the
+  shipping translation pair and face set are still the owner's call in open
+  question 84, and the shell default `russyn` is a placeholder.
+- **Not linked to the data layer yet:** M1 adds no `ProjectReference` to
+  `StudyBible.*` and therefore no SQLite/ONNX native swap in the bionic target;
+  the reading screen consumes nothing but its route parameters.
+- **Evidence:** build 0 warnings; `publish -r linux-x64` 0 IL warnings; bionic
+  publish 0 IL warnings with the five SDK-gap properties (open question 87); the
+  published linux-x64 binary starts under Xvfb, draws the shell on both the
+  software and the GPU path, navigates Home → Books → Chapters → Reading →
+  Settings by synthetic clicks and switches light→dark and ru→en — screenshots
+  in `.empryo/tmp/m1/`; history back proven with synthetic `Alt+Left` from the
+  deep stack Reading → Chapters → Books → Home (each frame pixel-equal to the
+  forward screen, `Alt+Right` inert); `dotnet test` 183 passed, 1 known env
+  failure (`UserDataFlutterOracle`, missing Rust oracle zip).

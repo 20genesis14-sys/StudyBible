@@ -39,7 +39,8 @@ stage of the .NET migration plan (ROADMAP).
 
 The M2 UI data layer (branch `mito/ui-appservices`) raised these while wiring
 settings, the catalog and chapter loading; each carries the answer the data layer
-assumes, pending the owner's word.
+assumes, pending the owner's word. M1 (the app host) appended questions 87–88
+to the same table.
 
 | # | Question | When to resolve |
 |---|---|---|
@@ -48,6 +49,8 @@ assumes, pending the owner's word.
 | 84 | Minimum set of translations and fonts for the start | Recommended: one RU translation (`russyn`), one EN (`engbsb`) and one public-domain xref set (`openbible-xrefs`) as the acceptance set; fonts = the two faces the text tests already carry (GentiumBookPlus-Regular, NotoSerifHebrew), so no new licence work. Owner to confirm the shipping pair and faces |
 | 85 | `moduleCacheMb` is validated (100–2000) and exposed as `ModuleCacheBytes`, but `ModuleReader.Open` takes no budget and always applies the 400 MiB default; the app can only enforce it through `ModuleCache.Evict(dir, bytes)`. An overload on `ModuleReader.Open` needs the Data owner | Question for the Data lane owner; does not block M2 |
 | 86 | The catalog takes per-book chapter counts from Core `Versification.Builtin(meta.versification)` (0 when the versification is unknown), because `ModuleReader` exposes no chapter listing. If Home/Books must show only chapters a module really contains, Data needs a chapter-listing API | Question for the Data lane owner; does not block M2 |
+| 87 | Publishing any AOT project for `-r linux-bionic-arm64` fails on SDK 11.0.100 with "The PrivateSdkAssemblies ItemGroup is required for _ComputeAssembliesToCompileToNative": the SDK maps the `linux-bionic-*` NativeAOT runtime pack to the glibc `microsoft.netcore.app.runtime.nativeaot.linux-arm64` pack (no `runtimes/linux-bionic-arm64` assets) and links with the host clang instead of the Android NDK. Reproduces on `StudyBible.Headless`, on `StudyBible.AppHost` and on an empty AOT console project; passing `IlcSdkPath`/`IlcFrameworkPath`/`IlcFrameworkNativePath`/`CppCompilerAndLinker`/`SysRoot`/`ObjCopyName` works (recipe in [BUILD.md](BUILD.md)). Where the workaround lives — command-line properties, a shared guarded block in `dotnet/Directory.Build.props`, or a `linux-bionic*` condition inside the project file — stays open | Lead decision 2026-12-20 (M1): keep it as documented command-line properties; `dotnet/Directory.Build.props` is shared by every project and stage and is not touched, and the project file carries no bionic block yet. Revisit once the SDK maps the pack correctly |
+| 88 | Where the Android host lives: `AwAUI.Android` 0.2.26 ships `lib/net10.0-android36.0` only and NuGet rejects it for `net11.0` (NU1202), so the `net11.0` desktop app cannot carry the activity. Either a sibling `StudyBible.AppHost.Android` project sharing the shell, or multi-targeting the app (`net11.0;net11.0-android`, which forces `-f` on every publish and an Android build in the solution). Today the published bionic binary loads on PKJ110 and stops at platform detection ("no X11 DISPLAY") | Lead decision 2026-12-20 (M1): a sibling project `StudyBible.AppHost.Android` sharing the shell, not multi-targeting; the TFM and structure are settled by the Android-host recon before M1b starts |
 
 ## Existing questions and recorded resolutions
 

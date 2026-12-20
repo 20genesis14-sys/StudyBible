@@ -195,6 +195,35 @@ PKJ110 over adb; the Stage 2 verification journals are archived (see
 [HISTORY.md](HISTORY.md)). The Linux Flutter recipe below still applies to the
 shipped v1.x app.
 
+The reader app shell (Stage 3, `StudyBible.AppHost`, AwAUI windowed host):
+
+```bash
+dotnet build   dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -c Release
+dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release
+# windowed run on a headless box (Xvfb) or a real X11 session:
+#   --software forces the software raster, no flag uses the GPU path (GLES);
+#   --dark starts in the dark theme.
+```
+
+Raw `-r linux-bionic-arm64` publish of an AOT project fails on SDK 11.0.100 with
+`The PrivateSdkAssemblies ItemGroup is required for _ComputeAssembliesToCompileToNative`:
+the SDK maps the NativeAOT runtime pack of `linux-bionic-*` to the glibc
+`microsoft.netcore.app.runtime.nativeaot.linux-arm64` pack, which has no
+`runtimes/linux-bionic-arm64` assets, and tries to link with the host clang
+instead of the Android NDK. The same failure reproduces on `StudyBible.Headless`
+and on an empty AOT console project (open question 87). Until it is fixed, pass
+the five properties explicitly:
+
+```bash
+NDK=~/Android/Sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64
+P=~/.nuget/packages/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/11.0.0/runtimes/linux-bionic-arm64
+dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-bionic-arm64 -c Release \
+  -p:IlcSdkPath=$P/native/ -p:IlcFrameworkPath=$P/lib/ -p:IlcFrameworkNativePath=$P/native/ \
+  -p:CppCompilerAndLinker=$NDK/bin/clang++ -p:SysRoot=$NDK/sysroot -p:ObjCopyName=$NDK/bin/llvm-objcopy
+```
+
+That produces an Android 24 aarch64 (bionic) NativeAOT ELF with 0 IL warnings.
+
 # 2. Building and testing the Linux version (Flutter + Rust, 2026-10-08)
 
 Test run date: 2026-10-08.

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>StudyBible.AppHost</AssemblyName>
+    <RootNamespace>StudyBible.AppHost</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI" Version="0.2.26" />
+    <PackageReference Include="AwAUI.Desktop.Linux" Version="0.2.26" />
+    <PackageReference Include="AwAUI.Router" Version="0.2.26" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Embedded faces only (ttf/otf): AwAUI's text stack has no WOFF decoder. -->
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Regular.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-Regular.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Italic.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-Italic.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Regular.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Regular.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-W700.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-W700.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Bold.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Bold.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\NotoSerifHebrew.ttf" LogicalName="StudyBible.AppHost.Fonts.NotoSerifHebrew.ttf" />
+  </ItemGroup>
+</Project>
