@@ -21,9 +21,8 @@ public sealed class AppServices : IDisposable
     private readonly UserData _userData;
     private readonly string? _cacheDirectory;
     private readonly string? _requestedReadingModuleId;
-    private ModuleReader? _readingModule;
-    private ModuleReader? _xrefModule;
     private ModuleChapterDataSource _chapterSource;
+    private bool _sourceBuilt;
     private bool _disposed;
 
     private AppServices(
@@ -32,7 +31,7 @@ public sealed class AppServices : IDisposable
         UserData userData,
         ReaderSettingsStore settingsStore,
         ModuleCatalog catalog,
-        AwAuiTextShaper shaper,
+        ITextShaper shaper,
         string? cacheDirectory,
         string? requestedReadingModuleId)
     {
@@ -72,7 +71,7 @@ public sealed class AppServices : IDisposable
         var store = new ReaderSettingsStore(userData);
         var catalog = ModuleCatalog.Scan(AppPaths.ModulesDirectory(data));
         return new AppServices(data, userDataPathResolved, userData, store, catalog,
-            shaper as AwAuiTextShaper ?? new AwAuiTextShaper(), null, readingModuleId);
+            shaper ?? new AwAuiTextShaper(), null, readingModuleId);
     }
 
     public string DataDirectory { get; }
@@ -80,7 +79,12 @@ public sealed class AppServices : IDisposable
     public string UserDataPath { get; }
     public ReaderSettingsStore SettingsStore { get; }
     public ModuleCatalog Catalog { get; }
-    public AwAuiTextShaper Shaper { get; }
+
+    /// <summary>
+    /// Text shaper handed to <see cref="Create"/> unchanged — any ITextShaper is accepted,
+    /// null falls back to the AwAUI adapter (<see cref="AwAuiTextShaper"/>).
+    /// </summary>
+    public ITextShaper Shaper { get; }
 
     /// <summary>Contribution registry of layers/panes/actions (single registration point).</summary>
     public ContributionRegistry Registry { get; }
@@ -149,10 +153,7 @@ public sealed class AppServices : IDisposable
             return;
         }
         _disposed = true;
-        _readingModule?.Dispose();
-        _xrefModule?.Dispose();
-        _readingModule = null;
-        _xrefModule = null;
+        _chapterSource.Dispose();
         _userData.Dispose();
     }
 
@@ -164,20 +165,23 @@ public sealed class AppServices : IDisposable
         var xrefId = settings.XrefModule.Length > 0 && Catalog.Find(settings.XrefModule) is not null
             ? settings.XrefModule
             : null;
-        if (string.Equals(readingId, ReadingModuleId, StringComparison.Ordinal)
-            && string.Equals(xrefId, XrefModuleId, StringComparison.Ordinal)
-            && (_readingModule is not null || readingId is null)
-            && (_xrefModule is not null || xrefId is null))
+        if (_sourceBuilt
+            && string.Equals(readingId, ReadingModuleId, StringComparison.Ordinal)
+            && string.Equals(xrefId, XrefModuleId, StringComparison.Ordinal))
         {
             return;
         }
         ReadingModuleId = readingId;
         XrefModuleId = xrefId;
-        _readingModule?.Dispose();
-        _xrefModule?.Dispose();
-        _readingModule = OpenModule(readingId);
-        _xrefModule = OpenModule(xrefId);
-        _chapterSource = new ModuleChapterDataSource(_readingModule, new ModuleLayerDataSource(_xrefModule, null));
+        var readingModule = OpenModule(readingId);
+        var xrefModule = OpenModule(xrefId);
+        var previous = _chapterSource;
+        // Swap first, retire after: the old source keeps its readers alive until every
+        // load it already started has finished, so an in-flight chapter read on a
+        // background thread never sees a disposed connection.
+        _chapterSource = new ModuleChapterDataSource(readingModule, new ModuleLayerDataSource(xrefModule, null), () => xrefModule?.Dispose());
+        _sourceBuilt = true;
+        previous.Dispose();
     }
 
     private string? ResolveReadingModuleId(ReaderSettings settings)

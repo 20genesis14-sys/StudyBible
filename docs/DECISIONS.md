@@ -3276,3 +3276,30 @@ Headless changed.
   Chapter load through `IChapterDataSource` on `russyn.sb` GEN 1: median 0.309 ms
   (8 runs after one warm-up, .empryo/tmp/m2-timings.txt).
 
+### M2 review round 2 fixes (2026-12-20)
+
+Review returned FAIL on one major finding (silent passes without real data) and three
+minor ones; all four fixed on the same branch.
+
+- **No silent passes.** Every real-data test now calls
+  `AwAuiTestData.RequireDataDirectory()`, which throws
+  `Xunit.Sdk.XunitException` with "STUDYBIBLE_DATA/fixture missing ..." instead of
+  returning; 13 tests across `AwAuiCatalogTests`, `AwAuiChapterSourceTests` and
+  `AwAuiAppServicesTests` were converted, and a test pins the loud-failure guard.
+- **Reader leases and a read gate.** `ModuleChapterDataSource` serializes reads of
+  one source on a semaphore (a `ModuleReader` wraps one SQLite connection, which is
+  not thread-safe: parallel loads on one connection threw
+  `ArgumentOutOfRangeException` in `SqliteConnection.RemoveCommand`) and
+  `Dispose` retires the source without blocking: no new read is leased and the module
+  handles are closed only when the last leased read has finished. `AppServices`
+  swaps the source first and retires the old one after, so `SaveSettings` during
+  `LoadChapterAsync` cannot dispose a connection in use.
+- **Timing test asserts.** The chapter-load timing test now asserts eight timed
+  samples, a positive median and the median inside the 50 ms Stage 3 chapter-open
+  budget (measured 0.447 ms median on `russyn.sb` GEN 1 after the serialization,
+  one 4.6 ms outlier; the earlier 0.309 ms figure predates the read gate).
+- **Shaper contract.** `AppServices.Create` and `AppServices.Shaper` take and
+  return `ITextShaper`: any implementation is kept unchanged, `null` falls back to
+  the AwAUI adapter; a counting fake shaper proves the instance is not replaced.
+
+

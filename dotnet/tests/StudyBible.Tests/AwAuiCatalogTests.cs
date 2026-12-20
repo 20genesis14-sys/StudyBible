@@ -29,10 +29,7 @@ public class AwAuiCatalogTests
     [Fact]
     public void Real_modules_directory_scans_into_metadata_and_books()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var dir = BuildModulesDir();
         var cache = Path.Combine(dir, ".sbcache");
         var catalog = ModuleCatalog.Scan(dir, cache);
@@ -62,10 +59,7 @@ public class AwAuiCatalogTests
     [Fact]
     public void Broken_files_become_failures_and_non_modules_are_ignored()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var dir = BuildModulesDir();
         var catalog = ModuleCatalog.Scan(dir, Path.Combine(dir, ".sbcache"));
         var failed = catalog.Failures.Select(f => Path.GetFileName(f.Path)).ToList();
@@ -82,10 +76,7 @@ public class AwAuiCatalogTests
     [Fact]
     public void Scan_order_does_not_change_the_result()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var dir = BuildModulesDir();
         var cache = Path.Combine(dir, ".sbcache");
         var first = ModuleCatalog.Scan(dir, cache);
@@ -100,10 +91,7 @@ public class AwAuiCatalogTests
     [Fact]
     public void Find_returns_the_module_or_null()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var dir = BuildModulesDir();
         var catalog = ModuleCatalog.Scan(dir, Path.Combine(dir, ".sbcache"));
         var first = catalog.Modules[0];
@@ -121,6 +109,17 @@ public class AwAuiCatalogTests
         Assert.Empty(catalog.Modules);
         Assert.Empty(catalog.Failures);
         Assert.Null(catalog.Find("russyn"));
+    }
+
+    [Fact]
+    public void Missing_fixture_fails_loudly_instead_of_passing_silently()
+    {
+        // No silent pass for a test that needs real modules: the guard throws with an
+        // actionable message the moment the fixture is absent.
+        var error = Assert.Throws<Xunit.Sdk.XunitException>(() => AwAuiTestData.Require(null, "data directory"));
+        Assert.Contains("STUDYBIBLE_DATA/fixture missing", error.Message);
+        Assert.Contains("STUDYBIBLE_DATA", error.Message);
+        Assert.Null(AwAuiTestData.ModuleFile("no-such-module.sb"));
     }
 
     [Fact]

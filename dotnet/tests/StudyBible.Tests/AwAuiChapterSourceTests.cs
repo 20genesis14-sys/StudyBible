@@ -23,9 +23,9 @@ public class AwAuiChapterSourceTests
 {
     private static string ReadingModulePath()
     {
-        var path = AwAuiTestData.ModuleFile("russyn.sb");
-        Assert.NotNull(path);
-        return path!;
+        AwAuiTestData.RequireDataDirectory();
+        return AwAuiTestData.ModuleFile("russyn.sb")
+            ?? throw new Xunit.Sdk.XunitException(AwAuiTestData.MissingMessage + " (module russyn.sb)");
     }
 
     private static string VerseSignature(Chapter? chapter)
@@ -46,10 +46,7 @@ public class AwAuiChapterSourceTests
     [Fact]
     public async Task Chapter_need_matches_a_direct_ModuleReader_read()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var path = ReadingModulePath();
         using var reader = ModuleReader.Open(path);
         var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
@@ -72,10 +69,7 @@ public class AwAuiChapterSourceTests
     [Fact]
     public async Task Missing_chapter_unknown_need_and_missing_module_yield_null()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         using var reader = ModuleReader.Open(ReadingModulePath());
         var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
         Assert.Null(await source.ReadAsync(ChapterLayer.NeedChapter, new ChapterRef("GEN", 999), CancellationToken.None));
@@ -90,10 +84,7 @@ public class AwAuiChapterSourceTests
     [Fact]
     public async Task Pipeline_loads_the_chapter_layer_in_one_batched_read()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         using var reader = ModuleReader.Open(ReadingModulePath());
         var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
         var registry = new ContributionRegistry();
@@ -114,10 +105,7 @@ public class AwAuiChapterSourceTests
     [Fact]
     public async Task Unknown_layer_ids_are_soft_skipped_and_do_not_read()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         using var reader = ModuleReader.Open(ReadingModulePath());
         var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
         var pipeline = new ChapterDataPipeline(new ContributionRegistry());
@@ -131,10 +119,7 @@ public class AwAuiChapterSourceTests
     [Fact]
     public async Task Total_reads_and_payloads_do_not_depend_on_layer_order()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         using var reader = ModuleReader.Open(ReadingModulePath());
         var forwardLayers = new ModuleLayerDataSource(null, null);
         var reverseLayers = new ModuleLayerDataSource(null, null);
@@ -171,10 +156,7 @@ public class AwAuiChapterSourceTests
     [Fact]
     public async Task Chapter_load_timing_on_a_real_module()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var path = ReadingModulePath();
         using var reader = ModuleReader.Open(path);
         var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
@@ -211,6 +193,91 @@ public class AwAuiChapterSourceTests
             }
             File.WriteAllText(outPath, text.ToString());
         }
-        Assert.True(median >= 0);
+        // ROADMAP Stage 3 exit budget for a chapter open is <= 50 ms: the samples must be
+        // real measurements and the median has to sit well inside that budget.
+        Assert.True(samples.Count == 8, "expected 8 timed samples after the warm-up run, got " + samples.Count);
+        Assert.True(median > 0, "median must be a positive measurement, got " + median);
+        Assert.True(median < 50.0, "chapter load median " + median + " ms exceeds the 50 ms chapter-open budget");
+    }
+
+    [Fact]
+    public async Task Dispose_defers_reader_dispose_until_the_in_flight_read_finishes()
+    {
+        var reader = new BlockingReader();
+        var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
+        var read = source.ReadAsync(ChapterLayer.NeedChapter, new ChapterRef("GEN", 1), CancellationToken.None);
+
+        Assert.True(reader.WaitEntered(TimeSpan.FromSeconds(10)), "the blocking read never started");
+        // A module switch on the UI thread retires the source while that read is running.
+        source.Dispose();
+        Assert.Equal(0, Volatile.Read(ref reader.Disposed));
+        Assert.Equal(1, source.InFlight);
+        // A retired source refuses new reads instead of handing out a dead connection.
+        Assert.Null(await source.ReadAsync(ChapterLayer.NeedChapter, new ChapterRef("GEN", 2), CancellationToken.None));
+        Assert.Equal(0, Volatile.Read(ref reader.Disposed));
+
+        reader.Release();
+        var chapter = Assert.IsType<StudyBible.Core.Chapter>(await read);
+        Assert.Equal((ushort)1, chapter.Number);
+        Assert.Equal(1, Volatile.Read(ref reader.Disposed));
+        Assert.Equal(0, source.InFlight);
+        // Dispose is idempotent.
+        source.Dispose();
+        Assert.Equal(1, Volatile.Read(ref reader.Disposed));
+    }
+
+    [Fact]
+    public async Task Concurrent_chapter_loads_on_one_source_are_serialized()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        using var reader = ModuleReader.Open(ReadingModulePath());
+        var source = new ModuleChapterDataSource(reader, new ModuleLayerDataSource(null, null));
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            var loads = new List<Task<object?>>();
+            for (var i = 0; i < 8; i++)
+            {
+                loads.Add(source.ReadAsync(ChapterLayer.NeedChapter, new ChapterRef("GEN", (i % 3) + 1), CancellationToken.None));
+            }
+            // A ModuleReader wraps one SQLite connection: parallel loads must queue on the
+            // read gate, never touch the connection from two threads at once.
+            var results = await Task.WhenAll(loads);
+            Assert.Equal(8, results.Length);
+            foreach (var result in results)
+            {
+                Assert.IsType<StudyBible.Core.Chapter>(result);
+            }
+            Assert.Equal(0, source.InFlight);
+        }
+        Assert.Equal(320, source.ChapterReads);
+    }
+
+    /// <summary>IModuleReader that blocks inside ReadChapter until the test releases it.</summary>
+    private sealed class BlockingReader : IModuleReader
+    {
+        private readonly ManualResetEventSlim _entered = new(false);
+        private readonly ManualResetEventSlim _release = new(false);
+        public int Disposed;
+
+        public ModuleMeta Meta { get; } = new("fake", "Fake", "ru", "ltr", "rsc", "syn", "syn", "1",
+            Array.Empty<string>(), new Dictionary<string, string>());
+
+        public IReadOnlyDictionary<string, long> BookIds { get; } = new Dictionary<string, long> { ["GEN"] = 1 };
+
+        public bool HasSpanPack => false;
+        public bool HasEmbeddedFts => false;
+
+        public StudyBible.Core.Chapter? ReadChapter(string bookCode, ushort chapter)
+        {
+            _entered.Set();
+            _release.Wait(TimeSpan.FromSeconds(10));
+            return new StudyBible.Core.Chapter { Number = chapter };
+        }
+
+        public bool WaitEntered(TimeSpan timeout) => _entered.Wait(timeout);
+
+        public void Release() => _release.Set();
+
+        public void Dispose() => Interlocked.Increment(ref Disposed);
     }
 }

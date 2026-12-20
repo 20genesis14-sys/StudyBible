@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -29,12 +30,9 @@ public class AwAuiAppServicesTests
     [Fact]
     public async Task Create_wires_settings_catalog_source_and_shaper()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var (dataDir, userDataPath) = NewDataRoot();
-        var shaper = new AwAuiTextShaper();
+        ITextShaper shaper = new AwAuiTextShaper();
         using var services = AppServices.Create(dataDir, userDataPath, shaper);
 
         Assert.Equal(Path.GetFullPath(dataDir), services.DataDirectory);
@@ -59,10 +57,7 @@ public class AwAuiAppServicesTests
     [Fact]
     public async Task Saving_settings_rewires_layers_and_modules()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var (dataDir, userDataPath) = NewDataRoot();
         using (var services = AppServices.Create(dataDir, userDataPath))
         {
@@ -95,10 +90,7 @@ public class AwAuiAppServicesTests
     [Fact]
     public async Task Chapter_only_layer_list_loads_without_extra_reads()
     {
-        if (AwAuiTestData.DataDirectory() is null)
-        {
-            return;
-        }
+        AwAuiTestData.RequireDataDirectory();
         var (dataDir, userDataPath) = NewDataRoot();
         using var services = AppServices.Create(dataDir, userDataPath);
         var data = await services.LoadChapterAsync(new ChapterRef("GEN", 1), new[] { LayerIds.Chapter }, CancellationToken.None);
@@ -125,6 +117,57 @@ public class AwAuiAppServicesTests
     }
 
     [Fact]
+    public void Create_keeps_any_ITextShaper_and_defaults_to_the_awaui_adapter()
+    {
+        var dataDir = AwAuiTestData.NewTempDir();
+        var userDataPath = Path.Combine(dataDir, "userdata.db");
+        var custom = new CountingShaper();
+        using (var services = AppServices.Create(dataDir, userDataPath, custom))
+        {
+            Assert.Same(custom, services.Shaper);
+            services.Shaper.Shape(0, "слово", ShapeScript.Cyrillic, false);
+            Assert.Equal(1, custom.Calls);
+        }
+        using (var services = AppServices.Create(dataDir, userDataPath))
+        {
+            Assert.IsType<AwAuiTextShaper>(services.Shaper);
+        }
+    }
+
+    [Fact]
+    public async Task Saving_settings_during_running_chapter_loads_never_disposes_a_used_reader()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var (dataDir, userDataPath) = NewDataRoot();
+        using var services = AppServices.Create(dataDir, userDataPath);
+        await services.LoadChapterAsync(new ChapterRef("GEN", 1));
+
+        for (var round = 0; round < 40; round++)
+        {
+            var loads = new List<Task<ChapterData>>();
+            for (var i = 0; i < 8; i++)
+            {
+                loads.Add(services.LoadChapterAsync(new ChapterRef("GEN", (i % 3) + 1)));
+            }
+            // Module switch on the UI thread while the batch reads run on the thread pool:
+            // the old source must retire, not pull readers from under the in-flight reads.
+            services.SaveSettings(services.Settings with
+            {
+                XrefModule = round % 2 == 0 ? "openbible-xrefs" : "russyn",
+            });
+            var results = await Task.WhenAll(loads);
+            Assert.Equal(8, results.Length);
+            foreach (var data in results)
+            {
+                Assert.NotNull(data);
+            }
+            Assert.Equal(round % 2 == 0 ? "openbible-xrefs" : "russyn", services.XrefModuleId);
+        }
+        var last = await services.LoadChapterAsync(new ChapterRef("GEN", 10), new[] { LayerIds.Chapter }, CancellationToken.None);
+        Assert.IsType<Chapter>(last.Layers[LayerIds.Chapter][ChapterLayer.NeedChapter]);
+    }
+
+    [Fact]
     public void Empty_modules_directory_still_creates_services()
     {
         var dataDir = AwAuiTestData.NewTempDir();
@@ -133,5 +176,18 @@ public class AwAuiAppServicesTests
         Assert.Empty(services.Catalog.Modules);
         Assert.Null(services.ReadingModuleId);
         Assert.Equal(new[] { LayerIds.Chapter, LayerIds.Xrefs }, services.ActiveLayerIds);
+    }
+
+    /// <summary>Minimal ITextShaper that only counts calls: proves Create keeps the instance.</summary>
+    private sealed class CountingShaper : ITextShaper
+    {
+        public int Calls;
+        public int UnitsPerEm(uint fontId) => 1000;
+
+        public ShapedWord Shape(uint fontId, string text, ShapeScript script, bool rightToLeft)
+        {
+            Calls++;
+            return new ShapedWord(0, Array.Empty<ShapedGlyph>());
+        }
     }
 }
