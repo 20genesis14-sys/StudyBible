@@ -46,7 +46,7 @@ public class InterlinearLayoutTests
     }
 
     [Fact]
-    public void Hebrew_verse_boxes_every_word_keeps_niqqud_and_reads_right_to_left()
+    public void Hebrew_verse_lays_out_the_translation_line_above_the_originals()
     {
         using var originals = OpenModule("oshb.sb");
         using var translations = OpenModule("engbsb.sb");
@@ -56,13 +56,15 @@ public class InterlinearLayoutTests
         var layout = InterlinearLayout.LayoutVerse(verse, Shaper(), Options())!;
 
         Assert.True(layout.RightToLeft);
+        Assert.Equal(InterlinearPairing.SeparateLines, layout.Pairing);
+        Assert.Equal<ushort>(1, layout.Verse);
         var boxes = layout.Boxes;
         var interlinear = boxes.Where(b => b.Tier == Tier.Interlinear).ToList();
         var translated = boxes.Where(b => b.Tier == Tier.Translation).ToList();
         Assert.NotEmpty(interlinear);
         Assert.NotEmpty(translated);
-        var number = Assert.Single(boxes, b => b.Tier == Tier.VerseNum);
-        Assert.Equal("1", number.Text);
+        var numbers = boxes.Where(b => b.Tier == Tier.VerseNum).ToList();
+        Assert.Single(numbers);
 
         // every token of the verse is placed, once: the glued cluster text of the original
         // boxes carries exactly the words of the verse
@@ -70,6 +72,17 @@ public class InterlinearLayoutTests
         string source = string.Concat(verse.Words.Select(w => w.Surface));
         Assert.Equal(source, placed);
         Assert.Equal(verse.Words.Count, interlinear.Sum(b => b.TokenIds.Count));
+
+        // no pair is invented by position: the data has no word-level translation link, so
+        // no translation box shares a stack with an original box
+        var originalStacks = interlinear.Select(b => b.StackId).ToHashSet();
+        Assert.DoesNotContain(translated, b => originalStacks.Contains(b.StackId));
+
+        // the translation line comes first, the verse number rides on it
+        Assert.True(translated.Max(b => b.Y + b.Height) <= interlinear.Min(b => b.Y),
+            "translation line above the originals");
+        Assert.Equal(1u, numbers[0].Verse);
+        Assert.True(numbers[0].Y < interlinear.Min(b => b.Y), "verse number on the first line");
 
         // niqqud survives: the same number of combining marks reaches the boxes
         Assert.Equal(CountMarks(source), CountMarks(placed));
@@ -83,16 +96,26 @@ public class InterlinearLayoutTests
                 "box " + box.Text + " x=" + box.X + " w=" + box.Width + " width=" + layout.Width);
         }
 
-        // no overlap inside a line, both tiers follow the same stack order
+        // no overlap inside a line, in both tiers
         AssertNoOverlap(interlinear);
         AssertNoOverlap(translated);
 
-        // right-to-left: inside the first line the first stack sits right of the last one
-        var firstLine = interlinear.Where(b => Math.Abs(b.Y - interlinear[0].Y) < 0.01f)
+        // right-to-left: inside the first line of the originals the first stack sits right
+        // of the last one, and that line starts at the right edge (the dropped verse number
+        // left no gap)
+        var firstLine = interlinear.Where(b => Math.Abs(b.Y - interlinear.Min(x => x.Y)) < 0.01f)
             .OrderBy(b => b.StackId).ToList();
         Assert.True(firstLine.Count >= 2, "first line stacks=" + firstLine.Count);
         Assert.True(firstLine[0].X > firstLine[^1].X,
             "first word right, last word left: " + firstLine[0].X + " vs " + firstLine[^1].X);
+        Assert.True(firstLine.Max(b => b.X + b.Width) > layout.Width - 6f,
+            "originals line reaches the right edge: " + firstLine.Max(b => b.X + b.Width));
+
+        // the translation line is left-to-right even over a Hebrew original
+        var firstTranslationLine = translated.Where(b => Math.Abs(b.Y - translated.Min(x => x.Y)) < 0.01f)
+            .OrderBy(b => b.StackId).ToList();
+        Assert.True(firstTranslationLine.Count >= 2, "translation stacks=" + firstTranslationLine.Count);
+        Assert.True(firstTranslationLine[1].X > firstTranslationLine[0].X, "translation line ltr");
 
         _output.WriteLine("PSA 119:1 he: boxes=" + boxes.Count + " lines="
             + boxes.Select(b => Math.Round(b.Y, 2)).Distinct().Count() + " height=" + layout.Height);
@@ -108,8 +131,16 @@ public class InterlinearLayoutTests
         var verse = feed.Verse(1)!;
         var layout = InterlinearLayout.LayoutVerse(verse, Shaper(), Options())!;
         Assert.False(layout.RightToLeft);
+        Assert.Equal(InterlinearPairing.SeparateLines, layout.Pairing);
+        Assert.Equal<ushort>(1, layout.Verse);
         var interlinear = layout.Boxes.Where(b => b.Tier == Tier.Interlinear).ToList();
+        var translated = layout.Boxes.Where(b => b.Tier == Tier.Translation).ToList();
         Assert.NotEmpty(interlinear);
+        Assert.NotEmpty(translated);
+        Assert.True(translated.Max(b => b.Y + b.Height) <= interlinear.Min(b => b.Y),
+            "translation line above the originals");
+        var originalStacks = interlinear.Select(b => b.StackId).ToHashSet();
+        Assert.DoesNotContain(translated, b => originalStacks.Contains(b.StackId));
         foreach (var box in interlinear)
         {
             Assert.False(box.Rtl, "Greek box is ltr: " + box.Text);
@@ -131,6 +162,46 @@ public class InterlinearLayoutTests
     }
 
     [Fact]
+    public void Gloss_module_pairs_each_original_word_with_its_own_gloss()
+    {
+        // int_en states the word-by-word translation itself: every token carries a gloss,
+        // so that is the only pairing the layout uses — no position guessing.
+        using var originals = OpenModule("int_en.sb");
+        using var translations = OpenModule("engbsb.sb");
+        var chapter = translations.ReadChapter("MAT", 1)!;
+        using var feed = InterlinearFeed.Open(originals, "MAT", 1, chapter);
+        var verse = feed.Verse(1)!;
+        Assert.Equal(8, verse.Words.Count);
+        foreach (var word in verse.Words)
+        {
+            Assert.True(word.Gloss.Length > 0, "gloss of " + word.Surface);
+        }
+        var layout = InterlinearLayout.LayoutVerse(verse, Shaper(), Options())!;
+        Assert.Equal(InterlinearPairing.Gloss, layout.Pairing);
+        Assert.False(layout.RightToLeft);
+        var interlinear = layout.Boxes.Where(b => b.Tier == Tier.Interlinear).ToList();
+        var translated = layout.Boxes.Where(b => b.Tier == Tier.Translation).ToList();
+        Assert.Equal(verse.Words.Count, interlinear.Count);
+        Assert.Equal(verse.Words.Count, translated.Count);
+        for (int i = 0; i < verse.Words.Count; i++)
+        {
+            Assert.Equal(verse.Words[i].Surface, interlinear[i].Text);
+            Assert.Equal(verse.Words[i].Gloss, translated[i].Text);
+            Assert.Equal(interlinear[i].StackId, translated[i].StackId);
+            Assert.True(translated[i].Y < interlinear[i].Y, "gloss above its word");
+            Assert.Equal(translated[i].X, interlinear[i].X);
+        }
+        Assert.Equal("Book", translated[0].Text);
+        Assert.Equal("of origin", translated[1].Text);
+        Assert.Equal("of Abraham.", translated[7].Text);
+        // the gloss tier wins over the translation verse text of the reading module
+        Assert.DoesNotContain(translated, b => b.Text is "In" or "the" or "beginning" or "genealogy");
+        AssertNoOverlap(translated);
+        AssertNoOverlap(interlinear);
+        Assert.Single(layout.Boxes, b => b.Tier == Tier.VerseNum);
+    }
+
+    [Fact]
     public void Verse_without_translation_gives_every_original_word_its_own_stack()
     {
         using var module = OpenModule("oshb.sb");
@@ -138,8 +209,10 @@ public class InterlinearLayoutTests
         var verse = feed.Verse(11)!;
         var layout = InterlinearLayout.LayoutVerse(verse, Shaper(), Options())!;
         var interlinear = layout.Boxes.Where(b => b.Tier == Tier.Interlinear).ToList();
+        Assert.Equal(InterlinearPairing.OriginalsOnly, layout.Pairing);
         Assert.Equal(verse.Words.Count, interlinear.Count);
         Assert.DoesNotContain(layout.Boxes, b => b.Tier == Tier.Translation);
+        Assert.Single(layout.Boxes, b => b.Tier == Tier.VerseNum);
         for (int i = 0; i < verse.Words.Count; i++)
         {
             Assert.Equal(verse.Words[i].Surface, interlinear[i].Text);

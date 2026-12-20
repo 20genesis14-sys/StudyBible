@@ -110,13 +110,13 @@ public sealed class AppServices : IDisposable
     public string? XrefModuleId { get; private set; }
 
     /// <summary>
-    /// Load one interlinear chapter: the tokenised original of the chosen module plus the
-    /// verse text of <paramref name="translation"/> (the chapter the reading flow already
-    /// loaded, so the tiers say the same words). The callback receives the feed and the
-    /// caller disposes it; the feed holds nothing of this service, so a settings change
-    /// never pulls data out from under it. Stage 3 M6 has no settings slot for the
-    /// original module yet (docs/OPEN-QUESTIONS.md 102), so the first module carrying
-    /// tokens and alignment is used — interlinear kind first, then bible.
+    /// Open the interlinear feed of one chapter: the tokenised words of the module named by
+    /// <see cref="InterlinearModuleId"/> plus the verse text of
+    /// <paramref name="translation"/> (the chapter the reading flow already loaded, so the
+    /// tiers say the same words). The caller owns the returned feed and disposes it; the
+    /// feed holds its own module handle and nothing of this service, so a settings change
+    /// never pulls data out from under it. Stage 3 M6 has no settings slot for the original
+    /// module yet (docs/OPEN-QUESTIONS.md 102).
     /// </summary>
     public InterlinearFeed? OpenInterlinear(ChapterRef chapter, Chapter? translation = null)
     {
@@ -129,8 +129,11 @@ public sealed class AppServices : IDisposable
 
     /// <summary>
     /// Module id <see cref="OpenInterlinear"/> reads originals from, resolved on first read
-    /// of this property: the first catalog module carrying tokens and alignment,
-    /// interlinear kind first, then bible.
+    /// of this property: the first catalog module (catalog order is module id order) that
+    /// carries tokens and alignment, kind "interlinear" tried before kind "bible". Without a
+    /// kind "interlinear" module the pick is any bible module with tokens — in a full data
+    /// directory that can be a translation module, not a source text: the settings slot of
+    /// docs/OPEN-QUESTIONS.md 102 is what makes the choice the user's.
     /// </summary>
     public string? InterlinearModuleId
     {

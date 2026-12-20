@@ -3799,3 +3799,89 @@ adds new files in `StudyBible.UI.AwAUI` plus tests and this record; integration 
   verse, theme colours into `InterlinearStyle`, the Strong card on a tap), the PKJ110
   measurement on the app, an interlinear module setting (OQ 102), a per-verse read in the
   data layer and an LRU of chapter feeds (OQ 103).
+
+## Migration Stage 3 — M6: review fixes (2026-12-20)
+
+Both review lines (GLM-5.3-Flash, then Muse Ember 1.1) failed the M6 component commit
+(`0877788`): one blocker, five major and three minor findings between them. All of them are
+fixed on branch `mito/interlinear`; this section records what was wrong and supersedes every
+statement of "Migration Stage 3 — M6: interlinear component" that it corrects.
+
+- **A tap arrived in window coordinates (blocker).** `TapEvent.Position` is the root point:
+  AwAUI 0.2.26 copies `RawPointerEvent.Position` through `InputManager.CreatePointerEvent`
+  into `TapGestureRecognizer.Dispatch` without translating it, while the painter's `Hit`
+  works in content-box pixels. `InterlinearPainter.TapFromRoot(Point, Rect)` now subtracts
+  `Element.GetBoundingClientRect().TopLeft` and the `ContentBox.TopLeft` the painter keeps
+  from `OnContentBoxChanged`, and `InterlinearVerseView.Build` passes `ev.CurrentTarget` in.
+  The old test only asserted that a handler was attached; the new
+  `Tap_arrives_in_window_coordinates_and_lands_on_the_word` puts the surface at (16, 480)
+  with 60/30 padding and proves both halves of the conversion — the same point read without
+  the padding or without the window origin misses. The contract and the two assumptions left
+  for the integration (no CSS transform, `ContentBox` is (0,0) until the first frame) are
+  OQ 104b.
+- **No pairing is invented by index any more.** `oshb` and `ugnt` carry no word-level
+  translation link: the `alignment` table maps a token to a span of the module's own text,
+  not to a word of the reading flow, so laying the whole verse out as one align unit put
+  "are" over תְּמִימֵי and "the" over ἀρχῇ. `InterlinearLayout` now decides by data
+  (`InterlinearPairing`): `Gloss` when every word carries its own gloss (int_en, 1:1 gloss
+  over its word — new test on MAT 1:1 with the glosses "Book", "of origin", …), `SeparateLines`
+  otherwise (the translation verse text as its own line above the originals), `OriginalsOnly`
+  when there is no translation text. `InterlinearLayoutTests` asserts that no translation box
+  shares a stack with an original box. OQ 105 records the missing data.
+- **`Dispose` under the read gate.** `InterlinearFeed.Dispose` closes an owned module handle
+  inside the feed lock, so a read in flight on another thread finishes first, and every later
+  `Verse`/`Verses` throws `ObjectDisposedException`. New test: four reader threads over Psalm
+  119 while the feed is disposed — the reads that landed succeeded, the rest threw
+  `ObjectDisposedException` and nothing else, and reads after the dispose throw.
+- **The screen metric is measured in reading order.** The M6 test sorted its per-verse times
+  before summing the first 15, so the published "15 verses on screen" was the sum of the 15
+  fastest verses. `InterlinearPerformanceTests` now keeps the reading order: `first(15)` and
+  `worstWindow(15)` (the worst run of 15 consecutive verses). Corrected numbers, three runs
+  on linux-x64 Release, width 390, 17/13/11 px tiers:
+  Every number is the best of three passes (a shared test machine is busy); the test prints
+  all three passes, so the first pass of a fresh process stays visible next to the steady one.
+  - Hebrew `oshb` PSA 119 with `engbsb` (176 verses): per-verse median 0.022–0.033 ms steady
+    (0.122–0.219 ms on the first pass), min 0.015, max 0.032–2.10; whole chapter 3.9–6.4 ms
+    steady (22.2–38.9 ms on the first pass); first 15 verses 0.32–0.76 ms; worst window of 15
+    consecutive verses 0.37–2.41 ms (2.49–4.12 ms on the first pass).
+  - Greek `ugnt` JHN 1 with `engbsb` (51 verses): per-verse median 0.035–0.058 ms steady
+    (0.227–0.348 ms on the first pass), min 0.015, max 0.067–0.101; whole chapter 1.8–2.9 ms
+    steady (12.8–19.5 ms on the first pass); first 15 verses 0.53–0.83 ms; worst window
+    0.57–0.88 ms (5.00–7.45 ms on the first pass).
+  - Layout costs about twice the M6 figure because a verse without glosses now takes two
+    composer passes (translation line and originals) instead of one; still far inside the
+    16.7 ms frame for the verses a viewport shows.
+- **Painter reuse is real and measured through `Build`.** `InterlinearPainter.TilePainter` is
+  one delegate for the life of the painter, `InterlinearPainters` keeps one painter per verse,
+  and `PaintVersion` grows only when the selection changes. A node rebuilt from the same
+  painter therefore hands `DrawingSurface.Diff` the same delegate and the same version, and
+  the shaped words stay cached; the one-shot `Build(verse, style, …)` makes a fresh painter and
+  does repaint, which is what the M6 sentence "a parent rebuild does not repaint an unchanged
+  verse" wrongly claimed for every case. New test: two `Build` calls over one painter share
+  the delegate and the version, a selection change bumps the version on the same delegate, a
+  verse laid out again replaces its painter. Paint numbers through the nodes (best of three
+  passes): 15 visible verses painted cold 4.5–10.5 ms — 50–88 ms on the very first pass of a
+  fresh process, which is JIT, face parsing and empty shape caches rather than the interlinear
+  itself; rebuilt through `Build` over the same painters 0.21–0.47 ms; 5 newly visible verses
+  on a scroll 1.33–3.19 ms (0.27–0.62 ms each). That supersedes "scrolling costs a layout of
+  ≤0.5 ms plus a cached repaint".
+- **Stacking a two-line verse.** The parts are stacked in one layout: the verse number stays
+  on the first line, the originals part is laid out as a continuation (its book opens at
+  chapter 0 / verse 0, where the composer emits no number, so its words start at the edge
+  with no gap; the real chapter and verse go back on the boxes afterwards), each part is
+  mirrored on its own so the translation line stays left-to-right over a Hebrew original, and
+  stack ids are unique across the parts.
+- **Hebrew Strong with a morphology prefix chain.** `InterlinearFeed.StrongNumber` takes the
+  number behind the last slash, so "d/1980" and "b/8451" resolve (Psalm 119:1 words 3 and 4)
+  and Psalm 119 ends at 1046 of 1064 words with a Strong; the M6 text said "digits-only
+  lemma", which was 61.8 % of the tokens. OQ 101 carries the full counts.
+- **Small ones.** The module-resolution comment and OQ 102 now say what the probe really
+  does (catalog id order, `interlinear` then `bible`, so without int_en it can pick a
+  translation module); `Verses`, `InterlinearVerse.Words` and `Alignment` hand out read-only
+  views over copies; the `AppServices.OpenInterlinear` doc comment no longer describes a
+  callback.
+- **Tests and checks.** 28 interlinear tests (was 22): `InterlinearFeedTests` 10,
+  `InterlinearLayoutTests` 9, `InterlinearRenderTests` 6, `InterlinearPerformanceTests` 3.
+  `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors; `dotnet publish
+  dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release` 0 IL
+  warnings; `dotnet test` 337 passed with the one known `UserDataFlutterOracle` env failure.

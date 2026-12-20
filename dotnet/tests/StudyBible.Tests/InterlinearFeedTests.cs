@@ -5,6 +5,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using StudyBible.App;
 using StudyBible.App.Interlinear;
 using StudyBible.Core;
@@ -104,6 +106,99 @@ public class InterlinearFeedTests
         Assert.True(first.Strong.Length > 0, "strong of PSA 119:1 word 0");
         Assert.Equal(first.Lemma, first.Strong);
         Assert.True(first.Strong.All(char.IsAsciiDigit), "strong=" + first.Strong);
+    }
+
+    [Fact]
+    public void Hebrew_strong_covers_the_morphology_prefixes_of_the_lemma()
+    {
+        // 36 % of the oshb tokens carry a prefix chain in the lemma ("d/1980", "b/8451",
+        // "c/d/4428"); word 3 and word 4 of PSA 119:1 are exactly those.
+        using var module = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        var verse = feed.Verse(1)!;
+        Assert.Equal("d/1980", verse.Words[3].Lemma);
+        Assert.Equal("1980", verse.Words[3].Strong);
+        Assert.Equal("b/8451", verse.Words[4].Lemma);
+        Assert.Equal("8451", verse.Words[4].Strong);
+        Assert.Equal("835", verse.Words[0].Strong);
+        Assert.Equal("3068", verse.Words[5].Strong);
+
+        // the whole chapter: every numeric lemma resolves, only the prefix-only lemmas
+        // ("l", "b" — no number in them) stay without a Strong
+        int placed = 0, missing = 0;
+        foreach (ushort number in feed.Verses)
+        {
+            foreach (var word in feed.Verse(number)!.Words)
+            {
+                if (word.Strong.Length > 0)
+                {
+                    Assert.True(word.Strong.All(char.IsAsciiDigit), "strong=" + word.Strong);
+                    placed++;
+                }
+                else
+                {
+                    missing++;
+                }
+            }
+        }
+        Assert.Equal(1064, placed + missing);
+        Assert.Equal(1046, placed);
+        Assert.Equal(18, missing);
+        _output.WriteLine("oshb PSA 119: strong " + placed + "/" + (placed + missing));
+    }
+
+    [Fact]
+    public async Task Dispose_waits_for_reads_in_flight_and_later_reads_throw()
+    {
+        string path = AwAuiTestData.Require(AwAuiTestData.ModuleFile("oshb.sb"), "module oshb.sb");
+        // several rounds so the dispose lands in the middle of a chapter read at least once:
+        // whatever a reader gets, it is an ObjectDisposedException and never a failure from a
+        // connection closed under it
+        for (int round = 0; round < 5; round++)
+        {
+            var feed = InterlinearFeed.Open(path, "PSA", 119);
+            var readers = new List<Task<int>>();
+            for (int t = 0; t < 4; t++)
+            {
+                readers.Add(Task.Run(() =>
+                {
+                    int read = 0;
+                    try
+                    {
+                        for (ushort verse = 1; verse <= 176; verse++)
+                        {
+                            if (feed.Verse(verse) is { Words.Count: > 0 })
+                            {
+                                read++;
+                            }
+                        }
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                    return read;
+                }));
+            }
+            await Task.Delay(1);
+            feed.Dispose();
+            await Task.WhenAll(readers.ToArray());
+            Assert.All(readers, t => Assert.InRange(t.Result, 0, 176));
+            Assert.Throws<ObjectDisposedException>(() => feed.Verse(1));
+            Assert.Throws<ObjectDisposedException>(() => { var _ = feed.Verses; });
+            feed.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Verses_and_words_do_not_hand_out_the_feed_cache()
+    {
+        using var module = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        var verses = feed.Verses;
+        Assert.IsNotType<List<ushort>>(verses);
+        var verse = feed.Verse(1)!;
+        Assert.IsNotType<List<InterlinearWord>>(verse.Words);
+        Assert.IsNotType<List<ModuleAlignEntry>>(verse.Alignment);
     }
 
     [Fact]

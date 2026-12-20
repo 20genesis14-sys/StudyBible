@@ -6,6 +6,7 @@
 // means grouping and layout, not IO — see docs/OPEN-QUESTIONS.md 103.
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using StudyBible.App.Interlinear;
 using StudyBible.Core;
 using StudyBible.Data;
@@ -68,10 +69,11 @@ public sealed class InterlinearFeed : IDisposable
     private readonly Chapter? _translation;
     private readonly object _gate = new();
     private readonly Dictionary<ushort, InterlinearVerse> _verses = new();
+    private ReadOnlyCollection<ushort> _verseOrder = Array.AsReadOnly(Array.Empty<ushort>());
     private Dictionary<ushort, List<ModuleToken>>? _tokensByVerse;
     private Dictionary<ushort, List<ModuleAlignEntry>>? _alignmentByVerse;
     private Dictionary<ushort, string>? _translationByVerse;
-    private List<ushort>? _verseOrder;
+    private bool _loaded;
     private int _chapterReads;
     private int _verseBuilds;
     private bool _disposed;
@@ -125,8 +127,9 @@ public sealed class InterlinearFeed : IDisposable
         {
             lock (_gate)
             {
+                ThrowIfDisposed();
                 EnsureLoaded();
-                return _verseOrder!;
+                return _verseOrder;
             }
         }
     }
@@ -139,6 +142,7 @@ public sealed class InterlinearFeed : IDisposable
     {
         lock (_gate)
         {
+            ThrowIfDisposed();
             if (_verses.TryGetValue(verse, out var cached))
             {
                 return cached;
@@ -179,22 +183,39 @@ public sealed class InterlinearFeed : IDisposable
         }
     }
 
+    /// <summary>
+    /// Close an owned module handle. Runs under the read gate of the feed, so a read in
+    /// flight on another thread finishes before the handle goes; every later read throws
+    /// <see cref="ObjectDisposedException"/>.
+    /// </summary>
     public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            _ownedModule?.Dispose();
+        }
+    }
+
+    private void ThrowIfDisposed()
     {
         if (_disposed)
         {
-            return;
+            throw new ObjectDisposedException(nameof(InterlinearFeed));
         }
-        _disposed = true;
-        _ownedModule?.Dispose();
     }
 
     private void EnsureLoaded()
     {
-        if (_verseOrder is not null)
+        if (_loaded)
         {
             return;
         }
+        _loaded = true;
         var tokens = _module.ReadTokens(BookCode, ChapterNumber);
         var alignment = _module.ReadAlignment(BookCode, ChapterNumber);
         _chapterReads++;
@@ -227,14 +248,14 @@ public sealed class InterlinearFeed : IDisposable
         _verseOrder = Order();
     }
 
-    private List<ushort> Order()
+    private ReadOnlyCollection<ushort> Order()
     {
         var numbers = new SortedSet<ushort>(_tokensByVerse!.Keys);
         foreach (var verse in _translationByVerse!.Keys)
         {
             numbers.Add(verse);
         }
-        return new List<ushort>(numbers);
+        return new List<ushort>(numbers).AsReadOnly();
     }
 
     private InterlinearVerse BuildVerse(ushort verse, List<ModuleToken>? tokens)
@@ -259,37 +280,48 @@ public sealed class InterlinearFeed : IDisposable
             words.Add(new InterlinearWord(token.Seq, token.Surface, token.Lemma,
                 EffectiveStrong(token), token.Morph, token.Gloss, LangOf(token.Surface, _module.Meta.Direction)));
         }
-        return new InterlinearVerse(ChapterNumber, verse, translation, words, alignment);
+        return new InterlinearVerse(ChapterNumber, verse, translation, words.AsReadOnly(),
+            alignment is List<ModuleAlignEntry> mutable ? mutable.AsReadOnly() : alignment);
     }
 
     /// <summary>
     /// Strong code of a token. Modules store it either in the strong column (Greek, ugnt)
-    /// or only as the Strong number in lemma (Hebrew, oshb puts the H-number there) — the
-    /// Hebrew case is reported in docs/OPEN-QUESTIONS.md 101.
+    /// or only as the Strong number inside the lemma column (Hebrew, oshb), and the Hebrew
+    /// lemma carries a morphology prefix chain: "1980" and "d/1980" and "c/d/4428" are the
+    /// same kind of Strong number behind the last slash. The prefix is dropped and the
+    /// leading number kept; a lemma that ends in no number gives no Strong
+    /// (docs/OPEN-QUESTIONS.md 101).
     /// </summary>
-    private static string EffectiveStrong(ModuleToken token)
+    internal static string EffectiveStrong(ModuleToken token)
     {
         if (token.Strong.Length > 0)
         {
             return token.Strong;
         }
-        if (token.Lemma.Length > 0 && IsDigits(token.Lemma))
-        {
-            return token.Lemma;
-        }
-        return string.Empty;
+        return StrongNumber(token.Lemma);
     }
 
-    private static bool IsDigits(string text)
+    /// <summary>The Strong number at the end of a lemma: "1980" → "1980", "d/1980" → "1980".</summary>
+    internal static string StrongNumber(string lemma)
     {
-        foreach (char c in text)
+        if (lemma.Length == 0)
+        {
+            return string.Empty;
+        }
+        int slash = lemma.LastIndexOf('/');
+        string tail = slash >= 0 ? lemma.Substring(slash + 1) : lemma;
+        if (tail.Length == 0)
+        {
+            return string.Empty;
+        }
+        foreach (char c in tail)
         {
             if (!char.IsAsciiDigit(c))
             {
-                return false;
+                return string.Empty;
             }
         }
-        return true;
+        return tail;
     }
 
     /// <summary>Script of a token, read from the text itself: Hebrew block or Greek block.</summary>

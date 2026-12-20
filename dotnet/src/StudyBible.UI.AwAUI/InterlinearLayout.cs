@@ -1,13 +1,32 @@
 // One verse of the interlinear laid out (Stage 3 M6): the tier composer stays the single
-// source of geometry, this layer feeds it a one-verse book built from the feed and mirrors
-// the result for a right-to-left (Hebrew) verse. Nothing is laid out per chapter: the
-// caller lays out the verses the virtualizer actually shows.
+// source of geometry, this layer decides what may honestly be paired with what. A word is
+// paired with a translation word only when the module carries that pairing itself (a gloss
+// on the word, int_en style); a verse whose originals carry no gloss and no per-word
+// translation link is laid out as two lines — the translation verse text, then the
+// originals — so no pair is invented by position (docs/OPEN-QUESTIONS.md 105). Nothing is
+// laid out per chapter: the caller lays out the verses the virtualizer shows.
 using System;
 using System.Collections.Generic;
 using StudyBible.App.Interlinear;
 using StudyBible.Core;
 
 namespace StudyBible.UI.AwAUI;
+
+/// <summary>How the words of a verse were put together with the translation.</summary>
+public enum InterlinearPairing
+{
+    /// <summary>Every word carries its own gloss: the gloss sits over the word it belongs to.</summary>
+    Gloss,
+
+    /// <summary>
+    /// No word-level translation link in the data: the translation verse text is its own
+    /// line above the originals, and the originals stand alone below.
+    /// </summary>
+    SeparateLines,
+
+    /// <summary>Originals only, one stack per word, no translation at all.</summary>
+    OriginalsOnly,
+}
 
 /// <summary>Layout knobs of one interlinear verse; mirrors <see cref="LayoutConfig"/> plus the RTL rule.</summary>
 public sealed record InterlinearLayoutOptions(
@@ -28,8 +47,15 @@ public sealed record InterlinearLayoutOptions(
         TranslationFont, HebrewFont, GreekFont);
 }
 
-/// <summary>A laid out verse: the tier composer boxes plus the direction its line reads in.</summary>
-public sealed record InterlinearVerseLayout(ChapterLayout Layout, bool RightToLeft)
+/// <summary>
+/// A laid out verse: the boxes, the direction its originals read in, its number and how the
+/// translation was paired with the originals.
+/// </summary>
+public sealed record InterlinearVerseLayout(
+    ChapterLayout Layout,
+    bool RightToLeft,
+    ushort Verse,
+    InterlinearPairing Pairing)
 {
     public float Width => Layout.Width;
 
@@ -46,9 +72,23 @@ public static class InterlinearLayout
     private static readonly char[] GluePunctuation =
         { ',', '.', ';', ':', '?', '!', '\u2014', '\u2013', '\u00BB', '\u00AB', ')', '(', '\u2026' };
 
+    /// <summary>What the data of this verse allows: glosses per word, a translation text, or neither.</summary>
+    public static InterlinearPairing PairingOf(InterlinearVerse verse)
+    {
+        ArgumentNullException.ThrowIfNull(verse);
+        if (verse.Words.Count > 0 && EveryWordHasGloss(verse))
+        {
+            return InterlinearPairing.Gloss;
+        }
+        return verse.Translation.Trim().Length > 0
+            ? InterlinearPairing.SeparateLines
+            : InterlinearPairing.OriginalsOnly;
+    }
+
     /// <summary>
-    /// Lay out one verse. The composer lays out a whole book chapter, so the verse is handed
-    /// to it as a single-verse book: geometry, pairing and line breaking stay the composer's.
+    /// Lay out one verse. The composer lays out a whole book chapter, so every part of the
+    /// verse is handed to it as a single-verse book: geometry, line breaking and the verse
+    /// number stay the composer's.
     /// </summary>
     public static InterlinearVerseLayout? LayoutVerse(
         InterlinearVerse verse, ITextShaper shaper, InterlinearLayoutOptions options)
@@ -56,18 +96,41 @@ public static class InterlinearLayout
         ArgumentNullException.ThrowIfNull(verse);
         ArgumentNullException.ThrowIfNull(shaper);
         ArgumentNullException.ThrowIfNull(options);
-        var book = VerseBook(verse);
-        var layout = TierComposer.LayoutChapter(book, verse.Chapter, shaper, options.ToConfig());
-        if (layout is null)
+        var cfg = options.ToConfig();
+        var pairing = PairingOf(verse);
+        bool rtl = verse.RightToLeft;
+        var parts = new List<(ChapterLayout Layout, bool Mirror)>(2);
+        switch (pairing)
+        {
+            case InterlinearPairing.Gloss:
+                if (Compose(GlossBook(verse), verse, shaper, cfg, numbered: true) is { } gloss)
+                {
+                    parts.Add((gloss, options.MirrorRtl && rtl));
+                }
+                break;
+            case InterlinearPairing.SeparateLines:
+                if (Compose(TranslationBook(verse), verse, shaper, cfg, numbered: true) is { } translation)
+                {
+                    parts.Add((translation, false));
+                }
+                if (Compose(OriginalsBook(verse, numbered: false), verse, shaper, cfg, numbered: false) is { } originals)
+                {
+                    parts.Add((originals, options.MirrorRtl && rtl));
+                }
+                break;
+            default:
+                if (Compose(OriginalsBook(verse), verse, shaper, cfg, numbered: true) is { } alone)
+                {
+                    parts.Add((alone, options.MirrorRtl && rtl));
+                }
+                break;
+        }
+        if (parts.Count == 0)
         {
             return null;
         }
-        bool rtl = options.MirrorRtl && verse.RightToLeft;
-        if (rtl)
-        {
-            layout = Mirror(layout, options.Width);
-        }
-        return new InterlinearVerseLayout(layout, rtl);
+        var stacked = Stack(parts, options.Width);
+        return new InterlinearVerseLayout(stacked, options.MirrorRtl && rtl, verse.Verse, pairing);
     }
 
     /// <summary>Lay out the given verses of a feed in order; missing verses are skipped.</summary>
@@ -92,56 +155,101 @@ public static class InterlinearLayout
     }
 
     /// <summary>
-    /// Single-verse book for the composer: translation words are the words of the verse
-    /// text, originals are the tokens, paired in order inside one align unit (the composer
-    /// clusters surplus originals on the last pair and leaves surplus translation words
-    /// without interlinear). A verse without translation text gives every original word its
-    /// own unit, so a long verse still breaks between words.
+    /// Single-verse book of the gloss tier: every original word paired with its own gloss,
+    /// the pairing the module states word by word (int_en). No surplus, no clusters.
     /// </summary>
-    public static UsfmBook VerseBook(InterlinearVerse verse)
+    public static UsfmBook GlossBook(InterlinearVerse verse) => GlossBook(verse, numbered: true);
+
+    private static UsfmBook GlossBook(InterlinearVerse verse, bool numbered)
     {
         ArgumentNullException.ThrowIfNull(verse);
         var book = new UsfmBook();
-        var unit = new AlignUnit();
+        var aligned = new AlignVerse { Chapter = LabelChapter(verse, numbered), Verse = LabelVerse(verse, numbered) };
+        foreach (var word in verse.Words)
+        {
+            var unit = new AlignUnit();
+            uint translationId = (uint)book.Tokens.Count;
+            book.Tokens.Add(new Token(translationId, word.Gloss, AlignLang.Ru, string.Empty,
+                string.Empty, string.Empty, LabelChapter(verse, numbered), LabelVerse(verse, numbered), IsOriginal: false));
+            uint originalId = (uint)book.Tokens.Count;
+            book.Tokens.Add(new Token(originalId, word.Surface, word.Lang, word.Strong, word.Lemma,
+                word.Morph, LabelChapter(verse, numbered), LabelVerse(verse, numbered), IsOriginal: true));
+            unit.Translations.Add(translationId);
+            unit.Originals.Add(originalId);
+            aligned.Units.Add(unit);
+            aligned.Tokens.Add(originalId);
+        }
+        if (aligned.Units.Count > 0)
+        {
+            book.Chapters.Add((LabelChapter(verse, numbered), new List<AlignVerse> { aligned }));
+        }
+        return book;
+    }
+
+    /// <summary>
+    /// Single-verse book of the translation line: the words of the verse text, each on its
+    /// own, with nothing under them.
+    /// </summary>
+    public static UsfmBook TranslationBook(InterlinearVerse verse) => TranslationBook(verse, numbered: true);
+
+    private static UsfmBook TranslationBook(InterlinearVerse verse, bool numbered)
+    {
+        ArgumentNullException.ThrowIfNull(verse);
+        var book = new UsfmBook();
+        var aligned = new AlignVerse { Chapter = LabelChapter(verse, numbered), Verse = LabelVerse(verse, numbered) };
         foreach (string word in TranslationWords(verse.Translation))
         {
             uint id = (uint)book.Tokens.Count;
-            book.Tokens.Add(new Token(id, word, AlignLang.Ru, string.Empty, string.Empty, string.Empty,
-                verse.Chapter, verse.Verse, IsOriginal: false));
+            book.Tokens.Add(new Token(id, word, AlignLang.Ru, string.Empty, string.Empty,
+                string.Empty, LabelChapter(verse, numbered), LabelVerse(verse, numbered), IsOriginal: false));
+            var unit = new AlignUnit();
             unit.Translations.Add(id);
-        }
-        if (unit.Translations.Count > 0)
-        {
-            var aligned = new AlignVerse { Chapter = verse.Chapter, Verse = verse.Verse };
             aligned.Units.Add(unit);
-            foreach (var word in verse.Words)
-            {
-                uint id = (uint)book.Tokens.Count;
-                book.Tokens.Add(new Token(id, word.Surface, word.Lang, word.Strong, word.Lemma,
-                    word.Morph, verse.Chapter, verse.Verse, IsOriginal: true));
-                unit.Originals.Add(id);
-                aligned.Tokens.Add(id);
-            }
-            book.Chapters.Add((verse.Chapter, new List<AlignVerse> { aligned }));
-            return book;
         }
-        var alignVerse = new AlignVerse { Chapter = verse.Chapter, Verse = verse.Verse };
+        if (aligned.Units.Count > 0)
+        {
+            book.Chapters.Add((LabelChapter(verse, numbered), new List<AlignVerse> { aligned }));
+        }
+        return book;
+    }
+
+    /// <summary>
+    /// Single-verse book of the originals alone: one stack per word, so a long verse still
+    /// breaks between words and nothing claims to translate a word it does not.
+    /// </summary>
+    public static UsfmBook OriginalsBook(InterlinearVerse verse) => OriginalsBook(verse, numbered: true);
+
+    /// <summary>
+    /// Book of the originals. <paramref name="numbered"/> false lays it out as a
+    /// continuation of the verse: the composer emits its verse number only when the verse or
+    /// chapter changes, so a part that opens at chapter 0 / verse 0 carries no number and its
+    /// words start at the left edge; the real numbers are put back on the boxes afterwards.
+    /// </summary>
+    private static UsfmBook OriginalsBook(InterlinearVerse verse, bool numbered)
+    {
+        ArgumentNullException.ThrowIfNull(verse);
+        var book = new UsfmBook();
+        var aligned = new AlignVerse { Chapter = LabelChapter(verse, numbered), Verse = LabelVerse(verse, numbered) };
         foreach (var word in verse.Words)
         {
             uint id = (uint)book.Tokens.Count;
             book.Tokens.Add(new Token(id, word.Surface, word.Lang, word.Strong, word.Lemma,
-                word.Morph, verse.Chapter, verse.Verse, IsOriginal: true));
-            var single = new AlignUnit();
-            single.Originals.Add(id);
-            alignVerse.Units.Add(single);
-            alignVerse.Tokens.Add(id);
+                word.Morph, LabelChapter(verse, numbered), LabelVerse(verse, numbered), IsOriginal: true));
+            var unit = new AlignUnit();
+            unit.Originals.Add(id);
+            aligned.Units.Add(unit);
+            aligned.Tokens.Add(id);
         }
-        if (alignVerse.Units.Count > 0)
+        if (aligned.Units.Count > 0)
         {
-            book.Chapters.Add((verse.Chapter, new List<AlignVerse> { alignVerse }));
+            book.Chapters.Add((LabelChapter(verse, numbered), new List<AlignVerse> { aligned }));
         }
         return book;
     }
+
+    private static uint LabelChapter(InterlinearVerse verse, bool numbered) => numbered ? verse.Chapter : 0u;
+
+    private static uint LabelVerse(InterlinearVerse verse, bool numbered) => numbered ? verse.Verse : 0u;
 
     /// <summary>
     /// Words of a translation verse text. Whitespace splits the words; punctuation standing
@@ -183,6 +291,22 @@ public static class InterlinearLayout
         return words;
     }
 
+    /// <summary>
+    /// Mirror a right-to-left layout: every box keeps its line and its stack but flips to
+    /// the other side of the line, so the first word of the verse ends up on the right and a
+    /// gloss stays over the word it belongs to.
+    /// </summary>
+    public static ChapterLayout Mirror(ChapterLayout layout, float width)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var boxes = new List<WordBox>(layout.Boxes.Count);
+        foreach (var box in layout.Boxes)
+        {
+            boxes.Add(box with { X = width - (box.X + box.Width) });
+        }
+        return layout with { Boxes = boxes };
+    }
+
     private static bool IsPunctuationOnly(string word)
     {
         foreach (char c in word)
@@ -204,19 +328,75 @@ public static class InterlinearLayout
         return word.Length > 0;
     }
 
-    /// <summary>
-    /// Mirror a right-to-left layout: every box keeps its line and its stack but flips to
-    /// the other side of the line, so the first word of the verse ends up on the right and
-    /// a translation word stays over the original word it is paired with.
-    /// </summary>
-    public static ChapterLayout Mirror(ChapterLayout layout, float width)
+    private static bool EveryWordHasGloss(InterlinearVerse verse)
     {
-        ArgumentNullException.ThrowIfNull(layout);
+        for (int i = 0; i < verse.Words.Count; i++)
+        {
+            if (verse.Words[i].Gloss.Length == 0)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static ChapterLayout? Compose(
+        UsfmBook book, InterlinearVerse verse, ITextShaper shaper, LayoutConfig cfg, bool numbered)
+    {
+        if (book.Chapters.Count == 0)
+        {
+            return null;
+        }
+        var layout = TierComposer.LayoutChapter(book, numbered ? verse.Chapter : 0u, shaper, cfg);
+        if (layout is null || numbered)
+        {
+            return layout;
+        }
         var boxes = new List<WordBox>(layout.Boxes.Count);
         foreach (var box in layout.Boxes)
         {
-            boxes.Add(box with { X = width - (box.X + box.Width) });
+            boxes.Add(box with { Chapter = verse.Chapter, Verse = verse.Verse });
         }
         return layout with { Boxes = boxes };
+    }
+
+    /// <summary>
+    /// Stack the parts of one verse: the verse number stays on the first part, later parts
+    /// drop it and close the gap it left on their first line; each part is mirrored on its
+    /// own, so a translation line stays left-to-right even over a Hebrew original.
+    /// </summary>
+    private static ChapterLayout Stack(List<(ChapterLayout Layout, bool Mirror)> parts, float width)
+    {
+        var boxes = new List<WordBox>();
+        float y = 0f;
+        uint shaped = 0;
+        uint stackBase = 0;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            var layout = parts[i].Layout;
+            if (parts[i].Mirror)
+            {
+                layout = Mirror(layout, width);
+            }
+            uint stacks = 0;
+            foreach (var box in layout.Boxes)
+            {
+                if (box.StackId == uint.MaxValue)
+                {
+                    boxes.Add(box with { Y = box.Y + y });
+                    continue;
+                }
+                uint stackId = stackBase + box.StackId;
+                if (box.StackId + 1 > stacks)
+                {
+                    stacks = box.StackId + 1;
+                }
+                boxes.Add(box with { Y = box.Y + y, StackId = stackId });
+            }
+            stackBase += stacks;
+            y += layout.Height;
+            shaped += layout.ShapedWords;
+        }
+        return new ChapterLayout(width, y, boxes, shaped);
     }
 }
