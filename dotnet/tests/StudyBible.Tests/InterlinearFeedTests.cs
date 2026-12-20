@@ -199,6 +199,54 @@ public class InterlinearFeedTests
         var verse = feed.Verse(1)!;
         Assert.IsNotType<List<InterlinearWord>>(verse.Words);
         Assert.IsNotType<List<ModuleAlignEntry>>(verse.Alignment);
+        Assert.True(((ICollection<ushort>)verses).IsReadOnly, "verses are read-only");
+        Assert.True(((ICollection<InterlinearWord>)verse.Words).IsReadOnly, "words are read-only");
+        Assert.True(((ICollection<ModuleAlignEntry>)verse.Alignment).IsReadOnly, "alignment is read-only");
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ModuleAlignEntry>)verse.Alignment).Add(new ModuleAlignEntry(1, 0, 0, 0)));
+        Assert.Throws<NotSupportedException>(() => ((IList<InterlinearWord>)verse.Words).Clear());
+    }
+
+    [Fact]
+    public void A_failed_chapter_read_is_not_cached_and_fails_the_same_way_again()
+    {
+        // the handle goes away before the chapter is read: the read throws, and the feed must
+        // stay untouched — the next access fails the same way instead of serving half a state
+        using var module = OpenModule("oshb.sb");
+        var feed = InterlinearFeed.Open(module, "PSA", 119);
+        module.Dispose();
+        var first = Assert.ThrowsAny<Exception>(() => feed.Verse(1));
+        var second = Assert.ThrowsAny<Exception>(() => feed.Verse(1));
+        Assert.NotEqual(typeof(NullReferenceException), second.GetType());
+        Assert.Equal(first.GetType(), second.GetType());
+        Assert.ThrowsAny<Exception>(() => { var _ = feed.Verses; });
+        Assert.Equal(0, feed.ChapterReads);
+        Assert.Equal(0, feed.VerseBuilds);
+        feed.Dispose();
+    }
+
+    [Fact]
+    public void Hebrew_strong_reads_the_trailing_plus_of_the_lemma()
+    {
+        // 800 oshb tokens carry a trailing "+" in the lemma ("1177+", "c/6214+"); the number
+        // is in front of it and the feed reports it
+        using var module = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(module, "1CH", 1);
+        var verse = feed.Verse(49)!;
+        Assert.Equal("1177+", verse.Words[4].Lemma);
+        Assert.Equal("1177", verse.Words[4].Strong);
+        Assert.Equal("1177", verse.Words[5].Strong);
+
+        using var chapter2 = InterlinearFeed.Open(module, "1CH", 2);
+        var verse16 = chapter2.Verse(16)!;
+        Assert.Equal("c/6214+", verse16.Words[7].Lemma);
+        Assert.Equal("6214", verse16.Words[7].Strong);
+        var verse24 = chapter2.Verse(24)!;
+        Assert.Equal("b/3613+", verse24.Words[3].Lemma);
+        Assert.Equal("3613", verse24.Words[3].Strong);
+        // a prefix-only lemma has no number to give, and it is the only case left
+        Assert.Equal("l", verse24.Words[9].Lemma);
+        Assert.Equal(string.Empty, verse24.Words[9].Strong);
     }
 
     [Fact]

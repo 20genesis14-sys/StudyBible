@@ -3885,3 +3885,38 @@ statement of "Migration Stage 3 — M6: interlinear component" that it corrects.
   `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors; `dotnet publish
   dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release` 0 IL
   warnings; `dotnet test` 337 passed with the one known `UserDataFlutterOracle` env failure.
+
+## Migration Stage 3 — M6: review fixes, round 2 (2026-12-20)
+
+Both review lines passed the round-1 fixes (tap coordinates, honest pairing, dispose race,
+reading-order metric, painter reuse) and failed the branch on three minor findings; all three
+are fixed on `mito/interlinear`.
+
+- **A failed chapter read no longer poisons the feed.** `InterlinearFeed.EnsureLoaded` used to
+  raise its `_loaded` flag before `ReadTokens`/`ReadAlignment`, so the first exception left
+  the feed half-loaded: `Verse` fell into a null reference on `_tokensByVerse` and `Verses`
+  silently returned an empty list. The flag is set at the end of the load now, after the
+  grouping is in place, and `ChapterReads` grows only then; a failed load leaves the feed as
+  it was, so the next access reads again and fails the same way. New test
+  `A_failed_chapter_read_is_not_cached_and_fails_the_same_way_again` closes the module handle
+  before the chapter is read and asserts both calls throw the same exception, not a null
+  reference, with `ChapterReads` and `VerseBuilds` still 0.
+- **Strong numbers behind a trailing "+".** `StrongNumber` strips a trailing `+`, which is
+  part of the Hebrew lemma notation (800 oshb tokens: `1177+`, `c/6214+`, `b/3613+`). Coverage
+  after the fix: 299 572 of 305 523 tokens (98.0 %) get a Strong — 189 327 plain numbers,
+  110 245 with a morphology prefix chain, 800 of those ending in `+`; the 5 951 tokens left
+  without one (1.9 %) are prefix-only lemmas (`l` 4 393, `b` 1 360, `m` 92, `k` 9, `i` 1) and
+  96 chains that carry no number (`c/l` 70, `c/b` 16, `c/m` 6, `s/l` 2, `m/l` 1, `i/l` 1). No
+  other suffix with digits is left unresolved (checked over the whole module). Psalm 119 stays
+  at 1046 of 1064. New test `Hebrew_strong_reads_the_trailing_plus_of_the_lemma` (1CH 1:49,
+  2:16, 2:24). OQ 101 carries the same counts.
+- **The alignment view is a copy too.** `InterlinearVerse.Alignment` wrapped the feed's own
+  per-verse list; it is now a `ReadOnlyCollection` over a copy, like `Words` and `Verses`, so
+  the sentence "read-only views over copies" in the round-1 section is exact. The cache test
+  asserts `IsReadOnly` on all three views and that adding to them throws
+  `NotSupportedException`.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors;
+  `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c
+  Release` 0 IL warnings; `dotnet test` 339 passed with the one known `UserDataFlutterOracle`
+  env failure; 30 interlinear tests (`InterlinearFeedTests` 12, `InterlinearLayoutTests` 9,
+  `InterlinearRenderTests` 6, `InterlinearPerformanceTests` 3).

@@ -215,37 +215,43 @@ public sealed class InterlinearFeed : IDisposable
         {
             return;
         }
-        _loaded = true;
+        // the flag is set only after the whole chapter has been grouped: a read that throws
+        // (a broken pack surfacing as BadFormat, a handle closed elsewhere) leaves the feed
+        // untouched, so the next access fails the same way instead of serving half a state
         var tokens = _module.ReadTokens(BookCode, ChapterNumber);
         var alignment = _module.ReadAlignment(BookCode, ChapterNumber);
-        _chapterReads++;
-        _tokensByVerse = new Dictionary<ushort, List<ModuleToken>>();
+        var tokensByVerse = new Dictionary<ushort, List<ModuleToken>>();
+        var alignmentByVerse = new Dictionary<ushort, List<ModuleAlignEntry>>();
         foreach (var token in tokens)
         {
-            if (!_tokensByVerse.TryGetValue(token.Verse, out var list))
+            if (!tokensByVerse.TryGetValue(token.Verse, out var list))
             {
-                _tokensByVerse[token.Verse] = list = new List<ModuleToken>();
+                tokensByVerse[token.Verse] = list = new List<ModuleToken>();
             }
             list.Add(token);
         }
-        _alignmentByVerse = new Dictionary<ushort, List<ModuleAlignEntry>>();
         foreach (var entry in alignment)
         {
-            if (!_alignmentByVerse.TryGetValue(entry.Verse, out var list))
+            if (!alignmentByVerse.TryGetValue(entry.Verse, out var list))
             {
-                _alignmentByVerse[entry.Verse] = list = new List<ModuleAlignEntry>();
+                alignmentByVerse[entry.Verse] = list = new List<ModuleAlignEntry>();
             }
             list.Add(entry);
         }
-        _translationByVerse = new Dictionary<ushort, string>();
+        var translationByVerse = new Dictionary<ushort, string>();
         if (_translation is not null)
         {
             foreach (var (number, text) in _translation.VerseTexts())
             {
-                _translationByVerse[number] = text;
+                translationByVerse[number] = text;
             }
         }
+        _tokensByVerse = tokensByVerse;
+        _alignmentByVerse = alignmentByVerse;
+        _translationByVerse = translationByVerse;
         _verseOrder = Order();
+        _chapterReads++;
+        _loaded = true;
     }
 
     private ReadOnlyCollection<ushort> Order()
@@ -257,6 +263,8 @@ public sealed class InterlinearFeed : IDisposable
         }
         return new List<ushort>(numbers).AsReadOnly();
     }
+
+    private static ReadOnlyCollection<T> View<T>(List<T> list) => new List<T>(list).AsReadOnly();
 
     private InterlinearVerse BuildVerse(ushort verse, List<ModuleToken>? tokens)
     {
@@ -281,7 +289,7 @@ public sealed class InterlinearFeed : IDisposable
                 EffectiveStrong(token), token.Morph, token.Gloss, LangOf(token.Surface, _module.Meta.Direction)));
         }
         return new InterlinearVerse(ChapterNumber, verse, translation, words.AsReadOnly(),
-            alignment is List<ModuleAlignEntry> mutable ? mutable.AsReadOnly() : alignment);
+            alignment is List<ModuleAlignEntry> mutable ? View(mutable) : alignment);
     }
 
     /// <summary>
@@ -301,7 +309,11 @@ public sealed class InterlinearFeed : IDisposable
         return StrongNumber(token.Lemma);
     }
 
-    /// <summary>The Strong number at the end of a lemma: "1980" → "1980", "d/1980" → "1980".</summary>
+    /// <summary>
+    /// The Strong number at the end of a lemma: "1980" → "1980", "d/1980" → "1980", "1177+" →
+    /// "1177", "c/6214+" → "6214". The trailing "+" is part of the Hebrew lemma notation (800
+    /// oshb tokens carry it) and is not part of the number.
+    /// </summary>
     internal static string StrongNumber(string lemma)
     {
         if (lemma.Length == 0)
@@ -310,6 +322,10 @@ public sealed class InterlinearFeed : IDisposable
         }
         int slash = lemma.LastIndexOf('/');
         string tail = slash >= 0 ? lemma.Substring(slash + 1) : lemma;
+        if (tail.Length > 0 && tail[^1] == '+')
+        {
+            tail = tail.Substring(0, tail.Length - 1);
+        }
         if (tail.Length == 0)
         {
             return string.Empty;
