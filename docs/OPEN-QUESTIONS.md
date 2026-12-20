@@ -35,6 +35,20 @@ stage of the .NET migration plan (ROADMAP).
 | 80 | .NET F-Droid recipe and reproducible build for the NativeAOT app, including whether the existing F-Droid application id is updated or a new id is created (question inherited from the migration assessment) | Stage 5 gate |
 | 81 | iOS on a real device: the iOS workload for .NET 11 is a preview line and builds need the documented `_IsPublishing` workaround; no signing has happened, so device validation is still open | Stage 5 |
 
+## .NET migration — questions opened in Stage 3 M2 (2026-12-20)
+
+The M2 UI data layer (branch `mito/ui-appservices`) raised these while wiring
+settings, the catalog and chapter loading; each carries the answer the data layer
+assumes, pending the owner's word.
+
+| # | Question | When to resolve |
+|---|---|---|
+| 82 | Interlinear in the first Stage 3 version or later. ROADMAP lists virtualized interlinear per verse from day one, while the Stage 3 exit criterion is chapter open/navigation | Recommended (M2 view): later, with Stage 4 parity. The first version reads the plain flow plus xrefs and parallel compare; the M2 `chapter` need and `ChapterLayer` carry no token/align payload, and `ReadTokens`/`ReadAlignment` become their own need when the screen asks for them. Owner to confirm before the reading screens freeze |
+| 83 | Import scope for Stage 3: `.sbz` only, or Flutter zip packs as well. `ModuleCatalog.Scan` opens `.sb`/`.sbz` files only | Recommended: `.sbz` only in Stage 3 — zip-pack import stays a desktop-tool / Stage 4 item (ROADMAP Stage 4: no built-in converter). Owner to confirm whether the first version imports user files at all |
+| 84 | Minimum set of translations and fonts for the start | Recommended: one RU translation (`russyn`), one EN (`engbsb`) and one public-domain xref set (`openbible-xrefs`) as the acceptance set; fonts = the two faces the text tests already carry (GentiumBookPlus-Regular, NotoSerifHebrew), so no new licence work. Owner to confirm the shipping pair and faces |
+| 85 | `moduleCacheMb` is validated (100–2000) and exposed as `ModuleCacheBytes`, but `ModuleReader.Open` takes no budget and always applies the 400 MiB default; the app can only enforce it through `ModuleCache.Evict(dir, bytes)`. An overload on `ModuleReader.Open` needs the Data owner | Question for the Data lane owner; does not block M2 |
+| 86 | The catalog takes per-book chapter counts from Core `Versification.Builtin(meta.versification)` (0 when the versification is unknown), because `ModuleReader` exposes no chapter listing. If Home/Books must show only chapters a module really contains, Data needs a chapter-listing API | Question for the Data lane owner; does not block M2 |
+
 ## Existing questions and recorded resolutions
 
 Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`

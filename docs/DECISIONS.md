@@ -3225,3 +3225,54 @@ Decisions taken in Stage 2:
   study/search/notes/TTS parity with Flutter v1.1.2 → Stage 5 stabilization,
   releases, F-Droid → Stage 6 web parity and late features; each stage needs its
   own owner approval (details in ROADMAP).
+
+## .NET migration Stage 3 — M2: UI data layer (2026-12-20)
+
+Branch `mito/ui-appservices` (not merged). The reader app takes settings, the module
+catalog and a chapter from StudyBible.UI.AwAUI; nothing in Core, Data, App or
+Headless changed.
+
+- **Settings model.** One typed record `ReaderSettings` (theme light/dark/system,
+  fontScale 0.5–3.0, readerMode Reading/Study, enabled layers xrefs/compare/
+  footnotes/strongs, xrefModule, moduleCacheMb, reading position module/book/chapter/
+  verse, UI language ru/en), owned by `ReaderSettingsStore` over the single meta key
+  `ui_settings` as one canonical JSON document. Reads are lenient: a broken document
+  or a broken field yields its default, never an exception. Writes normalize first
+  and keep unknown top-level keys already stored, so a newer build's keys survive a
+  round-trip. The store deliberately does not reuse the Flutter `meta('settings')`
+  document (integer enum indices), because both apps may share one `userdata.db`.
+- **`moduleCacheMb` range.** 100–2000 MiB inclusive, default 400 MiB (matches
+  `ModuleCache.DefaultBudgetBytes`); 99, 2001, non-integers and non-numbers roll
+  back to 400. Exposed as `ModuleCacheBytes` for the cache call.
+- **AppServices composition root.** `AppServices.Create(dataDirectory, userDataPath,
+  shaper, readingModuleId)` builds UserData, the settings store, the catalog,
+  `ContributionRegistry` + `ChapterDataPipeline` with three registered layers
+  (`ChapterLayer` order 0, `XrefsLayer` 10, `CompareLayer` 20), the chapter data
+  source and the `AwAuiTextShaper`. Explicit new-instances only — no DI container, no
+  reflection (NativeAOT). Reading module resolution: explicit id, then the stored
+  position module, then `russyn`, then the first catalog module. Saving settings
+  reopens readers only when the reading or xref module actually changed.
+- **Chapter need.** New `ChapterLayer` (typeId `layer.chapter`, need `chapter`)
+  answered by `ModuleChapterDataSource` via `ModuleReader.ReadChapter`; every other
+  need (xrefs, compare-verses) is forwarded unchanged to `ModuleLayerDataSource`.
+  Footnotes and strong's exist in the settings only — no layer is registered for them
+  in this milestone, so they add no query.
+- **Catalog scan.** `ModuleCatalog.Scan(modulesDirectory, cacheDirectory)` opens
+  every `.sb` first, then `.sbz`; a plain `.sb` wins over a `.sbz` of the same
+  `meta.id`, so a directory holding both does not unpack the compressed copy. Books
+  come from `ModuleReader.Books`, per-book chapter counts from Core
+  `Versification.Builtin(meta.versification)` (0 when unknown). Unreadable files are
+  reported as `CatalogFailure` entries, never thrown; modules sort by id so the result
+  does not depend on the file system order. Data paths: `AppPaths.DataDirectory`
+  (explicit path, else `STUDYBIBLE_DATA`, else `~/StudyBible-data`), modules in
+  `modules/`, user data in `userdata.db`.
+- **UI state rule.** No AwAUI string `Binding` expressions and no DataGrid
+  auto-columns anywhere; the M1/M3 screens take state from `[State]`/Computed/
+  ReactiveStore over these services. This milestone ships no UI controls, so it
+  contains neither.
+- **Verification.** `dotnet build dotnet/src/StudyBible.UI.AwAUI -c Release`: 0
+  warnings, 0 errors. New tests 48/48 green; full suite 230/231, the only failure
+  being the known env test `UserDataFlutterOracleTests` (Rust oracle zip absent).
+  Chapter load through `IChapterDataSource` on `russyn.sb` GEN 1: median 0.309 ms
+  (8 runs after one warm-up, .empryo/tmp/m2-timings.txt).
+
