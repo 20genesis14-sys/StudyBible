@@ -161,6 +161,34 @@ public class ModuleCacheTests
     }
 
     [Fact]
+    public void Non_writable_cache_directory_fails_as_clean_io_error()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root")
+        {
+            return;
+        }
+        using var scratch = Scratch();
+        var source = CreateZstdSbz(scratch.Path, "nonwritable-source");
+        var cache = Path.Combine(scratch.Path, "cache");
+        Directory.CreateDirectory(cache);
+        const UnixFileMode readOnlyMode = UnixFileMode.UserRead | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        const UnixFileMode writableMode = readOnlyMode | UnixFileMode.UserWrite;
+        File.SetUnixFileMode(cache, readOnlyMode);
+        try
+        {
+            var error = Assert.Throws<ModuleException>(() => ModuleReader.Open(source, cache));
+            Assert.Equal(ModuleErrorKind.Io, error.Kind);
+            Assert.Equal("I/O: module cache directory is not writable: " + cache, error.Message);
+            Assert.NotNull(error.InnerException);
+        }
+        finally
+        {
+            File.SetUnixFileMode(cache, writableMode);
+        }
+    }
+
+    [Fact]
     public void Unknown_codec_is_bad_format_and_leaves_no_cache_fragment()
     {
         using var scratch = Scratch();
