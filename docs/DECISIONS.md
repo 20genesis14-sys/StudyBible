@@ -3710,3 +3710,231 @@ App or Headless changed.
   Study layout and notes (M5), scrolling to the stored verse inside a chapter (open
   question 95), a reading font setting (open question 96) and text selection (open
   question 89).
+
+## Migration Stage 3 — M6: interlinear component (2026-12-20)
+
+Component layer only: the AppHost belongs to the parallel M5 lane in this milestone, so M6
+adds new files in `StudyBible.UI.AwAUI` plus tests and this record; integration into
+`ReadingScreen` and the 60 fps measurement on PKJ110 come with the next milestone.
+
+- **Feed model (`StudyBible.UI.AwAUI/InterlinearFeed.cs`).** `InterlinearFeed.Open(module,
+  book, chapter, translation?)` turns `ModuleReader.ReadTokens` and `ReadAlignment` into
+  per-verse `InterlinearVerse` records (`InterlinearWord`: sequence, surface, lemma, strong,
+  morph, gloss, `AlignLang`) carrying the module's alignment rows of that verse and the
+  plain verse text of the translation `Chapter`. One token read and one alignment read per
+  chapter, verse grouping on first access, cached afterwards (`ChapterReads` stays 1,
+  `VerseBuilds` grows by one per verse actually asked for). Laziness is grouping and
+  layout, not IO: the module reader API stops at chapter granularity (OQ 103). The script
+  of a word comes from the text itself (Hebrew block → `Heb`, Greek block including the
+  polytonic range → `Grk`), with the module direction as fallback, so the same code serves
+  `oshb` (rtl), `ugnt` and `int_en`. Hebrew modules store the Strong number in `lemma`
+  and leave `strong` empty (0 of 305 523 oshb tokens carry strong/morph/gloss), so the feed
+  reports a digits-only lemma as the Strong of the word (OQ 101).
+- **Per-verse layout (`InterlinearLayout.cs`).** `TierComposer` stays the single source of
+  geometry: `InterlinearLayout.LayoutVerse(verse, shaper, options)` hands the composer a
+  one-verse book (`VerseBook`: translation words of the verse text paired by index with
+  the originals in one align unit, or one unit per original when there is no translation
+  text) and a `LayoutConfig` from `InterlinearLayoutOptions`. Nothing is laid out per
+  chapter: `LayoutVerses` lays out the verses the virtualizer shows and nothing else.
+  Translation word splitting glues standalone punctuation to the word before it, the same
+  rule the USFM parser applies. Verse numbers stay in the layout as their own mutated box
+  (`Tier.VerseNum`, stack id `uint.MaxValue`) — that is tier 2 of the design.
+- **RTL, niqqud, Greek.** A verse with Hebrew originals is mirrored by flipping every box
+  to the other side of its line (`InterlinearLayout.Mirror`): the first word of the verse
+  ends on the right, a translation word stays over the original it is paired with, and the
+  verse number moves to the right edge; the line breaking of the composer is untouched.
+  Boxes keep `WordBox.Rtl` from the composer, so painting right-aligns an RTL word inside
+  its box. Niqqud is not lost: every combining mark of the source words reaches the boxes
+  (PSA 119:1 Hebrew, count compared against the token surfaces) and `AwAuiTextShaper`
+  keeps its NFC boundary; Greek keeps its polytonic accents (ἀρχῇ, λόγος of JHN 1:1).
+- **Render node (`InterlinearVerseView.cs`).** `InterlinearVerseView.Build(verse, style,
+  selected?, onTap?)` returns a `DrawingSurface` with `ClipToBounds = true`,
+  `TileSize = 256`, `DrawTile` (never `Draw`, never `AlwaysRepaint`), `Width`/`Height`
+  exactly the size the composer laid the verse out for, and `PaintVersion` keyed to the
+  selection so a parent rebuild does not repaint an unchanged verse.
+  `InterlinearPainter` holds one `AwAUI.Text.TextLayout` per word box (shaping is the
+  expensive part, geometry is fixed), paints only the boxes that intersect the tile it is
+  asked for, and resolves a tap through `TierComposer.HitTest(layout, x, y, slop)` into the
+  `WordBox` — Strong, lemma, morphology and token ids are there for the card of a later
+  stage. The node depends on AwAUI and this layer only, nothing on the app host. Colours
+  follow the design: `Ink` for the translation, `Accent` for the original, `Muted` at
+  weight 600 for the verse number, and a selection rectangle at alpha 0.22 (0.32 on the
+  interlinear tier); fonts: Literata for the translation, Noto Serif Hebrew for Hebrew,
+  Gentium Book Plus for Greek, `ParagraphDirection.RightToLeft` for an RTL word.
+- **Data access (`AppServices.cs`, additive).** `AppServices.InterlinearModuleId` (first
+  catalog module carrying tokens and alignment, `interlinear` kind first then `bible`) and
+  `AppServices.OpenInterlinear(ChapterRef, Chapter? translation)` returning a feed the
+  caller disposes. No M2 API changed, no settings schema change; the missing settings slot
+  is OQ 102. The feed opens its own module handle, so a settings change never pulls a
+  connection out from under a running screen.
+- **Measured on the real modules** (linux-x64, Release, `InterlinearPerformanceTests`,
+  three runs; `oshb.sb` PSA 119 with the `engbsb` translation, 176 verses; `ugnt.sb` JHN 1
+  with `engbsb`, 51 verses; width 390 logical px, 17/13/11 px tiers):
+  - Hebrew PSA 119, layout per verse: median 0.102–0.187 ms, min 0.012 ms, max 0.404 ms;
+    the whole 176-verse chapter 18.1–33.4 ms; the 15 verses on screen 0.73–1.37 ms.
+  - Greek JHN 1, layout per verse: median 0.174–0.305 ms, min 0.032 ms, max 1.58 ms;
+    whole chapter 9.6–16.6 ms; the 15 visible verses 1.39–2.46 ms.
+  - Both are far inside one 16.7 ms frame for the verses a viewport shows (budget asserted
+    in the test, not the numbers alone).
+  - Paint of the 15 visible Hebrew verses with a real `DrawingContext` and
+    `DefaultTextEngine`: first paint 43.5–81.1 ms (one-off shaping of every word of a fresh
+    screen), cached repaint of the same verses 0.20–0.37 ms. Scrolling therefore costs a
+    layout of the newly visible verses (≤ 0.5 ms) plus a cached repaint; the one-off first
+    paint is recorded as OQ 104 for the PKJ110 measurement.
+- **Tests** (`dotnet/tests/StudyBible.Tests/Interlinear*.cs`, 22 new): feed (tokens and
+  alignment of a whole chapter grouped once, word-for-word against `ReadTokens`, Strong from
+  the Hebrew lemma, Greek strong/morph and accents, translation verse text, verse cache
+  reuse, reader ownership, `AppServices.OpenInterlinear`), layout (every word boxed,
+  niqqud count preserved, no overlap inside a line, RTL mirror order for Hebrew, LTR order
+  and polytonic Greek for `ugnt`, per-original stacks without a translation, determinism,
+  hit test into the Strong and never into the verse number, `LayoutVerses` laziness),
+  render (surface properties, tile culling measured in drawing-context bytes, selection
+  highlight, tap into the word box) and performance (the numbers above).
+- **Evidence.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors;
+  `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c
+  Release` 0 IL warnings; `dotnet test` 331 passed, 1 known env failure
+  (`UserDataFlutterOracle`, no oracle zip in the worktree). No screenshot at this stage:
+  the interlinear has no screen yet.
+- **Not in this milestone.** Integration into `ReadingScreen` (verse repeater item per
+  verse, theme colours into `InterlinearStyle`, the Strong card on a tap), the PKJ110
+  measurement on the app, an interlinear module setting (OQ 102), a per-verse read in the
+  data layer and an LRU of chapter feeds (OQ 103).
+
+## Migration Stage 3 — M6: review fixes (2026-12-20)
+
+Both review lines (GLM-5.3-Flash, then Muse Ember 1.1) failed the M6 component commit
+(`0877788`): one blocker, five major and three minor findings between them. All of them are
+fixed on branch `mito/interlinear`; this section records what was wrong and supersedes every
+statement of "Migration Stage 3 — M6: interlinear component" that it corrects.
+
+- **A tap arrived in window coordinates (blocker).** `TapEvent.Position` is the root point:
+  AwAUI 0.2.26 copies `RawPointerEvent.Position` through `InputManager.CreatePointerEvent`
+  into `TapGestureRecognizer.Dispatch` without translating it, while the painter's `Hit`
+  works in content-box pixels. `InterlinearPainter.TapFromRoot(Point, Rect)` now subtracts
+  `Element.GetBoundingClientRect().TopLeft` and the `ContentBox.TopLeft` the painter keeps
+  from `OnContentBoxChanged`, and `InterlinearVerseView.Build` passes `ev.CurrentTarget` in.
+  The old test only asserted that a handler was attached; the new
+  `Tap_arrives_in_window_coordinates_and_lands_on_the_word` puts the surface at (16, 480)
+  with 60/30 padding and proves both halves of the conversion — the same point read without
+  the padding or without the window origin misses. The contract and the two assumptions left
+  for the integration (no CSS transform, `ContentBox` is (0,0) until the first frame) are
+  OQ 104b.
+- **No pairing is invented by index any more.** `oshb` and `ugnt` carry no word-level
+  translation link: the `alignment` table maps a token to a span of the module's own text,
+  not to a word of the reading flow, so laying the whole verse out as one align unit put
+  "are" over תְּמִימֵי and "the" over ἀρχῇ. `InterlinearLayout` now decides by data
+  (`InterlinearPairing`): `Gloss` when every word carries its own gloss (int_en, 1:1 gloss
+  over its word — new test on MAT 1:1 with the glosses "Book", "of origin", …), `SeparateLines`
+  otherwise (the translation verse text as its own line above the originals), `OriginalsOnly`
+  when there is no translation text. `InterlinearLayoutTests` asserts that no translation box
+  shares a stack with an original box. OQ 105 records the missing data.
+- **`Dispose` under the read gate.** `InterlinearFeed.Dispose` closes an owned module handle
+  inside the feed lock, so a read in flight on another thread finishes first, and every later
+  `Verse`/`Verses` throws `ObjectDisposedException`. New test: four reader threads over Psalm
+  119 while the feed is disposed — the reads that landed succeeded, the rest threw
+  `ObjectDisposedException` and nothing else, and reads after the dispose throw.
+- **The screen metric is measured in reading order.** The M6 test sorted its per-verse times
+  before summing the first 15, so the published "15 verses on screen" was the sum of the 15
+  fastest verses. `InterlinearPerformanceTests` now keeps the reading order: `first(15)` and
+  `worstWindow(15)` (the worst run of 15 consecutive verses). Corrected numbers, three runs
+  on linux-x64 Release, width 390, 17/13/11 px tiers:
+  Every number is the best of three passes (a shared test machine is busy); the test prints
+  all three passes, so the first pass of a fresh process stays visible next to the steady one.
+  - Hebrew `oshb` PSA 119 with `engbsb` (176 verses): per-verse median 0.022–0.033 ms steady
+    (0.122–0.219 ms on the first pass), min 0.015, max 0.032–2.10; whole chapter 3.9–6.4 ms
+    steady (22.2–38.9 ms on the first pass); first 15 verses 0.32–0.76 ms; worst window of 15
+    consecutive verses 0.37–2.41 ms (2.49–4.12 ms on the first pass).
+  - Greek `ugnt` JHN 1 with `engbsb` (51 verses): per-verse median 0.035–0.058 ms steady
+    (0.227–0.348 ms on the first pass), min 0.015, max 0.067–0.101; whole chapter 1.8–2.9 ms
+    steady (12.8–19.5 ms on the first pass); first 15 verses 0.53–0.83 ms; worst window
+    0.57–0.88 ms (5.00–7.45 ms on the first pass).
+  - Layout costs about twice the M6 figure because a verse without glosses now takes two
+    composer passes (translation line and originals) instead of one; still far inside the
+    16.7 ms frame for the verses a viewport shows.
+- **Painter reuse is real and measured through `Build`.** `InterlinearPainter.TilePainter` is
+  one delegate for the life of the painter, `InterlinearPainters` keeps one painter per verse,
+  and `PaintVersion` grows only when the selection changes. A node rebuilt from the same
+  painter therefore hands `DrawingSurface.Diff` the same delegate and the same version, and
+  the shaped words stay cached; the one-shot `Build(verse, style, …)` makes a fresh painter and
+  does repaint, which is what the M6 sentence "a parent rebuild does not repaint an unchanged
+  verse" wrongly claimed for every case. New test: two `Build` calls over one painter share
+  the delegate and the version, a selection change bumps the version on the same delegate, a
+  verse laid out again replaces its painter. Paint numbers through the nodes (best of three
+  passes): 15 visible verses painted cold 4.5–10.5 ms — 50–88 ms on the very first pass of a
+  fresh process, which is JIT, face parsing and empty shape caches rather than the interlinear
+  itself; rebuilt through `Build` over the same painters 0.21–0.47 ms; 5 newly visible verses
+  on a scroll 1.33–3.19 ms (0.27–0.62 ms each). That supersedes "scrolling costs a layout of
+  ≤0.5 ms plus a cached repaint".
+- **Stacking a two-line verse.** The parts are stacked in one layout: the verse number stays
+  on the first line, the originals part is laid out as a continuation (its book opens at
+  chapter 0 / verse 0, where the composer emits no number, so its words start at the edge
+  with no gap; the real chapter and verse go back on the boxes afterwards), each part is
+  mirrored on its own so the translation line stays left-to-right over a Hebrew original, and
+  stack ids are unique across the parts.
+- **Hebrew Strong with a morphology prefix chain.** `InterlinearFeed.StrongNumber` takes the
+  number behind the last slash, so "d/1980" and "b/8451" resolve (Psalm 119:1 words 3 and 4)
+  and Psalm 119 ends at 1046 of 1064 words with a Strong; the M6 text said "digits-only
+  lemma", which was 61.8 % of the tokens. OQ 101 carries the full counts.
+- **Small ones.** The module-resolution comment and OQ 102 now say what the probe really
+  does (catalog id order, `interlinear` then `bible`, so without int_en it can pick a
+  translation module); `Verses`, `InterlinearVerse.Words` and `Alignment` hand out read-only
+  views over copies; the `AppServices.OpenInterlinear` doc comment no longer describes a
+  callback.
+- **Tests and checks.** 28 interlinear tests (was 22): `InterlinearFeedTests` 10,
+  `InterlinearLayoutTests` 9, `InterlinearRenderTests` 6, `InterlinearPerformanceTests` 3.
+  `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors; `dotnet publish
+  dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release` 0 IL
+  warnings; `dotnet test` 337 passed with the one known `UserDataFlutterOracle` env failure.
+
+## Migration Stage 3 — M6: review fixes, round 2 (2026-12-20)
+
+Both review lines passed the round-1 fixes (tap coordinates, honest pairing, dispose race,
+reading-order metric, painter reuse) and failed the branch on three minor findings; all three
+are fixed on `mito/interlinear`.
+
+- **A failed chapter read no longer poisons the feed.** `InterlinearFeed.EnsureLoaded` used to
+  raise its `_loaded` flag before `ReadTokens`/`ReadAlignment`, so the first exception left
+  the feed half-loaded: `Verse` fell into a null reference on `_tokensByVerse` and `Verses`
+  silently returned an empty list. The flag is set at the end of the load now, after the
+  grouping is in place, and `ChapterReads` grows only then; a failed load leaves the feed as
+  it was, so the next access reads again and fails the same way. New test
+  `A_failed_chapter_read_is_not_cached_and_fails_the_same_way_again` closes the module handle
+  before the chapter is read and asserts both calls throw the same exception, not a null
+  reference, with `ChapterReads` and `VerseBuilds` still 0.
+- **Strong numbers behind a trailing "+".** `StrongNumber` strips a trailing `+`, which is
+  part of the Hebrew lemma notation (800 oshb tokens: `1177+`, `c/6214+`, `b/3613+`). Coverage
+  after the fix: 299 572 of 305 523 tokens (98.0 %) get a Strong — 189 327 plain numbers,
+  110 245 with a morphology prefix chain, 800 of those ending in `+`; the 5 951 tokens left
+  without one (1.9 %) are prefix-only lemmas (`l` 4 393, `b` 1 360, `m` 92, `k` 9, `i` 1) and
+  96 chains that carry no number (`c/l` 70, `c/b` 16, `c/m` 6, `s/l` 2, `m/l` 1, `i/l` 1). No
+  other suffix with digits is left unresolved (checked over the whole module). Psalm 119 stays
+  at 1046 of 1064. New test `Hebrew_strong_reads_the_trailing_plus_of_the_lemma` (1CH 1:49,
+  2:16, 2:24). OQ 101 carries the same counts.
+- **The alignment view is a copy too.** `InterlinearVerse.Alignment` wrapped the feed's own
+  per-verse list; it is now a `ReadOnlyCollection` over a copy, like `Words` and `Verses`, so
+  the sentence "read-only views over copies" in the round-1 section is exact. The cache test
+  asserts `IsReadOnly` on all three views and that adding to them throws
+  `NotSupportedException`.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors;
+  `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c
+  Release` 0 IL warnings; `dotnet test` 339 passed with the one known `UserDataFlutterOracle`
+  env failure; 30 interlinear tests (`InterlinearFeedTests` 12, `InterlinearLayoutTests` 9,
+  `InterlinearRenderTests` 6, `InterlinearPerformanceTests` 3).
+
+## Migration Stage 3 — M6: review fixes, round 3 (2026-12-20)
+
+One minor finding from the second review line (the first line passed the branch): the
+alignment of a verse without tokens still wrapped the feed's own list.
+`InterlinearFeed.BuildVerse` now copies the rows on its no-token branch as well
+(`View(rows)` before the early return), so `InterlinearVerse.Alignment` is a
+`ReadOnlyCollection` over a copy on every path — the "read-only views over copies" wording of
+round 2 is exact now. New test `A_verse_without_tokens_still_gets_a_copy_of_its_alignment`
+builds a synthetic module whose verse 2 carries alignment rows and no tokens, opens the feed
+over a verse-text-only chapter and asserts the verse comes back with the translation text, a
+copy of its two alignment rows, `IsReadOnly`, `NotSupportedException` on `Add`/`Clear` through
+`IList<>`, and that the verse with tokens is untouched. In the shipped modules no verse is in
+that state (0 verses without tokens in `oshb`, `ugnt` and `int_en`), so the branch is reached
+by the synthetic fixture only. `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings
+0 errors; `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r
+linux-x64 -c Release` 0 IL warnings; `dotnet test` 340 passed with the one known
+`UserDataFlutterOracle` env failure; 31 interlinear tests.
