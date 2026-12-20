@@ -23,6 +23,8 @@ public sealed class AppServices : IDisposable
     private readonly string? _requestedReadingModuleId;
     private ModuleChapterDataSource _chapterSource;
     private bool _sourceBuilt;
+    private string? _interlinearModule;
+    private bool _interlinearModuleResolved;
     private bool _disposed;
 
     private AppServices(
@@ -106,6 +108,69 @@ public sealed class AppServices : IDisposable
 
     /// <summary>Module id the xrefs layer reads from, null when none is selected or present.</summary>
     public string? XrefModuleId { get; private set; }
+
+    /// <summary>
+    /// Load one interlinear chapter: the tokenised original of the chosen module plus the
+    /// verse text of <paramref name="translation"/> (the chapter the reading flow already
+    /// loaded, so the tiers say the same words). The callback receives the feed and the
+    /// caller disposes it; the feed holds nothing of this service, so a settings change
+    /// never pulls data out from under it. Stage 3 M6 has no settings slot for the
+    /// original module yet (docs/OPEN-QUESTIONS.md 102), so the first module carrying
+    /// tokens and alignment is used — interlinear kind first, then bible.
+    /// </summary>
+    public InterlinearFeed? OpenInterlinear(ChapterRef chapter, Chapter? translation = null)
+    {
+        if (InterlinearModuleId is null || Catalog.Find(InterlinearModuleId) is not { } module)
+        {
+            return null;
+        }
+        return InterlinearFeed.Open(module.Path, chapter.Book, checked((ushort)chapter.Chapter), translation, _cacheDirectory);
+    }
+
+    /// <summary>
+    /// Module id <see cref="OpenInterlinear"/> reads originals from, resolved on first read
+    /// of this property: the first catalog module carrying tokens and alignment,
+    /// interlinear kind first, then bible.
+    /// </summary>
+    public string? InterlinearModuleId
+    {
+        get
+        {
+            if (!_interlinearModuleResolved)
+            {
+                _interlinearModule = ResolveInterlinearModuleId();
+                _interlinearModuleResolved = true;
+            }
+            return _interlinearModule;
+        }
+    }
+
+    private string? ResolveInterlinearModuleId()
+    {
+        foreach (var kind in new[] { "interlinear", "bible" })
+        {
+            foreach (var module in Catalog.Modules)
+            {
+                if (!string.Equals(module.Kind, kind, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                try
+                {
+                    using var reader = ModuleReader.Open(module.Path, _cacheDirectory);
+                    if (reader.HasTokens && reader.HasAlignment)
+                    {
+                        return module.Id;
+                    }
+                }
+                catch (Exception e) when (e is ModuleException or System.IO.IOException
+                    or System.IO.InvalidDataException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        return null;
+    }
 
     /// <summary>
     /// Layer typeIds for a settings snapshot: "chapter" always, then the layers the user

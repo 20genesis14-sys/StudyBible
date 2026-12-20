@@ -1,0 +1,206 @@
+// Interlinear feed over the real modules (Stage 3 M6): tokens and alignment of one
+// chapter, the verse grouping, laziness and the one-chapter-read invariant.
+// Data check, not a replay of the code: Hebrew oshb.sb (PSA 119, niqqud, 176 verses) and
+// Greek ugnt.sb (JHN 1, Strong + morphology), translation taken from engbsb.sb.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using StudyBible.App;
+using StudyBible.App.Interlinear;
+using StudyBible.Core;
+using StudyBible.Data;
+using StudyBible.UI.AwAUI;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace StudyBible.Tests;
+
+public class InterlinearFeedTests
+{
+    private readonly ITestOutputHelper _output;
+
+    public InterlinearFeedTests(ITestOutputHelper output) => _output = output;
+
+    private static ModuleReader OpenModule(string name) =>
+        ModuleReader.Open(AwAuiTestData.Require(AwAuiTestData.ModuleFile(name), "module " + name));
+
+    [Fact]
+    public void Hebrew_chapter_groups_every_token_of_the_chapter_once()
+    {
+        using var module = OpenModule("oshb.sb");
+        Assert.True(module.HasTokens, "oshb carries tokens");
+        Assert.True(module.HasAlignment, "oshb carries alignment");
+        var expected = module.ReadTokens("PSA", 119);
+        var expectedAlignment = module.ReadAlignment("PSA", 119);
+        Assert.True(expected.Count > 1000, "tokens=" + expected.Count);
+        Assert.True(expectedAlignment.Count > 1000, "alignment=" + expectedAlignment.Count);
+
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        Assert.Equal("oshb", feed.ModuleId);
+        Assert.True(feed.RightToLeft, "oshb meta.direction is rtl");
+        Assert.Equal(0, feed.ChapterReads);
+        Assert.Equal(0, feed.VerseBuilds);
+
+        var verses = feed.Verses;
+        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(176, verses.Count);
+        Assert.Equal(0, feed.VerseBuilds);
+
+        var seen = new HashSet<(ushort Verse, ushort Seq)>();
+        int words = 0;
+        foreach (ushort number in verses)
+        {
+            var verse = feed.Verse(number);
+            Assert.NotNull(verse);
+            Assert.Equal(number, verse!.Verse);
+            Assert.Equal(119u, verse.Chapter);
+            Assert.True(verse.RightToLeft, "verse " + number + " is Hebrew");
+            foreach (var word in verse.Words)
+            {
+                words++;
+                Assert.True(seen.Add((number, word.Sequence)), "duplicate token " + number + ":" + word.Sequence);
+                Assert.Equal(AlignLang.Heb, word.Lang);
+                Assert.True(word.Surface.Length > 0, "empty surface at " + number + ":" + word.Sequence);
+            }
+        }
+        Assert.Equal(expected.Count, words);
+        Assert.Equal(expected.Count, seen.Count);
+
+        // word for word against the module read: surface and sequence in order
+        foreach (var group in expected.GroupBy(t => t.Verse))
+        {
+            var verse = feed.Verse(group.Key)!;
+            var moduleWords = group.OrderBy(t => t.Seq).ToList();
+            Assert.Equal(moduleWords.Count, verse.Words.Count);
+            for (int i = 0; i < moduleWords.Count; i++)
+            {
+                Assert.Equal(moduleWords[i].Seq, verse.Words[i].Sequence);
+                Assert.Equal(moduleWords[i].Surface, verse.Words[i].Surface);
+                Assert.Equal(moduleWords[i].Lemma, verse.Words[i].Lemma);
+            }
+        }
+        _output.WriteLine("oshb PSA 119: tokens=" + expected.Count + " verses=" + verses.Count);
+    }
+
+    [Fact]
+    public void Hebrew_strong_comes_from_the_lemma_number_and_the_alignment_rows_stay_per_verse()
+    {
+        using var module = OpenModule("oshb.sb");
+        var rows = module.ReadAlignment("PSA", 119).Where(a => a.Verse == 1).OrderBy(a => a.TokenSeq).ToList();
+        Assert.NotEmpty(rows);
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        var verse = feed.Verse(1);
+        Assert.NotNull(verse);
+        Assert.Equal(rows.Count, verse!.Alignment.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Assert.Equal(rows[i].TokenSeq, verse.Alignment[i].TokenSeq);
+            Assert.Equal(rows[i].Block, verse.Alignment[i].Block);
+            Assert.Equal(rows[i].Span, verse.Alignment[i].Span);
+        }
+        // oshb keeps the Strong number in the lemma column and leaves strong empty, so the
+        // feed reports the lemma number as the Strong code of the word.
+        var first = verse.Words[0];
+        Assert.True(first.Strong.Length > 0, "strong of PSA 119:1 word 0");
+        Assert.Equal(first.Lemma, first.Strong);
+        Assert.True(first.Strong.All(char.IsAsciiDigit), "strong=" + first.Strong);
+    }
+
+    [Fact]
+    public void Greek_chapter_carries_strong_and_morphology_and_reads_left_to_right()
+    {
+        using var module = OpenModule("ugnt.sb");
+        var expected = module.ReadTokens("JHN", 1);
+        Assert.NotEmpty(expected);
+        using var feed = InterlinearFeed.Open(module, "JHN", 1);
+        Assert.False(feed.RightToLeft, "ugnt meta.direction is ltr");
+        var verse = feed.Verse(1);
+        Assert.NotNull(verse);
+        Assert.False(verse!.RightToLeft);
+        Assert.Equal(17, verse.Words.Count);
+        Assert.Equal("ἐν", verse.Words[0].Surface);
+        Assert.Equal("G17220", verse.Words[0].Strong);
+        Assert.Equal("ἀρχῇ", verse.Words[1].Surface);
+        Assert.Equal("G07460", verse.Words[1].Strong);
+        foreach (var word in verse.Words)
+        {
+            Assert.Equal(AlignLang.Grk, word.Lang);
+            Assert.True(word.Strong.Length > 0, "strong of " + word.Surface);
+            Assert.True(word.Morph.Length > 0, "morph of " + word.Surface);
+        }
+        // the verse text keeps its polytonic accents: rough breathing and circumflex survive
+        Assert.Contains('\u1F00', verse.Words[1].Surface);
+        Assert.Contains('\u1FC7', verse.Words[1].Surface);
+        _output.WriteLine("ugnt JHN 1: tokens=" + expected.Count + " verses=" + feed.Verses.Count);
+    }
+
+    [Fact]
+    public void Verses_are_grouped_once_and_reused()
+    {
+        using var module = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        var first = feed.Verse(1);
+        Assert.Equal(1, feed.VerseBuilds);
+        var again = feed.Verse(1);
+        Assert.Same(first, again);
+        Assert.Equal(1, feed.VerseBuilds);
+        Assert.Equal(1, feed.ChapterReads);
+
+        var second = feed.Verse(2);
+        Assert.NotSame(first, second);
+        Assert.Equal(2, feed.VerseBuilds);
+        Assert.Equal(1, feed.ChapterReads);
+
+        Assert.Null(feed.Verse(9999));
+        Assert.Equal(2, feed.VerseBuilds);
+    }
+
+    [Fact]
+    public void Translation_verse_text_joins_the_originals_and_only_visible_verses_are_built()
+    {
+        using var originals = OpenModule("oshb.sb");
+        using var translations = OpenModule("engbsb.sb");
+        var chapter = translations.ReadChapter("PSA", 119);
+        Assert.NotNull(chapter);
+        using var feed = InterlinearFeed.Open(originals, "PSA", 119, chapter);
+        Assert.Equal(176, feed.Verses.Count);
+        var verse = feed.Verse(1)!;
+        Assert.False(string.IsNullOrWhiteSpace(verse.Translation), "PSA 119:1 translation");
+        Assert.StartsWith("Blessed", verse.Translation, StringComparison.OrdinalIgnoreCase);
+        Assert.True(verse.Words.Count > 5, "words=" + verse.Words.Count);
+        _output.WriteLine("PSA 119:1 en: " + verse.Translation);
+
+        // the feed reads one chapter and the first verse only: nothing else is grouped yet
+        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(1, feed.VerseBuilds);
+    }
+
+    [Fact]
+    public void Feed_opened_by_path_owns_and_closes_its_reader()
+    {
+        string path = AwAuiTestData.Require(AwAuiTestData.ModuleFile("ugnt.sb"), "module ugnt.sb");
+        using var feed = InterlinearFeed.Open(path, "JHN", 1);
+        Assert.Equal("ugnt", feed.ModuleId);
+        Assert.Equal(51, feed.Verses.Count);
+        var verse = feed.Verse(1);
+        Assert.NotNull(verse);
+        Assert.Equal(AlignLang.Grk, verse!.Words[0].Lang);
+    }
+
+    [Fact]
+    public void AppServices_opens_an_interlinear_feed_over_the_catalog()
+    {
+        string dir = AwAuiTestData.NewTempDir();
+        string modules = System.IO.Path.Combine(dir, "modules");
+        AwAuiTestData.LinkModule(modules, "oshb.sb");
+        using var services = AppServices.Create(dataDirectory: dir, userDataPath: AwAuiTestData.NewTempUserData());
+        Assert.Equal("oshb", services.InterlinearModuleId);
+        using var feed = services.OpenInterlinear(new ChapterRef("PSA", 119));
+        Assert.NotNull(feed);
+        Assert.Equal("oshb", feed!.ModuleId);
+        Assert.Equal(176, feed.Verses.Count);
+        var verse = feed.Verse(1);
+        Assert.NotNull(verse);
+        Assert.True(verse!.RightToLeft);
+    }
+}
