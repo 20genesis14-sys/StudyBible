@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          package="dev.studybible.reader">
+  <uses-feature android:glEsVersion="0x00030000" android:required="false" />
+  <application android:allowBackup="false"
+               android:hardwareAccelerated="true"
+               android:label="StudyBible"
+               android:supportsRtl="true">
+    <!-- MainActivity 通过 [Activity] 特性合并生成主 Activity，并启用
+         android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|fontScale" -->
+  </application>
+</manifest>

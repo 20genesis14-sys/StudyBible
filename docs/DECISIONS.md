@@ -3372,3 +3372,64 @@ host, the router and the theme/language plumbing are final.
   deep stack Reading → Chapters → Books → Home (each frame pixel-equal to the
   forward screen, `Alt+Right` inert); `dotnet test` 183 passed, 1 known env
   failure (`UserDataFlutterOracle`, missing Rust oracle zip).
+
+## Migration Stage 3 — M1b: Android host on AwAUI.Android (2026-12-20)
+
+- **Where the host lives (closes open question 88):** a sibling project
+  `dotnet/src/StudyBible.AppHost.Android` with `net11.0-android`, `OutputType`
+  Exe, `ApplicationId` `dev.studybible.reader` (dev.studybible belongs to the
+  Flutter app) and `SupportedOSPlatformVersion` 26.0. It is deliberately
+  **not** in `dotnet/StudyBible.slnx`, so a desktop build never needs the
+  android workload.
+- **One shell, two hosts:** the project compiles the shell sources of
+  `StudyBible.AppHost` (`<Compile Include="..\StudyBible.AppHost\**\*.cs"`
+  excluding `Program.cs`, which is the desktop `AwAUI.Desktop.Linux` entry
+  point) instead of referencing the project, so both hosts mount the same
+  `StudyBibleApplication` and `AppRoot` without a single edit to the shell.
+  The six faces are re-embedded with the same `StudyBible.AppHost.Fonts.*`
+  LogicalNames and registered by `EmbeddedFonts`, a copy of the desktop
+  font loop that reads this assembly's resources.
+- **Platform assembly:** `MainActivity : AwAUIAndroidActivity` builds
+  `GlesRenderer.Create(preferGpu: true)` (automatic software fallback), a
+  `FontCollection` with `SystemFonts.Default` plus the embedded faces, a
+  `DefaultTextEngine`, `platform.CreateWindow(...)` and one
+  `SingleViewApplicationLifetime``{ HostConfiguring = host => { UseFluentTheme();
+  AddStyleSheet(ShellStyles.Css); AddStyleSheet(SafeAreaCss); } }`.Attach(new
+  StudyBibleApplication())` — the same theme and stylesheet the desktop host
+  applies through `AwAppBuilder`. No `AwApp.CreateHost`, no MVVM, no
+  reflection.
+- **Safe area:** AwAUI draws edge to edge and hands the window insets to CSS as
+  `env(safe-area-inset-*)`; the desktop shell stylesheet starts at the top of
+  the window, so the Android host adds one small stylesheet that pads
+  `.app-shell` (with `box-sizing: border-box`) by the four insets. The shell
+  sources stay untouched; a mobile-aware layout of the rail itself is still
+  Milestone M3's call.
+- **Data directory:** Android has no home directory, so `MainActivity` creates
+  the app's external files directory (`/sdcard/Android/data/dev.studybible.reader/files`,
+  adb-reachable without any storage permission), creates `modules/` inside it
+  and exports it as `STUDYBIBLE_DATA` before the shell mounts; `AppPaths`
+  resolves that variable first, so a screen calling `AppServices.Create()`
+  lands there without passing a path.
+- **JDK 17, not 21:** `net11.0-android` defaults to `MinimumSupportedJavaVersion`
+  21.0 and fails `ValidateJavaVersion` (XA0031) against the only installed JDK
+  (17). Every build and publish command therefore passes
+  `-p:MinimumSupportedJavaVersion=17.0`; JDK 21 is not installed (open
+  question 90).
+- **Native libraries:** `SQLitePCLRaw.lib.e_sqlite3` 3.53.3 carries the Android
+  `libe_sqlite3.so` and ONNX Runtime resolves its own, so the bionic
+  swap-targets of `StudyBible.Headless` are not needed; the APK holds one
+  `lib/arm64-v8a/*.so`.
+- **Evidence:** `dotnet build` Release 0 warnings / 0 errors;
+  `dotnet publish -r android-arm64 -p:PublishAot=true` 0 IL warnings and a
+  21.6 MB signed APK; installed and cold-started on PKJ110 (pid alive, no
+  fatal logcat lines), the shell draws Home and navigates by touch through
+  Books and Chapters (accent item moves, frame pixel-differs), PSS 120 188 KB
+  (117 MiB, inside the 150 MiB budget) with one translation in the module
+  directory; screenshots in `.empryo/tmp/m1b/`.
+- **Shell observations handed to M3 (shell sources not touched):** the nav rail
+  is 212 CSS px wide and the phone viewport is 360×792, so the page column is
+  squeezed to ~150 px and every stub text wraps hard; `.nav-rail` has no
+  `height: 100%` and the AwAUI flex row does not stretch it, so the rail and
+  its footer chips end after the last item instead of reaching the bottom;
+  `router.IsActive` marks Books active while on Chapters (prefix match on a
+  shared path segment).
