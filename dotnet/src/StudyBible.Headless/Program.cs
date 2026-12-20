@@ -34,9 +34,23 @@ internal static class Program
 
     public static int Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "repack")
+        {
+            try
+            {
+                SbzRepack.RepackFile(args[1], args[2]);
+                Console.WriteLine($"repacked: {args[1]} -> {args[2]}");
+                return 0;
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or ModuleException)
+            {
+                Console.Error.WriteLine(e.Message);
+                return 2;
+            }
+        }
         if (args.Length < 4 || args[0] != "render")
         {
-            Console.Error.WriteLine("usage: render <module.sbz> <book> <chapter> <out.png> [--width N] [--layout out.tsv]");
+            Console.Error.WriteLine("usage: render <module.sbz> <book> <chapter> <out.png> [--width N] [--layout out.tsv]\n       repack <in.sbz> <out.sbz>");
             return 2;
         }
         try
