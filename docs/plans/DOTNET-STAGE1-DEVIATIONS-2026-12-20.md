@@ -30,9 +30,12 @@ Each entry: **what** — **why** — **where recorded** — **status**.
    Recorded: M4 doc, "NFC decision at the Data boundary". Status: **closed** (with permanent test).
 
 4. **No sqlite3_deserialize memory-image path** — Microsoft.Data.Sqlite does not expose it; the
-   content-keyed disk cache (.sbcache, SHA-256/128 key, atomic rename) is the pilot equivalent.
-   Cache has no LRU eviction yet (cache.rs budgeting is post-pilot scope).
-   Recorded: M4 doc, deviations §2/§7. Status: **open** (eviction policy is M5+/production scope).
+   content-keyed disk cache (.sbcache, SHA-256/128 key, atomic rename) is the permanent equivalent;
+   the memory-image path itself remains deliberately absent. The cache side closed in Stage 2
+   step 1: LRU eviction with a 400 MiB budget, mtime touch/keep-set, stale .tmp. cleanup,
+   rebuild-once of invalid entries and corrupt-input handling are implemented in ModuleCache.
+   Recorded: M4 doc, deviations §2/§7; closure in DOTNET-STAGE2-STEP1-SBZ-CACHE-2026-12-19.md.
+   Status: **closed** (2026-12-20, commit 381629f).
 
 5. **ISearchEngine port deliberately not introduced** — M5 implemented FTS as a point static
    `FtsSearch` per its brief, although the architecture gives search a narrow port; FTS execution
@@ -70,8 +73,13 @@ Each entry: **what** — **why** — **where recorded** — **status**.
 11. **OpenSSL/libssl absent on Android** — "Cannot get required symbol a2d_ASN1_OBJECT" on first
     crypto use; the only consumer is SHA256 in ModuleCache during .sbz unpacking. Pilot workaround:
     a pre-unpacked `.sb` is pushed to the device, so crypto is never initialized.
-    Recorded: M7 doc §2 and open questions. Status: **open** (production .sbz path on Android needs
-    libssl from the NDK ports or a managed hash — Data zone, M8+/post-pilot).
+    Resolved in Stage 2 step 1: **managed SHA-256 adopted** (Sha256Managed, pure FIPS 180-4 in
+    managed code), the OpenSSL dependency removed from the hash path entirely — the NDK-libssl
+    alternative recorded as rejected. Real .sbz modules open on PKJ110 through the production
+    cache path (2026-12-20 evidence). One adjacent defect found in the same device run —
+    non-writable .sbcache crashing with an unhandled IOException — is tracked in the step doc §4b,
+    not in this item. Recorded: M7 doc §2 and open questions; closure in
+    DOTNET-STAGE2-STEP1-SBZ-CACHE-2026-12-19.md. Status: **closed** (2026-12-20, commit 381629f).
 
 12. **ICU on bionic-arm64** — probed directly: `string.Normalize` actively transforms NFD input on
     device through the system ICU; no managed NFC crutch needed. Collation/culture remain invariant —
@@ -150,10 +158,8 @@ Each entry: **what** — **why** — **where recorded** — **status**.
 
 ## Open items carried to Stage 2
 
-- LRU eviction policy for .sbcache (item 4).
 - ISearchEngine port decision (item 5).
 - ONNX neural accentuation adapter (item 7).
 - AwAUI 0.2.27+ re-evaluation (item 8).
 - Corrupt PTSerif font assets in the Flutter app (item 9).
-- Android .sbz crypto path: NDK libssl vs managed SHA256 (item 11).
 - ICU culture/collation beyond invariant (item 12).

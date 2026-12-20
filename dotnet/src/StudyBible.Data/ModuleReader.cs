@@ -53,43 +53,70 @@ public sealed class ModuleReader : IModuleReader
 
     public bool HasEmbeddedFts { get; }
 
-    /// <summary>Open a .sb or stream-unpack a .sbz through the pilot disk cache.</summary>
+    /// <summary>
+    /// Open a .sb or stream-unpack a .sbz through the bounded disk cache. An invalid
+    /// cached entry is rebuilt once from the source, mirroring Rust open_via_disk_cache.
+    /// </summary>
     public static ModuleReader Open(string path, string? cacheDirectory = null)
     {
         EnsureProvider();
-        try
+        var cache = cacheDirectory ?? ModuleCache.DefaultDirectoryFor(path);
+        for (var attempt = 0; ; attempt++)
         {
-            var cache = cacheDirectory ?? ModuleCache.DefaultDirectoryFor(path);
-            var physical = ModuleCache.EnsureUnpacked(path, cache);
-            var builder = new SqliteConnectionStringBuilder
-            {
-                DataSource = physical,
-                Mode = SqliteOpenMode.ReadOnly,
-                Cache = SqliteCacheMode.Private,
-            };
-            var connection = new SqliteConnection(builder.ConnectionString);
-            connection.Open();
+            string? physical = null;
+            var reusedExisting = false;
             try
             {
-                return FinishOpen(connection);
+                physical = ModuleCache.EnsureUnpacked(path, cache, out reusedExisting);
+                var builder = new SqliteConnectionStringBuilder
+                {
+                    DataSource = physical,
+                    Mode = SqliteOpenMode.ReadOnly,
+                    Cache = SqliteCacheMode.Private,
+                    Pooling = false,
+                };
+                var connection = new SqliteConnection(builder.ConnectionString);
+                try
+                {
+                    connection.Open();
+                    return FinishOpen(connection);
+                }
+                catch
+                {
+                    connection.Dispose();
+                    throw;
+                }
             }
-            catch
+            catch (Exception) when (attempt == 0 && reusedExisting && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
             {
-                connection.Dispose();
-                throw;
+                // The cached copy is invalid: drop it, the next loop turn unpacks it again.
+                try
+                {
+                    File.Delete(physical);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
             }
-        }
-        catch (SqliteException e)
-        {
-            throw new ModuleException(ModuleErrorKind.Sqlite, "SQLite: " + e.Message, e);
-        }
-        catch (IOException e)
-        {
-            throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
-        }
-        catch (InvalidDataException e)
-        {
-            throw ModuleException.BadFormat(e.Message);
+            catch (SqliteException e)
+            {
+                throw new ModuleException(ModuleErrorKind.Sqlite, "SQLite: " + e.Message, e);
+            }
+            catch (IOException e)
+            {
+                throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
+            }
+            catch (InvalidDataException e)
+            {
+                throw ModuleException.BadFormat(e.Message);
+            }
         }
     }
 
