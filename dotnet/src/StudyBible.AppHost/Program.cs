@@ -17,12 +17,17 @@ internal static class Program
 {
     private const string FontResourcePrefix = "StudyBible.AppHost.Fonts.";
 
+    // Only the faces Stage 3 actually sets: Literata regular/italic/bold, Gentium
+    // Book Plus regular/bold and one weight of Noto Serif Hebrew. The variable
+    // *-VF files stay out of the binary (memory budget), and AwAUI has no WOFF
+    // decoder — ttf/otf only.
     private static readonly string[] FontFiles =
     [
         "Literata-Regular.ttf",
         "Literata-Italic.ttf",
+        "Literata-W700.ttf",
         "GentiumBookPlus-Regular.ttf",
-        "GentiumBookPlus-Italic.ttf",
+        "GentiumBookPlus-Bold.ttf",
         "NotoSerifHebrew.ttf",
     ];
 

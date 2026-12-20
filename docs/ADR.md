@@ -546,11 +546,17 @@ reconstructed here.
   runtime with `FluentTheme.SetVariant`. No `.awaui` markup and no
   `AwAUI.Mvvm` string bindings: state is `State<T>`/`Computed<T>` only, which
   is what survives NativeAOT trimming.
-- The route table carries the reader parameters in the path
-  (`/reading/{translation}/{book}/{chapter}`, `/books/{book}/chapters`) so a
-  deep link and a history entry fully describe a screen.
-- The app ships its own fonts (Literata, Gentium Book Plus, Noto Serif Hebrew)
-  as embedded ttf resources; WOFF is not supported by the AwAUI text stack.
+- The route table follows the design-line navigation contract: `/home`,
+  `/books`, `/books/{book}`, `/read/{book}/{chapter}` with the translation in
+  the `translation` query parameter, `/settings`, `/modules`; a deep link and a
+  history entry fully describe a screen. The hierarchical "up" table lives in one
+  place (`StudyBibleRoutes.UpLocation`): chapter → book → books → home,
+  settings/library → reading, while the system back key and Alt+Left/Alt+Right
+  walk the history stack.
+- The app ships its own fonts (Literata regular/italic/W700, Gentium Book Plus
+  regular/bold, one weight of Noto Serif Hebrew) as embedded ttf resources;
+  variable `*-VF` files stay out of the binary and WOFF is not supported by the
+  AwAUI text stack.
 - The Android host is a separate composition of the same shell: `AwAUI.Android`
   targets `net10.0-android36.0` only, so it cannot be referenced from the
   `net11.0` desktop project (open question 83).

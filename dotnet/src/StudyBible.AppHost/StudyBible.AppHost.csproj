@@ -18,7 +18,8 @@
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Regular.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-Regular.ttf" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Italic.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-Italic.ttf" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Regular.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Regular.ttf" />
-    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Italic.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Italic.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-W700.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-W700.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Bold.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Bold.ttf" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\NotoSerifHebrew.ttf" LogicalName="StudyBible.AppHost.Fonts.NotoSerifHebrew.ttf" />
   </ItemGroup>
 </Project>

@@ -13,7 +13,8 @@ internal sealed class ReadingScreen : Component
     {
         Router router = this.UseRouter();
         RouteParams route = this.UseRouteParams();
-        string translation = route.GetString("translation", AppSettings.TranslationDefault) ?? AppSettings.TranslationDefault;
+        string translation = this.UseQueryParams().GetString(StudyBibleRoutes.TranslationQuery,
+            AppSettings.TranslationDefault) ?? AppSettings.TranslationDefault;
         string book = route.GetString("book", AppSettings.BookDefault) ?? AppSettings.BookDefault;
         if (!int.TryParse(route.GetString("chapter", "1"), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out int chapter) || chapter < 1)

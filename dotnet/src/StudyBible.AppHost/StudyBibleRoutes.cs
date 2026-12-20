@@ -6,8 +6,10 @@ using AwAUI.UI;
 namespace StudyBible.AppHost;
 
 // Route table of the reader shell (AwAUI.Router, config mode: no .awaui markup, no
-// source generator). Every route carries its parameters in the path so a deep link
-// and a history entry fully describe the screen: book, chapter and translation.
+// source generator). Shapes follow the design-line navigation contract:
+//   /home, /books, /books/{book}, /read/{book}/{chapter}, /settings, /modules
+// with the translation carried in the `translation` query parameter, so a deep link
+// and a history entry fully describe a screen.
 internal static class StudyBibleRoutes
 {
     public const string HomeName = "home";
@@ -21,15 +23,29 @@ internal static class StudyBibleRoutes
     public const string BooksPath = "/books";
     public const string SettingsPath = "/settings";
     public const string ModulesPath = "/modules";
-    public const string ChaptersTemplate = "/books/{book}/chapters";
-    public const string ReadingTemplate = "/reading/{translation}/{book}/{chapter}";
+    public const string ChaptersTemplate = "/books/{book}";
+    public const string ReadingTemplate = "/read/{book}/{chapter}";
+
+    public const string TranslationQuery = "translation";
 
     public static string Chapters(string book) =>
-        "/books/" + Uri.EscapeDataString(book) + "/chapters";
+        "/books/" + Uri.EscapeDataString(book);
 
     public static string Reading(string translation, string book, int chapter) =>
-        "/reading/" + Uri.EscapeDataString(translation) + "/" + Uri.EscapeDataString(book) + "/"
-        + chapter.ToString(CultureInfo.InvariantCulture);
+        "/read/" + Uri.EscapeDataString(book) + "/" + chapter.ToString(CultureInfo.InvariantCulture)
+        + "?" + TranslationQuery + "=" + Uri.EscapeDataString(translation);
+
+    // The hierarchical "up" table, kept in one place: the header arrow is
+    // up (chapter -> book -> books -> home, settings/library -> back to reading),
+    // while the system back key and Alt+Left/Alt+Right walk the history stack.
+    public static string UpLocation(string routeName, string book, string translation, int chapter) => routeName switch
+    {
+        ReadingName => Chapters(book),
+        ChaptersName => BooksPath,
+        BooksName => HomePath,
+        SettingsName or ModulesName => Reading(translation, book, chapter),
+        _ => HomePath,
+    };
 
     public static Router Create() => Router.Create(Configure, new MemoryRouterHistory(HomePath));
 

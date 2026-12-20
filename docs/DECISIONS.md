@@ -3249,12 +3249,16 @@ host, the router and the theme/language plumbing are final.
   it yields an Android 24 aarch64 ELF that loads on PKJ110.
 - **Router in config mode (ADR 0049):** `Router.Create(configure,
   new MemoryRouterHistory("/home"))`, one `Shell` route (`AppShell`: navigation
-  rail + `RouterOutlet`) and six pages — `/home`, `/books`,
-  `/books/{book}/chapters`, `/reading/{translation}/{book}/{chapter}`,
-  `/settings`, `/modules` — plus a not-found fallback. `RouterView` at the
-  window root owns the router; the shell and the pages receive the context from
-  it (without `RouterView` the shell throws "No ancestor RouterView provides a
-  Router context"). No `.awaui` markup and no file-based route generator.
+  rail + `RouterOutlet`) and six pages — `/home`, `/books`, `/books/{book}`,
+  `/read/{book}/{chapter}` with the translation in the `translation` query
+  parameter, `/settings`, `/modules` — plus a not-found fallback. The shapes
+  follow the design-line navigation contract; the hierarchical "up" table
+  (chapter → book → books → home, settings/library → reading) is one static
+  method, `StudyBibleRoutes.UpLocation`, while the system back key and
+  Alt+Left/Alt+Right stay on the history stack. `RouterView` at the window root
+  owns the router; the shell and the pages receive the context from it (without
+  `RouterView` the shell throws "No ancestor RouterView provides a Router
+  context"). No `.awaui` markup and no file-based route generator.
 - **State and UI (AwAUI 0.2.26 prohibitions):** no `AwAUI.Mvvm` string bindings,
   no DataGrid; `State<T>` cells in `AppSettings` (language, theme, reading
   position) drive rebuilds. Only base panels and `AwAUI.Controls.Button` are used
@@ -3267,10 +3271,11 @@ host, the router and the theme/language plumbing are final.
   (`apps/studybible-flutter/lib/l10n.dart`); the language follows the system
   locale and switches at runtime. Screen labels follow the Flutter wording
   (`Библиотека`/`Library` for the module screen).
-- **Fonts:** Literata Regular/Italic, Gentium Book Plus Regular/Italic and Noto
-  Serif Hebrew are embedded ttf resources from
+- **Fonts:** Literata Regular/Italic/W700, Gentium Book Plus Regular/Bold and
+  one weight of Noto Serif Hebrew are embedded ttf resources from
   `apps/studybible-flutter/assets/fonts/` and mapped to the generic families;
-  NFC normalization stays inside `AwAuiTextShaper`. This answers the Stage 3
+  NFC normalization stays inside `AwAuiTextShaper`. Variable `*-VF` faces are
+  not embedded (memory budget) and no WOFF is used. This answers the Stage 3
   "minimum fonts" question — the minimum start set is these three families; the
   minimum translation set stays open (open question 85), the shell default
   `russyn` is a placeholder.
