@@ -35,7 +35,8 @@ SQLite on every open, so collision or preimage resistance beyond what SHA-256
 trivially gives in pure arithmetic buys nothing. A managed implementation is ~100
 lines of branch-free arithmetic over 64 KiB streaming blocks, adds no NuGet package,
 no native library, no IL2xxx/IL3xxx trimming surface, and hashing a 5–10 MiB .sbz
-costs single-digit milliseconds once per module install — not measurable against the
+costs tens of milliseconds at worst (~28 ms for 8 MiB streamed through ComputeHash,
+measured on the host) once per module install — not measurable against the
 decompress-and-write that follows it. Dropping the OpenSSL dependency entirely is
 worth infinitely more than the theoretical speed of a hardware-accelerated native
 hash the platform cannot load.
