@@ -31,5 +31,7 @@
     <EmbeddedResource Include="..\..\..\crates\studybible-text\data\08-RUT.usfm" LogicalName="StudyBible.Tests.08-RUT.usfm" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\NotoSerifHebrew.ttf" LogicalName="StudyBible.Tests.NotoSerifHebrew.ttf" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Regular.ttf" LogicalName="StudyBible.Tests.GentiumBookPlus-Regular.ttf" />
+      <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\voice\ru\accent.onnx" LogicalName="StudyBible.Tests.accent.onnx" />
+      <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\voice\ru\vocab.txt" LogicalName="StudyBible.Tests.vocab.txt" />
   </ItemGroup>
 </Project>
