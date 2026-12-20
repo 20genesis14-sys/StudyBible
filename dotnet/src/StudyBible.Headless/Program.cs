@@ -39,6 +39,27 @@ internal static class Program
             Console.Error.WriteLine("usage: render <module.sbz> <book> <chapter> <out.png> [--width N] [--layout out.tsv]");
             return 2;
         }
+        try
+        {
+            return Render(args);
+        }
+        catch (ModuleException e)
+        {
+            // Exit-code convention: 0 pass, 1 self-check failures, 2 the command
+            // could not run (usage or operational). One clean line, no stack trace:
+            // an unhandled exception aborts the NativeAOT process with code 134.
+            Console.Error.WriteLine(e.Message);
+            return 2;
+        }
+        catch (IOException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 2;
+        }
+    }
+
+    private static int Render(string[] args)
+    {
         string modulePath = args[1];
         string book = args[2];
         ushort chapter = ushort.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture);
