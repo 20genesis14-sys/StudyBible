@@ -3226,6 +3226,82 @@ Decisions taken in Stage 2:
   releases, F-Droid → Stage 6 web parity and late features; each stage needs its
   own owner approval (details in ROADMAP).
 
+## .NET migration Stage 3 — M2: UI data layer (2026-12-20)
+
+Branch `mito/ui-appservices` (not merged). The reader app takes settings, the module
+catalog and a chapter from StudyBible.UI.AwAUI; nothing in Core, Data, App or
+Headless changed.
+
+- **Settings model.** One typed record `ReaderSettings` (theme light/dark/system,
+  fontScale 0.5–3.0, readerMode Reading/Study, enabled layers xrefs/compare/
+  footnotes/strongs, xrefModule, moduleCacheMb, reading position module/book/chapter/
+  verse, UI language ru/en), owned by `ReaderSettingsStore` over the single meta key
+  `ui_settings` as one canonical JSON document. Reads are lenient: a broken document
+  or a broken field yields its default, never an exception. Writes normalize first
+  and keep unknown top-level keys already stored, so a newer build's keys survive a
+  round-trip. The store deliberately does not reuse the Flutter `meta('settings')`
+  document (integer enum indices), because both apps may share one `userdata.db`.
+- **`moduleCacheMb` range.** 100–2000 MiB inclusive, default 400 MiB (matches
+  `ModuleCache.DefaultBudgetBytes`); 99, 2001, non-integers and non-numbers roll
+  back to 400. Exposed as `ModuleCacheBytes` for the cache call.
+- **AppServices composition root.** `AppServices.Create(dataDirectory, userDataPath,
+  shaper, readingModuleId)` builds UserData, the settings store, the catalog,
+  `ContributionRegistry` + `ChapterDataPipeline` with three registered layers
+  (`ChapterLayer` order 0, `XrefsLayer` 10, `CompareLayer` 20), the chapter data
+  source and the `AwAuiTextShaper`. Explicit new-instances only — no DI container, no
+  reflection (NativeAOT). Reading module resolution: explicit id, then the stored
+  position module, then `russyn`, then the first catalog module. Saving settings
+  reopens readers only when the reading or xref module actually changed.
+- **Chapter need.** New `ChapterLayer` (typeId `layer.chapter`, need `chapter`)
+  answered by `ModuleChapterDataSource` via `ModuleReader.ReadChapter`; every other
+  need (xrefs, compare-verses) is forwarded unchanged to `ModuleLayerDataSource`.
+  Footnotes and strong's exist in the settings only — no layer is registered for them
+  in this milestone, so they add no query.
+- **Catalog scan.** `ModuleCatalog.Scan(modulesDirectory, cacheDirectory)` opens
+  every `.sb` first, then `.sbz`; a plain `.sb` wins over a `.sbz` of the same
+  `meta.id`, so a directory holding both does not unpack the compressed copy. Books
+  come from `ModuleReader.Books`, per-book chapter counts from Core
+  `Versification.Builtin(meta.versification)` (0 when unknown). Unreadable files are
+  reported as `CatalogFailure` entries, never thrown; modules sort by id so the result
+  does not depend on the file system order. Data paths: `AppPaths.DataDirectory`
+  (explicit path, else `STUDYBIBLE_DATA`, else `~/StudyBible-data`), modules in
+  `modules/`, user data in `userdata.db`.
+- **UI state rule.** No AwAUI string `Binding` expressions and no DataGrid
+  auto-columns anywhere; the M1/M3 screens take state from `[State]`/Computed/
+  ReactiveStore over these services. This milestone ships no UI controls, so it
+  contains neither.
+- **Verification.** `dotnet build dotnet/src/StudyBible.UI.AwAUI -c Release`: 0
+  warnings, 0 errors. New tests 48/48 green; full suite 230/231, the only failure
+  being the known env test `UserDataFlutterOracleTests` (Rust oracle zip absent).
+  Chapter load through `IChapterDataSource` on `russyn.sb` GEN 1: median 0.309 ms
+  (8 runs after one warm-up, .empryo/tmp/m2-timings.txt).
+
+### M2 review round 2 fixes (2026-12-20)
+
+Review returned FAIL on one major finding (silent passes without real data) and three
+minor ones; all four fixed on the same branch.
+
+- **No silent passes.** Every real-data test now calls
+  `AwAuiTestData.RequireDataDirectory()`, which throws
+  `Xunit.Sdk.XunitException` with "STUDYBIBLE_DATA/fixture missing ..." instead of
+  returning; 13 tests across `AwAuiCatalogTests`, `AwAuiChapterSourceTests` and
+  `AwAuiAppServicesTests` were converted, and a test pins the loud-failure guard.
+- **Reader leases and a read gate.** `ModuleChapterDataSource` serializes reads of
+  one source on a semaphore (a `ModuleReader` wraps one SQLite connection, which is
+  not thread-safe: parallel loads on one connection threw
+  `ArgumentOutOfRangeException` in `SqliteConnection.RemoveCommand`) and
+  `Dispose` retires the source without blocking: no new read is leased and the module
+  handles are closed only when the last leased read has finished. `AppServices`
+  swaps the source first and retires the old one after, so `SaveSettings` during
+  `LoadChapterAsync` cannot dispose a connection in use.
+- **Timing test asserts.** The chapter-load timing test now asserts eight timed
+  samples, a positive median and the median inside the 50 ms Stage 3 chapter-open
+  budget (measured 0.447 ms median on `russyn.sb` GEN 1 after the serialization,
+  one 4.6 ms outlier; the earlier 0.309 ms figure predates the read gate).
+- **Shaper contract.** `AppServices.Create` and `AppServices.Shaper` take and
+  return `ITextShaper`: any implementation is kept unchanged, `null` falls back to
+  the AwAUI adapter; a counting fake shaper proves the instance is not replaced.
+
 ## Migration Stage 3 — M1 app host and reader shell (2026-12-20)
 
 Stage 3 milestone M1 creates the reader application project
@@ -3245,7 +3321,7 @@ host, the router and the theme/language plumbing are final.
   milestone's publish commands (linux-x64 and linux-bionic-arm64, no `-f`) and
   the solution build require one target; the Android activity host is deferred
   to a follow-up that either multi-targets `net11.0-android` or lives in a
-  sibling project (open question 83). The bionic `-r` publish is still proven:
+  sibling project (open question 88). The bionic `-r` publish is still proven:
   it yields an Android 24 aarch64 ELF that loads on PKJ110.
 - **Router in config mode (ADR 0049):** `Router.Create(configure,
   new MemoryRouterHistory("/home"))`, one `Shell` route (`AppShell`: navigation
@@ -3281,14 +3357,14 @@ host, the router and the theme/language plumbing are final.
   `apps/studybible-flutter/assets/fonts/` and mapped to the generic families;
   NFC normalization stays inside `AwAuiTextShaper`. Variable `*-VF` faces are
   not embedded (memory budget) and no WOFF is used. This answers the Stage 3
-  "minimum fonts" question — the minimum start set is these three families; the
-  minimum translation set stays open (open question 85), the shell default
-  `russyn` is a placeholder.
+  "minimum fonts" question — the faces M1 embeds are these three families; the
+  shipping translation pair and face set are still the owner's call in open
+  question 84, and the shell default `russyn` is a placeholder.
 - **Not linked to the data layer yet:** M1 adds no `ProjectReference` to
   `StudyBible.*` and therefore no SQLite/ONNX native swap in the bionic target;
   the reading screen consumes nothing but its route parameters.
 - **Evidence:** build 0 warnings; `publish -r linux-x64` 0 IL warnings; bionic
-  publish 0 IL warnings with the five SDK-gap properties (open question 82); the
+  publish 0 IL warnings with the five SDK-gap properties (open question 87); the
   published linux-x64 binary starts under Xvfb, draws the shell on both the
   software and the GPU path, navigates Home → Books → Chapters → Reading →
   Settings by synthetic clicks and switches light→dark and ru→en — screenshots

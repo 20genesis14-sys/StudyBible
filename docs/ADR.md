@@ -564,4 +564,4 @@ reconstructed here.
   AwAUI text stack.
 - The Android host is a separate composition of the same shell: `AwAUI.Android`
   targets `net10.0-android36.0` only, so it cannot be referenced from the
-  `net11.0` desktop project (open question 83).
+  `net11.0` desktop project (open question 88).

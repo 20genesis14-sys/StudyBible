@@ -211,7 +211,7 @@ the SDK maps the NativeAOT runtime pack of `linux-bionic-*` to the glibc
 `microsoft.netcore.app.runtime.nativeaot.linux-arm64` pack, which has no
 `runtimes/linux-bionic-arm64` assets, and tries to link with the host clang
 instead of the Android NDK. The same failure reproduces on `StudyBible.Headless`
-and on an empty AOT console project (open question 82). Until it is fixed, pass
+and on an empty AOT console project (open question 87). Until it is fixed, pass
 the five properties explicitly:
 
 ```bash
