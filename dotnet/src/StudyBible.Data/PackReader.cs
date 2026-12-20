@@ -17,6 +17,42 @@ public readonly struct PackedSpan
     public string Text { get; init; }
 }
 
+/// <summary>One decoded token of a token_pack blob (ADR 0022, pack.rs PackedToken).</summary>
+public readonly struct PackedToken
+{
+    public ushort Seq { get; init; }
+    public string Surface { get; init; }
+    public string Lemma { get; init; }
+    public string Strong { get; init; }
+    public string Morph { get; init; }
+    public string Gloss { get; init; }
+}
+
+/// <summary>One decoded token→span map entry of an align_pack blob (ADR 0022).</summary>
+public readonly struct PackedAlign
+{
+    public ushort TokenSeq { get; init; }
+    public ushort Block { get; init; }
+    public ushort Span { get; init; }
+}
+
+/// <summary>
+/// One decoded structural xref target of an xrefs_pack blob (ADR 0023/0022):
+/// canonical coordinate (book code, chapter, verse, segment) plus optional range end.
+/// </summary>
+public readonly struct PackedXref
+{
+    public string ToBook { get; init; }
+    public ushort ToChapter { get; init; }
+    public ushort ToVerse { get; init; }
+    public byte ToSegment { get; init; }
+    public string? EndBook { get; init; }
+    public ushort? EndChapter { get; init; }
+    public ushort? EndVerse { get; init; }
+    public byte? EndSegment { get; init; }
+    public long Votes { get; init; }
+}
+
 /// <summary>
 /// LEB128 pack-blob decoder (format map §5/§6): unsigned varints, a per-blob
 /// string pool, then entry records. Same failure modes as the Rust decoder:
@@ -28,6 +64,7 @@ public static class PackReader
     private const byte VerseFlag = 1;
     private const byte SliceFlag = 2;
     private const byte TextFlag = 4;
+    private const byte XrefEndFlag = 1;
 
     private ref struct Reader
     {
@@ -70,11 +107,8 @@ public static class PackReader
         }
     }
 
-    public static List<PackedSpan> DecodeSpans(byte[] blob) => DecodeSpans(blob.AsSpan());
-
-    public static List<PackedSpan> DecodeSpans(ReadOnlySpan<byte> blob)
+    private static string[] ReadPool(ref Reader r, ReadOnlySpan<byte> blob)
     {
-        var r = new Reader(blob);
         var poolCount = r.Varint();
         if (poolCount > 1_000_000)
         {
@@ -99,19 +133,35 @@ public static class PackReader
             }
             r.Pos += len;
         }
+        return pool;
+    }
+
+    private static uint ReadEntryCount(ref Reader r)
+    {
         var entryCount = r.Varint();
         if (entryCount > 100_000)
         {
             throw new InvalidDataException("pack: entry count oversized");
         }
-        string PoolAt(ulong idx)
+        return (uint)entryCount;
+    }
+
+    private static string PoolAt(string[] pool, ulong idx)
+    {
+        if (idx >= (ulong)pool.Length)
         {
-            if (idx >= (ulong)pool.Length)
-            {
-                throw new InvalidDataException($"pack: pool index {idx}");
-            }
-            return pool[idx];
+            throw new InvalidDataException($"pack: pool index {idx}");
         }
+        return pool[idx];
+    }
+
+    public static List<PackedSpan> DecodeSpans(byte[] blob) => DecodeSpans(blob.AsSpan());
+
+    public static List<PackedSpan> DecodeSpans(ReadOnlySpan<byte> blob)
+    {
+        var r = new Reader(blob);
+        var pool = ReadPool(ref r, blob);
+        var entryCount = ReadEntryCount(ref r);
         var entries = new List<PackedSpan>((int)entryCount);
         for (var i = 0; i < (int)entryCount; i++)
         {
@@ -129,14 +179,102 @@ public static class PackReader
                 start = (uint)r.Varint();
                 len = (uint)r.Varint();
             }
-            var style = PoolAt(r.Varint());
-            var attrs = PoolAt(r.Varint());
+            var style = PoolAt(pool, r.Varint());
+            var attrs = PoolAt(pool, r.Varint());
             var text = string.Empty;
             if ((flags & TextFlag) != 0)
             {
-                text = PoolAt(r.Varint());
+                text = PoolAt(pool, r.Varint());
             }
             entries.Add(new PackedSpan { Seq = seq, Verse = verse, Start = start, Len = len, Style = style, Attrs = attrs, Text = text });
+        }
+        return entries;
+    }
+
+    /// <summary>Decode the tokens of one verse (pack.rs decode_tokens): seq plus five pooled strings each.</summary>
+    public static List<PackedToken> DecodeTokens(byte[] blob) => DecodeTokens(blob.AsSpan());
+
+    public static List<PackedToken> DecodeTokens(ReadOnlySpan<byte> blob)
+    {
+        var r = new Reader(blob);
+        var pool = ReadPool(ref r, blob);
+        var entryCount = ReadEntryCount(ref r);
+        var entries = new List<PackedToken>((int)entryCount);
+        for (var i = 0; i < (int)entryCount; i++)
+        {
+            entries.Add(new PackedToken
+            {
+                Seq = (ushort)r.Varint(),
+                Surface = PoolAt(pool, r.Varint()),
+                Lemma = PoolAt(pool, r.Varint()),
+                Strong = PoolAt(pool, r.Varint()),
+                Morph = PoolAt(pool, r.Varint()),
+                Gloss = PoolAt(pool, r.Varint()),
+            });
+        }
+        return entries;
+    }
+
+    /// <summary>Decode the alignment of one verse (pack.rs decode_align): numbers only, the pool is empty.</summary>
+    public static List<PackedAlign> DecodeAlign(byte[] blob) => DecodeAlign(blob.AsSpan());
+
+    public static List<PackedAlign> DecodeAlign(ReadOnlySpan<byte> blob)
+    {
+        var r = new Reader(blob);
+        ReadPool(ref r, blob);
+        var entryCount = ReadEntryCount(ref r);
+        var entries = new List<PackedAlign>((int)entryCount);
+        for (var i = 0; i < (int)entryCount; i++)
+        {
+            entries.Add(new PackedAlign
+            {
+                TokenSeq = (ushort)r.Varint(),
+                Block = (ushort)r.Varint(),
+                Span = (ushort)r.Varint(),
+            });
+        }
+        return entries;
+    }
+
+    /// <summary>Decode the structural xref targets of one verse (pack.rs decode_xrefs, variant B).</summary>
+    public static List<PackedXref> DecodeXrefs(byte[] blob) => DecodeXrefs(blob.AsSpan());
+
+    public static List<PackedXref> DecodeXrefs(ReadOnlySpan<byte> blob)
+    {
+        var r = new Reader(blob);
+        var pool = ReadPool(ref r, blob);
+        var entryCount = ReadEntryCount(ref r);
+        var entries = new List<PackedXref>((int)entryCount);
+        for (var i = 0; i < (int)entryCount; i++)
+        {
+            var flags = r.Byte();
+            var toBook = PoolAt(pool, r.Varint());
+            var toChapter = (ushort)r.Varint();
+            var toVerse = (ushort)r.Varint();
+            var toSegment = (byte)r.Varint();
+            string? endBook = null;
+            ushort? endChapter = null;
+            ushort? endVerse = null;
+            byte? endSegment = null;
+            if ((flags & XrefEndFlag) != 0)
+            {
+                endBook = PoolAt(pool, r.Varint());
+                endChapter = (ushort)r.Varint();
+                endVerse = (ushort)r.Varint();
+                endSegment = (byte)r.Varint();
+            }
+            entries.Add(new PackedXref
+            {
+                ToBook = toBook,
+                ToChapter = toChapter,
+                ToVerse = toVerse,
+                ToSegment = toSegment,
+                EndBook = endBook,
+                EndChapter = endChapter,
+                EndVerse = endVerse,
+                EndSegment = endSegment,
+                Votes = (long)r.Varint(),
+            });
         }
         return entries;
     }

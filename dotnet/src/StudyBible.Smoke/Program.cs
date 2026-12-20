@@ -12,6 +12,32 @@ if (args.Length == 4 && args[0] == "dump")
     Console.Write(CanonicalDump.Chapter(module, args[2], ushort.Parse(args[3], CultureInfo.InvariantCulture)));
     return 0;
 }
+if (args.Length == 3 && args[0] == "ta")
+{
+    // M1 oracle mirror of crates packoracle "ta": canonical token/alignment lines
+    // for chapters 1..50 — diffed byte-for-byte against the Rust Module::tokens/alignment output.
+    static string Esc(string s) => s.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\n", "\\n");
+    using var module = ModuleReader.Open(args[1]);
+    var book = args[2];
+    for (ushort ch = 1; ch <= 50; ch++)
+    {
+        var tokens = module.ReadTokens(book, ch);
+        var align = module.ReadAlignment(book, ch);
+        if (tokens.Count == 0 && align.Count == 0)
+        {
+            continue;
+        }
+        foreach (var t in tokens)
+        {
+            Console.WriteLine($"T {ch} {t.Verse} {t.Seq} {Esc(t.Surface)} {Esc(t.Lemma)} {Esc(t.Strong)} {Esc(t.Morph)} {Esc(t.Gloss)}");
+        }
+        foreach (var a in align)
+        {
+            Console.WriteLine($"A {ch} {a.Verse} {a.TokenSeq} {a.Block} {a.Span}");
+        }
+    }
+    return 0;
+}
 if (args.Length == 3 && args[0] == "mkfts")
 {
     // M5 reproducible index builder: unpack a copy of the source module and add the
