@@ -4,9 +4,11 @@
 // Greek ugnt.sb (JHN 1, Strong + morphology), translation taken from engbsb.sb.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using StudyBible.App;
 using StudyBible.App.Interlinear;
 using StudyBible.Core;
@@ -223,6 +225,84 @@ public class InterlinearFeedTests
         Assert.Equal(0, feed.ChapterReads);
         Assert.Equal(0, feed.VerseBuilds);
         feed.Dispose();
+    }
+
+    [Fact]
+    public void A_verse_without_tokens_still_gets_a_copy_of_its_alignment()
+    {
+        // a module where verse 2 carries alignment rows but no tokens: the feed reaches the
+        // branch that returns a verse of translation text only, and its alignment must be a
+        // read-only copy like every other view the feed hands out
+        string path = SyntheticModule();
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            var translation = new Chapter
+            {
+                Number = 1,
+                Blocks =
+                {
+                    new Block
+                    {
+                        Marker = "p",
+                        Spans =
+                        {
+                            new Span.Verse(1), new Span.Text("Первый", string.Empty, string.Empty),
+                            new Span.Verse(2), new Span.Text("Второй", string.Empty, string.Empty),
+                        },
+                    },
+                },
+            };
+            using var feed = InterlinearFeed.Open(module, "GEN", 1, translation);
+            Assert.Equal(new ushort[] { 1, 2 }, feed.Verses);
+            var verse = feed.Verse(2)!;
+            Assert.Empty(verse.Words);
+            Assert.Equal("Второй", verse.Translation.Trim());
+            Assert.Equal(2, verse.Alignment.Count);
+            Assert.IsNotType<List<ModuleAlignEntry>>(verse.Alignment);
+            Assert.True(((ICollection<ModuleAlignEntry>)verse.Alignment).IsReadOnly, "alignment is read-only");
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<ModuleAlignEntry>)verse.Alignment).Add(new ModuleAlignEntry(2, 0, 0, 0)));
+            Assert.Throws<NotSupportedException>(() => ((IList<ModuleAlignEntry>)verse.Alignment).Clear());
+            // the grouped verse with tokens is untouched by that
+            var first = feed.Verse(1)!;
+            Assert.Single(first.Words);
+            Assert.Single(first.Alignment);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static string SyntheticModule()
+    {
+        ModuleReader.EnsureProvider();
+        string path = Path.Combine(Path.GetTempPath(), "sbm-m6-" + Guid.NewGuid().ToString("N") + ".sb");
+        using var db = new SqliteConnection("Data Source=" + path);
+        db.Open();
+        Exec(db, @"
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE books(book_id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, ord INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '');
+CREATE TABLE book_headers(book_id INTEGER NOT NULL, marker TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(book_id, marker));
+CREATE TABLE blocks(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, seq INTEGER NOT NULL, marker TEXT NOT NULL DEFAULT '', PRIMARY KEY(book_id, chapter, seq));
+CREATE TABLE spans(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, block INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, num INTEGER, verse INTEGER, start INTEGER, len INTEGER, style TEXT NOT NULL DEFAULT '', attrs TEXT NOT NULL DEFAULT '', caller TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', PRIMARY KEY(book_id, chapter, block, seq));
+CREATE TABLE verses(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, verse INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(book_id, chapter, verse));
+CREATE TABLE tokens(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, verse INTEGER NOT NULL, seq INTEGER NOT NULL, surface TEXT NOT NULL DEFAULT '', lemma TEXT NOT NULL DEFAULT '', strong TEXT NOT NULL DEFAULT '', morph TEXT NOT NULL DEFAULT '', gloss TEXT NOT NULL DEFAULT '', PRIMARY KEY(book_id, chapter, verse, seq));
+CREATE TABLE alignment(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, verse INTEGER NOT NULL, token_seq INTEGER NOT NULL, block INTEGER NOT NULL, span INTEGER NOT NULL, PRIMARY KEY(book_id, chapter, verse, token_seq));
+INSERT INTO meta VALUES('format_version','1'),('id','m6-synthetic'),('title','M6'),('language','heb'),('direction','rtl'),('versification','rsc'),('name_profile','syn'),('book_order','syn'),('version','1'),('required','');
+INSERT INTO books VALUES(1,'GEN',1,'Бытие');
+INSERT INTO tokens VALUES(1,1,1,0,'אָדָ֥ם','121','','','');
+INSERT INTO alignment VALUES(1,1,1,0,0,1),(1,1,2,0,0,2),(1,1,2,1,0,3);
+PRAGMA application_id=" + 0x53424D31);
+        return path;
+    }
+
+    private static void Exec(SqliteConnection db, string sql)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     [Fact]

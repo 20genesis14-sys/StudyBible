@@ -3920,3 +3920,21 @@ are fixed on `mito/interlinear`.
   Release` 0 IL warnings; `dotnet test` 339 passed with the one known `UserDataFlutterOracle`
   env failure; 30 interlinear tests (`InterlinearFeedTests` 12, `InterlinearLayoutTests` 9,
   `InterlinearRenderTests` 6, `InterlinearPerformanceTests` 3).
+
+## Migration Stage 3 — M6: review fixes, round 3 (2026-12-20)
+
+One minor finding from the second review line (the first line passed the branch): the
+alignment of a verse without tokens still wrapped the feed's own list.
+`InterlinearFeed.BuildVerse` now copies the rows on its no-token branch as well
+(`View(rows)` before the early return), so `InterlinearVerse.Alignment` is a
+`ReadOnlyCollection` over a copy on every path — the "read-only views over copies" wording of
+round 2 is exact now. New test `A_verse_without_tokens_still_gets_a_copy_of_its_alignment`
+builds a synthetic module whose verse 2 carries alignment rows and no tokens, opens the feed
+over a verse-text-only chapter and asserts the verse comes back with the translation text, a
+copy of its two alignment rows, `IsReadOnly`, `NotSupportedException` on `Add`/`Clear` through
+`IList<>`, and that the verse with tokens is untouched. In the shipped modules no verse is in
+that state (0 verses without tokens in `oshb`, `ugnt` and `int_en`), so the branch is reached
+by the synthetic fixture only. `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings
+0 errors; `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r
+linux-x64 -c Release` 0 IL warnings; `dotnet test` 340 passed with the one known
+`UserDataFlutterOracle` env failure; 31 interlinear tests.

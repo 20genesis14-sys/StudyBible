@@ -274,7 +274,7 @@ public sealed class InterlinearFeed : IDisposable
             translation = text;
         }
         IReadOnlyList<ModuleAlignEntry> alignment = _alignmentByVerse!.TryGetValue(verse, out var rows)
-            ? rows
+            ? View(rows)
             : Array.Empty<ModuleAlignEntry>();
         if (tokens is null || tokens.Count == 0)
         {
@@ -288,8 +288,7 @@ public sealed class InterlinearFeed : IDisposable
             words.Add(new InterlinearWord(token.Seq, token.Surface, token.Lemma,
                 EffectiveStrong(token), token.Morph, token.Gloss, LangOf(token.Surface, _module.Meta.Direction)));
         }
-        return new InterlinearVerse(ChapterNumber, verse, translation, words.AsReadOnly(),
-            alignment is List<ModuleAlignEntry> mutable ? View(mutable) : alignment);
+        return new InterlinearVerse(ChapterNumber, verse, translation, words.AsReadOnly(), alignment);
     }
 
     /// <summary>
