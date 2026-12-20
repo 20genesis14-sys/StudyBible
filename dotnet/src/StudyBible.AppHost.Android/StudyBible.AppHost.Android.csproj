@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- net11.0-android overrides the net11.0 of dotnet/Directory.Build.props; the
+         project stays out of StudyBible.slnx so desktop builds need no android workload. -->
+    <TargetFramework>net11.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <ApplicationId>dev.studybible.reader</ApplicationId>
+    <ApplicationTitle>StudyBible</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <AssemblyName>StudyBible.AppHost.Android</AssemblyName>
+    <RootNamespace>StudyBible.AppHost.Android</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI" Version="0.2.26" />
+    <PackageReference Include="AwAUI.Android" Version="0.2.26" />
+    <PackageReference Include="AwAUI.Rhi.Gles" Version="0.2.26" />
+    <PackageReference Include="AwAUI.Router" Version="0.2.26" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
+    <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
+    <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
+    <ProjectReference Include="..\StudyBible.UI.AwAUI\StudyBible.UI.AwAUI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The reader shell is backend-agnostic: the same sources run in this host. Program.cs
+         is the AwAUI.Desktop.Linux entry point and stays out; MainActivity is the entry here. -->
+    <Compile Include="..\StudyBible.AppHost\**\*.cs"
+             Exclude="..\StudyBible.AppHost\Program.cs;..\StudyBible.AppHost\obj\**;..\StudyBible.AppHost\bin\**"
+             Link="Shell\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Same LogicalName prefix as AppHost so EmbeddedFonts loads them unchanged; the shell
+         never asks for faces of its own. Embedded faces only (ttf/otf): no WOFF decoder. -->
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Regular.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-Regular.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-Italic.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-Italic.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Regular.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Regular.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\Literata-W700.ttf" LogicalName="StudyBible.AppHost.Fonts.Literata-W700.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\GentiumBookPlus-Bold.ttf" LogicalName="StudyBible.AppHost.Fonts.GentiumBookPlus-Bold.ttf" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\fonts\NotoSerifHebrew.ttf" LogicalName="StudyBible.AppHost.Fonts.NotoSerifHebrew.ttf" />
+  </ItemGroup>
+</Project>

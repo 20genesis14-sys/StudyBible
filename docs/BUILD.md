@@ -224,6 +224,44 @@ dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-
 
 That produces an Android 24 aarch64 (bionic) NativeAOT ELF with 0 IL warnings.
 
+### Android host (`StudyBible.AppHost.Android`, Stage 3 M1b)
+
+The Android app is a sibling project, not a target of `dotnet/StudyBible.slnx`;
+the desktop solution never needs the android workload.
+
+```bash
+# JDK 17 is the only JDK on this box while net11.0-android defaults to 21 (XA0031):
+# every build and publish must carry -p:MinimumSupportedJavaVersion=17.0.
+dotnet build   dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release -p:MinimumSupportedJavaVersion=17.0
+dotnet publish dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release \
+  -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0
+# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (21.6 MB)
+```
+
+Install and start on PKJ110 (unlock the screen first — `pm install` hangs behind a
+locked screen; the activity name differs between CoreCLR and NativeAOT, so resolve
+it):
+
+```bash
+adb -s b2656e6b shell input keyevent 224
+adb -s b2656e6b push <apk> /data/local/tmp/reader.apk
+adb -s b2656e6b shell pm install -r /data/local/tmp/reader.apk
+adb -s b2656e6b shell am start -n "$(adb -s b2656e6b shell cmd package resolve-activity --brief dev.studybible.reader | tail -1 | tr -d '\r')"
+adb -s b2656e6b exec-out screencap -p > shot.png
+adb -s b2656e6b shell dumpsys meminfo dev.studybible.reader | grep -E "TOTAL PSS|TOTAL RSS"
+```
+
+Data on the device lives in the app's external files directory
+(`/sdcard/Android/data/dev.studybible.reader/files`, no storage permission); the
+host exports it as `STUDYBIBLE_DATA`, so modules go into `.../files/modules`:
+
+```bash
+adb -s b2656e6b push /home/ged300/StudyBible-data/modules/russyn.sb /sdcard/Android/data/dev.studybible.reader/files/modules/
+```
+
+Measured on PKJ110 (2026-12-20): cold start 319 ms to the first frame, PSS
+120 188 KB (117 MiB) with one translation present, 0 publish IL warnings.
+
 # 2. Building and testing the Linux version (Flutter + Rust, 2026-10-08)
 
 Test run date: 2026-10-08.
