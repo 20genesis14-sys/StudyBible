@@ -20,7 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Golden oracle fixtures, linked from the single source of truth. -->
-    <EmbeddedResource Include="..\..\..\data\tests\references.tsv" LogicalName="StudyBible.Tests.references.tsv" />
+    <EmbeddedResource Include="blake3_test_vectors.json" LogicalName="StudyBible.Tests.blake3_test_vectors.json" />
+      <EmbeddedResource Include="..\..\..\data\tests\references.tsv" LogicalName="StudyBible.Tests.references.tsv" />
     <EmbeddedResource Include="..\..\..\data\tests\versification.tsv" LogicalName="StudyBible.Tests.versification.tsv" />
     <EmbeddedResource Include="..\..\..\data\tests\vrs_golden.json" LogicalName="StudyBible.Tests.vrs_golden.json" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\data\plans.json" LogicalName="StudyBible.Tests.plans.json" />
