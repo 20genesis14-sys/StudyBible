@@ -11,6 +11,13 @@ namespace StudyBible.Data;
 /// <summary>One book row of a module, in module order.</summary>
 public sealed record ModuleBook(string Code, long BookId, long Order, string Title);
 
+/// <summary>One token-level word of a verse (tokens table / token_pack, ADR 0016).</summary>
+public sealed record ModuleToken(ushort Verse, ushort Seq, string Surface, string Lemma, string Strong, string Morph, string Gloss);
+
+/// <summary>One token→reading-flow-span map entry (alignment table / align_pack, ADR 0016).</summary>
+public sealed record ModuleAlignEntry(ushort Verse, ushort TokenSeq, ushort Block, ushort Span);
+
+
 /// <summary>
 /// Defensive read-only reader of module format v1 (safe opening, chapter assembly,
 /// ADR 0022 packed spans). SQLite and byte-level UTF-8 details stop at this boundary.
@@ -32,7 +39,11 @@ public sealed class ModuleReader : IModuleReader
         IReadOnlyDictionary<string, long> bookIds,
         IReadOnlyList<ModuleBook> books,
         bool hasSpanPack,
-        bool hasEmbeddedFts)
+        bool hasEmbeddedFts,
+        bool hasTokenPack,
+        bool hasAlignPack,
+        bool hasTokens,
+        bool hasAlignment)
     {
         _connection = connection;
         Meta = meta;
@@ -40,6 +51,10 @@ public sealed class ModuleReader : IModuleReader
         Books = books;
         HasSpanPack = hasSpanPack;
         HasEmbeddedFts = hasEmbeddedFts;
+        HasTokenPack = hasTokenPack;
+        HasAlignPack = hasAlignPack;
+        HasTokens = hasTokens;
+        HasAlignment = hasAlignment;
     }
 
     public ModuleMeta Meta { get; }
@@ -52,6 +67,18 @@ public sealed class ModuleReader : IModuleReader
     public bool HasSpanPack { get; }
 
     public bool HasEmbeddedFts { get; }
+
+    /// <summary>token_pack carries rows (ADR 0022): packed tokens win over the tokens table.</summary>
+    public bool HasTokenPack { get; }
+
+    /// <summary>align_pack carries rows (ADR 0022): packed alignment wins over the alignment table.</summary>
+    public bool HasAlignPack { get; }
+
+    /// <summary>Token-level words are readable at all (tokens table or token_pack).</summary>
+    public bool HasTokens { get; }
+
+    /// <summary>Token→span map is readable at all (alignment table or align_pack).</summary>
+    public bool HasAlignment { get; }
 
     /// <summary>
     /// Open a .sb or stream-unpack a .sbz through the bounded disk cache. An invalid
@@ -217,9 +244,15 @@ public sealed class ModuleReader : IModuleReader
         }
 
         var hasSpanPack = HasRowsInOptionalTable(connection, "span_pack");
+        var hasTokenPack = HasRowsInOptionalTable(connection, "token_pack");
+        var hasAlignPack = HasRowsInOptionalTable(connection, "align_pack");
+        // Rust finish(): has_tokens/has_alignment are true when either the row table
+        // exists or the pack carries rows; the pack path then wins over rows.
+        var hasTokens = TableExists(connection, "tokens") || hasTokenPack;
+        var hasAlignment = TableExists(connection, "alignment") || hasAlignPack;
         var hasFts = Convert.ToInt64(Scalar(connection,
             "SELECT count(*) FROM sqlite_schema WHERE name='fts' AND sql LIKE '%VIRTUAL TABLE%'") ?? 0L) > 0;
-        return new ModuleReader(connection, meta, bookIds, books, hasSpanPack, hasFts);
+        return new ModuleReader(connection, meta, bookIds, books, hasSpanPack, hasFts, hasTokenPack, hasAlignPack, hasTokens, hasAlignment);
     }
 
     private static ModuleMeta MetaFrom(IReadOnlyDictionary<string, string> raw)
@@ -247,6 +280,113 @@ public sealed class ModuleReader : IModuleReader
             Get("version"),
             List(Get("required")),
             new Dictionary<string, string>(raw, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Token-level words of one chapter in verse/seq order (Rust Module::tokens).
+    /// Packed token_pack rows win over the tokens table when the pack carries rows;
+    /// empty for modules without either. Corrupt blobs surface as BadFormat.
+    /// </summary>
+    public IReadOnlyList<ModuleToken> ReadTokens(string bookCode, ushort chapter)
+    {
+        var result = new List<ModuleToken>();
+        if (!HasTokens || !BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        if (HasTokenPack)
+        {
+            using var command = Command(_connection,
+                "SELECT verse, blob FROM token_pack WHERE book_id=?1 AND chapter=?2 ORDER BY verse", bid, chapter);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var verse = U16(reader.GetValue(0), "token_pack.verse");
+                var blob = Bytes(reader.GetValue(1), "token_pack.blob");
+                List<PackedToken> entries;
+                try
+                {
+                    entries = PackReader.DecodeTokens(blob);
+                }
+                catch (InvalidDataException e)
+                {
+                    throw ModuleException.BadFormat(e.Message);
+                }
+                foreach (var e in entries)
+                {
+                    result.Add(new ModuleToken(verse, e.Seq, e.Surface, e.Lemma, e.Strong, e.Morph, e.Gloss));
+                }
+            }
+            return result;
+        }
+        using (var command = Command(_connection,
+            "SELECT verse, seq, CAST(surface AS BLOB), CAST(lemma AS BLOB), CAST(strong AS BLOB), CAST(morph AS BLOB), CAST(gloss AS BLOB) FROM tokens WHERE book_id=?1 AND chapter=?2 ORDER BY verse, seq",
+            bid, chapter))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                result.Add(new ModuleToken(
+                    U16(reader.GetValue(0), "tokens.verse"),
+                    U16(reader.GetValue(1), "tokens.seq"),
+                    Text(reader, 2), Text(reader, 3), Text(reader, 4), Text(reader, 5), Text(reader, 6)));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Token→span map of one chapter in verse/token_seq order (Rust Module::alignment).
+    /// Packed align_pack rows win over the alignment table when the pack carries rows;
+    /// empty for modules without either. Corrupt blobs surface as BadFormat.
+    /// </summary>
+    public IReadOnlyList<ModuleAlignEntry> ReadAlignment(string bookCode, ushort chapter)
+    {
+        var result = new List<ModuleAlignEntry>();
+        if (!HasAlignment || !BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        if (HasAlignPack)
+        {
+            using var command = Command(_connection,
+                "SELECT verse, blob FROM align_pack WHERE book_id=?1 AND chapter=?2 ORDER BY verse", bid, chapter);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var verse = U16(reader.GetValue(0), "align_pack.verse");
+                var blob = Bytes(reader.GetValue(1), "align_pack.blob");
+                List<PackedAlign> entries;
+                try
+                {
+                    entries = PackReader.DecodeAlign(blob);
+                }
+                catch (InvalidDataException e)
+                {
+                    throw ModuleException.BadFormat(e.Message);
+                }
+                foreach (var e in entries)
+                {
+                    result.Add(new ModuleAlignEntry(verse, e.TokenSeq, e.Block, e.Span));
+                }
+            }
+            return result;
+        }
+        using (var command = Command(_connection,
+            "SELECT verse, token_seq, block, span FROM alignment WHERE book_id=?1 AND chapter=?2 ORDER BY verse, token_seq",
+            bid, chapter))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                result.Add(new ModuleAlignEntry(
+                    U16(reader.GetValue(0), "alignment.verse"),
+                    U16(reader.GetValue(1), "alignment.token_seq"),
+                    U16(reader.GetValue(2), "alignment.block"),
+                    U16(reader.GetValue(3), "alignment.span")));
+            }
+        }
+        return result;
     }
 
     /// <summary>Stored text of one book header marker, or null.</summary>
@@ -367,7 +507,16 @@ public sealed class ModuleReader : IModuleReader
                 if (command.ExecuteScalar() is byte[] blob)
                 {
                     hadPack = true;
-                    foreach (var entry in PackReader.DecodeSpans(blob))
+                    List<PackedSpan> packEntries;
+                    try
+                    {
+                        packEntries = PackReader.DecodeSpans(blob);
+                    }
+                    catch (InvalidDataException e)
+                    {
+                        throw ModuleException.BadFormat(e.Message);
+                    }
+                    foreach (var entry in packEntries)
                     {
                         merged.Add(new SpanRow(
                             entry.Seq,
