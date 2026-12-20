@@ -534,3 +534,23 @@ reconstructed here.
   (legacy, unverified) or `SBZ2` (verified), never by guessing. Rust/Flutter
   stay frozen on SBZ1; existing modules are repacked, not rebuilt, with the
   repack tool and headless `repack` command.
+
+<a id="adr-0049"></a>
+### ADR 0049 — Reader app host: windowed AwAUI app with a config-mode router shell
+
+- **Date:** 2026-12-20 · **Status:** accepted — provisional for Stage 3
+- `StudyBible.AppHost` is the reader application: `AwAppBuilder` + the
+  `AwAUI.Desktop.Linux` backend for the window, `AwAUI.Router` in config mode
+  (`Router.Create` + `RouterView`) for navigation, embedded ttf faces through
+  `FontCollection` + `DefaultTextEngine`, and the Fluent theme switched at
+  runtime with `FluentTheme.SetVariant`. No `.awaui` markup and no
+  `AwAUI.Mvvm` string bindings: state is `State<T>`/`Computed<T>` only, which
+  is what survives NativeAOT trimming.
+- The route table carries the reader parameters in the path
+  (`/reading/{translation}/{book}/{chapter}`, `/books/{book}/chapters`) so a
+  deep link and a history entry fully describe a screen.
+- The app ships its own fonts (Literata, Gentium Book Plus, Noto Serif Hebrew)
+  as embedded ttf resources; WOFF is not supported by the AwAUI text stack.
+- The Android host is a separate composition of the same shell: `AwAUI.Android`
+  targets `net10.0-android36.0` only, so it cannot be referenced from the
+  `net11.0` desktop project (open question 83).

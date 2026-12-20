@@ -35,6 +35,19 @@ stage of the .NET migration plan (ROADMAP).
 | 80 | .NET F-Droid recipe and reproducible build for the NativeAOT app, including whether the existing F-Droid application id is updated or a new id is created (question inherited from the migration assessment) | Stage 5 gate |
 | 81 | iOS on a real device: the iOS workload for .NET 11 is a preview line and builds need the documented `_IsPublishing` workaround; no signing has happened, so device validation is still open | Stage 5 |
 
+## .NET migration — questions opened in Stage 3 (2026-12-20)
+
+Stage 3 (reader MVP on AwAUI) starts with milestone M1, the app host and the
+reader shell. Fonts are answered by M1; the rest is open.
+
+| # | Question | When to resolve |
+|---|---|---|
+| 82 | Publishing any AOT project for `-r linux-bionic-arm64` fails on SDK 11.0.100 with "The PrivateSdkAssemblies ItemGroup is required for _ComputeAssembliesToCompileToNative": the SDK maps the `linux-bionic-*` NativeAOT runtime pack to the glibc `microsoft.netcore.app.runtime.nativeaot.linux-arm64` pack (no `runtimes/linux-bionic-arm64` assets) and links with the host clang instead of the Android NDK. Reproduces on `StudyBible.Headless`, on a new `StudyBible.AppHost` and on an empty AOT console project. Passing `IlcSdkPath`/`IlcFrameworkPath`/`IlcFrameworkNativePath`/`CppCompilerAndLinker`/`SysRoot`/`ObjCopyName` works (recipe in [BUILD.md](BUILD.md)). Decide where the workaround belongs — one shared, guarded block in `dotnet/Directory.Build.props` versus documented command-line properties — and whether it clears once the SDK maps the pack correctly | Before the next bionic publish needs a one-line command (Stage 3 Android work) |
+| 83 | The Android host cannot live in the `net11.0` app project: `AwAUI.Android` 0.2.26 ships `lib/net10.0-android36.0` only, and NuGet rejects it for `net11.0` (NU1202). Options: multi-target the app (`net11.0;net11.0-android`, which forces `-f` on every publish and an Android build in the solution) or add a sibling `StudyBible.AppHost.Android` project carrying the activity host, manifest and `AwAUI.Android` reference, sharing the shell. M1 keeps the single `net11.0` target, so the PKJ110 binary currently stops at platform detection ("no X11 DISPLAY") | Before the reader shell runs as an Android app (next Stage 3 milestone) |
+| 84 | Interlinear in the first usable version or later: the Stage 3 exit text asks for a virtualized interlinear per verse from day one, while the reader-first ordering (Home/Books/Reading, then study layers) suggests a later slice. Owner to pick the first version's reading surface | Before the reading screen layout is designed (Stage 3, M2+) |
+| 85 | Minimum translation and dictionary set at the first start: the shell defaults to `russyn` as a placeholder (no data layer is linked yet). Decide which translations ship or are recommended on a fresh install, and whether the first version shows one translation or a comparison pair | Before reading real text in the app (Stage 3, M2+) |
+| 86 | Import scope for the reader: accept only `.sbz` modules or also the Flutter zip packs the old app exports? The Stage 2 data layer reads `.sbz`; the Flutter import path also handles multi-file zips | Before the Library screen leaves the stub state (Stage 3) |
+
 ## Existing questions and recorded resolutions
 
 Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`
