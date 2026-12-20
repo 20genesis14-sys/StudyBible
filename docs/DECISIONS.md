@@ -3579,3 +3579,134 @@ Data, App or Headless changed.
   measured median 20.3 ms over seven clicks, min 19.4, max 33.1, with a 0.18 ms
   pixel probe); the narrow 360×792 pass confirms the bottom navigation, the 3/6
   lane grids and the active-item rule; screenshots in `.empryo/tmp/m3/`.
+
+## Migration Stage 3 — M4: Reading screen (2026-12-20)
+
+Branch `mito/readingscreen` (worktree `mito-readingscreen-1cc4809210`). `ReadingScreen`
+replaces the stub: it loads the route's chapter through the one `AppServices` the shell
+owns and paints a virtualized verse feed in the Reading mode. Nothing in Core, Data,
+App or Headless changed.
+
+- **Chapter load.** `ReaderShellState` (the M3 UI class) gains `NavigationLoader` (one
+  `ChapterNavigationLoader` per chapter data source, rebuilt when a translation switch
+  swaps the source, so a newer navigation cancels the previous batch and never reads a
+  retired connection), `NavigateToAsync`, `LoadedChapter`, `ChapterOf` and
+  `SaveVerse`; the reading pane asks only for `layer.chapter` (`ReadingLayerIds`),
+  the Study layers stay off until M5. `ReaderSession.PreloadChapter(book, chapter)`
+  starts the batch before the screen mounts, called from the chapter grid tap and from
+  a committed swipe; `NavigateToAsync` awaits an in-flight load for the same chapter
+  instead of cancelling and restarting it and reuses a committed batch, so the reading
+  screen can build its first frame from data already in the loader.
+- **Rows.** New `StudyBible.UI.AwAUI/ChapterFeed.cs`: `ChapterReadingFeed.Build`
+  turns a `Chapter` into `ReadingRow` records — row 0 the chapter heading, then one
+  row per `Chapter.VerseTexts()` entry (notes and section headings already excluded at
+  the Core boundary; a psalm superscription stays verse 0 and renders without a
+  number). The layout never walks blocks or spans itself; `EstimatedRowHeight` is
+  140. `ChapterSwipe` holds the swipe rules (`StartDistance` 26, `StartRatio` 1.5,
+  commit fraction 0.25, flick 400 px/s, `Decide` and `CanStart`) and its
+  `ChapterSwipeSession` state machine (engage, follow, release, cancel, transition
+  end), so the thresholds and the release cases are pinned by unit tests.
+- **Reading layout.** Header stays 56 px and reuses `ScreenChrome.UpButton` over
+  `StudyBibleRoutes.UpLocation` (Reading → Chapters) and `ScreenChrome.Header`
+  (book name + chapter, translation title as subtitle). Under it the swipe panel holds
+  an `ItemsRepeater` with `ItemHeight = null`, `EstimatedItemHeight` 140,
+  `Overscan` 2 and the screen's `ScrollController`, height
+  `calc(var(--sb-vh) - var(--sb-bar) - safe areas - 56px)`; each row is a line wrapper
+  with a 720 px max-width column, a 19 × fontScale verse text with line-height 1.5
+  and an 11 px muted verse number left of it; the chapter heading scrolls with the feed
+  (title 19 × fontScale weight 800 plus a 13 px "Chapter N"). Geometry: horizontal
+  page padding 48 px on a wide window and 16 px under 600 px (`AppSettings.IsNarrow`);
+  the heading block has 20 px top / 10 px bottom on a wide window and 12 px / 12 px
+  under 600 px; every verse row keeps its own 6 px vertical padding (a 12 px gap
+  between verses) in both widths. Colours are the `--sb-*` palette, strings go
+  through `Localization.Tr`. The Fluent repeater chrome override from open question
+  92 is extended page-scoped to the verse feed (`.sb-verses` and its `[part="item"]`
+  rows) with the row sizing to its text.
+- **Swipe between chapters.** A `PanGestureRecognizer` (`Axis = PanAxis.X`,
+  `MaxDistance = 26`, `AxisLockRatio = 1.5`) is attached to the panel element
+  (`Ref<Element>` + `AddGestureRecognizer` in a `UseEffect`, removed with the
+  screen). `PanEvent` carries no phase, so the screen subscribes the recognizer's own
+  `Started/Changed/Ended/Cancelled` events rather than `OnPan`; the X-only axis
+  rejects vertical drags so list scrolling keeps working. The design start zone
+  `|dx| > 26 && |dx| > 1.5·|dy|` is enforced explicitly: AwAUI 0.2.26 honours
+  `AxisLockRatio` only for a both-axis recognizer (with `Axis = PanAxis.X` it
+  rejects just `|dy| >= |dx|` and zeroes `PanEvent.Total` in Y), so the panel
+  records the primary pointer-down Y and `ChapterSwipe.CanStart` checks the raw
+  vertical travel since pointer down; a diagonal sample inside the X axis neither
+  engages nor moves the panel. During a drag the panel style is
+  `transform: translateX(<dx>px); transition: none`; on release
+  `ChapterSwipe.Decide` commits when `|dx| > 0.25 × width` or the release velocity
+  exceeds 400 px/s in the drag direction, else snaps back to 0. Both the snap and the
+  commit run through an inline CSS `transition: transform 220ms
+  cubic-bezier(0.33,1,0.68,1)`; the navigation happens on `OnTransitionEnd`
+  (property `transform`). A release or pointer cancellation with less than 1 px of
+  visible offset resets the session at once instead of arming a transition that would
+  never raise `transitionend` (pinned by `ChapterSwipeSession` tests). Drag right goes
+  to the previous chapter, left to the next, inside the current book only: on its
+  first or last chapter the panel snaps back. The panel sets `user-select: none` for
+  now (drag selection is desktop M5, open question 89).
+- **Reading position.** Opening a chapter persists module/book/chapter/verse as in
+  M3; `ReadingScreen` keeps the stored verse when the route already points at the
+  stored chapter (the Home Continue card passes it) and resets it to 1 otherwise.
+  `SaveVerse` writes the verse on a verse tap and on scroll end (the topmost rendered
+  verse row measured from cached `Ref<Element>` bounds), keeping the other position
+  fields. Continuing from the Home card therefore still reaches the chapter, and the
+  stored verse survives a restart.
+- **Chapter-open budget.** Method: the published linux-x64 NativeAOT binary
+  (`--software`) under Xvfb 1280×800×24, window 1120×760, longest chapter of the
+  Russian module (PSA 118: 177 verses, 10,962 characters) opened from the Chapters
+  grid; a Python/Xlib probe polls a 184 × 18 px region that carries the first verse
+  line (dark-pixel count crosses from 23 on the scrolled grid to 371 once the verse
+  text is painted) after an in-process XTest click, so the span runs from the click to
+  the first painted chapter frame; 1 warm-up click per session discarded. Protocol of
+  the final measurement: 4 fresh sessions (app and Xvfb restarted, stored position
+  reset each time), 10 measured clicks each, **n = 40**, on a 20-vCPU x86_64 host
+  shared with other desktop load (`loadavg` 3.7–6.2, other processes at 15–50 % CPU;
+  probe cost 0.21–0.80 ms per grab). **Result: overall median 12.61 ms, min 7.43 ms,
+  p95 24.42 ms; per-session medians 16.33 / 14.13 / 10.47 / 10.62 ms (session max
+  24.42 / 211.09 / 16.41 / 35.55 ms); 39 of 40 clicks inside the 50 ms budget.** The
+  single outlier (211.09 ms, session 2 while `loadavg` was 6.15) has no app-side
+  cause in the trace — the same session's median is 14.13 ms — and is consistent with
+  a scheduler / X-server stall under shared load: the budget holds on typical clicks
+  (median ~10.5–16.3 ms per session) and the tail can reach that outlier when the
+  machine is loaded. The earlier single-session snapshots (median 27.72 ms, max 57.29
+  before `PreloadChapter`; median 12.07 ms, max 36.40 after it) are superseded by
+  this four-session protocol. The optimization itself is `PreloadChapter` from the
+  chapter grid tap and from a committed swipe + `NavigateToAsync` awaiting an
+  in-flight batch + `ReadingScreen` building the feed from the already loaded batch on
+  its first frame.
+- **Additive edits to earlier milestone files.** `StudyBible.UI.AwAUI/ReaderShell.cs`:
+  `ReadingLayerIds`, `NavigationLoader`, `NavigateToAsync`, `LoadedChapter`,
+  `ChapterOf`, `SaveVerse`. `StudyBible.AppHost/ReaderSession.cs`: `SaveVerse`,
+  `PreloadChapter`. `StudyBible.AppHost/ChaptersScreen.cs`: the tap preloads the
+  chapter batch before it opens it. `StudyBible.AppHost/ShellStyles.cs`: the reading
+  screen styles. New files: `StudyBible.UI.AwAUI/ChapterFeed.cs`,
+  `StudyBible.UI.AwAUI/ChapterSwipe.cs`, rewritten `StudyBible.AppHost/ReadingScreen.cs`,
+  `dotnet/tests/StudyBible.Tests/ReadingFeedTests.cs` (44 tests).
+- **Evidence.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors;
+  `publish -r linux-x64` 0 IL warnings; `publish -r linux-bionic-arm64` 0 IL
+  warnings with the six SDK-gap properties (SQLite/ONNX native swaps still reported
+  by the targets); `dotnet test` 309 passed, 1 known env failure
+  (`UserDataFlutterOracle`, no oracle zip in the worktree). Published linux-x64 binary
+  under Xvfb: Home Continue card opened PSA 118 and stored `russyn/PSA/118:1`; the
+  feed realized 16 rows at open and 20 rows at scroll offset 2500 of 17 713 (177-verse
+  chapter — virtualization holds), wheel scrolling saved verse 51, a verse tap saved
+  verse 1; swipe left moved to PSA 119 (stored `russyn/PSA/119:1` after the 220 ms
+  slide) and swipe right returned to 118, a fast small drag committed by velocity
+  while a slow small drag and a drag at chapter 1 snapped back, a vertical drag did
+  not switch chapters; the start zone held live on the published binary: a 1:1
+  diagonal drag dx = −100 / dy = +100 kept the leftmost verse glyph at x = 334 through
+  the whole drag and after release, while dx = −100 / dy = +50 moved it 334 → 234
+  during the drag and snapped it back on release, with the stored position unchanged
+  in both; the reading header arrow reached `/books/PSA` and `Alt+Left` returned to
+  the reading frame; switching the translation on Home to `engbsb` and opening
+  Reading showed the English Psalm 118 (line count differs — the Synodal follows the
+  Septuagint); the language chip switched the labels to English while reading;
+  resizing to 360×792 gave the bottom navigation, 16 px horizontal line padding and a
+  12 px heading top (title glyph top y = 75, was 83 before the narrow fix) with the
+  text wrapping; the theme chip showed the dark palette (`#232326` background);
+  screenshots `.empryo/tmp/m4/shots/chapter-long.png`,
+  `chapter-after-swipe.png`, `narrow.png`, `dark.png`. Not in this milestone: the
+  Study layout and notes (M5), scrolling to the stored verse inside a chapter (open
+  question 95), a reading font setting (open question 96) and text selection (open
+  question 89).

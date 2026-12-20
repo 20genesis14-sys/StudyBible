@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using StudyBible.App;
 using StudyBible.Core;
 
 namespace StudyBible.UI.AwAUI;
@@ -132,6 +134,10 @@ public static class ReaderShell
 public sealed class ReaderShellState
 {
     private readonly AppServices _services;
+    private ChapterNavigationLoader? _navigation;
+    private IChapterDataSource? _navigationSource;
+    private Task? _pendingNavigation;
+    private ChapterRef? _pendingNavigationRef;
 
     public ReaderShellState(AppServices services)
     {
@@ -139,6 +145,66 @@ public sealed class ReaderShellState
     }
 
     public AppServices Services => _services;
+
+    /// <summary>Layer list the reading pane loads in readerMode Reading: the chapter text only.</summary>
+    public static IReadOnlyList<string> ReadingLayerIds { get; } = new[] { LayerIds.Chapter };
+
+    /// <summary>
+    /// Chapter navigation of the reading screen (Stage 3 M4): one <see cref="ChapterNavigationLoader"/>
+    /// per chapter data source, so a newer navigation cancels the previous chapter's batch and a
+    /// module switch rebuilds the loader over the new source instead of reading a retired one.
+    /// </summary>
+    public ChapterNavigationLoader NavigationLoader
+    {
+        get
+        {
+            var source = _services.ChapterSource;
+            if (_navigation is null || !ReferenceEquals(_navigationSource, source))
+            {
+                _navigationSource = source;
+                _navigation = new ChapterNavigationLoader(_services.Pipeline, source, ReadingLayerIds);
+            }
+            return _navigation;
+        }
+    }
+
+    /// <summary>
+    /// Navigate the reading pane to a chapter (Stage 3 M4). A batch already committed for the
+    /// same chapter is reused instead of re-read, and a navigation already in flight for that
+    /// chapter is awaited instead of cancelled and restarted — so a preload started while the
+    /// route is still changing lands on the screen's first frame. The loader still cancels a
+    /// pending batch when another chapter is requested.
+    /// </summary>
+    public Task NavigateToAsync(ChapterRef reference)
+    {
+        var loader = NavigationLoader;
+        if (loader.Data is { } data && data.Chapter == reference)
+        {
+            return Task.CompletedTask;
+        }
+        if (_pendingNavigation is { IsCompleted: false } pending && _pendingNavigationRef == reference)
+        {
+            return pending;
+        }
+        _pendingNavigationRef = reference;
+        var task = loader.NavigateAsync(reference);
+        _pendingNavigation = task;
+        return task;
+    }
+
+    /// <summary>The chapter of a batch already loaded for this reference, null when none is.</summary>
+    public Chapter? LoadedChapter(ChapterRef reference)
+    {
+        var loader = NavigationLoader;
+        return loader.Data is { } data && data.Chapter == reference ? ChapterOf(data) : null;
+    }
+
+    /// <summary>The chapter of a loaded batch, null when the "chapter" need produced nothing.</summary>
+    public static Chapter? ChapterOf(ChapterData data) =>
+        data.Layers.TryGetValue(LayerIds.Chapter, out var layers)
+        && layers.TryGetValue(ChapterLayer.NeedChapter, out var payload)
+            ? payload as Chapter
+            : null;
 
     /// <summary>Stored reading position: module, book, chapter, verse.</summary>
     public ReadingPosition Position => _services.Settings.Position;
@@ -205,6 +271,13 @@ public sealed class ReaderShellState
         var chapters = module.Books.First(b => string.Equals(b.Code, book, StringComparison.Ordinal)).ChapterCount;
         var chapter = keepsBook && (chapters <= 0 || position.Chapter <= chapters) ? position.Chapter : 1;
         return Save(position with { Module = moduleId, Book = book, Chapter = chapter });
+    }
+
+    /// <summary>Persist the verse the reader scrolled to or tapped, keeping the rest of the position.</summary>
+    public ReadingPosition SaveVerse(int verse)
+    {
+        var position = Position with { Verse = Math.Max(1, verse) };
+        return Save(position);
     }
 
     /// <summary>Persist the interface language (ru/en) next to the reader settings.</summary>
