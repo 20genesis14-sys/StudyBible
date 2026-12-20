@@ -401,8 +401,23 @@ public sealed class UserData : IDisposable
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
             var file = zip.GetEntry("userdata.json")
                 ?? throw new UserDataException(UserDataErrorKind.BadFormat, "не архив пользовательских данных: нет userdata.json");
-            using var reader = new StreamReader(file.Open(), Encoding.UTF8);
-            payload = reader.ReadToEnd();
+            // Strict decoding like Rust read_to_string: invalid UTF-8 rejects the
+            // archive instead of silently replacing bytes with U+FFFD inside user notes.
+            byte[] bytes;
+            using (var entryStream = file.Open())
+            using (var memory = new MemoryStream())
+            {
+                entryStream.CopyTo(memory);
+                bytes = memory.ToArray();
+            }
+            try
+            {
+                payload = new UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch (DecoderFallbackException e)
+            {
+                throw new UserDataException(UserDataErrorKind.Io, "ввод-вывод: invalid utf-8 in userdata.json", e);
+            }
         }
         catch (UserDataException)
         {
@@ -507,22 +522,44 @@ public sealed class UserData : IDisposable
         return (ushort)v;
     }
 
-    private static string OptString(JsonElement el, string name) =>
-        el.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
+    // serde semantics: defaults apply only when the field is ABSENT; a present field
+    // with the wrong type, a non-integral number or an out-of-range value is malformed
+    // and rejects the whole archive — otherwise a malformed tombstone (deleted:"x" → 0)
+    // would resurrect deleted records or overwrite valid canon metadata in a merge.
+    private static string OptString(JsonElement el, string name)
+    {
+        if (!el.TryGetProperty(name, out var p))
+        {
+            return "";
+        }
+        if (p.ValueKind != JsonValueKind.String)
+        {
+            throw new UserDataException(UserDataErrorKind.BadFormat, "не архив пользовательских данных: entry." + name);
+        }
+        return p.GetString() ?? "";
+    }
 
     private static long OptInt(JsonElement el, string name, long fallback)
     {
-        if (!el.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.Number)
+        if (!el.TryGetProperty(name, out var p))
         {
             return fallback;
         }
-        return p.TryGetInt64(out var v) ? v : fallback;
+        if (p.ValueKind != JsonValueKind.Number || !p.TryGetInt64(out var v))
+        {
+            throw new UserDataException(UserDataErrorKind.BadFormat, "не архив пользовательских данных: entry." + name);
+        }
+        return v;
     }
 
     private static ushort OptU16(JsonElement el, string name)
     {
         var v = OptInt(el, name, 0);
-        return v < 0 || v > ushort.MaxValue ? (ushort)0 : (ushort)v;
+        if (v < 0 || v > ushort.MaxValue)
+        {
+            throw new UserDataException(UserDataErrorKind.BadFormat, "не архив пользовательских данных: entry." + name);
+        }
+        return (ushort)v;
     }
 
     private static UserEntry ParseEntry(JsonElement el)
@@ -653,6 +690,24 @@ public sealed class UserData : IDisposable
         return entries.Count;
     }
 
+    /// <summary>First n Unicode scalar values of a string — Rust chars().take(n);
+    /// UTF-16 Take(n) would count surrogate halves and could split a pair.</summary>
+    private static string TakeScalars(string text, int n)
+    {
+        var builder = new StringBuilder();
+        var count = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (count >= n)
+            {
+                break;
+            }
+            builder.Append(rune);
+            count++;
+        }
+        return builder.ToString();
+    }
+
     /// <summary>Quote a string as a JSON string literal without reflection-based serialization.</summary>
     private static string EscapeJsonString(string value)
     {
@@ -755,7 +810,7 @@ public sealed class UserData : IDisposable
             if (e.Context.Length == 0)
             {
                 // No context — record a fragment of the current verse.
-                var fragment = new string(VerseTextAt(e.Verse).Take(40).ToArray());
+                var fragment = TakeScalars(VerseTextAt(e.Verse), 40);
                 Stamp(fragment);
                 stats.Stamped++;
                 continue;

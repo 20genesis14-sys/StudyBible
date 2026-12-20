@@ -49,6 +49,28 @@ relink; migration proof against a real Flutter userdata.db copy.
 - Safe restore: every entry is validated **before** the write transaction starts, so a
   malformed archive never partially applies (P2 acceptance gate from the Rust test suite).
 
+## Review round 1 fixes (2026-12-20, blocking findings)
+
+1. **Strict optional-field validation.** Pre-fix `OptInt`/`OptU16`/`OptString` treated a
+   present-but-malformed optional field as absent: `"deleted":"tombstone"` imported as
+   `deleted=0` and could resurrect a deleted record through newest-wins merge;
+   `"canon_ch1":70000` silently became 0. The Rust oracle (serde) applies defaults only to
+   ABSENT fields — verified at `crates/studybible-store/src/userdata.rs` import loop.
+   Fixed: any present optional field with the wrong JSON type, a non-integral number or an
+   out-of-range value throws `UserDataException(BadFormat)` before the write transaction.
+   Regression: `UserDataStrictImportTests` — tombstone-resurrection, canon out-of-range,
+   wrong-type, non-integral, malformed rev, plus absent-field and valid-archive controls.
+2. **Strict UTF-8 archive decoding.** Pre-fix `StreamReader(Encoding.UTF8)` silently
+   replaced invalid bytes with U+FFFD inside user notes; Rust `read_to_string` rejects the
+   whole archive. Fixed: payload bytes decoded with `UTF8Encoding(false, true)` —
+   `DecoderFallbackException` rejects the archive (`UserDataErrorKind.Io`, matching the
+   Rust error channel) before any write. Regression: invalid byte 0xff inside a note text
+   in a valid-CRC zip is rejected with the database unchanged.
+3. **Scalar-accurate context stamping.** Relink stamping of context-less records now counts
+   Unicode scalar values (`TakeScalars`, Rust `chars().take(40)`) instead of UTF-16 units;
+   non-BMP verse openings no longer shorten the context or risk splitting a surrogate pair.
+   Regression: 45 non-BMP letters → stamped context is exactly 40 runes / 80 UTF-16 units.
+
 ## Deviations from the Rust oracle
 
 1. `relink` resolves modules through the narrow `IRelinkModule` interface
@@ -69,9 +91,9 @@ relink; migration proof against a real Flutter userdata.db copy.
 
 ```
 cd dotnet && dotnet test tests/StudyBible.Tests/StudyBible.Tests.csproj --filter "FullyQualifiedName~UserData" --nologo -v q
-# Passed: 17, Failed: 0, Skipped: 0
+# Passed: 22, Failed: 0, Skipped: 0 (after review fixes)
 cd dotnet && dotnet test tests/StudyBible.Tests/StudyBible.Tests.csproj --nologo -v q
-# Passed: 102, Failed: 0, Skipped: 0, Duration ~0.5 s
+# Passed: 107, Failed: 0, Skipped: 0 (after review fixes)
 ```
 
 Coverage map: round-trip incl. tombstone export/import, newest-wins merge both directions

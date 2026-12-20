@@ -402,3 +402,178 @@ public class UserDataUpgradeRestoreTests
         }
     }
 }
+
+/// <summary>
+/// Regression tests for strict archive validation (review findings): serde defaults apply
+/// only when a field is ABSENT; present-but-malformed optional fields reject the archive
+/// before any write. Every archive here is a valid-CRC zip.
+/// </summary>
+public class UserDataStrictImportTests
+{
+    private static void WriteZip(string path, byte[] payload)
+    {
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Create);
+        var entry = zip.CreateEntry("userdata.json", CompressionLevel.NoCompression);
+        using var writer = entry.Open();
+        writer.Write(payload, 0, payload.Length);
+    }
+
+    private static string EntryJson(string id, string extraFields) =>
+        "{\"id\":\"" + id + "\",\"module\":\"m\",\"kind\":\"note\",\"book\":\"GEN\"," +
+        "\"chapter\":1,\"verse\":1,\"text\":\"t\",\"created\":100,\"updated\":200" + extraFields + "}";
+
+    private static byte[] ArchiveBytes(params string[] entries)
+    {
+        var json = "{\"format\":\"studybible-userdata\",\"version\":\"4\",\"entries\":[" +
+                   string.Join(",", entries) + "]}";
+        return System.Text.Encoding.UTF8.GetBytes(json);
+    }
+
+    private static (string Dir, UserData Db) OpenTemp()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(dir);
+        return (dir, UserData.Open(Path.Combine(dir, "userdata.db")));
+    }
+
+    private static void Cleanup(string dir)
+    {
+        try { Directory.Delete(dir, true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public void Malformed_tombstone_is_rejected_and_never_resurrects_a_deleted_record()
+    {
+        var (dir, db) = OpenTemp();
+        try
+        {
+            var gen = StudyBible.Core.BookCode.Create("GEN");
+            // Live record, then a tombstone — the state a user has after deleting a note.
+            var id = db.Add(UserKind.Note, "m", gen, 1, 1, "user note", "");
+            db.Remove(id);
+            Assert.Empty(db.Entries(UserKind.Note));
+
+            // A newer archive row for the same id with deleted as a STRING: pre-fix this
+            // was coerced to 0 and resurrected the record because merge is newest-wins.
+            var future = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 100_000;
+            var malicious = "{\"id\":\"" + id + "\",\"module\":\"m\",\"kind\":\"note\",\"book\":\"GEN\"," +
+                "\"chapter\":1,\"verse\":1,\"text\":\"resurrected\",\"created\":100,\"updated\":" + future +
+                ",\"deleted\":\"tombstone\"}";
+            var zip = Path.Combine(dir, "bad.zip");
+            WriteZip(zip, ArchiveBytes(malicious));
+            var ex = Assert.Throws<UserDataException>(() => db.ImportZip(zip));
+            Assert.Equal(UserDataErrorKind.BadFormat, ex.Kind);
+
+            // The tombstone is untouched: still no live note, the row itself unchanged.
+            Assert.Empty(db.Entries(UserKind.Note));
+            var row = db.All().Single(e => e.Id == id);
+            Assert.NotEqual(0, row.Deleted);
+            Assert.Equal("user note", row.Text);
+        }
+        finally
+        {
+            db.Dispose();
+            Cleanup(dir);
+        }
+    }
+
+    [Fact]
+    public void Canon_out_of_range_and_malformed_rev_are_rejected_before_any_write()
+    {
+        var (dir, db) = OpenTemp();
+        try
+        {
+            var zipRange = Path.Combine(dir, "range.zip");
+            WriteZip(zipRange, ArchiveBytes(EntryJson("canon-victim", ",\"canon_ch1\":70000")));
+            var ex = Assert.Throws<UserDataException>(() => db.ImportZip(zipRange));
+            Assert.Equal(UserDataErrorKind.BadFormat, ex.Kind);
+            Assert.Empty(db.All()); // nothing written at all
+
+            var zipRev = Path.Combine(dir, "rev.zip");
+            WriteZip(zipRev, ArchiveBytes(EntryJson("rev-victim", ",\"rev\":\"two\"")));
+            Assert.Throws<UserDataException>(() => db.ImportZip(zipRev));
+            Assert.Empty(db.All());
+
+            // Wrong TYPE (string instead of number) for an optional numeric field — same rejection.
+            var zipType = Path.Combine(dir, "type.zip");
+            WriteZip(zipType, ArchiveBytes(EntryJson("type-victim", ",\"deleted\":\"0\"")));
+            Assert.Throws<UserDataException>(() => db.ImportZip(zipType));
+            Assert.Empty(db.All());
+
+            // Non-integral number is malformed for an integer column.
+            var zipFloat = Path.Combine(dir, "float.zip");
+            WriteZip(zipFloat, ArchiveBytes(EntryJson("float-victim", ",\"canon_v2\":1.5")));
+            Assert.Throws<UserDataException>(() => db.ImportZip(zipFloat));
+            Assert.Empty(db.All());
+
+            // Control: the same entry WITHOUT the optional fields still imports with defaults.
+            var zipOk = Path.Combine(dir, "ok.zip");
+            WriteZip(zipOk, ArchiveBytes(EntryJson("fine", "")));
+            var stats = db.ImportZip(zipOk);
+            Assert.Equal(1, stats.Added);
+            var e = db.All().Single();
+            Assert.Equal(0, e.Deleted);
+            Assert.Equal((ushort)0, e.CanonCh1);
+        }
+        finally
+        {
+            db.Dispose();
+            Cleanup(dir);
+        }
+    }
+
+    [Fact]
+    public void Invalid_utf8_inside_note_text_rejects_the_archive()
+    {
+        var (dir, db) = OpenTemp();
+        try
+        {
+            // Structurally valid JSON and valid-CRC zip; the note text contains raw byte 0xff,
+            // which is not valid UTF-8. Rust read_to_string rejects the whole archive here.
+            var head = System.Text.Encoding.UTF8.GetBytes(
+                "{\"format\":\"studybible-userdata\",\"version\":\"4\",\"entries\":[" +
+                "{\"id\":\"utf8-victim\",\"module\":\"m\",\"kind\":\"note\",\"book\":\"GEN\"," +
+                "\"chapter\":1,\"verse\":1,\"text\":\"bad");
+            var tail = System.Text.Encoding.UTF8.GetBytes(
+                "byte\",\"created\":100,\"updated\":200}]}");
+            var payload = new byte[head.Length + 1 + tail.Length];
+            head.CopyTo(payload, 0);
+            payload[head.Length] = 0xff;
+            tail.CopyTo(payload, head.Length + 1);
+            var zip = Path.Combine(dir, "utf8.zip");
+            WriteZip(zip, payload);
+            Assert.Throws<UserDataException>(() => db.ImportZip(zip));
+            Assert.Empty(db.All());
+        }
+        finally
+        {
+            db.Dispose();
+            Cleanup(dir);
+        }
+    }
+
+    [Fact]
+    public void Valid_archive_with_all_optional_fields_still_roundtrips()
+    {
+        var (dir, db) = OpenTemp();
+        try
+        {
+            var zip = Path.Combine(dir, "good.zip");
+            WriteZip(zip, ArchiveBytes(EntryJson("good",
+                ",\"context\":\"c\",\"deleted\":0,\"device\":\"d\",\"rev\":3,\"vrs\":\"org\"," +
+                "\"module_ver\":\"h\",\"frag\":\"{}\",\"canon_book\":\"GEN\",\"canon_ch1\":1,\"canon_v1\":1,\"canon_ch2\":1,\"canon_v2\":1")));
+            var stats = db.ImportZip(zip);
+            Assert.Equal(1, stats.Added);
+            var e = db.All().Single();
+            Assert.Equal(3u, e.Rev);
+            Assert.Equal((ushort)1, e.CanonCh1);
+            Assert.Equal("c", e.Context);
+        }
+        finally
+        {
+            db.Dispose();
+            Cleanup(dir);
+        }
+    }
+}

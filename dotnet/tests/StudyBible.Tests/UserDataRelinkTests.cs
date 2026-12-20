@@ -163,4 +163,33 @@ public class UserDataRelinkTests
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public void Context_stamping_counts_unicode_scalars_not_utf16_units()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var gen = BookCode.Create("GEN");
+            var ud = UserData.Open(Path.Combine(dir, "u.db"));
+            var id = ud.Add(UserKind.Note, "m1", gen, 1, 1, "заметка", "");
+            // 45 non-BMP letters (Gothic ahsa U+10330, two UTF-16 units each) + an ASCII tail.
+            // Rust chars().take(40) captures 40 scalar values; UTF-16 Take(40) would capture
+            // only 20 letters and could in principle split a surrogate pair.
+            var letter = "\U00010330";
+            var verseText = string.Concat(System.Linq.Enumerable.Repeat(letter, 45)) + "tail";
+            var module = new FakeModule("rsc", "hash-1", verseText);
+            var s = ud.Relink(_ => module);
+            Assert.Equal(1, s.Stamped);
+            var e = ud.Entries(UserKind.Note).First(x => x.Id == id);
+            Assert.Equal(40, e.Context.EnumerateRunes().Count());
+            Assert.Equal(80, e.Context.Length); // 40 complete surrogate pairs, none split
+            Assert.Equal(string.Concat(System.Linq.Enumerable.Repeat(letter, 40)), e.Context);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
 }
