@@ -3417,9 +3417,9 @@ host, the router and the theme/language plumbing are final.
   question 90).
 - **Native libraries:** the APK carries four `lib/arm64-v8a/*.so`
   (`unzip -l` on `dev.studybible.reader-Signed.apk`):
-  `libStudyBible.AppHost.Android.so` 15 414 432 B,
+  `libStudyBible.AppHost.Android.so` 15 415 416 B (15 414 432 B before the relaunch fix),
   `libe_sqlite3.so` 1 771 632 B (from `SQLitePCLRaw.lib.e_sqlite3` 3.53.3),
-    `libonnxruntime.so` 36 307 784 B and `libonnxruntime4j_jni.so` 122 192 B.
+  `libonnxruntime.so` 36 307 784 B and `libonnxruntime4j_jni.so` 122 192 B.
   The two ONNX ones arrive through `StudyBible.Data.csproj`'s
   `Microsoft.ML.OnnxRuntime` 1.32.0 reference and are packed even though the
   M1 shell never runs a search — the recon probe had no Data reference and
@@ -3428,38 +3428,38 @@ host, the router and the theme/language plumbing are final.
   publish including Data", ROADMAP), now also true of the Android APK; it is
   recorded for an owner decision (open question 91), not fixed here. The
   bionic swap-targets of `StudyBible.Headless` are still not needed.
-  - **One Application per process — relaunch fixed:** Android may create the new
-  Activity before the previous one is destroyed (`am start -f 0x14000000`,
-  CLEAR_TASK, and the Oplus hot start after `pm install -r`). AwAUI's
-  `SingleViewApplicationLifetime.Attach` calls the internal
-  `Application.SetCurrent`, which throws `InvalidOperationException: Another
-  Application is already running; Application.Current must be cleared` when
-  the previous instance still owns `Application.Current`; the only public way
-  to clear it is disposing the previous lifetime's session, and
-  `AwAUIAndroidActivity.OnDestroy` runs too late for that ordering. The host
-  therefore keeps the live `Session` in a static field and disposes it at the
-  top of `OnAttachPlatform` (before the renderer is created), and
-  `Session.Dispose` is idempotent so the old Activity's `OnDestroy` finds it
-  already released.
-  - **Observation — ONNX Runtime telemetry finalizer:** on GC the process logs
-  `E System: Uncaught exception thrown by finalizer: java.lang.IllegalArgumentException:
-  Receiver not registered: null`, thrown by
-  `ai.onnxruntime.telemetry.HttpClient.finalize` (Java stack in logcat). It is
-  inside Microsoft.ML.OnnxRuntime 1.32.0, not this host and not AwAUI.Android,
-  and it does not affect the app; recorded with the `.so` weight in open
-  question 91.
-  - **Evidence:** `dotnet build` Release 0 warnings / 0 errors;
-  `dotnet publish -r android-arm64 -p:PublishAot=true` 0 IL warnings and a
-  21.6 MB signed APK (21 570 198 B). On PKJ110 the shell draws Home and
-  navigates by touch through Books and Chapters (accent item moves, frame
-  pixel-differs), PSS 120 188 KB (117 MiB, inside the 150 MiB budget) with one
-  translation in the module directory; screenshots in `.empryo/tmp/m1b/`.
-  Relaunch scenarios run on the device after the fix, all with the same pid
-  and no `FATAL EXCEPTION` in logcat: cold start (229 ms), warm start,
-  activity destroyed by Back and started again, two `am start -f 0x14000000`
-  relaunches in the live process, and `pm install -r` over the running app
-  followed by `am start` — the last two crashed before the fix (pid 29231,
-  20:29:15, the same trace the reviewer reported at pid 25600).
+- **One Application per process — relaunch fixed:** Android may create the new
+Activity before the previous one is destroyed (`am start -f 0x14000000`,
+CLEAR_TASK, and the Oplus hot start after `pm install -r`). AwAUI's
+`SingleViewApplicationLifetime.Attach` calls the internal
+`Application.SetCurrent`, which throws `InvalidOperationException: Another
+Application is already running; Application.Current must be cleared` when
+the previous instance still owns `Application.Current`; the only public way
+to clear it is disposing the previous lifetime's session, and
+`AwAUIAndroidActivity.OnDestroy` runs too late for that ordering. The host
+therefore keeps the live `Session` in a static field and disposes it at the
+top of `OnAttachPlatform` (before the renderer is created), and
+`Session.Dispose` is idempotent so the old Activity's `OnDestroy` finds it
+already released.
+- **Observation — ONNX Runtime telemetry finalizer:** on GC the process logs
+`E System: Uncaught exception thrown by finalizer: java.lang.IllegalArgumentException:
+Receiver not registered: null`, thrown by
+`ai.onnxruntime.telemetry.HttpClient.finalize` (Java stack in logcat). It is
+inside Microsoft.ML.OnnxRuntime 1.32.0, not this host and not AwAUI.Android,
+and it does not affect the app; recorded with the `.so` weight in open
+question 91.
+- **Evidence:** `dotnet build` Release 0 warnings / 0 errors;
+`dotnet publish -r android-arm64 -p:PublishAot=true` 0 IL warnings and a
+21.6 MB signed APK (21 570 198 B). On PKJ110 the shell draws Home and
+navigates by touch through Books and Chapters (accent item moves, frame
+pixel-differs), PSS 120 188 KB (117 MiB, inside the 150 MiB budget) with one
+translation in the module directory; screenshots in `.empryo/tmp/m1b/`.
+Relaunch scenarios run on the device after the fix, all with the same pid
+and no `FATAL EXCEPTION` in logcat: cold start (229 ms), warm start,
+activity destroyed by Back and started again, two `am start -f 0x14000000`
+relaunches in the live process, and `pm install -r` over the running app
+followed by `am start` — the last two crashed before the fix (pid 29231,
+20:29:15, the same trace the reviewer reported at pid 25600).
 - **Shell observations handed to M3 (shell sources not touched):** the nav rail
   is 212 CSS px wide and the phone viewport is 360×792, so the page column is
   squeezed to ~150 px and every stub text wraps hard; `.nav-rail` has no
