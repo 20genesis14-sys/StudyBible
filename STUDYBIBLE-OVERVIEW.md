@@ -2,6 +2,10 @@
 
 A brief extract on the structure and interface of the Bible study app.
 Status: working prototype (Alpha); target platforms — Android, Windows, Web.
+Note (2026-12-19): under the accepted .NET 11 + NativeAOT + AwAUI direction
+(ADR 0045), AwAUI's upstream HarmonyOS NEXT backend makes HarmonyOS a
+possible additional target-candidate — not a supported platform; nothing
+built or run for it.
 Hard requirement: 120 fps and complex typography (Hebrew/Greek with
 vowel points, diacritics, RTL).
 

@@ -79,6 +79,12 @@ result.
   Rust/Flutter surface only after its .NET replacement is proven.
 - Documentation stays English (ADR 0033); the Russian translation of the
   final report lives beside the original.
+- Through AwAUI's upstream HarmonyOS NEXT backend
+  (`src/Mobile/AwAUI.HarmonyOS`, OHOS NDK via P/Invoke, no JNI), HarmonyOS
+  becomes a possible additional target-candidate of the .NET era. Not a
+  supported platform and a commitment to nothing: upstream code verified by
+  reading the sources; nothing built or run for it (DECISIONS.md,
+  2026-12-19).
 
 ## References
 

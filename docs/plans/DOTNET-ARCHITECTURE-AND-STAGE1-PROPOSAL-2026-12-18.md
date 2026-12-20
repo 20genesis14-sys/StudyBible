@@ -11,6 +11,7 @@
 Решение владельца о миграции и стеке **принято и не оспаривается** — вся архитектура проектируется внутри этих рамок:
 
 - **Стек:** **.NET 11 + NativeAOT** на всех целевых платформах (Windows, Linux, macOS, Android, iOS через net11 preview workload до переезда на net12; Web — на этапе 5). Графика, текст и UI — **AwAUI**.
+  > Примечание (2026-12-19): в upstream AwAUI уже есть бэкенд HarmonyOS NEXT (`src/Mobile/AwAUI.HarmonyOS`, OHOS NDK через P/Invoke, без JNI) — HarmonyOS можно считать возможным дополнительным таргетом-кандидатом; нами не проверялось, ничего не собиралось и не запускалось (DECISIONS.md, 2026-12-19).
 - **Главный актив, переезжающий без изменений:** SQLite-модули `.sb`/`.sbz` (схема v1 + `span_pack`/`token_pack`/`align_pack`/`xrefs_pack`), слои `*-strongs`, `xrefs-consensus`, `step-orig-idx`, `knowledge.sb`, `semantic-vec`, пользовательская база `userdata.db` (схема v4), таблицы профилей/версификаций (`data/`), шрифты OFL, золотые фикстуры (`data/tests/`, `crates/studybible-text/tests/golden/`), оффлайн-конвертеры (`studybible-convert` + `studybible-cli` на ПК) и Python-пайплайн `tools/strongs/`.
 - **Четыре неизменных принципа** (`docs/DECISIONS.md`, `DOTNET-MIGRATION-ASSESSMENT-2026-12-17.md` §5):
   1. **Эталонное качество текста везде на любом языке** (иврит с никудом и кантилляцией/теамим, политонический греческий, смешанный BiDi — одинаковый рендер на всех ОС).

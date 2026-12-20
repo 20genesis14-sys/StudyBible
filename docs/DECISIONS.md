@@ -3160,3 +3160,22 @@ Consequences: the migration continues; Flutter + Rust remain the shipped
 app and the oracle until replaced stage by stage; next is Stage 2 —
 `docs/plans/DOTNET-STAGE2-PLAN-2026-12-19.md`, starting with the Android
 `.sbz` crypto path.
+
+## HarmonyOS NEXT — a possible additional target opened by AwAUI (2026-12-19)
+
+Facts: AwAUI's upstream sources already carry a HarmonyOS NEXT backend —
+`src/Mobile/AwAUI.HarmonyOS`, built on the OHOS NDK through
+`libnative_window.so` and `libnative_vsync.so` with `OhosNativeInterop`
+P/Invoke and no JNI. Recorded in
+`docs/experiments/AWAUI-CODEBASE-MAP-2026-12-18.md` (§1 platform table,
+§4) and `docs/experiments/AWAUI-REVIEW-2026-12-16.md` §2; toolchain notes in
+`docs/experiments/AWAUI-TOOLCHAIN-SETUP-2026-12-19.md`; UI coverage context
+in `docs/migration/AWAUI-SCREENS-AUDIT-2026-12-18.md`.
+
+Status: target-candidate only, not a supported platform. The upstream code
+was verified by reading the sources; we have built and run nothing for
+HarmonyOS, and no numbers are claimed.
+
+Consequences: no commitment follows, and the target matrix
+(Windows/Linux/macOS/Android/iOS/Web) is unchanged; starting HarmonyOS work
+requires a separate owner decision.

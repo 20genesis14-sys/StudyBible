@@ -62,6 +62,14 @@ conversion/build tooling described in [the environment guide](docs/ENVIRONMENT.m
 | Linux / macOS / iOS | Source-build targets; consult platform prerequisites, not a claim of published binaries |
 | Web | Active development is paused; full native parity is a delayed backlog goal |
 
+**Possible additional target (not supported):** under the accepted .NET 11 +
+NativeAOT + AwAUI direction ([ADR 0045](docs/adr/0045-dotnet-nativeaot-stage1-accepted.md))
+the move to our own AwAUI UI stack opens one more target-candidate — HarmonyOS
+NEXT — because AwAUI's upstream sources already carry a HarmonyOS backend
+(`src/Mobile/AwAUI.HarmonyOS`, OHOS NDK via P/Invoke, no JNI). Candidate only:
+upstream code verified by reading the sources; we have not built or run
+anything for HarmonyOS and it is not a supported platform.
+
 Web is not dropped, but new native features do not require simultaneous Web
 ports or browser release gates. See [ADR 0038](docs/adr/0038-web-backlog-delayed-parity.md).
 

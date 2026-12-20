@@ -41,7 +41,11 @@ Not yet (the honest gap):
 - the AwAUI **app UI**: there are no application screens yet — only
   headless chapter renders;
 - TTS, reading plans, sync, converter CLI, web; iOS device validation;
-  the .NET F-Droid recipe.
+  the .NET F-Droid recipe;
+- возможный дополнительный таргет-кандидат, открытый AwAUI (2026-12-19):
+  HarmonyOS NEXT — upstream-бэкенд `src/Mobile/AwAUI.HarmonyOS` (OHOS NDK,
+  P/Invoke, без JNI). Кандидат, не поддерживаемая платформа; мы ничего не
+  собирали и не запускали, в объём этапа не входит.
 
 ## Proposed stage order
 
