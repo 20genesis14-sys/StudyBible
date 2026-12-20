@@ -243,7 +243,7 @@ public sealed class XrefReader
     /// (mito/stage2-module-store) with Rust-golden tests for this exact format.
     /// At branch integration this method must be replaced by the PackReader contract;
     /// the adapter is confined to this one method, so the swap is mechanical.
-    /// Tracked in docs/plans/DOTNET-STAGE2-LAYERS-INDEX-XREF-2026-12-20.md.
+    /// Tracked in архив: plans/DOTNET-STAGE2-LAYERS-INDEX-XREF-2026-12-20.md.
     /// </summary>
     public static List<PackedXrefEntry> DecodeXrefs(byte[] blob)
     {

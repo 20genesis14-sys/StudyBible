@@ -5,7 +5,7 @@ using StudyBible.Core;
 using StudyBible.Data;
 
 // M5 test-index builder (dev tool, part of the Smoke harness): copies/unpacks a module
-// and adds the embedded FTS5 table of docs/spec/05-module-format-v1.md. Never run against
+// and adds the embedded FTS5 table of docs/SPEC.md §05. Never run against
 // the production assets — always against a copy outside the repo.
 public static class FtsIndexTool
 {

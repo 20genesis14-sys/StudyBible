@@ -35,7 +35,7 @@ serde_json = "1.0.151"
 rust-stemmers = "1.2.0"
 # harrier-270m query encoder (semantic-vec). Default ort features statically
 # link the prebuilt ONNX Runtime; packaging size is documented in
-# docs/strongs/HARRIER-INT8-2026-12-19.md.
+# архив: strongs/HARRIER-INT8-2026-12-19.md.
 ort = "2.0.0-rc.15"
 tokenizers = "0.21.4"
 ndarray = "0.17"

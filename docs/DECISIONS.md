@@ -1,7 +1,7 @@
 # Accepted decisions
 
 Edition 2. The source of truth for project decisions; brief rationale in
-`adr/`, table of contents in `SPEC.md`.
+`ADR.md`, table of contents in `SPEC.md`.
 
 ## Goals
 Two goals, both equal:
@@ -38,8 +38,8 @@ UniFFI and C ABI will appear only when they have a real consumer.
 Platform status at 1.0 (2026-10-08): Windows/Android/web — release
 artifacts built and run; **Linux — run and test-covered (release
 GTK+Impeller, all limits met), no release build until there is
-demand** — the recipe is `docs/BUILD-LINUX.md`, report
-`docs/perf/linux-2026-10-08/`; macOS/iOS — after 1.0 (no Mac/Apple
+demand** — the recipe is `BUILD.md`, report
+`архив: perf/linux-2026-10-08`; macOS/iOS — after 1.0 (no Mac/Apple
 account).
 Module delivery (2026-10-08, amended 2026-10-10): two base modules
 are bundled — `russyn.sbz` (3.3 MB) and `eng-kjv2006.sbz` (21.5 MB,
@@ -631,7 +631,7 @@ specialized beyond the Bible — recorded in ADR 0018.
 The 1.0 freeze means a ban on changing or removing existing fields.
 New — only optional tables. The module stores the format version and a
 list of mandatory capabilities.
-Format semantics (2026-10-12, the "Semantics" section in spec/05):
+Format semantics (2026-10-12, the "Semantics" section in SPEC.md §05):
 - Reader policy — soft: structural errors → refusal; semantic
   anomalies (superfluous `v`, `features` without data, unknown `kind`)
   → the module is read, `module check` shows warnings.
@@ -1095,7 +1095,7 @@ schema version. Markdown — export only.
 A record has: id, updated_at, device_id, revision number. Deletion is
 recorded as a tombstone. A tie is resolved deterministically. On a
 note-edit conflict both versions are kept (simplified to "newest wins"
-in the v1 implementation — see `docs/spec/06-user-data.md`).
+in the v1 implementation — see `SPEC.md §06`).
 Userdata schema v2 (2026-10-08, question № 12, stage B): a record has
 the module versification (`vrs`), the module identity (`module_ver` —
 content_hash, else version) and a verse check fragment (`context`, up
@@ -1352,7 +1352,7 @@ current work. Tasks lasting days or longer — short `feature/…` /
 merged into `main` and `dev`. No permanent "experimental": long work
 (format v2, `studybible-text`) merges into `dev` in pieces behind a
 feature flag (a constant switch in code, like the column comparison).
-Cheat sheet and diagram — [BRANCHING.md](BRANCHING.md).
+Cheat sheet and diagram — [BRANCHING.md](BUILD.md#3-branches-releases-and-feature-flags).
 
 ## Book-name profiles (2026-10-16)
 
@@ -1518,7 +1518,7 @@ installs the NDK and exports `ANDROID_NDK_HOME` itself. Commit
 
 Approved by the user as a whole plan; implementation not started. Full
 plan, tasks, data inventory and skill specs —
-[docs/strongs/HANDOFF.md](strongs/HANDOFF.md).
+archived at `strongs/HANDOFF.md` (архив: strongs/HANDOFF.md).
 
 - **Modules**: `strongs-step` (universal lexicon, `kind=dictionary`,
   CC BY), `strongs-step-<lang>` (localized overlays), `step-orig`
@@ -1578,7 +1578,7 @@ plan, tasks, data inventory and skill specs —
 - **App fixes queued**: MyBible importer drops all but the last `<S>`
   on a word; `normalizeStrong` rejects `H0029G`/`G15100`; BSB module
   to be rebuilt from `bsb_tables.tsv` (eBible BSB tags are shifted).
-- **Phase 1 results (2026-10-13, `docs/strongs/PROGRESS.md`)**:
+- **Phase 1 results (2026-10-13, `архив: strongs/PROGRESS.md`)**:
   classic → dStrong is unique in 96–98.5 % of gold pairs (deterministic
   by default); gate ceiling for content words ≈ 95 % (BSB tables ↔ Clear
   BSB word level); NT form numbers (G2076, G5213…) are normalized to
@@ -2213,7 +2213,7 @@ phone; the "All occurrences" button made that a primary user action.
   **second and later** numbers of a cell; indexes `lex.base`,
   `lex_base.base`, `lex_def.key`. They never change the meaning of the
   data: `content_hash` is computed from the reading stream
-  (spec/05 С-12), so a layer keeps its `target_id`/`target_hash`/
+  (SPEC.md §05 С-12), so a layer keeps its `target_id`/`target_hash`/
   `tokenizer` binding after reindexing.
 - **Why `links_extra`**: an index over `links.strong` covers only the
   **first** number of a cell, while cells with several numbers are
@@ -2692,7 +2692,7 @@ The owner approved the composition of the semantic search layer
 
 ## PLAN-future-modules implementation started (2026-10-19)
 
-Owner command: implement `docs/strongs/PLAN-future-modules.md` —
+Owner command: implement `архив: strongs/PLAN-future-modules.md` —
 both modules. Delivery boundaries fixed by the owner on 2026-10-19:
 
 - **`step-orig-idx`** — full scope (forward index + posting lists +
@@ -2780,7 +2780,7 @@ project-authored texts.
 
 ## semantic-vec v0.2.0 — repair delivered, quality gate honestly failed (2026-10-21)
 
-The repair per `docs/strongs/PLAN-semantic-vec-repair.md` (WP0–WP3) is
+The repair per `архив: strongs/PLAN-semantic-vec-repair.md` (WP0–WP3) is
 delivered and deployed: `semantic-vec.sb` 51.5 MB raw / **35.7 MB
 `.sbz`**. Fixes shipped:
 
@@ -2864,7 +2864,7 @@ thesaurus before public release; OQ 59 (further strategy) and OQ 61
 
 The owner requested preservation of the project review's recommendations
 and acceptance/decision criteria, with no code changes. The detailed working
-proposal is [POST-RELEASE-PLAN.md](POST-RELEASE-PLAN.md), ADR 0033.
+proposal is POST-RELEASE-PLAN.md (архив: top/POST-RELEASE-PLAN.md), ADR 0033.
 
 Accepted now: record the proposal, retain evidence separately for data built,
 code integrated, device verification, distribution clearance, publication,
@@ -2888,8 +2888,8 @@ future acceptance work, not claims that checks ran or features shipped.
 ## Comparison/pane investigation and completion proposal (2026-11-10)
 
 Owner authorized investigation and documentation only. Findings and the
-first-delivery plan are in [PLAN-COMPARISON-PANES.md](PLAN-COMPARISON-PANES.md);
-[ADR 0034](adr/0034-comparison-pane-completion.md) is proposed, not accepted.
+first-delivery plan are in PLAN-COMPARISON-PANES.md (архив: top/PLAN-COMPARISON-PANES.md);
+[ADR 0034](ADR.md#adr-0034) is proposed, not accepted.
 
 Source inspection of checkout `13c84d2` found reachable Two panes and
 Layout -> Comparison/Places controls, link toggles, ratio adjustment and
@@ -2955,7 +2955,7 @@ Other unfinished pane acceptance items remain separate.
 ## Reader audit repairs (2026-11-10)
 
 The owner approved implementation of the seven consolidated audit findings
-([plan](PLAN-READER-AUDIT-REPAIRS.md), ADR 0037). Explicit incoming navigation
+(plan: архив top/PLAN-READER-AUDIT-REPAIRS.md, ADR 0037). Explicit incoming navigation
 sets pane 0 as active/reference; linked peers follow it rather than restoring
 old focus over it. Initial verse is consumed as a seed for the current seek,
 not reapplied on every load. Chapter/book seeking share viewport-relative
@@ -3095,7 +3095,7 @@ current device acceptance or the memory track.
 ## Migration direction — variant E: .NET 11 + NativeAOT on all platforms including iOS (2026-12-18)
 
 Owner decision, based on the iOS NativeAOT probe
-(`docs/experiments/IOS-NATIVEAOT-PROBE-2026-12-18.md`): the migration
+(`архив: experiments/IOS-NATIVEAOT-PROBE-2026-12-18.md`): the migration
 direction is **variant E — .NET 11 + NativeAOT on every platform,
 including iOS**. The probe proved the previously unproven leg: NativeAOT
 on iOS runs end-to-end (simulator cold FIRST_FRAME 37.7 ms, GPU/Metal
@@ -3123,7 +3123,7 @@ app is still unverified.
 ## Migration Stage 1 preparation: fan-out flash audits collected (2026-12-18)
 
 Parallel read-only audit lines scanned the whole codebase for the .NET
-port; results are in `docs/migration/`:
+port; results are in `архив: migration`:
 
 - `RUST-INVENTORY-2026-12-18.md` — per-file portability inventory of the
   Rust core (core+text+accent, store, api bridge, convert+cli) with
@@ -3136,7 +3136,7 @@ port; results are in `docs/migration/`:
 - `FLASH-AUDIT-REVIEW-2026-12-18.md` — independent 15-claim sample
   review: accuracy 80%, no fabrications, three known corrections noted
   in the headers of the merged documents. Structured JSON data in
-  `docs/migration/flash-audit-json/`.
+  `архив: migration/flash-audit-json`.
 
 ## Migration Stage 1 accepted: .NET 11 + NativeAOT pilot merged to dev (2026-12-19)
 
@@ -3152,13 +3152,13 @@ NativeAOT apps on linux-x64 and android-arm64 render a chapter from a real
 ported with green oracles, TierComposer goldens 877/877 lines exact, FTS5 on
 a prepared test index, two data layers with stale-request cancellation,
 63/63 tests, 0 IL warnings. Evidence and honest caveats:
-`docs/plans/DOTNET-STAGE1-FINAL-REPORT-2026-12-20.md` (+ `.ru.md`),
-`docs/plans/DOTNET-STAGE1-DEVIATIONS-2026-12-20.md`; decision record:
+`архив: plans/DOTNET-STAGE1-FINAL-REPORT-2026-12-20.md` (+ `.ru.md`),
+`архив: plans/DOTNET-STAGE1-DEVIATIONS-2026-12-20.md`; decision record:
 ADR 0045.
 
 Consequences: the migration continues; Flutter + Rust remain the shipped
 app and the oracle until replaced stage by stage; next is Stage 2 —
-`docs/plans/DOTNET-STAGE2-PLAN-2026-12-19.md`, starting with the Android
+`архив: plans/DOTNET-STAGE2-PLAN-2026-12-19.md`, starting with the Android
 `.sbz` crypto path.
 
 ## HarmonyOS NEXT — a possible additional target opened by AwAUI (2026-12-19)
@@ -3167,10 +3167,10 @@ Facts: AwAUI's upstream sources already carry a HarmonyOS NEXT backend —
 `src/Mobile/AwAUI.HarmonyOS`, built on the OHOS NDK through
 `libnative_window.so` and `libnative_vsync.so` with `OhosNativeInterop`
 P/Invoke and no JNI. Recorded in
-`docs/experiments/AWAUI-CODEBASE-MAP-2026-12-18.md` (§1 platform table,
-§4) and `docs/experiments/AWAUI-REVIEW-2026-12-16.md` §2; toolchain notes in
-`docs/experiments/AWAUI-TOOLCHAIN-SETUP-2026-12-19.md`; UI coverage context
-in `docs/migration/AWAUI-SCREENS-AUDIT-2026-12-18.md`.
+`архив: experiments/AWAUI-CODEBASE-MAP-2026-12-18.md` (§1 platform table,
+§4) and `архив: experiments/AWAUI-REVIEW-2026-12-16.md` §2; toolchain notes in
+`архив: experiments/AWAUI-TOOLCHAIN-SETUP-2026-12-19.md`; UI coverage context
+in `архив: migration/AWAUI-SCREENS-AUDIT-2026-12-18.md`.
 
 Status: target-candidate only, not a supported platform. The upstream code
 was verified by reading the sources; we have built and run nothing for
@@ -3179,3 +3179,49 @@ HarmonyOS, and no numbers are claimed.
 Consequences: no commitment follows, and the target matrix
 (Windows/Linux/macOS/Android/iOS/Web) is unchanged; starting HarmonyOS work
 requires a separate owner decision.
+
+
+## Migration Stage 2 accepted: .NET 11 + NativeAOT data layer (2026-12-20)
+
+Stage 2 (data/store layer) is complete and merged into `dev` at `d932af6`
+(step 1 + M1–M11, branches listed in the archived handoff; nothing pushed).
+Evidence: `dotnet test` 190/190, build 0 warnings, publish 0 IL warnings on
+linux-x64 and linux-bionic-arm64; linux-x64 integrated verification 6/6 PASS;
+PKJ110 final run 9/9 byte-identical to the host oracle and 4/4 budgets PASS
+(search under the owner-approved deviation); cold start 88 ms, peak memory
+28.1 MB. Journals, the deviation log and the Stage 3–6 plan are archived
+([HISTORY.md](HISTORY.md)). Flutter + Rust remains the shipped app and the
+oracle until replaced stage by stage.
+
+Decisions taken in Stage 2:
+
+- **Cache keys and unpacked cache:** managed SHA-256 (`Sha256Managed.cs`) for
+  `.sbcache` keys — the NDK libssl path rejected; bounded cache with LRU eviction,
+  400 MiB default and a persisted manual budget (ADR 0039 unchanged).
+- **Search boundary (ADR 0046):** narrow `ISearchEngine` port in Core
+  (`Search(query, limit)`, Core contract `SearchHit`), the adapter
+  `StudyBible.Data.FtsSearchEngine` over the proven `FtsSearch.Search`; the scan
+  oracle stays test/tool code outside the port.
+- **`userdata.db` v4** read/write (notes, bookmarks, highlights, tags, history),
+  migrations 1→4 with canon backfill, tombstones, merge, backup/transfer
+  zip+JSON, relink; proven against a real Flutter `userdata.db` copy.
+- **ONNX accentuation behind `IAccentor`**; ICU normalization is required and
+  fails fast (`SearchNormalizationRuntime`), linguistic collation is not required
+  for search; Android device inference remains an open proof.
+- **Managed BLAKE3 (ADR 0047)** is the single hash for new and internal .NET
+  formats (no native dependency, official vectors); **SBZ2 (ADR 0048)** adds a
+  40-byte header with a BLAKE3 digest of the uncompressed `.sb` payload, dual
+  read SBZ1/SBZ2 selected by magic, a repack tool and a headless `repack`
+  command; Rust/Flutter stay frozen on SBZ1.
+- **Deliberate .NET semantics** (details in the archived deviation log): NFC
+  normalization at the Data boundary (quantified on `int_en`, 372 of 36 618
+  Matthew lines), `limit <= 0` returns no hits, astral letters not lowercased in
+  `Normalize.ForSearch`, `ParseVocab` first-wins, varint narrowing mirroring Rust.
+- **Owner-approved deviation (2026-12-20):** scan search without an embedded FTS
+  index stays at 183.7–210 ms on PKJ110 against the 200 ms budget; do not fix in
+  Stage 2, and never ship FTS inside modules — an index may only be built in the
+  background in the app, and index-free scan speed becomes Stage 3+ work.
+- **Stage order confirmed after Stage 2:** Stage 3 reader MVP → Stage 4
+  study/search/notes/TTS parity with Flutter v1.1.2 → Stage 5 stabilization,
+  releases, F-Droid → Stage 6 web parity and late features; each stage needs its
+  own owner approval (details in ROADMAP).

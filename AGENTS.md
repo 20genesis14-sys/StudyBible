@@ -12,7 +12,7 @@
 - On any change to decisions, architecture or scope, update:
   - `docs/SPEC.md` and the relevant `docs/` section;
   - `docs/ROADMAP.md` (local only — never push it) and `docs/OPEN-QUESTIONS.md`;
-  - a new or changed ADR in `docs/adr/`;
+  - a new or changed ADR in `docs/ADR.md`;
   - `docs/DECISIONS.md` — the source of truth for decisions.
 - Do not start coding without an explicit user command.
 - `unsafe` is allowed when justified; every block needs a `// SAFETY:` comment (clippy checks).
@@ -58,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ci.ps1
 Steps: fmt, clippy (`-D warnings`), test, `cargo check` of the core for
 `wasm32-unknown-unknown`, `cargo deny check`, agent-rules
 (`check-agent-rules.ps1`) — prerequisites and build
-variables are in `docs/ENVIRONMENT.md`.
+variables are in `docs/BUILD.md`.
 APK builds — only arm64-v8a (the user tests on his device):
 `flutter build apk --release --target-platform android-arm64`.
 After building an APK check the native libraries' target API:
@@ -75,11 +75,11 @@ Flutter changes (app dir `apps/studybible-flutter`):
 
 External texts (translations, modules) live outside the repo in
 `STUDYBIBLE_DATA` (`C:\StudyBible-data`) — never commit them.
-Fetch/verify commands and the `data/` layout: `docs/ENVIRONMENT.md`.
+Fetch/verify commands and the `data/` layout: `docs/BUILD.md`.
 
 ## Environment
 
-Toolchain paths and machine quirks — `docs/ENVIRONMENT.md`.
+Toolchain paths and machine quirks — `docs/BUILD.md`.
 
 ## WSL builds — permanent rule
 
@@ -95,5 +95,5 @@ never over `/mnt/c` (9p — tens of times slower on metadata):
 - `C:\StudyBible-fdroid` is an outdated copy — do not build from it.
 - `/mnt/c` is used only for inputs and exporting artifacts
   (e.g. `C:\StudyBible-dist`).
-- Full layout and `fdroid verify` specifics: `docs/ENVIRONMENT.md`
+- Full layout and `fdroid verify` specifics: `docs/BUILD.md`
   («WSL layout»).

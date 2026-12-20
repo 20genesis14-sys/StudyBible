@@ -1,6 +1,6 @@
 //! Экспериментальный bakeoff-харнес: parley против cosmic-text
 //! на реальном корпусе StudyBible. Не продакшен-код; результаты —
-//! docs/experiments/TEXT-LAYOUT-BAKEOFF-2026-12-15.md.
+//! архив: experiments/TEXT-LAYOUT-BAKEOFF-2026-12-15.md.
 
 pub mod corpus;
 pub mod cosmic_impl;

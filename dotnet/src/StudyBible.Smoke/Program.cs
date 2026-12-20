@@ -41,7 +41,7 @@ if (args.Length == 3 && args[0] == "ta")
 if (args.Length == 3 && args[0] == "mkfts")
 {
     // M5 reproducible index builder: unpack a copy of the source module and add the
-    // embedded FTS5 table per docs/spec/05-module-format-v1.md (book/chapter/verse
+    // embedded FTS5 table per docs/SPEC.md §05 (book/chapter/verse
     // UNINDEXED, norm = for_search of the collapsed verse text, tokenize unicode61).
     Console.WriteLine(FtsIndexTool.Build(args[1], args[2]));
     return 0;

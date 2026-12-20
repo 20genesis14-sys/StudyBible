@@ -14,7 +14,7 @@ namespace StudyBible.Tests;
 
 /// <summary>
 /// Port of crates/studybible-store/tests/it/userdata_upgrade_restore.rs.
-/// Synthetic contract fixtures, not personal userdata. Expectations: docs/spec/06-user-data.md.
+/// Synthetic contract fixtures, not personal userdata. Expectations: docs/SPEC.md §06.
 /// </summary>
 public class UserDataUpgradeRestoreTests
 {

@@ -1,13 +1,13 @@
 //! Synthetic contract fixtures, not personal userdata or a full audio backup.
-//! Expectations: docs/spec/06-user-data.md and DECISIONS "Synchronization".
+//! Expectations: docs/SPEC.md §06 and DECISIONS "Synchronization".
 //! v1.1.2 already uses schema 4. Older schemas are compatibility fixtures.
 //! Known gaps remain assertions, not ignored tests or production changes.
 
 use std::io::{Read, Write};
 use std::path::Path;
 
-use rusqlite::{Connection, params};
-use serde_json::{Value, json};
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
 use studybible_store::{Entry, Kind, UserData, UserError};
 
 const SETTINGS: &str = r#"{"theme":1,"fontScale":1.25}"#;

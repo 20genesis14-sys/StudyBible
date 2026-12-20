@@ -11,7 +11,7 @@ Adapted from the recursive-harness-improvement pattern of Google
 Research's Harness² (arXiv:2610.14224). The repository already runs
 this discipline in one place — the Strong's track (frozen skills →
 per-chapter agent runs with receipts → held-out gate,
-[strongs/HANDOFF.md](strongs/HANDOFF.md) §5–6, ADR 0025); this
+strongs/HANDOFF.md (архив: strongs/HANDOFF.md) §5–6, ADR 0025); this
 document generalizes it from one pipeline to the whole development
 loop.
 

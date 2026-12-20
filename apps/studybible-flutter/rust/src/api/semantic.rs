@@ -1003,7 +1003,7 @@ fn query_vector(m: &Module, dim: usize, matches: &Matches) -> Option<Vec<f32>> {
 /// лексическая база FTS по исходному запросу, картотека T/X, реранк
 /// D-косинусом. В legacy-индексе D — SIF-среднее vec_term; в harrier —
 /// полнозапросный ONNX-вектор, поэтому финальный вес смещён в dense
-/// (точные веса и их калибровка — в search_ranked и docs/strongs/GATE-B.md).
+/// (точные веса и их калибровка — в search_ranked и архив: strongs/GATE-B.md).
 /// Полная версия fused_candidates: кроме кандидатов возвращает
 /// (maxA, maxT, maxX, fts_content_hit) — сырые максимумы каналов до
 /// нормировки, по ним абсолютная сила канала восстанавливается
@@ -1478,7 +1478,7 @@ pub fn search_ranked(idx: &Module, tm: Option<&Module>, query: &str) -> Result<V
         // Query routing по типу запроса (1–2 слова → T, ≥4 слов → D)
         // замерен на Гейте B 2026-12-18 как ОТРИЦАТЕЛЬНЫЙ результат
         // (nDCG@10 0.150→0.146, Nave r50 0.590→0.587) и откачан —
-        // веса остаются фиксированными, см. docs/strongs/GATE-B.md.
+        // веса остаются фиксированными, см. архив: strongs/GATE-B.md.
         let fused = if harrier_qv.is_some() {
             // dense-first состав harrier: полнозапросный косинус — основной
             // сигнал, лексика/картотека остаются опорой для имён и тем.

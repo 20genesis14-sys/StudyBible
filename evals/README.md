@@ -44,7 +44,7 @@ itself and are not repeated in cards.
 
 Task text, base commit and checks are frozen. Any change bumps
 `Version` with the date — the same discipline as the Strong's
-rules-hash (`docs/strongs/HANDOFF.md` §6). Never compare runs across
+rules-hash (`архив: strongs/HANDOFF.md` §6). Never compare runs across
 card versions.
 
 ## Running a probe

@@ -5,6 +5,41 @@ If the agent could have caught or prevented the bug, add a
 `harness-gap:` line naming the missing rule/check/skill — it feeds
 the improvement loop ([AGENT-HARNESS.md](AGENT-HARNESS.md)).
 
+## 2026-12-20
+
+- **.NET (Stage 1–2) — lost updates in `ChapterNavigationLoader`** under parallel
+  continuations: plain counter increments raced; fixed with `Interlocked` counters
+  (`c5a34f4`), proven by a 20/20 flaky-test run and three full-suite runs.
+- **.NET Stage 2 — non-writable `.sbcache` directory** surfaced as a raw failure
+  instead of a clean `ModuleException Io`; fixed in `e959032`, covered by
+  `0cfa188`. The headless host now catches `ModuleException`/`IOException` at the
+  top level and exits with code 2 (`91e233c`).
+- **.NET canonical meta hashed by UTF-16 code units** instead of UTF-8 bytes
+  (`d878a6d`); fixed by sorting canonical meta as UTF-8 bytes.
+- **Headless golden renders (M6 review, `4406772`)**: superscript verse numbers
+  and unnumbered italic superscriptions were wrong, self-checks hardened.
+- **Stage 2 review fixes**: strict userdata archive validation and scalar-accurate
+  stamping (`d5f1fd6`); xref end recovery, window saturation and index count width
+  (`47acee0`).
+- Stage 2 on-device verification found no defects: linux-x64 integrated run 6/6
+  PASS, PKJ110 final run 9/9 byte-identical to the host oracle (journals in the
+  archive, see [HISTORY.md](HISTORY.md)).
+
+## 2026-12-16
+
+- **Interlinear (shipped Flutter app)**: `ui.Paragraph` was rebuilt per frame —
+  LRU cache with `dispose` and `font_id=0` validation (`050da3b`), exact font-size
+  cache key (`6e6d387`); chapter-switch race guarded by a generation counter
+  (`ec0e599`); landscape overflow of the scrolling header removed (`1091e93`);
+  unfoldingWord prefixes in Strong's numbers cleaned before lookup (`4274607`).
+- **Thematic search**: word-form stem anchor plus substantive FTS evidence and
+  the "By books" scroll (`93aa2bd`); function words no longer count as evidence in
+  the anchor or in FTS (`da961b5`); scroll reset on a new query and a threshold for
+  an empty topic result (`1cf868e`).
+- The same day's UI audit findings (resources, crashes, stuck states, recognizer
+  ownership) were fixed under the audit lanes; the audit report and bug-fix report
+  are archived (see [HISTORY.md](HISTORY.md)).
+
 ## 2026-12-14
 
 - **Active chapter switching accumulated Dart/UI and module-cache memory on

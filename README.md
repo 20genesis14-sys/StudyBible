@@ -9,15 +9,15 @@ Personal notes and reading data stay on your device; no account is required.
 
 **Dated publication evidence:** F-Droid listed **1.1.2**, added
 **2026-10-29**, as recorded in
-[the post-release plan](docs/POST-RELEASE-PLAN.md). This is a historical
+the post-release plan (архив: top/POST-RELEASE-PLAN.md). This is a historical
 observation, not a live check of the latest listing or proof that this `dev`
 checkout matches the installed release. That record identifies search
 operators, reader updates and ZIP module-bundle import in the publication.
 
 The development branch also contains newer comparison-pane and reader work.
 Those changes are not asserted to be published or device-verified.
-See [comparison panes](docs/PLAN-COMPARISON-PANES.md) and
-[reader verification](docs/PLAN-READER-AUDIT-REPAIRS.md) for their scope and gates.
+See comparison panes (архив: top/PLAN-COMPARISON-PANES.md) and
+reader verification (архив: top/PLAN-READER-AUDIT-REPAIRS.md) for their scope and gates.
 The [changelog](CHANGELOG.md) contains development notes; its historical
 1.1.2 "unreleased" heading is not the publication evidence above.
 
@@ -51,7 +51,7 @@ both `.sb` and `.sbz`), and select the downloaded file. A ZIP bundle of
 Importing an existing module replaces that module; keep the original package
 if you need to roll back. An upstream Bible file in another format is not
 automatically a StudyBible module: developers can use the repository's
-conversion/build tooling described in [the environment guide](docs/ENVIRONMENT.md).
+conversion/build tooling described in [the environment guide](docs/BUILD.md).
 
 ## System requirements
 
@@ -63,7 +63,7 @@ conversion/build tooling described in [the environment guide](docs/ENVIRONMENT.m
 | Web | Active development is paused; full native parity is a delayed backlog goal |
 
 **Possible additional target (not supported):** under the accepted .NET 11 +
-NativeAOT + AwAUI direction ([ADR 0045](docs/adr/0045-dotnet-nativeaot-stage1-accepted.md))
+NativeAOT + AwAUI direction ([ADR 0045](docs/ADR.md#adr-0045))
 the move to our own AwAUI UI stack opens one more target-candidate — HarmonyOS
 NEXT — because AwAUI's upstream sources already carry a HarmonyOS backend
 (`src/Mobile/AwAUI.HarmonyOS`, OHOS NDK via P/Invoke, no JNI). Candidate only:
@@ -71,7 +71,7 @@ upstream code verified by reading the sources; we have not built or run
 anything for HarmonyOS and it is not a supported platform.
 
 Web is not dropped, but new native features do not require simultaneous Web
-ports or browser release gates. See [ADR 0038](docs/adr/0038-web-backlog-delayed-parity.md).
+ports or browser release gates. See [ADR 0038](docs/ADR.md#adr-0038).
 
 ## For developers
 
@@ -81,7 +81,7 @@ outside the repository. Do not commit downloaded Bible texts.
 
 Start with [the specification and document map](docs/SPEC.md),
 [decisions](docs/DECISIONS.md), [open questions](docs/OPEN-QUESTIONS.md), and
-[toolchains, data and build prerequisites](docs/ENVIRONMENT.md).
+[toolchains, data and build prerequisites](docs/BUILD.md).
 
 ## Structure
 
@@ -126,8 +126,8 @@ Then, from the repository root, check the native libraries' target API:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-apk-api.ps1
 ```
 
-Use the [environment guide](docs/ENVIRONMENT.md) for machine setup and
-[Linux build instructions](docs/BUILD-LINUX.md) for that target. Linux-side
+Use the [environment guide](docs/BUILD.md) for machine setup and
+[Linux build instructions](docs/BUILD.md) for that target. Linux-side
 builds must use the WSL ext4 checkout, not `/mnt/c`.
 
 ## License

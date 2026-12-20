@@ -1,8 +1,17 @@
-# Environment
+# StudyBible — build, environment and branching
+
+Merged 2026-12-20 from BUILD-LINUX.md, ENVIRONMENT.md and BRANCHING.md.
+Sections: **1** toolchain layout and local quirks of the working machines
+(Windows, WSL, Linux); **2** the Linux reproduction recipe (build, run,
+measurement method, results of 2026-10-08); **3** branches, releases and
+feature flags. Decisions behind this file: ADR 0036 (development Cargo fork),
+ADR 0011 (local CI), ADR 0038 (web in backlog).
+
+# 1. Environment and toolchains
 
 Toolchain paths and local quirks of the working machine.
 
-## Layout
+### Layout
 
 - The Windows checkout, data and tools live on drive `C:`:
   repo `C:\StudyBible`, data `C:\StudyBible-data`, tools `C:\StudyBible-tools`.
@@ -41,9 +50,9 @@ Toolchain paths and local quirks of the working machine.
   The bridge DLL and native-assets manifest were checked. This build is not
   evidence of visual, accessibility, upgrade or performance acceptance.
 
-## Quirks
+### Quirks
 
-### Rust development versus releases
+#### Rust development versus releases
 
 Use the explicit Windows `cargo-dev` command for direct Rust development
 (ADR 0036). Ordinary `cargo`, CI, Flutter native-assets builds, release APKs
@@ -54,7 +63,7 @@ The pinned fork executable is
 `C:\StudyBible-tools\cargo-fork\0.102.0-9\cargo.exe`; executable SHA-256:
 `5f271e25bf2a8ae1c864812466dfbc81d1aaa81e3255197099383239b4430925`.
 The verified release archive and experiment are recorded in
-[experiments/CARGO-FORK-APK-2026-11-10.md](experiments/CARGO-FORK-APK-2026-11-10.md).
+archive: `experiments/CARGO-FORK-APK-2026-11-10.md` ([HISTORY.md](HISTORY.md)).
 Do not use the upstream proxy-replacing installer.
 
 `C:\StudyBible-tools\cargo\bin\cargo-dev.cmd` forwards to the repository's
@@ -80,7 +89,7 @@ Verify the installed wrapper with
 This local integration check requires the pinned fork installation; it is not
 added to portable official-Cargo CI.
 
-### Existing machine quirks
+#### Existing machine quirks
 
 - Default shell (bash) — WSL Git Bash; run Windows builds and checks in
   PowerShell.
@@ -100,7 +109,7 @@ added to portable official-Cargo CI.
 - CI prerequisites: `rustup target add wasm32-unknown-unknown`,
   `cargo install cargo-deny --locked`.
 
-## WSL layout (F-Droid / Linux builds)
+### WSL layout (F-Droid / Linux builds)
 
 The `Ubuntu` distro lives on `C:` (`C:\WSL\Ubuntu`, ext4.vhdx) — everything
 inside `~` is physically on `C:` but accessed as native ext4, avoiding the
@@ -134,7 +143,7 @@ measurement of the current layout.
 - Rule of thumb: sources, build trees and caches inside ext4 (`~` or
   `/home/vagrant`); `/mnt/c` only for inputs and exported artifacts.
 
-## APK signing — one key everywhere
+### APK signing — one key everywhere
 
 Every build (release **and** debug) is signed with the same release
 key so any APK installs over any other:
@@ -152,7 +161,7 @@ key so any APK installs over any other:
 - F-Droid `fdroid verify` builds run without key.properties — the
   signature is injected by `apksigcopier` at verification, as usual.
 
-## External data (`STUDYBIBLE_DATA`)
+### External data (`STUDYBIBLE_DATA`)
 
 `C:\StudyBible-data`.
 The directory is deliberately outside the repository: Bible texts must
@@ -169,3 +178,188 @@ from the user; `data/profiles/` — book and deuterocanonical profiles;
 `data/versification/` — Paratext files (MIT); `data/tests/` — test
 fixtures. Checks — `crates/studybible-convert/tests/stage0_fixtures.rs`;
 text-based checks are skipped (SKIPPED) when the data directory is absent.
+
+## .NET 11 + NativeAOT port (Stage 2+)
+
+The migrated solution lives in `dotnet/`:
+
+```bash
+dotnet build dotnet/StudyBible.slnx -c Release          # 0 warnings, 0 errors (Stage 2)
+dotnet test dotnet/StudyBible.slnx -c Release           # 190 passed at Stage 2 (2026-12-20)
+dotnet publish dotnet/src/StudyBible.Headless -c Release -r linux-x64 -p:PublishAot=true
+dotnet publish dotnet/src/StudyBible.Headless -c Release -r linux-bionic-arm64 -p:PublishAot=true
+```
+
+Expect 0 `IL2xxx`/`IL3xxx` publish warnings on both RIDs. Device runs use
+PKJ110 over adb; the Stage 2 verification journals are archived (see
+[HISTORY.md](HISTORY.md)). The Linux Flutter recipe below still applies to the
+shipped v1.x app.
+
+# 2. Building and testing the Linux version (Flutter + Rust, 2026-10-08)
+
+Test run date: 2026-10-08.
+
+### 1. Environment used for building and testing
+
+| Component | Value |
+|---|---|
+| OS | Ubuntu 22.04.5 LTS (jammy), kernel Linux 6.8.0-1061-aws x86_64 |
+| Desktop | KDE Plasma, X11, 3200×2400 display (Wayland not required) |
+| glibc | 2.35 |
+| Flutter SDK | 3.47.6 (framework rev 5fc346839b, Dart 3.13.5) — same as the project |
+| Rust | cargo/rustc 1.97.1 (needed for the native_toolchain_rust bridge) |
+| clang | 14.0.0 (from the Ubuntu repository) |
+| cmake | 3.22.1, ninja 1.10.1, pkg-config 0.29.2 |
+| gtk | libgtk-3-dev 3.24.33 |
+| gstreamer | libgstreamer1.0-dev 1.20.3, libgstreamer-plugins-base1.0-dev 1.20.1 (needed by audioplayers_linux) |
+| other dev packages | libblkid-dev 2.37.2, liblzma-dev 5.2.5, libstdc++-12-dev 12.3.0 |
+| python3 | 3.10 (for measurement scripts) |
+
+### 2. Installing dependencies (Ubuntu/Debian)
+
+```bash
+sudo apt-get update
+sudo apt-get install -y cmake ninja-build clang pkg-config \
+    libgtk-3-dev libblkid-dev liblzma-dev libstdc++-12-dev \
+    libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+```
+
+Also required: Flutter SDK 3.47.6 (unpacked, on PATH or called directly)
+and an installed Rust toolchain (rustup, stable — we had 1.97.1): the
+Flutter command itself pulls `native_toolchain_rust` and builds
+`libstudybible_flutter_bridge.so` from the crate.
+
+### 3. Data
+
+```bash
+export STUDYBIBLE_DATA=/path/to/StudyBible-data   # directory with modules/*.sb and userdata.db
+```
+
+Modules live in `$STUDYBIBLE_DATA/modules/*.sb` (russyn, int_en,
+comm-henry, oshb were used).
+
+### 4. Build
+
+```bash
+cd StudyBible/apps/studybible-flutter
+STUDYBIBLE_DATA=/path/to/StudyBible-data flutter build linux --release
+```
+
+Built binary: `build/linux/x64/release/intermediates_do_not_run/studybible`.
+Notes:
+- `ninja install` in the project hard-installs into `/usr/local` (no prefix
+  choice). To avoid touching the system — install the bundle into a
+  directory:
+  ```bash
+  cd build/linux/x64/release
+  DESTDIR=$HOME/sb_linux ninja install
+  # produces $HOME/sb_linux/usr/local/{studybible, lib/, data/}
+  ```
+
+### 5. Run
+
+```bash
+cd $HOME/sb_linux/usr/local
+DISPLAY=:0 STUDYBIBLE_DATA=/path/to/StudyBible-data LD_LIBRARY_PATH=lib ./studybible
+```
+
+Renderer — Impeller (OpenGL ES via GTK). The `dbind-WARNING AT-SPI`
+warnings are harmless (no a11y bus).
+
+For profile measurements instead of release:
+```bash
+cd StudyBible/apps/studybible-flutter
+DISPLAY=:0 STUDYBIBLE_DATA=/path/to/StudyBible-data flutter run -d linux --profile
+## output contains "A Dart VM Service ... at: http://127.0.0.1:PORT/<token>/"
+```
+
+### 6. How it was measured
+
+- **Cold start**: launch the release binary, timer until the window
+  appears (`wmctrl -l`), 3 runs → 0.64–0.65 s.
+- **Scroll frames**: profile mode, connect to VM Service over WebSocket,
+  subscribe to the `Timeline` stream, collect b/e event pairs `Frame`
+  (script `tools/collect_frames.py <ws_url> <sec> <out>`). Scrolling —
+  `xdotool click 5/4` at the window center (~1 wheel click / 350 ms),
+  ~80 scroll events total.
+- **Search**: search field → "милости" → Enter, time until the result
+  list renders.
+- **Weak CPU**: `cpulimit -p <pid> -l 30` (30 % of one core) — observing
+  responsiveness.
+- Window UI control: `wmctrl` (maximize), `xdotool` (clicks/scroll;
+  real coordinates = screenshot coordinates × 3.125 on a 3200×2400
+  display).
+
+### 7. Results (duplicates REPORT_linux.md)
+
+| Metric | Value | Limit |
+|---|---|---|
+| Cold start to window | 0.64–0.65 s | — |
+| Reading Ps 118, scroll | frame p50 10.0 ms, p90 19.8, max 34.8 (~60 fps) | smoothness |
+| Inline comparison (RUSSYN+OSHB) | p50 19.2 ms, p90 33.6, max 64.8 | ~30–50 fps on jumps |
+| Search "милости" | instant | ≤200 ms |
+| Weak CPU (30 % of a core) | UI loses responsiveness, no crashes | — |
+
+All limits № 11/№ 22 met. Inline comparison is the heaviest view (same
+reason: the whole chapter in one Column without virtualization); not
+critical on desktop.
+
+# 3. Branches, releases and feature flags
+
+Two permanent branches + temporary feature branches + feature flags for
+long work.
+
+```
+main ────●─────────────●───   releases + tags only (v1.0.1, v1.1…)
+          \           ↑
+dev  ──────●──●──●──●─┘       all current work
+              ↑    ↑
+feature/… ───┘    └── short branches per task (days, not months)
+```
+
+### Rules
+
+- **main** — only verified code. Merged from `dev` at release + tag `vX.Y.Z`.
+- **dev** — the working branch: fixes, features, 1.0.x/1.1.
+- **feature/…** or **fix/…** — a room for one task. Dies after merge.
+- **hotfix** — a branch off `main`, merged into `main` AND `dev` (so it is
+  not lost).
+- No permanent "experimental": long work lands in `dev` in pieces behind
+  a flag.
+
+### Commands by heart
+
+```powershell
+git switch dev                       # stand on the working branch
+git switch -c feature/task-name      # create a room
+## …code, commits…
+git switch dev && git merge feature/task-name   # merge it
+git branch -d feature/task-name      # tear down the room
+```
+
+Release:
+```powershell
+git switch main && git merge dev
+git tag -a vX.Y.Z -m 'Release X.Y.Z' && git push --tags
+```
+
+### Feature flag = "a switch in code"
+
+```dart
+const bool kColumnCompareEnabled = false;   // unfinished is hidden
+if (kColumnCompareEnabled) { /* button/screen */ }
+```
+
+Lets you merge big work into `dev` in pieces — the code is there,
+the user does not see it. Ready → `false` becomes `true`.
+After stabilization the `if` and dead code are removed (the flag is
+temporary).
+
+### What goes where
+
+| Task | Where |
+|---|---|
+| Fix, text, button | straight into `dev` |
+| Days of work / risk | `feature/…` |
+| Weeks+ (format v2, studybible-text) | `feature/…` in pieces + flag in `dev` |
+| Urgent bug in a released version | `hotfix/…` off `main` |

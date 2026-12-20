@@ -26,7 +26,7 @@ $fork = 'C:\StudyBible-tools\cargo-fork\0.102.0-9\cargo.exe'
 $rustup = 'C:\StudyBible-tools\cargo\bin\rustup.exe'
 $expectedHash = '5F271E25BF2A8AE1C864812466DFBC81D1AAA81E3255197099383239B4430925'
 if (-not (Test-Path -LiteralPath $fork -PathType Leaf)) {
-  throw "Pinned development Cargo is missing: $fork. See docs/ENVIRONMENT.md."
+  throw "Pinned development Cargo is missing: $fork. See docs/BUILD.md."
 }
 if ((Get-FileHash -LiteralPath $fork -Algorithm SHA256).Hash -ne $expectedHash) {
   throw 'Development Cargo checksum mismatch; refusing to run an unpinned executable.'

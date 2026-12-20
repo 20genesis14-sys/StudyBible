@@ -90,7 +90,7 @@ def build(src: pathlib.Path, dst: pathlib.Path, mod_id: str, title: str):
     db = sqlite3.connect(dst)
     # Маркер формата .sb — studybible-store отвергает файл без него.
     db.execute('PRAGMA application_id = 0x53424D31')
-    # Компактная схема v1 (docs/spec/05): книги адресуются book_id,
+    # Компактная схема v1 (docs/SPEC.md §05): книги адресуются book_id,
     # текст стиха единожды в verses.text, спаны — байтовые срезы.
     db.executescript('''
         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
