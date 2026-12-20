@@ -73,7 +73,10 @@ public sealed class XrefReader
                 VerseKey? end = null;
                 if (entry.EndBook is string eb && entry.EndChapter is ushort ec && entry.EndVerse is ushort ev && entry.EndSeg is byte es)
                 {
-                    end = Point(eb, ec, ev, es);
+                    // Deliberate oracle asymmetry (module.rs:1465-1471): the range end binds
+                    // the Option directly — an invalid end book code is not an error, the
+                    // target survives as a single verse with end: None.
+                    end = PointOrNull(eb, ec, ev, es);
                 }
                 result.Add(new XrefTarget(verse, to, end, entry.Votes));
             }
@@ -89,6 +92,9 @@ public sealed class XrefReader
         }
         return new VerseKey(code, chapter, verse, segment);
     }
+
+    private static VerseKey? PointOrNull(string book, ushort chapter, ushort verse, byte segment) =>
+        BookCode.TryCreate(book, out var code) ? new VerseKey(code, chapter, verse, segment) : null;
 
     /// <summary>
     /// JSON link-type metadata rows of one chapter (xrefs_meta, consensus layers).

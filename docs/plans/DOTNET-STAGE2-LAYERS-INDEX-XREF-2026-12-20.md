@@ -39,6 +39,16 @@ Branch `mito/stage2-layers-index-xref`, based on `dev`. Lane: layers/indexes eng
   `ModuleReader` does, otherwise the strict `Utf8(Bytes(...))` boundary rejects
   the row as corrupt.
 
+## Review fixes (independent M2 review, round 1)
+
+- xref end-book asymmetry restored: invalid range-END book code degrades to a
+  single-verse target (`end: None`), exactly module.rs:1465-1471; only the `to`
+  coordinate is a hard corrupt error. Oracle test: Xref_invalid_end_book_degrades_to_single_verse_target.
+- Strong window overflow: `want` is long-clamped (Rust saturating_add) — offset/limit
+  at int.MaxValue scans the corpus fully. Oracle test: Strong_window_offset_plus_limit_overflow_scans_fully.
+- idx_fwd row-count compares in ulong: count ≥ 2^63 reads rows until truncation →
+  corrupt error, never a silent empty. Oracle test: Orig_fwd_count_over_int63_is_error_not_silent_empty.
+
 ## Deviations / integration notes
 
 - `XrefReader.DecodeXrefs` is a TEMPORARY INTEGRATION DUPLICATE of the pack format:

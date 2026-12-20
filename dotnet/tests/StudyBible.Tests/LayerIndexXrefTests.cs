@@ -722,4 +722,62 @@ CREATE TABLE idx_post(field TEXT, vid INTEGER, blob BLOB, PRIMARY KEY(field, vid
         var hit = Assert.Single(hits);
         Assert.Equal("In the beginning God created.", hit.Snippet);
     }
+
+    [Fact]
+    public void Xref_invalid_end_book_degrades_to_single_verse_target()
+    {
+        // Deliberate oracle asymmetry (module.rs:1465-1471): an invalid END book code of the
+        // range is not an error — end binds the Option directly, so the target survives as a
+        // single verse with End null. Only the `to` coordinate is a hard corrupt error.
+        var bytes = new List<byte>();
+        bytes.AddRange(VarintBytes(2, 3));
+        bytes.AddRange(System.Text.Encoding.UTF8.GetBytes("PSA"));
+        bytes.AddRange(VarintBytes(3));
+        bytes.AddRange(System.Text.Encoding.UTF8.GetBytes("zzz")); // format-invalid book code
+        bytes.AddRange(VarintBytes(1)); // one entry
+        bytes.Add(0x01); // flags: range end present
+        bytes.AddRange(VarintBytes(0, 22, 16, 0, 1, 4, 1, 0, 3)); // to PSA 22:16, end zzz 4:1, votes 3
+        using var layer = ModuleReader.Open(CreateXrefLayer(new[] { bytes.ToArray() }));
+        var reader = new XrefReader(layer);
+        var target = Assert.Single(reader.ReadXrefTargets("PSA", 9));
+        Assert.Equal("PSA", target.To.Book.AsString());
+        Assert.Equal((ushort)22, target.To.Chapter);
+        Assert.Equal((ushort)16, target.To.Verse);
+        Assert.Null(target.End);
+        Assert.Equal(3, target.Votes);
+    }
+
+    [Fact]
+    public void Strong_window_offset_plus_limit_overflow_scans_fully()
+    {
+        // Rust offset.saturating_add(limit): offset=1, limit=int.MaxValue must not overflow
+        // into a negative `want` — the scan covers the corpus fully and the page is every
+        // hit after the first, not an empty list.
+        using var module = ModuleReader.Open(CreateTextModule());
+        using var layerModule = ModuleReader.Open(CreateStrongLayer(MatrixCells, derived: false));
+        var layer = new StrongLayerReader(layerModule);
+        var all = StrongLayerReader.SearchStrongWindow(module, "H1254", 0, 100, layer);
+        Assert.True(all.Count >= 2);
+        var page = StrongLayerReader.SearchStrongWindow(module, "H1254", 1, int.MaxValue, layer);
+        Assert.NotEmpty(page);
+        Assert.Equal(Signature(all.Skip(1).ToList()), Signature(page));
+    }
+
+    [Fact]
+    public void Orig_fwd_count_over_int63_is_error_not_silent_empty()
+    {
+        // count = 2^63: the loop guard compares in ulong — the first row read then hits the
+        // truncated blob and throws, mirroring the oracle; the pre-fix signed cast read the
+        // same blob as a legal empty result.
+        var path = CreateModule(db =>
+        {
+            Exec(db, "CREATE TABLE idx_fwd(book_id INTEGER, chapter INTEGER, verse INTEGER, blob BLOB)");
+            Exec(db, "CREATE TABLE idx_dict(field TEXT, vid INTEGER, text TEXT, PRIMARY KEY(field, vid))");
+            Exec(db, "INSERT INTO idx_dict VALUES('wnum',1,'01')");
+            Exec(db, "INSERT INTO idx_fwd VALUES(1,1,1,$b)", ("$b", VarintBytes(1UL << 63)));
+        });
+        using var idx = ModuleReader.Open(path);
+        var reader = new OriginalIndexReader(idx);
+        Assert.Throws<InvalidDataException>(() => reader.ReadOrigTokens("Gen.1.1#01"));
+    }
 }

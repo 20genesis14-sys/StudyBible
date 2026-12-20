@@ -209,7 +209,10 @@ public sealed class StrongLayerReader
     public static IReadOnlyList<StrongHit> SearchStrongWindow(
         ModuleReader module, string code, int offset, int limit, StrongLayerReader? layer = null)
     {
-        var want = offset + limit;
+        // Rust offset.saturating_add(limit): long arithmetic + clamp — an overflowing
+        // window must scan the corpus fully, never stop at the first row.
+        var wantLong = (long)offset + limit;
+        var want = wantLong > int.MaxValue ? int.MaxValue : wantLong < 0 ? 0 : (int)wantLong;
         var hits = StrongChain(module, code, want, layer, fast: true);
         if (hits.Count == 0 && offset == 0 && layer is { HasStrongFastPath: true })
         {

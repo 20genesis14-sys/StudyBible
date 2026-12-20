@@ -98,7 +98,7 @@ public sealed class OriginalIndexReader
         var r = new PackVarintReader(blob);
         var count = r.Varint();
         string Text(string field, long vid) => vid == 0 ? string.Empty : DictText(field, vid) ?? string.Empty;
-        for (var i = 0; i < (long)count; i++)
+        for (var i = 0UL; i < count; i++)
         {
             var row = new long[7];
             for (var j = 0; j < 7; j++)
