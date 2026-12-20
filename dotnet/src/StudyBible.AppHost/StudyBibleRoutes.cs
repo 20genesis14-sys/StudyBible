@@ -35,9 +35,10 @@ internal static class StudyBibleRoutes
         "/read/" + Uri.EscapeDataString(book) + "/" + chapter.ToString(CultureInfo.InvariantCulture)
         + "?" + TranslationQuery + "=" + Uri.EscapeDataString(translation);
 
-    // The hierarchical "up" table, kept in one place: the header arrow is
-    // up (chapter -> book -> books -> home, settings/library -> back to reading),
-    // while the system back key and Alt+Left/Alt+Right walk the history stack.
+    // Up-table of the hierarchical navigation, one place for every screen header:
+    // chapter -> book -> books -> home, settings/library -> back to reading. This
+    // milestone ships the table only; the header arrow that calls it arrives with
+    // the real screens (M3/M4), while history back (Alt+Left) is live in AppShell.
     public static string UpLocation(string routeName, string book, string translation, int chapter) => routeName switch
     {
         ReadingName => Chapters(book),

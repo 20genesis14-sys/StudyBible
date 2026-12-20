@@ -549,10 +549,15 @@ reconstructed here.
 - The route table follows the design-line navigation contract: `/home`,
   `/books`, `/books/{book}`, `/read/{book}/{chapter}` with the translation in
   the `translation` query parameter, `/settings`, `/modules`; a deep link and a
-  history entry fully describe a screen. The hierarchical "up" table lives in one
-  place (`StudyBibleRoutes.UpLocation`): chapter → book → books → home,
-  settings/library → reading, while the system back key and Alt+Left/Alt+Right
-  walk the history stack.
+  history entry fully describe a screen. The hierarchical "up" table is a
+  contract placeholder (`StudyBibleRoutes.UpLocation`): chapter → book → books →
+  home, settings/library → reading; the header arrow that calls it arrives with
+  the real screens (M3/M4). History navigation is live for the keyboard only:
+  `AppShell` captures `Alt+Left` at the window root
+  (`UIRoot.Input.PreviewKeyDown`) and calls `Router.GoBackAsync`.
+  `Router` 0.2.26 exposes no forward-navigation API, so `Alt+Right` is not
+  wired, and the platform back-key service stays unused while the AwAUI
+  backends carry `IBackButtonService.BackRequested` as a TODO.
 - The app ships its own fonts (Literata regular/italic/W700, Gentium Book Plus
   regular/bold, one weight of Noto Serif Hebrew) as embedded ttf resources;
   variable `*-VF` files stay out of the binary and WOFF is not supported by the

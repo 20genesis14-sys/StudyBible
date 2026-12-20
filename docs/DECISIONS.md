@@ -3253,12 +3253,17 @@ host, the router and the theme/language plumbing are final.
   `/read/{book}/{chapter}` with the translation in the `translation` query
   parameter, `/settings`, `/modules` — plus a not-found fallback. The shapes
   follow the design-line navigation contract; the hierarchical "up" table
-  (chapter → book → books → home, settings/library → reading) is one static
-  method, `StudyBibleRoutes.UpLocation`, while the system back key and
-  Alt+Left/Alt+Right stay on the history stack. `RouterView` at the window root
-  owns the router; the shell and the pages receive the context from it (without
-  `RouterView` the shell throws "No ancestor RouterView provides a Router
-  context"). No `.awaui` markup and no file-based route generator.
+  (chapter → book → books → home, settings/library → reading) is a contract
+  placeholder in one static method, `StudyBibleRoutes.UpLocation`, whose caller
+  is the screen header arrow of M3/M4. History navigation is implemented for the
+  keyboard: `AppShell` subscribes to `UIRoot.Input.PreviewKeyDown` (root-level
+  capture, so focus position does not matter) and maps `Alt+Left` to
+  `Router.GoBackAsync`; `Router` 0.2.26 has no forward-navigation API, so
+  `Alt+Right` is deliberately not wired, and `IBackButtonService.BackRequested`
+  stays unused while the AwAUI backends carry it as a TODO. `RouterView` at the
+  window root owns the router; the shell and the pages receive the context from
+  it (without `RouterView` the shell throws "No ancestor RouterView provides a
+  Router context"). No `.awaui` markup and no file-based route generator.
 - **State and UI (AwAUI 0.2.26 prohibitions):** no `AwAUI.Mvvm` string bindings,
   no DataGrid; `State<T>` cells in `AppSettings` (language, theme, reading
   position) drive rebuilds. Only base panels and `AwAUI.Controls.Button` are used
@@ -3287,5 +3292,7 @@ host, the router and the theme/language plumbing are final.
   published linux-x64 binary starts under Xvfb, draws the shell on both the
   software and the GPU path, navigates Home → Books → Chapters → Reading →
   Settings by synthetic clicks and switches light→dark and ru→en — screenshots
-  in `.empryo/tmp/m1/`; `dotnet test` 183 passed, 1 known env failure
-  (`UserDataFlutterOracle`, missing Rust oracle zip).
+  in `.empryo/tmp/m1/`; history back proven with synthetic `Alt+Left` from the
+  deep stack Reading → Chapters → Books → Home (each frame pixel-equal to the
+  forward screen, `Alt+Right` inert); `dotnet test` 183 passed, 1 known env
+  failure (`UserDataFlutterOracle`, missing Rust oracle zip).

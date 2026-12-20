@@ -9,14 +9,31 @@ namespace StudyBible.AppHost;
 // The rail is final; the screens behind the outlet are stubs in this milestone.
 internal sealed class AppShell : Component
 {
-    private FluentThemeVariant? _appliedTheme;
+    // Alt+Left walks the router history back from anywhere in the shell.
+    private static readonly KeyGesture HistoryBackGesture = KeyGesture.Parse("Alt+Left");
 
-    protected override void OnMount() => ApplyTheme();
+    private FluentThemeVariant? _appliedTheme;
+    private Router? _router;
+    private InputManager? _input;
+
+    protected override void OnMount()
+    {
+        ApplyTheme();
+        HookHistoryKeys();
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_input is not null) _input.PreviewKeyDown -= OnPreviewKeyDown;
+        _input = null;
+    }
 
     protected override Node Build()
     {
         Router router = this.UseRouter();
+        _router = router;
         ApplyTheme();
+        HookHistoryKeys();
 
         string book = AppSettings.Book.Value;
         int chapter = AppSettings.Chapter.Value;
@@ -87,6 +104,25 @@ internal sealed class AppShell : Component
         if (_appliedTheme == variant) return;
         _appliedTheme = variant;
         FluentTheme.SetVariant(root, variant);
+    }
+
+    // Root-level key capture on the window's InputManager, so the shortcut works
+    // wherever focus sits. Router 0.2.26 exposes no forward-navigation API
+    // (RouterHistory.CanForward is not reachable through Router), so only back is
+    // wired; the check stays false until the shell is inside a router context.
+    private void HookHistoryKeys()
+    {
+        if (_input is not null || Root is not { } root) return;
+        _input = root.Input;
+        _input.PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    private void OnPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsRepeat || _router is null) return;
+        if (!e.Matches(HistoryBackGesture) || !_router.CanGoBack) return;
+        e.PreventDefault();
+        _ = _router.GoBackAsync();
     }
 
     private static Node NavItem(Router router, string label, string path) => new Div
