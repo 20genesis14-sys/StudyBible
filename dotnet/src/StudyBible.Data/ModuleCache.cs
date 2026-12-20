@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using StudyBible.Core;
 using ZstdSharp;
 
 namespace StudyBible.Data;
@@ -24,14 +25,28 @@ public static class ModuleCache
     public static string DefaultDirectoryFor(string source) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source)) ?? ".", ".sbcache");
 
-    /// <summary>Path of the cached .sb identity for a .sbz source (first 128 bits of SHA-256, managed implementation, streamed in 64 KiB blocks).</summary>
+    /// <summary>Path of the cached .sb identity for a .sbz source (first 128 bits of BLAKE3, streamed in 64 KiB blocks).</summary>
     public static string CachedPath(string source, string cacheDirectory)
     {
         using var input = File.OpenRead(source);
-        var digest = Sha256Managed.ComputeHash(input);
+        var digest = HashStream(input);
         var key = Convert.ToHexString(digest, 0, 16).ToLowerInvariant();
         var stem = Path.GetFileNameWithoutExtension(source);
         return Path.Combine(cacheDirectory, stem + "-" + key + ".sb");
+    }
+
+    private static byte[] HashStream(Stream stream)
+    {
+        var hasher = Blake3Hasher.Create();
+        var buffer = new byte[64 * 1024];
+        int n;
+        while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            hasher.Update(buffer.AsSpan(0, n));
+        }
+        var digest = new byte[32];
+        hasher.Finalize(digest);
+        return digest;
     }
 
     /// <summary>
