@@ -145,6 +145,12 @@ The same commit fixed three reviewer-found defects in the retry path:
   the invalid bytes came from the cache, never for a fresh unpack of a corrupt
   source (which would otherwise be pointlessly unpacked twice).
 
+One further commit closes the last observable symptom of the same defect: e959032 left
+the failure as a clean catchable `ModuleException`, but an exception escaping `Main`
+still aborted the process. Commit **91e233c** "headless: catch
+ModuleException/IOException at top level, clean exit 2" makes the harness print the
+single stderr line and exit **2** — verified on device in §5.
+
 Regression coverage: dotnet test **85/85 green** — the 63 of the first commit plus
 22 new tests (commits 1dfbe74, a1a17ab, 0cfa188) pinning the SHA-256 vectors and
 the russyn cache key, cache constants, LRU/eviction semantics, corrupt-input
@@ -157,8 +163,8 @@ Test count resolved: **85/85 green** (63 + 22 new, see §4b) — final. Post-fix
 publish at commit 0cfa188: bionic-arm64 **0 warnings** (grep count of the publish
 log, .empryo/tmp/stage2-device/postfix/pub-bionic.log), binary **20,546,848 bytes**.
 The linux-x64 numbers in §5 predate e959032; the fix touches only failure paths
-(no change to the happy path). The post-fix **device** re-run is pending device
-availability — see §5.
+(no change to the happy path). The post-fix **device** re-run at commit 91e233c is
+recorded in §5 — ALL-PASS on russyn, clean exit 2 on the non-writable cache.
 
 ## 5. Evidence
 
@@ -199,18 +205,33 @@ publish/device lane (artifacts in `.empryo/tmp/stage2-device/fixed/`):
   cold-reunpack **~535 ms**;
 - **post-fix:** the non-writable-cache error path is closed on scratch evidence
   (§4b) and reviewer round 2 PASS; post-fix publish verified 0 warnings (§4c).
-  The on-device re-run of the fixed build is **pending device availability**
-  (PKJ110 is absent; decision D-9 with the owner) — when the device returns, the
-  postfix evidence lands in a small follow-up commit, and this line is replaced
-  by it.
+  The on-device re-run of the fixed build happened on 2026-12-20 ~13:04 — see the
+  postfix2 run below.
+
+### Device (PKJ110, android-arm64) — post-fix run (postfix2), 2026-12-20 ~13:04
+
+Build of commit 91e233c; artifacts in `.empryo/tmp/stage2-device/postfix2/`.
+Facts as reported by the publish/device lane:
+
+- publish linux-bionic-arm64: **0 warnings**, binary **20,547,288 B**
+  (`pub-bionic.log`);
+- russyn RUT 1 **RENDER-RESULT: ALL-PASS**, DEVRC=0 (`normal-run.log`);
+- non-writable cache (chmod u-w, russyn cache entry removed): one clean stderr line,
+  exact — `I/O: module cache directory is not writable:
+  /data/local/tmp/studybible-pilot/.sbcache` — device exit code **2**, no
+  "Aborted", no stack trace (`nonwritable-run.log`): the exit-134 crash of §4b is
+  gone on device;
+- recovery after chmod u+w: **RENDER-RESULT: ALL-PASS**, DEVRC=0
+  (`recovery-run.log`);
+- warm-cache hit without re-unpack was already shown in the first post-fix run
+  (`.empryo/tmp/stage2-device/postfix/`: cache-entry mtime advanced, eng-kjv2006
+  run 1 + run 2 ALL-PASS) and was not re-measured in postfix2.
 
 ## Open questions / next-lane items
 
-- Post-fix device evidence: pending device availability (PKJ110 absent, decision
-  D-9 with the owner). Everything else in this step is final — reviewer round 2
-  PASS, 85/85 tests, 0-warning publish. The milestone is recorded as done in the
-  Stage 2 plan on the strength of the pre-fix device run plus the post-fix scratch
-  and publish evidence; the device postfix run, when it happens, is confirmatory
-  and lands as a follow-up commit here.
+- Post-fix device evidence: **landed** — postfix2 run of commit 91e233c, 2026-12-20
+  ~13:04 on PKJ110 (see §5). Everything in this step is final — reviewer round 2
+  PASS, 85/85 tests, 0-warning publish, ALL-PASS on device. No follow-up commit is
+  outstanding; the milestone's device evidence is no longer pre-fix-plus-scratch.
 - The broader Stage 2 scope (userdata.db, Strong's layers, ISearchEngine decision,
   ONNX, ICU culture/collation) is untouched here by design.
