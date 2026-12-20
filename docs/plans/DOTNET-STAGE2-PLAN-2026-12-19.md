@@ -31,8 +31,8 @@ Working and proven:
 
 Not yet (the honest gap):
 
-- Android `.sbz` **crypto path** — without it the Android build cannot
-  open production modules (open item 11 in the deviation log);
+- ~~Android `.sbz` **crypto path**~~ — closed 2026-12-20 (Stage 2 step 1, see
+  the milestone note below);
 - the rest of the data/store surface: `userdata.db` (notes, highlights,
   bookmarks, history), imports/conversion, `*-strongs` layers,
   original-language index, semantic search, disk `.sbcache` LRU eviction,
@@ -47,9 +47,15 @@ Not yet (the honest gap):
 
 ### Stage 2 — Data layer to production breadth
 
-The first milestone: **Android `.sbz` crypto path** (NDK libssl vs managed
-SHA-256 — pick by a probe on PKJ110 with real modules). Everything else
-needs real data everywhere, so this comes before any screen work.
+The first milestone: **Android `.sbz` crypto path** — **done 2026-12-20**
+(branch `mito/stage2-sbz-cache`): managed SHA-256 adopted (the NDK-libssl
+alternative rejected, rationale in the step doc), bounded .sbcache with LRU
+eviction ported, real `russyn.sbz`/`eng-kjv2006.sbz` opened on PKJ110
+through the production cache path — render ALL-PASS, layout TSV byte-identical,
+raster pixel-identical, warm-cache reuse confirmed. Evidence:
+[DOTNET-STAGE2-STEP1-SBZ-CACHE-2026-12-19.md](DOTNET-STAGE2-STEP1-SBZ-CACHE-2026-12-19.md);
+commits 381629f, e959032 (+ tests 1dfbe74, a1a17ab, 0cfa188; dotnet test 85/85).
+Everything else needs real data everywhere, so this came before any screen work.
 
 Scope:
 
