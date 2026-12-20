@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using StudyBible.Core;
+
+namespace StudyBible.UI.AwAUI;
+
+/// <summary>Testament section of the books grid: the 66-book canon splits at Malachi / Matthew.</summary>
+public enum Testament
+{
+    Old,
+    New,
+}
+
+/// <summary>One book tile of the Books grid: code, display names and chapter count.</summary>
+public sealed record ShellBook(string Code, string Name, string Abbr, Testament Testament, int ChapterCount);
+
+/// <summary>One row of the Home translations block: id, title and module language.</summary>
+public sealed record ShellTranslation(string Id, string Title, string Language);
+
+/// <summary>
+/// Screen-facing reads over the module catalog (Stage 3 M3): which modules are translations,
+/// and the books of one translation split into the Old and New Testament in canon order.
+/// Display names come from the module itself and fall back to the built-in name profile.
+/// </summary>
+public static class ReaderShell
+{
+    /// <summary>Module meta <c>kind</c> of a readable translation.</summary>
+    public const string BibleKind = "bible";
+
+    private const int OldTestamentLastCanonOrder = 39;
+
+    /// <summary>Installed translations: bible-kind modules that carry books, in catalog order.</summary>
+    public static IReadOnlyList<ShellTranslation> Translations(ModuleCatalog catalog)
+    {
+        var list = new List<ShellTranslation>();
+        foreach (var module in catalog.Modules)
+        {
+            if (!string.Equals(module.Kind, BibleKind, StringComparison.Ordinal) || module.Books.Count == 0)
+            {
+                continue;
+            }
+            list.Add(new ShellTranslation(module.Id, module.Title.Length > 0 ? module.Title : module.Id, module.Language));
+        }
+        return list;
+    }
+
+    /// <summary>Title of a module id for the Continue card, falling back to the id itself.</summary>
+    public static string TranslationTitle(ModuleCatalog catalog, string? moduleId)
+    {
+        if (string.IsNullOrEmpty(moduleId))
+        {
+            return string.Empty;
+        }
+        var module = catalog.Find(moduleId);
+        return module is null || module.Title.Length == 0 ? moduleId : module.Title;
+    }
+
+    /// <summary>
+    /// Books of one translation: Old Testament first, then New, each in canon list order and
+    /// in module order for books the canon does not place. Empty when the module carries no
+    /// books.
+    /// </summary>
+    public static IReadOnlyList<ShellBook> BooksOf(CatalogModule module, NameProfile profile)
+    {
+        var canon = BookCatalog.Builtin;
+        var rows = new List<(int Section, int Order, int Index, ShellBook Book)>(module.Books.Count);
+        for (var index = 0; index < module.Books.Count; index++)
+        {
+            var book = module.Books[index];
+            var entry = BookCode.TryCreate(book.Code, out var code) ? canon.ByCode(code) : null;
+            var order = entry?.Order(BookOrder.List);
+            var section = order is <= OldTestamentLastCanonOrder ? 0 : 1;
+            var name = book.Title.Length > 0 ? book.Title : entry is null ? book.Code : entry.Name(profile);
+            var abbr = entry is null ? book.Code : Abbreviation(entry, profile);
+            rows.Add((section, order ?? int.MaxValue, index,
+                new ShellBook(book.Code, name, abbr, section == 0 ? Testament.Old : Testament.New, book.ChapterCount)));
+        }
+        return rows
+            .OrderBy(static row => row.Section)
+            .ThenBy(static row => row.Order)
+            .ThenBy(static row => row.Index)
+            .Select(static row => row.Book)
+            .ToList();
+    }
+
+    /// <summary>Display name of one book of a module (module title, then the name profile).</summary>
+    public static string BookName(CatalogModule? module, string code, NameProfile profile)
+    {
+        var book = FindBook(module, code);
+        if (book is not null && book.Title.Length > 0)
+        {
+            return book.Title;
+        }
+        if (BookCode.TryCreate(code, out var parsed) && BookCatalog.Builtin.ByCode(parsed) is { } entry)
+        {
+            return entry.Name(profile);
+        }
+        return code;
+    }
+
+    /// <summary>Abbreviation of one book for the narrow book tiles.</summary>
+    public static string BookAbbr(CatalogModule? module, string code, NameProfile profile)
+    {
+        var book = FindBook(module, code);
+        if (book is not null && book.Title.Length > 0)
+        {
+            return book.Title;
+        }
+        if (BookCode.TryCreate(code, out var parsed) && BookCatalog.Builtin.ByCode(parsed) is { } entry)
+        {
+            return Abbreviation(entry, profile);
+        }
+        return code;
+    }
+
+    private static CatalogBook? FindBook(CatalogModule? module, string code) =>
+        module?.Books.FirstOrDefault(b => string.Equals(b.Code, code, StringComparison.Ordinal));
+
+    private static string Abbreviation(Book entry, NameProfile profile)
+    {
+        var abbr = entry.Abbr(profile);
+        return abbr.Length > 0 ? abbr : entry.Code.AsString();
+    }
+}
+
+/// <summary>
+/// Reader position over <see cref="AppServices"/> (Stage 3 M3): opening a chapter and switching
+/// the translation are the two writes the screens perform, and both persist through
+/// <see cref="ReaderSettingsStore"/> so the next screen and the next launch see them.
+/// </summary>
+public sealed class ReaderShellState
+{
+    private readonly AppServices _services;
+
+    public ReaderShellState(AppServices services)
+    {
+        _services = services ?? throw new ArgumentNullException(nameof(services));
+    }
+
+    public AppServices Services => _services;
+
+    /// <summary>Stored reading position: module, book, chapter, verse.</summary>
+    public ReadingPosition Position => _services.Settings.Position;
+
+    /// <summary>Module id the reading flow reads from, empty when the catalog has no module.</summary>
+    public string ModuleId => _services.ReadingModuleId ?? string.Empty;
+
+    /// <summary>Module of the reading flow, null when the catalog is empty.</summary>
+    public CatalogModule? ActiveModule => _services.Catalog.Find(_services.ReadingModuleId);
+
+    /// <summary>Installed translations for the Home translations block.</summary>
+    public IReadOnlyList<ShellTranslation> Translations => ReaderShell.Translations(_services.Catalog);
+
+    /// <summary>Chapters of a book in the reading module; 0 when the book or versification is unknown.</summary>
+    public int ChapterCount(string book)
+    {
+        var module = ActiveModule;
+        if (module is null)
+        {
+            return 0;
+        }
+        foreach (var entry in module.Books)
+        {
+            if (string.Equals(entry.Code, book, StringComparison.Ordinal))
+            {
+                return entry.ChapterCount;
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Persist the position of a chapter the user opened: the module of the reading flow, the
+    /// book, the chapter and the verse (1 for a chapter grid tap).
+    /// </summary>
+    public ReadingPosition OpenChapter(string book, int chapter, int verse = 1)
+    {
+        var position = Position with { Module = ModuleId, Book = book, Chapter = chapter, Verse = verse };
+        var chapters = ChapterCount(book);
+        if (chapters > 0 && chapter > chapters)
+        {
+            position = position with { Chapter = chapters };
+        }
+        return Save(position);
+    }
+
+    /// <summary>
+    /// Switch the active translation and keep the position when the new module carries the
+    /// same book; otherwise land on its first book, first chapter. A module that is not an
+    /// installed translation leaves both the settings and the position untouched.
+    /// </summary>
+    public ReadingPosition SelectTranslation(string moduleId)
+    {
+        var module = _services.Catalog.Find(moduleId);
+        if (module is null
+            || !string.Equals(module.Kind, ReaderShell.BibleKind, StringComparison.Ordinal)
+            || module.Books.Count == 0)
+        {
+            return Position;
+        }
+        var position = Position;
+        var keepsBook = module.Books.Any(b => string.Equals(b.Code, position.Book, StringComparison.Ordinal));
+        var book = keepsBook ? position.Book : module.Books[0].Code;
+        var chapters = module.Books.First(b => string.Equals(b.Code, book, StringComparison.Ordinal)).ChapterCount;
+        var chapter = keepsBook && (chapters <= 0 || position.Chapter <= chapters) ? position.Chapter : 1;
+        return Save(position with { Module = moduleId, Book = book, Chapter = chapter });
+    }
+
+    /// <summary>Persist the interface language (ru/en) next to the reader settings.</summary>
+    public ReaderSettings SaveLanguage(UiLanguage language) =>
+        SaveSettings(_services.Settings with { Language = language });
+
+    /// <summary>Persist the colour theme next to the reader settings.</summary>
+    public ReaderSettings SaveTheme(UiTheme theme) =>
+        SaveSettings(_services.Settings with { Theme = theme });
+
+    private ReadingPosition Save(ReadingPosition position)
+    {
+        SaveSettings(_services.Settings with { Position = position });
+        return _services.Settings.Position;
+    }
+
+    private ReaderSettings SaveSettings(ReaderSettings settings)
+    {
+        _services.SaveSettings(settings);
+        return _services.Settings;
+    }
+}
