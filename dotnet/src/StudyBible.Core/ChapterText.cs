@@ -175,20 +175,64 @@ public static class TextTools
     /// <summary>Whitespace runs → one space, no edge spaces or spaces before punctuation.</summary>
     public static string CollapseSpaces(string s)
     {
-        var outSb = new StringBuilder(s.Length);
-        foreach (var word in SplitWhitespace(s))
+        if (s.Length == 0 || s[0] == ' ' || s[^1] == ' ')
         {
-            if (outSb.Length > 0 && !StartsWithPunctuationOrCloser(word))
+            return Collapse(s);
+        }
+        return IsCollapsed(s) ? s : Collapse(s);
+    }
+
+    private static string Collapse(string s)
+    {
+        var outSb = new StringBuilder(s.Length);
+        var i = 0;
+        while (i < s.Length)
+        {
+            while (i < s.Length && char.IsWhiteSpace(s[i]))
+            {
+                i++;
+            }
+            if (i >= s.Length)
+            {
+                break;
+            }
+            var start = i;
+            while (i < s.Length && !char.IsWhiteSpace(s[i]))
+            {
+                i++;
+            }
+            if (outSb.Length > 0 && !IsPunctuationOrCloser(s[start]))
             {
                 outSb.Append(' ');
             }
-            outSb.Append(word);
+            outSb.Append(s, start, i - start);
         }
         return outSb.ToString();
     }
 
-    private static bool StartsWithPunctuationOrCloser(string word) =>
-        word.Length > 0 && word[0] is ',' or '.' or ';' or ':' or '!' or '?' or ')' or '»' or '”';
+    private static bool IsCollapsed(string s)
+    {
+        for (var i = 0; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (c != ' ')
+            {
+                if (char.IsWhiteSpace(c))
+                {
+                    return false;
+                }
+                continue;
+            }
+            if (i == 0 || i == s.Length - 1 || s[i - 1] == ' ' || IsPunctuationOrCloser(s[i + 1]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool IsPunctuationOrCloser(char c) =>
+        c is ',' or '.' or ';' or ':' or '!' or '?' or ')' or '»' or '”';
 
     internal static IEnumerable<string> SplitWhitespace(string s)
     {

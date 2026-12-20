@@ -27,18 +27,47 @@ public static class SearchQuery
 {
     public const string NormVersion = "2";
 
-    private static readonly Regex TokenPattern = new("[\\p{L}\\p{N}]+", RegexOptions.Compiled);
-
     /// <summary>Alphanumeric runs of normalized text — like unicode61 tokens
-    /// («свет.» → «свет»).</summary>
+    /// («свет.» → «свет»). Hand-scanned instead of <c>[\p{L}\p{N}]+</c>: the regex
+    /// was the single most expensive part of the full-module scan (M8, 31k verses).</summary>
     public static List<string> NormTokens(string norm)
     {
         var result = new List<string>();
-        foreach (Match m in TokenPattern.Matches(norm))
+        var i = 0;
+        while (i < norm.Length)
         {
-            result.Add(m.Value);
+            var len = TokenCharLength(norm, i);
+            if (len == 0)
+            {
+                i++;
+                continue;
+            }
+            var start = i;
+            i += len;
+            for (var next = TokenCharLength(norm, i); next != 0; next = TokenCharLength(norm, i))
+            {
+                i += next;
+            }
+            result.Add(norm.Substring(start, i - start));
         }
         return result;
+    }
+
+    /// <summary>Length of the letter/number char at <paramref name="i"/> (2 for a
+    /// surrogate pair that forms one letter), 0 when the char is not a token char.</summary>
+    private static int TokenCharLength(string s, int i)
+    {
+        if (i >= s.Length)
+        {
+            return 0;
+        }
+        var c = s[i];
+        if (char.IsLetterOrDigit(c))
+        {
+            return 1;
+        }
+        return char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])
+            && Rune.IsLetterOrDigit(new Rune(c, s[i + 1])) ? 2 : 0;
     }
 
     /// <summary>Parse a query into lexemes; <c>?</c> or <c>*</c> inside a word make a glob.</summary>
@@ -116,7 +145,9 @@ public static class SearchQuery
 
     /// <summary>Glob <c>*</c>/<c>?</c> over one word — two-pointer matcher with
     /// backtracking to the last <c>*</c>.</summary>
-    public static bool GlobWord(string pat, string word)
+    public static bool GlobWord(string pat, string word) => GlobWord(pat.AsSpan(), word.AsSpan());
+
+    private static bool GlobWord(ReadOnlySpan<char> pat, ReadOnlySpan<char> word)
     {
         var i = 0;
         var j = 0;
@@ -153,11 +184,14 @@ public static class SearchQuery
         return i == pat.Length;
     }
 
-    private static bool WordMatches(SearchTerm t, string w) => t.Kind switch
+    private static bool TokenEquals(string s, int start, int len, string value) =>
+        s.AsSpan(start, len).SequenceEqual(value.AsSpan());
+
+    private static bool WordMatches(SearchTerm t, string s, int start, int len) => t.Kind switch
     {
-        SearchTermKind.Word => w == t.Value,
-        SearchTermKind.Prefix => w.StartsWith(t.Value, StringComparison.Ordinal),
-        SearchTermKind.Glob => GlobWord(t.Value, w),
+        SearchTermKind.Word => TokenEquals(s, start, len, t.Value),
+        SearchTermKind.Prefix => s.AsSpan(start, len).StartsWith(t.Value.AsSpan(), StringComparison.Ordinal),
+        SearchTermKind.Glob => GlobWord(t.Value.AsSpan(), s.AsSpan(start, len)),
         _ => false,
     };
 
@@ -167,76 +201,137 @@ public static class SearchQuery
     /// </summary>
     public static string? ScanMatch(string norm, List<SearchTerm> terms)
     {
-        var words = NormTokens(norm);
-        var mark = new bool[words.Count];
+        Span<int> pairs = stackalloc int[StackTokens * 2];
+        var capacity = StackTokens;
+        var count = 0;
+        var i = 0;
+        while (i < norm.Length)
+        {
+            var len = TokenCharLength(norm, i);
+            if (len == 0)
+            {
+                i++;
+                continue;
+            }
+            var start = i;
+            i += len;
+            for (var next = TokenCharLength(norm, i); next != 0; next = TokenCharLength(norm, i))
+            {
+                i += next;
+            }
+            if (count == capacity)
+            {
+                capacity *= 2;
+                var bigger = new int[capacity * 2];
+                pairs.CopyTo(bigger);
+                pairs = bigger;
+            }
+            pairs[count * 2] = start;
+            pairs[count * 2 + 1] = i - start;
+            count++;
+        }
+        var tokens = pairs;
         foreach (var t in terms)
         {
-            if (t.Kind == SearchTermKind.Phrase)
+            if (!TermMatches(t, norm, tokens, count))
             {
-                var ph = t.Value.Split(' ');
-                var found = false;
-                if (ph.Length <= words.Count)
-                {
-                    for (var i = 0; i <= words.Count - ph.Length; i++)
-                    {
-                        var eq = true;
-                        for (var k = 0; k < ph.Length; k++)
-                        {
-                            if (words[i + k] != ph[k])
-                            {
-                                eq = false;
-                                break;
-                            }
-                        }
-                        if (eq)
-                        {
-                            for (var k = 0; k < ph.Length; k++)
-                            {
-                                mark[i + k] = true;
-                            }
-                            found = true;
-                        }
-                    }
-                }
-                if (!found)
-                {
-                    return null;
-                }
-            }
-            else
-            {
-                var found = false;
-                for (var i = 0; i < words.Count; i++)
-                {
-                    if (WordMatches(t, words[i]))
-                    {
-                        mark[i] = true;
-                        found = true;
-                    }
-                }
-                if (!found)
-                {
-                    return null;
-                }
+                return null;
             }
         }
+        var mark = new bool[count];
+        foreach (var t in terms)
+        {
+            MarkTerm(t, norm, tokens, count, mark);
+        }
         var b = new StringBuilder();
-        for (var i = 0; i < words.Count; i++)
+        for (var k = 0; k < count; k++)
         {
             if (b.Length > 0)
             {
                 b.Append(' ');
             }
-            if (mark[i])
+            var start = tokens[k * 2];
+            var len = tokens[k * 2 + 1];
+            if (mark[k])
             {
                 b.Append('[');
             }
-            b.Append(words[i]);
-            if (mark[i])
+            b.Append(norm, start, len);
+            if (mark[k])
             {
                 b.Append(']');
             }
         }
         return b.ToString();
+    }
+
+    private const int StackTokens = 128;
+
+    private static bool TermMatches(SearchTerm t, string norm, ReadOnlySpan<int> tokens, int count)
+    {
+        if (t.Kind == SearchTermKind.Phrase)
+        {
+            return PhraseStart(t.Value.Split(' '), norm, tokens, count, 0) >= 0;
+        }
+        for (var k = 0; k < count; k++)
+        {
+            if (WordMatches(t, norm, tokens[k * 2], tokens[k * 2 + 1]))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void MarkTerm(SearchTerm t, string norm, ReadOnlySpan<int> tokens, int count, bool[] mark)
+    {
+        if (t.Kind == SearchTermKind.Phrase)
+        {
+            var ph = t.Value.Split(' ');
+            for (var at = PhraseStart(ph, norm, tokens, count, 0); at >= 0; at = PhraseStart(ph, norm, tokens, count, at + 1))
+            {
+                for (var k = 0; k < ph.Length; k++)
+                {
+                    mark[at + k] = true;
+                }
+            }
+            return;
+        }
+        for (var k = 0; k < count; k++)
+        {
+            if (WordMatches(t, norm, tokens[k * 2], tokens[k * 2 + 1]))
+            {
+                mark[k] = true;
+            }
+        }
+    }
+
+    /// <summary>First token index at or after <paramref name="from"/> where the phrase words start, -1 if none.</summary>
+    private static int PhraseStart(string[] ph, string norm, ReadOnlySpan<int> tokens, int count, int from)
+    {
+        for (var k = 0; k < ph.Length; k++)
+        {
+            if (ph[k].Length == 0)
+            {
+                return -1;
+            }
+        }
+        for (var i = from; i <= count - ph.Length; i++)
+        {
+            var eq = true;
+            for (var k = 0; k < ph.Length; k++)
+            {
+                if (!TokenEquals(norm, tokens[(i + k) * 2], tokens[(i + k) * 2 + 1], ph[k]))
+                {
+                    eq = false;
+                    break;
+                }
+            }
+            if (eq)
+            {
+                return i;
+            }
+        }
+        return -1;
     }
 }
