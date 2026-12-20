@@ -242,6 +242,21 @@ is the valid oracle.
   feature should receive its own culture-aware boundary instead of changing search
   normalization or FTS ordering.
 
+## Final verification
+
+Branch `mito/stage2-search-onnx-icu`. Run on 2026-12-20 UTC.
+
+```sh
+dotnet test dotnet/StudyBible.slnx -c Release
+dotnet clean dotnet/StudyBible.slnx -c Release >/dev/null 2>&1
+dotnet build dotnet/StudyBible.slnx -c Release --no-restore
+dotnet publish dotnet/src/StudyBible.Smoke -c Release -r linux-x64 --self-contained true
+```
+
+- Tests: **97 passed, 0 failed, 0 skipped** (log: `.empryo/tmp/m5-logs/final-dotnet-test.log`).
+- Build: **0 warnings, 0 errors** across all 6 projects (log: `.empryo/tmp/m5-logs/final-dotnet-build.log`).
+- Linux x64 NativeAOT publish: success, **0 warnings, 0 IL2xxx/IL3xxx** (log: `.empryo/tmp/m5-logs/final-publish-smoke-linux-x64.log`).
+
 ## Commits
 
 - `b03fdf0` — search port, adapter, oracle tests, ADR 0046;
