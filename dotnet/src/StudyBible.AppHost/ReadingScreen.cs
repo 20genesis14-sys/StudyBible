@@ -132,8 +132,13 @@ internal sealed class ReadingScreen : Component
         // the split container), so the recognizer is re-attached on every mode change.
         UseEffect(AttachPan, StudyMode);
 
-        bool narrow = AppSettings.IsNarrow;
+        // Both viewport cells are read right here: the screen rebuilds on a resize and
+        // recomputes the Study feed and panel sizes for the new width and height.
+        double viewportWidth = AppSettings.WindowWidth.Value;
+        double viewportHeight = AppSettings.WindowHeight.Value;
+        bool narrow = viewportWidth > 0 && viewportWidth < AppSettings.NarrowWindowWidth;
         bool study = StudyMode;
+        double bodyHeight = BodyHeight(viewportHeight, narrow);
         double fontScale = ReaderSession.Failure is null
             ? Math.Clamp(ReaderSession.Services.Settings.FontScale, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale)
             : ReaderSettings.DefaultFontScale;
@@ -151,7 +156,7 @@ internal sealed class ReadingScreen : Component
         screen.Children.Add(BuildHeader(router, book, chapter, translation, study));
         if (study)
         {
-            screen.Children.Add(BuildStudyBody(narrow, fontScale, bookName, chapter, rows));
+            screen.Children.Add(BuildStudyBody(narrow, fontScale, bookName, chapter, rows, bodyHeight));
             screen.Children.Add(BuildSelectionBubble(narrow, bookName, chapter));
         }
         else
@@ -218,33 +223,61 @@ internal sealed class ReadingScreen : Component
 
     // ------------------------------------------------------------ study layout
 
+    /// <summary>Whole px in the block sizes: fractional heights leave the feed and the sheet off by a subpixel.</summary>
+    private static string WholePixels(double value) =>
+        Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture) + "px";
+
     /// <summary>Height of the reading body under the 56 px header; 0 until the shell published the viewport.</summary>
-    private static double BodyHeight()
+    private double BodyHeight()
     {
         double height = AppSettings.WindowHeight.Value;
-        if (height <= 0)
+        if (height <= 0 && Root is { } root)
+        {
+            height = root.ViewportSize.Height;
+        }
+        return BodyHeight(height, AppSettings.IsNarrow);
+    }
+
+    /// <summary>Reading body height for a known viewport: whole px, never negative.</summary>
+    private static double BodyHeight(double viewportHeight, bool narrow)
+    {
+        if (viewportHeight <= 0)
         {
             return 0;
         }
-        double bar = AppSettings.IsNarrow ? 40 : 0;
-        return Math.Max(0, height - bar - 56);
+        double bar = narrow ? 40 : 0;
+        return Math.Max(0, Math.Round(viewportHeight, MidpointRounding.AwayFromZero) - bar - 56);
     }
 
-    private Node BuildStudyBody(bool narrow, double fontScale, string bookName, int chapter, List<ReadingRow> rows)
+    /// <summary>Height of the narrow bottom sheet: 62 % of the body as whole px, so feed and sheet add up exactly.</summary>
+    private static double SheetHeight(double bodyHeight) =>
+        bodyHeight <= 0 ? 0 : Math.Round(bodyHeight * StudySheetRatio, MidpointRounding.AwayFromZero);
+
+    private Node BuildStudyBody(bool narrow, double fontScale, string bookName, int chapter, List<ReadingRow> rows,
+        double bodyHeight)
     {
-        double bodyHeight = BodyHeight();
         bool panelOpen = _studyVerse.Value > 0;
         var split = new Div { Class = narrow ? "sb-study-split column" : "sb-study-split" };
         if (bodyHeight > 0)
         {
-            split.Style = "height:" + Pixels(bodyHeight) + ";";
+            split.Style = "height:" + WholePixels(bodyHeight) + ";";
         }
         Node feed = BuildBody(narrow, fontScale, bookName, chapter, rows, true);
         var feedWrap = new Div { Class = "sb-study-feed", Children = { feed } };
         if (bodyHeight > 0)
         {
-            double feedHeight = narrow && panelOpen ? bodyHeight * (1 - StudySheetRatio) : bodyHeight;
-            feedWrap.Style = "height:" + Pixels(feedHeight) + ";";
+            // Narrow: the feed and the sheet take whole-pixel heights of their own. The feed is
+            // taken out of the flex flow (basis auto) so it keeps that height even when the split
+            // itself has not been laid out yet, instead of collapsing to a zero flex basis and
+            // letting the sheet ride to the top of the body.
+            double feedHeight = narrow && panelOpen ? bodyHeight - SheetHeight(bodyHeight) : bodyHeight;
+            feedWrap.Style = narrow
+                ? "height:" + WholePixels(feedHeight) + ";flex:0 0 auto;"
+                : "height:" + WholePixels(bodyHeight) + ";flex:1 1 auto;";
+        }
+        else if (narrow)
+        {
+            feedWrap.Style = "flex:1 1 auto;";
         }
         split.Children.Add(feedWrap);
         if (panelOpen)
@@ -271,11 +304,16 @@ internal sealed class ReadingScreen : Component
         };
         if (narrow && bodyHeight > 0)
         {
-            panel.Style = "height:" + Pixels(bodyHeight * StudySheetRatio) + ";";
+            panel.Style = "height:" + WholePixels(SheetHeight(bodyHeight)) + ";flex:0 0 auto;";
         }
-        else if (!narrow)
+        else if (narrow)
         {
-            panel.Style = "width:" + (StudyPaneRatio * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%;";
+            panel.Style = "flex:0 0 auto;";
+        }
+        else
+        {
+            panel.Style = "width:" + (StudyPaneRatio * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%;"
+                + (bodyHeight > 0 ? "height:" + WholePixels(bodyHeight) + ";" : string.Empty);
         }
         panel.Children.Add(tab switch
         {
@@ -760,18 +798,21 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
-        ReaderSession.SaveVerse(verse);
-        _savedVerse = verse;
         if (!StudyMode)
         {
+            ReaderSession.SaveVerse(verse);
+            _savedVerse = verse;
             return;
         }
         // A pointer that travelled is a drag (a text selection on the desktop, a swipe), not a
-        // tap on the verse: the click that ends it must not toggle the panel.
+        // tap on the verse: the click that ends it stores no position and must not toggle the
+        // panel.
         if (IsDragEnd(e))
         {
             return;
         }
+        ReaderSession.SaveVerse(verse);
+        _savedVerse = verse;
         if (_studyVerse.Value == verse)
         {
             _studyVerse.Value = 0;
@@ -976,8 +1017,8 @@ internal sealed class ReadingScreen : Component
         {
             return string.Empty;
         }
-        double feed = AppSettings.IsNarrow && _studyVerse.Value > 0 ? height * (1 - StudySheetRatio) : height;
-        return "height:" + Pixels(feed) + ";";
+        double feed = AppSettings.IsNarrow && _studyVerse.Value > 0 ? height - SheetHeight(height) : height;
+        return "height:" + WholePixels(feed) + ";";
     }
 
     // AwAUI's X-only pan recognizer zeroes the vertical component of PanEvent.Total, so the

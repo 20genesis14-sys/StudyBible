@@ -3863,3 +3863,21 @@ with its own bubble. Reading mode stays exactly as M4 built it.
   the row-key insurance rather than by a reproduced defect. `SelectionPanGateTests` lost the
   tautological constant comparison; the replacement test checks that the three gate class names
   occur in `ReadingScreen.cs` and as rules in `ShellStyles.cs`.
+- **Round 2 review fixes (2026-12-21, same branch).** The Study block sizes moved to whole pixels
+  and the narrow feed no longer depends on a flex basis: `BodyHeight` rounds the viewport height
+  (`Root.ViewportSize` as fallback when `AppSettings.WindowHeight` is still 0), `SheetHeight`
+  rounds 62 % of the body, the feed takes `body - sheet` and `WholePixels` writes all four
+  block heights (split, feed wrap, sheet, swipe panel). `Build` reads both `WindowWidth` and
+  `WindowHeight` right at the top, so a resize rebuilds the screen and recomputes the feed and
+  panel styles; the narrow feed wrap carries `flex:0 0 auto` with its explicit height, so it
+  cannot fall to a zero flex basis and let the sheet ride to the top of the split, and the wide
+  panel gets an explicit body height beside its 50 % width. `OnVerseTap` now checks
+  `IsDragEnd` before `ReaderSession.SaveVerse`, so a drag selection that ends on a verse no
+  longer overwrites the reading position (the Reading mode branch still saves on every click).
+  Live Xvfb 360×792 with the review sequence (launch → rail «Чтение» → resize → tap) ran three
+  times with 0.5/1.5/3 s waits: sheet always at y 320-751 (432 px, whole pixels), feed above it
+  full, the second tap returns a pixel-identical closed frame; wide → narrow → wide → narrow with
+  the panel open keeps the panel and the narrow frame is pixel-identical to the direct-tap frame,
+  the wide return pixel-identical to the first wide frame. The collapse the GLM line saw did not
+  reproduce here on either binary (05d62a2 or 20804d3) with `xdotool windowsize`; the layout is
+  now independent of that race by construction.
