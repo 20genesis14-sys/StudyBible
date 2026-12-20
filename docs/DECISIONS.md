@@ -3373,6 +3373,101 @@ host, the router and the theme/language plumbing are final.
   forward screen, `Alt+Right` inert); `dotnet test` 183 passed, 1 known env
   failure (`UserDataFlutterOracle`, missing Rust oracle zip).
 
+## Migration Stage 3 — M1b: Android host on AwAUI.Android (2026-12-20)
+
+- **Where the host lives (closes open question 88):** a sibling project
+  `dotnet/src/StudyBible.AppHost.Android` with `net11.0-android`, `OutputType`
+  Exe, `ApplicationId` `dev.studybible.reader` (dev.studybible belongs to the
+  Flutter app) and `SupportedOSPlatformVersion` 26.0. It is deliberately
+  **not** in `dotnet/StudyBible.slnx`, so a desktop build never needs the
+  android workload.
+- **One shell, two hosts:** the project compiles the shell sources of
+  `StudyBible.AppHost` (`<Compile Include="..\StudyBible.AppHost\**\*.cs"`
+  excluding `Program.cs`, which is the desktop `AwAUI.Desktop.Linux` entry
+  point) instead of referencing the project, so both hosts mount the same
+  `StudyBibleApplication` and `AppRoot` without a single edit to the shell.
+  The six faces are re-embedded with the same `StudyBible.AppHost.Fonts.*`
+  LogicalNames and registered by `EmbeddedFonts`, a copy of the desktop
+  font loop that reads this assembly's resources.
+- **Platform assembly:** `MainActivity : AwAUIAndroidActivity` builds
+  `GlesRenderer.Create(preferGpu: true)` (automatic software fallback), a
+  `FontCollection` with `SystemFonts.Default` plus the embedded faces, a
+  `DefaultTextEngine`, `platform.CreateWindow(...)` and one
+  `SingleViewApplicationLifetime``{ HostConfiguring = host => { UseFluentTheme();
+  AddStyleSheet(ShellStyles.Css); AddStyleSheet(SafeAreaCss); } }`.Attach(new
+  StudyBibleApplication())` — the same theme and stylesheet the desktop host
+  applies through `AwAppBuilder`. No `AwApp.CreateHost`, no MVVM, no
+  reflection.
+- **Safe area:** AwAUI draws edge to edge and hands the window insets to CSS as
+  `env(safe-area-inset-*)`; the desktop shell stylesheet starts at the top of
+  the window, so the Android host adds one small stylesheet that pads
+  `.app-shell` (with `box-sizing: border-box`) by the four insets. The shell
+  sources stay untouched; a mobile-aware layout of the rail itself is still
+  Milestone M3's call.
+- **Data directory:** Android has no home directory, so `MainActivity` creates
+  the app's external files directory (`/sdcard/Android/data/dev.studybible.reader/files`,
+  adb-reachable without any storage permission), creates `modules/` inside it
+  and exports it as `STUDYBIBLE_DATA` before the shell mounts; `AppPaths`
+  resolves that variable first, so a screen calling `AppServices.Create()`
+  lands there without passing a path.
+- **JDK 17, not 21:** `net11.0-android` defaults to `MinimumSupportedJavaVersion`
+  21.0 and fails `ValidateJavaVersion` (XA0031) against the only installed JDK
+  (17). Every build and publish command therefore passes
+  `-p:MinimumSupportedJavaVersion=17.0`; JDK 21 is not installed (open
+  question 90).
+- **Native libraries:** the APK carries four `lib/arm64-v8a/*.so`
+  (`unzip -l` on `dev.studybible.reader-Signed.apk`):
+  `libStudyBible.AppHost.Android.so` 15 415 416 B (15 414 432 B before the relaunch fix),
+  `libe_sqlite3.so` 1 771 632 B (from `SQLitePCLRaw.lib.e_sqlite3` 3.53.3),
+  `libonnxruntime.so` 36 307 784 B and `libonnxruntime4j_jni.so` 122 192 B.
+  The two ONNX ones arrive through `StudyBible.Data.csproj`'s
+  `Microsoft.ML.OnnxRuntime` 1.32.0 reference and are packed even though the
+  M1 shell never runs a search — the recon probe had no Data reference and
+  therefore saw a single `.so`. That is +36 MB of unpacked native code and
+  the existing Stage 2 debt ("`libonnxruntime.so` ~35 MB is carried by every
+  publish including Data", ROADMAP), now also true of the Android APK; it is
+  recorded for an owner decision (open question 91), not fixed here. The
+  bionic swap-targets of `StudyBible.Headless` are still not needed.
+- **One Application per process — relaunch fixed:** Android may create the new
+Activity before the previous one is destroyed (`am start -f 0x14000000`,
+CLEAR_TASK, and the Oplus hot start after `pm install -r`). AwAUI's
+`SingleViewApplicationLifetime.Attach` calls the internal
+`Application.SetCurrent`, which throws `InvalidOperationException: Another
+Application is already running; Application.Current must be cleared` when
+the previous instance still owns `Application.Current`; the only public way
+to clear it is disposing the previous lifetime's session, and
+`AwAUIAndroidActivity.OnDestroy` runs too late for that ordering. The host
+therefore keeps the live `Session` in a static field and disposes it at the
+top of `OnAttachPlatform` (before the renderer is created), and
+`Session.Dispose` is idempotent so the old Activity's `OnDestroy` finds it
+already released.
+- **Observation — ONNX Runtime telemetry finalizer:** on GC the process logs
+`E System: Uncaught exception thrown by finalizer: java.lang.IllegalArgumentException:
+Receiver not registered: null`, thrown by
+`ai.onnxruntime.telemetry.HttpClient.finalize` (Java stack in logcat). It is
+inside Microsoft.ML.OnnxRuntime 1.32.0, not this host and not AwAUI.Android,
+and it does not affect the app; recorded with the `.so` weight in open
+question 91.
+- **Evidence:** `dotnet build` Release 0 warnings / 0 errors;
+`dotnet publish -r android-arm64 -p:PublishAot=true` 0 IL warnings and a
+21.6 MB signed APK (21 570 198 B). On PKJ110 the shell draws Home and
+navigates by touch through Books and Chapters (accent item moves, frame
+pixel-differs), PSS 120 188 KB (117 MiB, inside the 150 MiB budget) with one
+translation in the module directory; screenshots in `.empryo/tmp/m1b/`.
+Relaunch scenarios run on the device after the fix, all with the same pid
+and no `FATAL EXCEPTION` in logcat: cold start (229 ms), warm start,
+activity destroyed by Back and started again, two `am start -f 0x14000000`
+relaunches in the live process, and `pm install -r` over the running app
+followed by `am start` — the last two crashed before the fix (pid 29231,
+20:29:15, the same trace the reviewer reported at pid 25600).
+- **Shell observations handed to M3 (shell sources not touched):** the nav rail
+  is 212 CSS px wide and the phone viewport is 360×792, so the page column is
+  squeezed to ~150 px and every stub text wraps hard; `.nav-rail` has no
+  `height: 100%` and the AwAUI flex row does not stretch it, so the rail and
+  its footer chips end after the last item instead of reaching the bottom;
+  `router.IsActive` marks Books active while on Chapters (prefix match on a
+  shared path segment).
+
 ## Migration Stage 3 — M3: Home, Books and Chapters on real data (2026-12-20)
 
 Branch `mito/home` (worktree `mito-home-4b257d1965`). The reader shell now reads
@@ -3401,7 +3496,7 @@ Data, App or Headless changed.
   `ModuleCatalog.cs`: `CatalogModule` takes an optional trailing
   `string Kind = ""` filled from `meta.kind`, so the translations block lists
   `bible` modules only (16 of the 46 modules in the real data directory) —
-  open question 91. New `ReaderShell.cs` (not a rewrite of an M2 file):
+  open question 93. New `ReaderShell.cs` (not a rewrite of an M2 file):
   `ReaderShell.Translations`, `ReaderShell.BooksOf` (testament split by canon
   order 1–39 / 40–66, module order for books outside the canon, module titles
   with the Synodal/English name profile as fallback and abbreviation) and
@@ -3424,7 +3519,7 @@ Data, App or Headless changed.
   on another screen rebuilds it — a stored position survives a restart.
   Language and theme are saved on the same document, and only read back when
   `userdata.db` already existed, so a first run keeps the system locale.
-- **AwAUI 0.2.26 facts learned the hard way (open question 90).** The Fluent theme
+- **AwAUI 0.2.26 facts learned the hard way (open question 92).** The Fluent theme
   paints `.aw-items-repeater` as a bordered control with
   `background-color: var(--aw-control)` and gives `[part="item"]` a padding-inline,
   a bottom rule and `align-items: center`; the node an item template returns is
@@ -3442,7 +3537,7 @@ Data, App or Headless changed.
 - **Design items deliberately not in M3.** The Home search row is a stub
   (AwAUI 0.2.26 has no SearchBox and the search screen is later); the plan card,
   verse-of-the-day card and history chips have no data source in `AppServices`
-  (open question 92); Tools shows Modules and Settings only; the optional verse
+  (open question 94); Tools shows Modules and Settings only; the optional verse
   picker of the chapter header is skipped because the verse count would need a
   chapter read. The reading screen stays a stub that prints the three route
   parameters and the stored position.
