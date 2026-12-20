@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using StudyBible.App;
 using StudyBible.Core;
 using StudyBible.Data;
 using StudyBible.UI.AwAUI;
@@ -76,6 +78,23 @@ internal static class ReaderSession
         var position = State.OpenChapter(book, chapter, verse);
         ApplyPosition(position);
         return position;
+    }
+
+    // The verse the reader stopped at (scroll end or a verse tap): the Continue card and
+    // the next launch resume the same spot, so only the verse cell of the position changes.
+    public static ReadingPosition SaveVerse(int verse) => State.SaveVerse(verse);
+
+    // Start reading a chapter before its screen mounts: the chapter grid tap and a committed
+    // swipe kick the batch off while the route is still switching, so the reading screen
+    // paints the verses on its first frame instead of an empty body (M4 chapter-open budget).
+    public static void PreloadChapter(string book, int chapter)
+    {
+        if (Failure is not null)
+        {
+            return;
+        }
+        var task = State.NavigateToAsync(new ChapterRef(book, chapter));
+        _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
     }
 
     public static ReadingPosition SelectTranslation(string moduleId)

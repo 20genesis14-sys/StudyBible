@@ -430,5 +430,106 @@ internal static class ShellStyles
             color: var(--sb-accent-text);
             font-weight: 700;
         }
+        /* Reading screen (Stage 3 M4): the header stays 56 px, the swipe panel under it
+           takes the rest of the shell height and holds the virtualized verse feed. */
+        .sb-reading {
+            height: calc(var(--sb-vh, 100vh) - var(--sb-bar, 0px) - env(safe-area-inset-top, 0px)
+                - env(safe-area-inset-bottom, 0px));
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--sb-bg);
+            color: var(--sb-text);
+        }
+        .sb-reading .sb-header {
+            height: 56px;
+            flex-shrink: 0;
+            box-sizing: border-box;
+            padding: 0 8px;
+        }
+        .sb-swipe {
+            height: calc(var(--sb-vh, 100vh) - var(--sb-bar, 0px) - env(safe-area-inset-top, 0px)
+                - env(safe-area-inset-bottom, 0px) - 56px);
+            flex-shrink: 0;
+            box-sizing: border-box;
+            position: relative;
+            /* No text selection in the swipe zone yet: the pan recognizer owns horizontal
+               drags. Drag selection is a desktop M5 item (open question 89). */
+            user-select: none;
+        }
+        /* The Fluent theme frames an ItemsRepeater as a bordered control (open question 92);
+           the verse feed is a plain scrolling list whose rows size to their text. */
+        .sb-reading .sb-verses {
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+            border: 0;
+            border-radius: 0;
+            padding: 0;
+            background-color: transparent;
+        }
+        .sb-reading .sb-verses [part="item"] {
+            display: block;
+            padding-inline: 0;
+            border-bottom: 0;
+            background-color: transparent;
+            align-items: flex-start;
+        }
+        .sb-line {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 0 48px;
+        }
+        .sb-line.narrow {
+            padding: 0 16px;
+        }
+        .sb-line.narrow .sb-reading-heading {
+            padding: 12px 0 12px 0;
+        }
+        .sb-reading-heading {
+            width: 100%;
+            max-width: 720px;
+            margin-inline: auto;
+            box-sizing: border-box;
+            padding: 20px 0 10px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .sb-reading-title {
+            font-weight: 800;
+            line-height: 1.25;
+            color: var(--sb-text);
+        }
+        .sb-reading-chapter {
+            font-size: 13px;
+            color: var(--sb-muted);
+        }
+        .sb-verse {
+            width: 100%;
+            max-width: 720px;
+            margin-inline: auto;
+            box-sizing: border-box;
+            padding: 6px 0;
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 10px;
+            cursor: pointer;
+        }
+        .sb-verse-num {
+            width: 24px;
+            flex-shrink: 0;
+            padding-top: 5px;
+            font-size: 11px;
+            line-height: 1.3;
+            color: var(--sb-muted);
+        }
+        .sb-verse-text {
+            flex: 1;
+            min-width: 0;
+            color: var(--sb-text);
+        }
         """;
 }

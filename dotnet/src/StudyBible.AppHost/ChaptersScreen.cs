@@ -76,6 +76,7 @@ internal sealed class ChaptersScreen : Component
         Children = new NodeList { new Text(chapter.ToString(CultureInfo.InvariantCulture)) { Class = "sb-chapter-text" } },
         OnClick = ev =>
         {
+            ReaderSession.PreloadChapter(book, chapter);
             var opened = ReaderSession.OpenChapter(book, chapter);
             string activeModule = moduleId.Length > 0 ? moduleId : translation;
             _ = router.GoAsync(StudyBibleRoutes.Reading(activeModule, opened.Book, opened.Chapter));
