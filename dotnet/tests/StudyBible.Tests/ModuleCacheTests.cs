@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using StudyBible.Core;
 using StudyBible.Data;
 using Xunit;
 using ZstdSharp;
@@ -12,66 +13,6 @@ namespace StudyBible.Tests;
 
 public class ModuleCacheTests
 {
-    [Theory]
-    [InlineData("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
-    [InlineData("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")]
-    [InlineData("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")]
-    [InlineData("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu", "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1")]
-    public void Sha256_matches_fips_vectors(string input, string expectedHex)
-    {
-        var hasher = new Sha256Managed();
-        hasher.Update(Encoding.ASCII.GetBytes(input));
-        Assert.Equal(expectedHex, Hex(hasher.FinalizeDigest()));
-    }
-
-    [Fact]
-    public void Sha256_matches_million_a_fips_vector()
-    {
-        var hasher = new Sha256Managed();
-        var chunk = Encoding.ASCII.GetBytes(new string('a', 8192));
-        var left = 1_000_000;
-        while (left > 0)
-        {
-            var take = Math.Min(left, chunk.Length);
-            hasher.Update(chunk.AsSpan(0, take));
-            left -= take;
-        }
-        Assert.Equal("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", Hex(hasher.FinalizeDigest()));
-    }
-
-    [Fact]
-    public void Sha256_odd_sized_chunks_match_one_block()
-    {
-        var input = new byte[10_000];
-        for (var i = 0; i < input.Length; i++)
-        {
-            input[i] = (byte)(i * 31 + 17);
-        }
-        var one = new Sha256Managed();
-        one.Update(input);
-        var odd = new Sha256Managed();
-        var offset = 0;
-        var sizes = new[] { 1, 63, 2, 65, 3, 127, 5, 64, 7, 255, 11, 511 };
-        for (var n = 0; offset < input.Length; n++)
-        {
-            var take = Math.Min(sizes[n % sizes.Length], input.Length - offset);
-            odd.Update(input.AsSpan(offset, take));
-            offset += take;
-        }
-        Assert.Equal(Hex(one.FinalizeDigest()), Hex(odd.FinalizeDigest()));
-    }
-
-    [Fact]
-    public void Sha256_stream_hash_matches_framework_and_leaves_stream_open()
-    {
-        var input = Encoding.UTF8.GetBytes("streamed sha input — потоковый вход");
-        using var stream = new MemoryStream(input);
-        var managed = Sha256Managed.ComputeHash(stream);
-        Assert.Equal(Hex(System.Security.Cryptography.SHA256.HashData(input)), Hex(managed));
-        Assert.True(stream.CanRead);
-        Assert.Equal(input.Length, stream.Position);
-    }
-
     [Fact]
     public void Cache_constants_match_the_rust_budget_and_stale_tmp_age()
     {
@@ -80,15 +21,29 @@ public class ModuleCacheTests
     }
 
     [Fact]
-    public void Cached_path_is_stem_plus_first_32_lowercase_hex_sha256_chars()
+    public void Cached_path_is_stem_plus_first_32_lowercase_hex_blake3_chars()
     {
         using var scratch = Scratch();
         var source = CreateZstdSbz(scratch.Path, "tiny");
-        using var input = File.OpenRead(source);
-        var reference = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input), 0, 16).ToLowerInvariant();
+        var reference = Convert.ToHexString(Blake3Hasher.Hash(File.ReadAllBytes(source)), 0, 16).ToLowerInvariant();
         var cached = ModuleCache.CachedPath(source, Path.Combine(scratch.Path, "cache"));
         Assert.Equal("tiny-" + reference + ".sb", Path.GetFileName(cached));
         Assert.Equal(Path.Combine(scratch.Path, "cache"), Path.GetDirectoryName(cached));
+    }
+
+    [Fact]
+    public void Cached_path_streams_a_multi_block_source_to_the_same_key()
+    {
+        using var scratch = Scratch();
+        var source = Path.Combine(scratch.Path, "big.sbz");
+        var bytes = new byte[(64 * 1024 * 3) + 1234];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i * 37 + 11);
+        }
+        File.WriteAllBytes(source, bytes);
+        var expected = Convert.ToHexString(Blake3Hasher.Hash(bytes), 0, 16).ToLowerInvariant();
+        Assert.Equal("big-" + expected + ".sb", Path.GetFileName(ModuleCache.CachedPath(source, Path.Combine(scratch.Path, "cache"))));
     }
 
     [Fact]
@@ -96,7 +51,7 @@ public class ModuleCacheTests
     {
         var source = Path.Combine(RepoRoot(), "apps", "studybible-flutter", "assets", "modules", "russyn.sbz");
         var cached = ModuleCache.CachedPath(source, "cache");
-        Assert.Equal("russyn-77d9be76e7a63ac190962c7864252205.sb", Path.GetFileName(cached));
+        Assert.Equal("russyn-ef630e439dca1130f71c3b201465dbf9.sb", Path.GetFileName(cached));
     }
 
     [Fact]
@@ -337,7 +292,6 @@ public class ModuleCacheTests
         return path;
     }
 
-    private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
 
     private static TempDirectory Scratch() => new();
 
