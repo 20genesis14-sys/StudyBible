@@ -12,24 +12,51 @@ using StudyBible.UI.AwAUI;
 
 namespace StudyBible.AppHost;
 
-// Reading (Stage 3 M4): the chapter of the route in the Reading mode. The chapter is read
-// through ReaderSession (the one AppServices in the process) and painted as a virtualized
-// verse feed — an ItemsRepeater over the verses of the "chapter" layer, so only the rows on
-// screen are laid out. Verse numbers sit left of the text; the chapter heading scrolls with
-// the feed. A horizontal pan on the panel switches to the neighbouring chapter of the same
-// book and cancels a chapter still on its way (ChapterNavigationLoader). The Study mode and
-// verse notes are M5: this screen always renders the plain verse texts.
+// Reading (Stage 3 M4) and Study (Stage 3 M5): the chapter of the route through ReaderSession
+// (the one AppServices in the process) painted as a virtualized verse feed — an ItemsRepeater
+// over the verses of the "chapter" layer, so only the rows on screen are laid out. A horizontal
+// pan on the panel switches to the neighbouring chapter of the same book and cancels a chapter
+// still on its way (ChapterNavigationLoader).
+//
+// Study mode (M5) keeps the same feed, adds the footnote markers of the chapter model, and opens
+// the verse panel — a bottom sheet under 600 CSS px, a right-hand pane above it — with the
+// Verse / Footnotes / Parallels / Commentary tabs over the xrefs and compare layers. On desktop
+// the verse text is selectable with a mouse or a pen and the selection gets its own bubble;
+// a drag that starts on verse text no longer also swipes the chapter (SelectionPanGate).
 internal sealed class ReadingScreen : Component
 {
     private const string TransformTransition = "transition:transform 220ms cubic-bezier(0.33,1,0.68,1);";
 
+    /// <summary>Share of the reading screen the Study pane takes on a wide window (design 0.25–0.75, default 0.5).</summary>
+    private const double StudyPaneRatio = 0.5;
+
+    /// <summary>Share of the reading screen the Study sheet takes under 600 CSS px (design ceiling 0.62).</summary>
+    private const double StudySheetRatio = 0.62;
+
+    /// <summary>Width of the selection bubble (design 220–280 px).</summary>
+    private const double BubbleWidth = 276;
+
+    /// <summary>Height of the bubble, lifted above the verse the selection sits in.</summary>
+    private const double BubbleHeight = 86;
+
+    /// <summary>Pointer travel in CSS px under which a press on a verse still counts as a tap.</summary>
+    private const double TapSlop = 6;
+
     private readonly ScrollController _scroll = new();
     private readonly Ref<Element> _panelRef = new();
+    private readonly Ref<Element> _screenRef = new();
     private readonly Dictionary<ushort, Ref<Element>> _verseRefs = new();
     private readonly State<List<ReadingRow>> _rows = new(new List<ReadingRow>());
     private readonly State<string?> _error = new((string?)null);
     private readonly State<double> _swipeX = new(0);
     private readonly State<bool> _swipeAnimating = new(false);
+    private readonly State<ushort> _studyVerse = new((ushort)0);
+    private readonly State<int> _studyTab = new(ReadingStudyPanel.VerseTabIndex);
+    private readonly State<ChapterData?> _studyData = new((ChapterData?)null);
+    private readonly State<bool> _studyBusy = new(false);
+    private readonly State<string> _studyNotice = new(string.Empty);
+    private readonly State<bool> _popupOpen = new(false);
+    private readonly State<int> _popupColor = new(0);
     private readonly PanGestureRecognizer _pan = new()
     {
         Axis = PanAxis.X,
@@ -44,10 +71,18 @@ internal sealed class ReadingScreen : Component
     private List<ReadingRow>? _lastRows;
     private List<ReadingRow>? _cacheRows;
     private string _cacheKey = string.Empty;
+    private Dictionary<ushort, StudyVerseNotes> _notes = new();
     private readonly ChapterSwipeSession _swipe = new();
     private double _panOriginY;
     private bool _panOriginSet;
+    private bool _swipeSuppressed;
+    private ushort _selectionVerse;
+    private string _selectionText = string.Empty;
+    private double _downX;
+    private double _downY;
     private int _loadSeq;
+    private int _studySeq;
+    private string _studyKey = string.Empty;
     private int _savedVerse;
     private int _chapterCount;
     private int _chapter = AppSettings.ChapterDefault;
@@ -70,6 +105,8 @@ internal sealed class ReadingScreen : Component
         DetachPan();
     }
 
+    private static bool StudyMode => AppSettings.ReaderMode.Value == ReaderMode.Study;
+
     protected override Node Build()
     {
         Router router = this.UseRouter();
@@ -88,9 +125,12 @@ internal sealed class ReadingScreen : Component
         _translation = translation;
 
         UseEffect(() => BeginChapterLoad(book, chapter, translation), book, chapter, translation);
-        UseEffect(AttachPan, Array.Empty<object?>());
+        // The swipe panel element is rebuilt when the mode switches (Study nests the feed in
+        // the split container), so the recognizer is re-attached on every mode change.
+        UseEffect(AttachPan, StudyMode);
 
         bool narrow = AppSettings.IsNarrow;
+        bool study = StudyMode;
         double fontScale = ReaderSession.Failure is null
             ? Math.Clamp(ReaderSession.Services.Settings.FontScale, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale)
             : ReaderSettings.DefaultFontScale;
@@ -104,18 +144,21 @@ internal sealed class ReadingScreen : Component
         {
             rows = CachedRows(book, chapter, translation) ?? rows;
         }
-        return new Div
+        var screen = new Div { Class = study ? "sb-reading study" : "sb-reading", Ref = _screenRef };
+        screen.Children.Add(BuildHeader(router, book, chapter, translation, study));
+        if (study)
         {
-            Class = "sb-reading",
-            Children = new NodeList
-            {
-                BuildHeader(router, book, chapter, translation),
-                BuildBody(narrow, fontScale, bookName, chapter, rows),
-            },
-        };
+            screen.Children.Add(BuildStudyBody(narrow, fontScale, bookName, chapter, rows));
+            screen.Children.Add(BuildSelectionBubble(narrow, bookName, chapter));
+        }
+        else
+        {
+            screen.Children.Add(BuildBody(narrow, fontScale, bookName, chapter, rows, false));
+        }
+        return screen;
     }
 
-    private Node BuildHeader(Router router, string book, int chapter, string translation)
+    private Node BuildHeader(Router router, string book, int chapter, string translation, bool study)
     {
         string translationTitle = translation;
         if (ReaderSession.Failure is null)
@@ -128,14 +171,352 @@ internal sealed class ReadingScreen : Component
         {
             bookName = ReaderShell.BookName(ReaderSession.State.ActiveModule, book, ReaderSession.Profile);
         }
-        return ScreenChrome.Header(
+        Node header = ScreenChrome.Header(
             ScreenChrome.UpButton(router, StudyBibleRoutes.ReadingName, book, translation, chapter,
                 Localization.Tr("Назад", "Back")),
             bookName + " " + chapterText,
             translationTitle.Length > 0 ? translationTitle : Localization.Tr("Чтение", "Reading"));
+        if (header is Div container)
+        {
+            container.Children.Add(BuildModeSwitch(study));
+        }
+        return header;
     }
 
-    private Node BuildBody(bool narrow, double fontScale, string bookName, int chapter, List<ReadingRow> rows)
+    // Reading / Study switch: the design keeps the mode in the reader settings, so the choice
+    // survives a restart and both modes share the same feed.
+    private Node BuildModeSwitch(bool study) => new Div
+    {
+        Class = "sb-mode-switch",
+        Children =
+        {
+            new Div
+            {
+                Class = study ? "pill" : "pill active",
+                Children = new NodeList { new Text(Localization.Tr("Чтение", "Reading")) },
+                OnClick = _ => SetMode(ReaderMode.Reading),
+            },
+            new Div
+            {
+                Class = study ? "pill active" : "pill",
+                Children = new NodeList { new Text(Localization.Tr("Изучение", "Study")) },
+                OnClick = _ => SetMode(ReaderMode.Study),
+            },
+        },
+    };
+
+    private void SetMode(ReaderMode mode)
+    {
+        _studyVerse.Value = 0;
+        _popupOpen.Value = false;
+        ClearSelection();
+        ReaderSession.SetReaderMode(mode);
+    }
+
+    // ------------------------------------------------------------ study layout
+
+    /// <summary>Height of the reading body under the 56 px header; 0 until the shell published the viewport.</summary>
+    private static double BodyHeight()
+    {
+        double height = AppSettings.WindowHeight.Value;
+        if (height <= 0)
+        {
+            return 0;
+        }
+        double bar = AppSettings.IsNarrow ? 40 : 0;
+        return Math.Max(0, height - bar - 56);
+    }
+
+    private Node BuildStudyBody(bool narrow, double fontScale, string bookName, int chapter, List<ReadingRow> rows)
+    {
+        double bodyHeight = BodyHeight();
+        bool panelOpen = _studyVerse.Value > 0;
+        var split = new Div { Class = narrow ? "sb-study-split column" : "sb-study-split" };
+        if (bodyHeight > 0)
+        {
+            split.Style = "height:" + Pixels(bodyHeight) + ";";
+        }
+        Node feed = BuildBody(narrow, fontScale, bookName, chapter, rows, true);
+        var feedWrap = new Div { Class = "sb-study-feed", Children = { feed } };
+        if (bodyHeight > 0)
+        {
+            double feedHeight = narrow && panelOpen ? bodyHeight * (1 - StudySheetRatio) : bodyHeight;
+            feedWrap.Style = "height:" + Pixels(feedHeight) + ";";
+        }
+        split.Children.Add(feedWrap);
+        if (panelOpen)
+        {
+            split.Children.Add(BuildStudyPanel(narrow, fontScale, bookName, chapter, bodyHeight));
+        }
+        return split;
+    }
+
+    private Node BuildStudyPanel(bool narrow, double fontScale, string bookName, int chapter, double bodyHeight)
+    {
+        ushort verse = _studyVerse.Value;
+        string reference = VerseReference(bookName, chapter, verse);
+        int tab = _studyTab.Value;
+        var panel = new Div
+        {
+            Class = narrow ? "sb-study-panel narrow" : "sb-study-panel",
+            Children =
+            {
+                ReadingStudyPanel.Handle(),
+                ReadingStudyPanel.Head(reference, CloseStudyPanel),
+                ReadingStudyPanel.Tabs(tab, OnStudyTabChanged),
+            },
+        };
+        if (narrow && bodyHeight > 0)
+        {
+            panel.Style = "height:" + Pixels(bodyHeight * StudySheetRatio) + ";";
+        }
+        else if (!narrow)
+        {
+            panel.Style = "width:" + (StudyPaneRatio * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%;";
+        }
+        panel.Children.Add(tab switch
+        {
+            ReadingStudyPanel.NotesTabIndex => ReadingStudyPanel.NotesTab(
+                StudyChapterNotes.Of(_notes, verse).Notes, fontScale),
+            ReadingStudyPanel.ParallelsTabIndex => BuildParallelsTab(verse),
+            ReadingStudyPanel.CommentaryTabIndex => ReadingStudyPanel.CommentaryTab(),
+            _ => ReadingStudyPanel.VerseTab(reference, VerseText(verse), fontScale,
+                () => CopyText(VerseText(verse)),
+                () => _studyNotice.Value = Localization.Tr(
+                    "На десктопе поделиться нечем: копируйте стих в буфер", "Nothing to share on the desktop: copy the verse instead"),
+                () => _studyNotice.Value = Localization.Tr(
+                    "Заметки появятся в Stage 4", "Notes arrive in Stage 4"),
+                () => _studyNotice.Value = Localization.Tr(
+                    "Подсветка стиха появится в Stage 4", "Verse highlights arrive in Stage 4"),
+                _studyNotice.Value),
+        });
+        return panel;
+    }
+
+    private Node BuildParallelsTab(ushort verse)
+    {
+        var ids = new List<string>();
+        var titles = new List<string>();
+        int selected = -1;
+        if (ReaderSession.Failure is null)
+        {
+            var catalog = ReaderSession.Services.Catalog;
+            var candidates = StudyModules.ParallelCandidates(catalog, _moduleId);
+            string? picked = StudyModules.ParallelModuleId(catalog, _moduleId, AppSettings.ParallelModule.Value);
+            foreach (var module in candidates)
+            {
+                if (string.Equals(module.Id, picked, StringComparison.Ordinal))
+                {
+                    selected = ids.Count;
+                }
+                ids.Add(module.Id);
+                titles.Add(module.Title.Length > 0 ? module.Title : module.Id);
+            }
+        }
+        string language = selected >= 0 && ReaderSession.Failure is null
+            ? ReaderSession.Services.Catalog.Find(ids[selected])?.Language ?? string.Empty
+            : string.Empty;
+        // The consensus layer labels its targets in the English profile; the panel shows them
+        // with the abbreviations of the interface language.
+        string xrefs = StudyParallels.XrefsOf(_studyData.Value, verse);
+        if (xrefs.Length > 0 && ReaderSession.Failure is null)
+        {
+            xrefs = InlineRefs.LocalizeRefs(xrefs,
+                code => ReaderShell.BookAbbr(null, code, ReaderSession.Profile));
+        }
+        return ReadingStudyPanel.ParallelsTab(ids, titles, selected, OnParallelModuleChanged,
+            StudyParallels.VerseOf(_studyData.Value, verse), language, xrefs, _studyBusy.Value);
+    }
+
+    private void OnStudyTabChanged(int index)
+    {
+        _studyTab.Value = index;
+        if (index == ReadingStudyPanel.ParallelsTabIndex)
+        {
+            _ = EnsureStudyDataAsync();
+        }
+    }
+
+    private void CloseStudyPanel()
+    {
+        _studyVerse.Value = 0;
+        _popupOpen.Value = false;
+    }
+
+    private void OnParallelModuleChanged(int index)
+    {
+        if (ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        var candidates = StudyModules.ParallelCandidates(ReaderSession.Services.Catalog, _moduleId);
+        if (index < 0 || index >= candidates.Count)
+        {
+            return;
+        }
+        ReaderSession.SetParallelModule(candidates[index].Id);
+        _studyData.Value = null;
+        _studyKey = string.Empty;
+        _ = EnsureStudyDataAsync();
+    }
+
+    // One batched read of the Study layers (xrefs + compare-verses) per chapter and parallel
+    // module; a pick in the Parallels tab or a chapter change re-reads.
+    private async Task EnsureStudyDataAsync()
+    {
+        if (ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        string parallel = AppSettings.ParallelModule.Value;
+        string key = _moduleId + "/" + _book + "/" + _chapter + "/" + parallel;
+        if (_studyData.Value is not null && string.Equals(_studyKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+        int seq = Interlocked.Increment(ref _studySeq);
+        _studyBusy.Value = true;
+        try
+        {
+            var data = await ReaderSession.LoadStudyAsync(new ChapterRef(_book, _chapter), parallel)
+                .ConfigureAwait(false);
+            if (Volatile.Read(ref _studySeq) != seq)
+            {
+                return;
+            }
+            _studyKey = key;
+            _studyData.Value = data;
+        }
+        catch (Exception)
+        {
+            if (Volatile.Read(ref _studySeq) == seq)
+            {
+                _studyKey = key;
+                _studyData.Value = null;
+            }
+        }
+        finally
+        {
+            if (Volatile.Read(ref _studySeq) == seq)
+            {
+                _studyBusy.Value = false;
+            }
+        }
+    }
+
+    private static string VerseReference(string bookName, int chapter, ushort verse) =>
+        bookName + " " + chapter.ToString(CultureInfo.InvariantCulture) + ":"
+        + verse.ToString(CultureInfo.InvariantCulture);
+
+    private string VerseText(ushort verse)
+    {
+        foreach (var row in _rows.Value)
+        {
+            if (row.Kind == ReadingRowKind.Verse && row.Verse == verse)
+            {
+                return row.Text;
+            }
+        }
+        return string.Empty;
+    }
+
+    // ------------------------------------------------------------ selection bubble
+
+    // The bubble is a plain node over the reading screen, placed relative to the verse the
+    // selection sits in: AwAUI.Controls.Popup 0.2.26 anchors to an element and renders into the
+    // root overlay, which sits outside the --sb-* palette scope, so the bubble is positioned
+    // here instead.
+    private Node BuildSelectionBubble(bool narrow, string bookName, int chapter)
+    {
+        if (!_popupOpen.Value)
+        {
+            return new Div { Class = "sb-sel-anchor closed" };
+        }
+        ushort anchorVerse = _selectionVerse > 0
+            ? _selectionVerse
+            : _studyVerse.Value > 0 ? _studyVerse.Value : (ushort)Math.Max(0, _savedVerse);
+        double left = 8;
+        double top = 8;
+        if (_screenRef.Current is { } screen && _verseRefs.TryGetValue(anchorVerse, out var anchor)
+            && anchor.Current is { } verse)
+        {
+            var screenRect = screen.BoundingRect;
+            var verseRect = verse.BoundingRect;
+            double width = screenRect.Width;
+            left = Math.Clamp(verseRect.Left - screenRect.Left + (verseRect.Width / 2) - (BubbleWidth / 2),
+                8, Math.Max(8, width - BubbleWidth - 8));
+            top = Math.Max(8, verseRect.Top - screenRect.Top - BubbleHeight);
+        }
+        return new Div
+        {
+            Class = "sb-sel-anchor",
+            Style = "left:" + Pixels(left) + ";top:" + Pixels(top) + ";",
+            Children =
+            {
+                ReadingStudyPanel.SelectionBubble(_popupColor.Value,
+                    index => _popupColor.Value = index,
+                    () => _studyNotice.Value = Localization.Tr(
+                        "Заметки появятся в Stage 4", "Notes arrive in Stage 4"),
+                    CopySelection,
+                    DeleteSelection),
+            },
+        };
+    }
+
+    // The selected text is snapshotted when the drag ends: the pointer-down of the bubble
+    // click runs AwAUI's selection pointer-down first and drops the live selection, so reading
+    // SelectedText inside the click handler would find nothing.
+    private void CopySelection()
+    {
+        CopyText(_selectionText);
+        _popupOpen.Value = false;
+    }
+
+    private void CopyText(string text)
+    {
+        if (text.Length == 0 || Root?.Input.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+        _ = WriteClipboardAsync(clipboard, text);
+    }
+
+    private static async Task WriteClipboardAsync(AwAUI.Platform.Clipboard clipboard, string text)
+    {
+        try
+        {
+            await clipboard.SetTextAsync(text).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // A host without a clipboard keeps the text in the field instead of failing the screen.
+        }
+    }
+
+    // The Delete action of the bubble drops the selection itself: saving highlights and notes
+    // is Stage 4, so there is no stored mark to remove yet.
+    private void DeleteSelection()
+    {
+        ClearSelection();
+        _selectionText = string.Empty;
+        _popupOpen.Value = false;
+    }
+
+    private void ClearSelection()
+    {
+        try
+        {
+            Root?.Selection?.Clear();
+        }
+        catch (Exception)
+        {
+            // A selection the root no longer owns needs no clearing.
+        }
+    }
+
+    // ------------------------------------------------------------ verse feed
+
+    private Node BuildBody(bool narrow, double fontScale, string bookName, int chapter, List<ReadingRow> rows, bool study)
     {
         string lineClass = narrow ? "sb-line narrow" : "sb-line";
         var panel = new Div
@@ -144,6 +525,8 @@ internal sealed class ReadingScreen : Component
             Ref = _panelRef,
             BindStyle = SwipeStyle,
             OnPointerDown = OnPanelPointerDown,
+            OnPointerUp = OnPanelPointerUp,
+            OnClick = OnPanelClick,
             OnTransitionEnd = OnPanelTransitionEnd,
         };
         if (ReaderSession.Failure is { } failure)
@@ -170,7 +553,7 @@ internal sealed class ReadingScreen : Component
         {
             Class = "sb-verses",
             ItemsSource = rows,
-            ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter),
+            ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
             ItemKey = item => ChapterReadingFeed.KeyOf((ReadingRow)item!),
             ItemHeight = null,
             EstimatedItemHeight = ChapterReadingFeed.EstimatedRowHeight,
@@ -209,11 +592,12 @@ internal sealed class ReadingScreen : Component
         {
             _cacheKey = key;
             _cacheRows = ChapterReadingFeed.Build(chapter);
+            _notes = StudyChapterNotes.Map(chapter);
         }
         return _cacheRows;
     }
 
-    private Node BuildRow(ReadingRow row, string lineClass, double fontScale, string bookName, int chapter)
+    private Node BuildRow(ReadingRow row, string lineClass, double fontScale, string bookName, int chapter, bool study)
     {
         if (row.Kind == ReadingRowKind.ChapterHeading)
         {
@@ -245,6 +629,25 @@ internal sealed class ReadingScreen : Component
         var reference = new Ref<Element>();
         _verseRefs[row.Verse] = reference;
         ushort verse = row.Verse;
+        var text = new Text(row.Text)
+        {
+            Class = "sb-verse-text",
+            Style = "font-size:" + Pixels(19 * fontScale) + ";line-height:1.5;",
+        };
+        if (study)
+        {
+            // Footnote markers of the chapter model ride at the end of the verse text; the
+            // reading feed itself still drops every note span of the module.
+            foreach (string badge in StudyChapterNotes.Of(_notes, verse).Badges)
+            {
+                text.Children.Add(new Text(badge) { Class = "sb-note-mark" });
+            }
+        }
+        string verseClass = "sb-verse";
+        if (study)
+        {
+            verseClass += _studyVerse.Value == verse ? " study active" : " study";
+        }
         return new Div
         {
             Class = lineClass,
@@ -252,32 +655,74 @@ internal sealed class ReadingScreen : Component
             {
                 new Div
                 {
-                    Class = "sb-verse",
+                    Class = verseClass,
                     Ref = reference,
-                    // M4 only remembers the tapped verse in the reading position; the verse
-                    // actions (Study mode, notes, cross references) arrive with M5.
-                    OnClick = ev =>
-                    {
-                        if (verse > 0 && ReaderSession.Failure is null)
-                        {
-                            ReaderSession.SaveVerse(verse);
-                        }
-                    },
+                    OnClick = ev => OnVerseTap(verse, ev),
                     Children =
                     {
                         new Text(verse == 0 ? string.Empty : verse.ToString(CultureInfo.InvariantCulture))
                         {
                             Class = "sb-verse-num",
                         },
-                        new Text(row.Text)
-                        {
-                            Class = "sb-verse-text",
-                            Style = "font-size:" + Pixels(19 * fontScale) + ";line-height:1.5;",
-                        },
+                        text,
                     },
                 },
             },
         };
+    }
+
+    // A tap on a verse still remembers the reading position (M4). In Study mode it also opens
+    // the verse panel on that verse and closes it on a second tap; a click that ends a
+    // drag-selection keeps the selection instead of toggling the panel.
+    private void OnVerseTap(ushort verse, PointerEvent e)
+    {
+        if (verse == 0 || ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        ReaderSession.SaveVerse(verse);
+        _savedVerse = verse;
+        if (!StudyMode)
+        {
+            return;
+        }
+        // A pointer that travelled is a drag (a text selection on the desktop, a swipe), not a
+        // tap on the verse: the click that ends it must not toggle the panel.
+        if (Math.Abs(e.Position.X - _downX) > TapSlop || Math.Abs(e.Position.Y - _downY) > TapSlop)
+        {
+            return;
+        }
+        if (_studyVerse.Value == verse)
+        {
+            _studyVerse.Value = 0;
+            return;
+        }
+        _studyVerse.Value = verse;
+        _studyNotice.Value = string.Empty;
+        _ = EnsureStudyDataAsync();
+    }
+
+    // A click anywhere outside the verse rows of the feed closes the panel: the margins, the
+    // chapter heading and the empty space under the last verse are all outside.
+    private void OnPanelClick(PointerEvent e)
+    {
+        if (!StudyMode || _studyVerse.Value == 0)
+        {
+            return;
+        }
+        for (var element = e.Target; element is not null; element = element.Parent)
+        {
+            if (element.HasClass(SelectionHitTest.VerseClass))
+            {
+                return;
+            }
+            if (element.HasClass(SelectionHitTest.SwipePanelClass))
+            {
+                break;
+            }
+        }
+        _studyVerse.Value = 0;
+        _popupOpen.Value = false;
     }
 
     private static string Pixels(double value) =>
@@ -317,6 +762,10 @@ internal sealed class ReadingScreen : Component
         }
         var reference = new ChapterRef(book, targetChapter);
         _error.Value = null;
+        _studyVerse.Value = 0;
+        _popupOpen.Value = false;
+        _studyData.Value = null;
+        _studyKey = string.Empty;
         _scroll.JumpTo(0, 0);
         var loaded = state.LoadedChapter(reference);
         if (loaded is not null)
@@ -363,6 +812,8 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
+        _notes = StudyChapterNotes.Map(chapter);
+        _cacheKey = _moduleId + "/" + reference.Book + "/" + reference.Chapter;
         _rows.Value = ChapterReadingFeed.Build(chapter);
     }
 
@@ -403,58 +854,123 @@ internal sealed class ReadingScreen : Component
 
     // ------------------------------------------------------------ swipe between chapters
 
+    // One recognizer travels with the screen while the panel element changes with the mode:
+    // AwAUI throws when a recognizer is added to a second element, so it is taken off the
+    // element it still belongs to before the new panel takes it.
     private Action? AttachPan()
     {
-        if (_panelRef.Current is { } element)
+        if (_panelRef.Current is { } element && !ReferenceEquals(_pan.Target, element))
         {
-            bool attached = false;
-            foreach (var recognizer in element.GestureRecognizers)
-            {
-                if (ReferenceEquals(recognizer, _pan))
-                {
-                    attached = true;
-                    break;
-                }
-            }
-            if (!attached)
-            {
-                element.AddGestureRecognizer(_pan);
-            }
+            _pan.Target?.RemoveGestureRecognizer(_pan);
+            element.AddGestureRecognizer(_pan);
         }
         return DetachPan;
     }
 
     private void DetachPan()
     {
-        if (_panelRef.Current is { } element)
-        {
-            element.RemoveGestureRecognizer(_pan);
-        }
+        _pan.Target?.RemoveGestureRecognizer(_pan);
     }
 
     private string SwipeStyle()
     {
         string transform = "transform:translateX(" + _swipeX.Value.ToString("0.##", CultureInfo.InvariantCulture) + "px);";
-        return _swipeAnimating.Value
+        string style = _swipeAnimating.Value
             ? transform + TransformTransition
             : transform + "transition:none;";
+        return style + SwipeSize();
+    }
+
+    // Study mode sizes the feed itself: the shell publishes the viewport, and the sheet or the
+    // pane under it takes an explicit share of it (a percentage height chain does not resolve
+    // through the split container).
+    private string SwipeSize()
+    {
+        if (!StudyMode)
+        {
+            return string.Empty;
+        }
+        double height = BodyHeight();
+        if (height <= 0)
+        {
+            return string.Empty;
+        }
+        double feed = AppSettings.IsNarrow && _studyVerse.Value > 0 ? height * (1 - StudySheetRatio) : height;
+        return "height:" + Pixels(feed) + ";";
     }
 
     // AwAUI's X-only pan recognizer zeroes the vertical component of PanEvent.Total, so the
     // swipe start zone needs the raw vertical travel since pointer down for its 1.5 ratio.
+    // The same handler is the pointer-down half of the pan/selection gate: a mouse or pen drag
+    // that starts on verse text belongs to the text selection, not to the chapter swipe.
     private void OnPanelPointerDown(PointerEvent e)
     {
-        if (e.IsPrimary)
+        if (!e.IsPrimary)
         {
-            _panOriginY = e.Position.Y;
-            _panOriginSet = true;
+            return;
         }
+        _panOriginY = e.Position.Y;
+        _panOriginSet = true;
+        _downX = e.Position.X;
+        _downY = e.Position.Y;
+        bool onVerseText = SelectionHitTest.IsVerseText(e.Target);
+        _swipeSuppressed = SelectionPanGate.SuppressesSwipe(e.PointerType, onVerseText, StudyMode);
+        if (onVerseText && VerseOf(e.Target) is { } verse)
+        {
+            _selectionVerse = verse;
+        }
+        if (_popupOpen.Value)
+        {
+            _popupOpen.Value = false;
+            _selectionText = string.Empty;
+        }
+    }
+
+    // A finished pointer gesture is the moment the desktop selection is either there or not:
+    // the bubble follows it, and a drag that only moved the caret leaves no bubble behind.
+    private void OnPanelPointerUp(PointerEvent e)
+    {
+        if (!e.IsPrimary || ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        bool selected = Root?.Selection?.HasSelection == true;
+        _selectionText = selected ? Root?.Selection?.SelectedText?.Trim() ?? string.Empty : string.Empty;
+        bool open = selected && _selectionText.Length > 0;
+        if (open != _popupOpen.Value)
+        {
+            _popupOpen.Value = open;
+        }
+    }
+
+    // The verse row a hint of the text belongs to: the bubble is placed above that row.
+    private ushort? VerseOf(Element? target)
+    {
+        for (var element = target; element is not null; element = element.Parent)
+        {
+            foreach (var pair in _verseRefs)
+            {
+                if (ReferenceEquals(pair.Value.Current, element))
+                {
+                    return pair.Key;
+                }
+            }
+            if (element.HasClass(SelectionHitTest.SwipePanelClass))
+            {
+                break;
+            }
+        }
+        return null;
     }
 
     private double PanVertical(PanEvent e) => _panOriginSet ? e.Position.Y - _panOriginY : 0;
 
     private void OnPanStarted(PanEvent e)
     {
+        if (_swipeSuppressed)
+        {
+            return;
+        }
         _swipe.Started();
         _swipeAnimating.Value = false;
         _swipeX.Value = 0;
@@ -462,7 +978,7 @@ internal sealed class ReadingScreen : Component
 
     private void OnPanChanged(PanEvent e)
     {
-        if (!_swipe.Changed(e.Total.X, PanVertical(e)))
+        if (_swipeSuppressed || !_swipe.Changed(e.Total.X, PanVertical(e)))
         {
             return;
         }
@@ -471,6 +987,10 @@ internal sealed class ReadingScreen : Component
 
     private void OnPanEnded(PanEvent e)
     {
+        if (_swipeSuppressed)
+        {
+            return;
+        }
         bool animating = _swipe.Ended(e.Total.X, e.Velocity.X, PanelWidth(), _chapter > 1,
             _chapterCount <= 0 || _chapter < _chapterCount);
         ApplySwipe(animating);
@@ -478,6 +998,10 @@ internal sealed class ReadingScreen : Component
 
     private void OnPanCancelled(PanEvent e)
     {
+        if (_swipeSuppressed)
+        {
+            return;
+        }
         ApplySwipe(_swipe.Cancelled());
     }
 
@@ -503,21 +1027,19 @@ internal sealed class ReadingScreen : Component
 
     private void OnPanelTransitionEnd(TransitionEvent e)
     {
-        if (!string.Equals(e.PropertyName, "transform", StringComparison.Ordinal) || !_swipeAnimating.Value)
+        if (string.Equals(e.PropertyName, "transform", StringComparison.Ordinal) && _swipeAnimating.Value)
         {
-            return;
+            int commit = _swipe.TransitionEnded();
+            _swipeAnimating.Value = false;
+            _swipeX.Value = 0;
+            if (commit != 0 && _router is not null && ReaderSession.Failure is null)
+            {
+                string moduleId = _moduleId.Length > 0 ? _moduleId : _translation;
+                int targetChapter = _chapter + (commit > 0 ? -1 : 1);
+                ReaderSession.PreloadChapter(_book, targetChapter);
+                var opened = ReaderSession.OpenChapter(_book, targetChapter);
+                _ = _router.GoAsync(StudyBibleRoutes.Reading(moduleId, opened.Book, opened.Chapter));
+            }
         }
-        int commit = _swipe.TransitionEnded();
-        _swipeAnimating.Value = false;
-        _swipeX.Value = 0;
-        if (commit == 0 || _router is null || ReaderSession.Failure is not null)
-        {
-            return;
-        }
-        string moduleId = _moduleId.Length > 0 ? _moduleId : _translation;
-        int targetChapter = _chapter + (commit > 0 ? -1 : 1);
-        ReaderSession.PreloadChapter(_book, targetChapter);
-        var opened = ReaderSession.OpenChapter(_book, targetChapter);
-        _ = _router.GoAsync(StudyBibleRoutes.Reading(moduleId, opened.Book, opened.Chapter));
     }
 }

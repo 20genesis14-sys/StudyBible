@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using StudyBible.App;
 using StudyBible.Core;
@@ -47,6 +48,7 @@ internal static class ReaderSession
         }
         _state = new ReaderShellState(_services);
         var settings = _services.Settings;
+        AppSettings.ReaderMode.Value = settings.ReaderMode;
         if (!firstRun)
         {
             AppSettings.Language.Value = settings.Language == UiLanguage.Ru ? "ru" : "en";
@@ -116,6 +118,35 @@ internal static class ReaderSession
         {
             _state.SaveLanguage(next == "ru" ? UiLanguage.Ru : UiLanguage.En);
         }
+    }
+
+    /// <summary>Switch the reading pane between Reading and Study and persist the choice.</summary>
+    public static void SetReaderMode(ReaderMode mode)
+    {
+        AppSettings.ReaderMode.Value = mode;
+        if (_state is not null)
+        {
+            _state.SaveReaderMode(mode);
+        }
+    }
+
+    /// <summary>Parallel translation picked in the Study panel; the module is read, not stored.</summary>
+    public static void SetParallelModule(string moduleId) => AppSettings.ParallelModule.Value = moduleId ?? string.Empty;
+
+    /// <summary>
+    /// Load the layers of the Study panel for one chapter (Stage 3 M5): the cross-reference
+    /// layer merged from the shared consensus module into the versification of the translation
+    /// being read, plus the verse texts of the parallel translation — one batched read per need.
+    /// </summary>
+    public static async Task<ChapterData> LoadStudyAsync(ChapterRef chapter, string? parallelModuleId, CancellationToken ct = default)
+    {
+        var services = Services;
+        string readingId = services.ReadingModuleId ?? string.Empty;
+        string versification = services.Catalog.Find(readingId)?.Versification ?? string.Empty;
+        string? xrefId = StudyModules.XrefModuleId(services.Catalog, services.Settings.XrefModule);
+        string? compareId = StudyModules.ParallelModuleId(services.Catalog, readingId, parallelModuleId);
+        using var source = new StudyChapterDataSource(services.Catalog, xrefId, compareId, versification);
+        return await services.Pipeline.LoadAsync(chapter, StudyLayerIds.Panel, source, ct).ConfigureAwait(false);
     }
 
     public static void SetTheme(bool dark)
