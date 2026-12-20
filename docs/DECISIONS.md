@@ -3711,7 +3711,7 @@ App or Headless changed.
   question 95), a reading font setting (open question 96) and text selection (open
   question 89).
 
-## Migration Stage 3 — M5: Study mode on the reading screen (2026-12-20)
+## Migration Stage 3 — M5: Study mode on the reading screen (2026-12-20, branch mito/study-mode)
 
 Milestone M5 of Stage 3 turns the reading screen into the Study layout on top of the M4 feed:
 footnote markers in the verse text, a verse panel with the Verse / Footnotes / Parallels /
@@ -3843,3 +3843,23 @@ with its own bubble. Reading mode stays exactly as M4 built it.
   tests pin), the pane ratio is fixed at 0.5 with no drag handle, Escape does not dismiss the
   selection bubble, highlights and notes stay Stage 4, and Android has no text selection
   (open question 89).
+- **Review fixes (2026-12-21, same branch).** The tap/drag gate no longer compares the click
+  event coordinates only: the press path is tracked from the raw pointer events of the verse row
+  and the swipe panel between down and up, and a press that travelled more than the 6 px slop
+  suppresses both the verse toggle and the outside-click close. Live A/B against `05d62a2` under
+  Xvfb 1120×760 (text drag of 230 px on GEN 2:1 with the pane open): before, the pane closed and
+  the bubble did not appear; after, the pane stays (surface pixel at (900,700)), the selection is
+  painted ((394,138)-(595,165), 4 317 highlight pixels) and the bubble swatches sit at
+  (309,59)-(391,70). A tap on another verse still switches the panel (content diff
+  (679,81)-(1105,305)), a click on the line margin still closes it and a second tap on the same
+  verse still toggles it. The feed row key now carries the Study state (mode, note count, active
+  verse) and `LoadChapterAsync` drops the cached rows, so a mode switch, arriving notes or a
+  chapter load re-realize the rows: four fresh launches with `readerMode:"study"` all drew the
+  footnotes on the first render (104 accent pixels, five marker spots at y 140-673), and the
+  `05d62a2` binary matched them pixel for pixel, so the first-line "no markers on a fresh
+  process" claim did not reproduce in this harness. Narrow 360×792 behaved identically on both
+  binaries (sheet handle at y 320, verse text and four tabs on two rows, markers kept after the
+  first tap, Parallels ComboBox 336×30 in the sheet), so review findings 4 and 5 are covered by
+  the row-key insurance rather than by a reproduced defect. `SelectionPanGateTests` lost the
+  tautological constant comparison; the replacement test checks that the three gate class names
+  occur in `ReadingScreen.cs` and as rules in `ShellStyles.cs`.

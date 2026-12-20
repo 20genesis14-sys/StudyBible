@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using AwAUI.Platform;
 using StudyBible.UI.AwAUI;
 using Xunit;
@@ -77,11 +78,35 @@ public class SelectionPanGateTests
     }
 
     [Fact]
-    public void The_panel_classes_of_the_feed_are_the_ones_the_screen_sets()
+    public void The_gate_classes_are_the_ones_the_screen_sets_and_the_style_sheet_names()
     {
-        // The gate walks class names; the screen must put the same names on the nodes.
-        Assert.Equal("sb-verse-text", SelectionHitTest.VerseTextClass);
-        Assert.Equal("sb-swipe", SelectionHitTest.SwipePanelClass);
-        Assert.Equal("sb-verse", SelectionHitTest.VerseClass);
+        // The gate walks class names; the reading screen must put those names on its nodes and
+        // the style sheet must style them, so the three constants are checked against the real
+        // sources of the screen instead of themselves.
+        string root = RepoRoot();
+        string screen = File.ReadAllText(Path.Combine(root, "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs"));
+        string css = File.ReadAllText(Path.Combine(root, "dotnet", "src", "StudyBible.AppHost", "ShellStyles.cs"));
+        foreach (string name in new[]
+        {
+            SelectionHitTest.VerseTextClass, SelectionHitTest.SwipePanelClass, SelectionHitTest.VerseClass,
+        })
+        {
+            Assert.Contains("\"" + name + "\"", screen, StringComparison.Ordinal);
+            Assert.Contains("." + name + " {", css, StringComparison.Ordinal);
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("repository root not found above " + AppContext.BaseDirectory);
     }
 }

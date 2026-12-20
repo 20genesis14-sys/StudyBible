@@ -80,6 +80,9 @@ internal sealed class ReadingScreen : Component
     private string _selectionText = string.Empty;
     private double _downX;
     private double _downY;
+    private bool _pressDown;
+    private bool _pressMoved;
+    private bool _tapDragged;
     private int _loadSeq;
     private int _studySeq;
     private string _studyKey = string.Empty;
@@ -554,7 +557,7 @@ internal sealed class ReadingScreen : Component
             Class = "sb-verses",
             ItemsSource = rows,
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
-            ItemKey = item => ChapterReadingFeed.KeyOf((ReadingRow)item!),
+            ItemKey = item => RowKey((ReadingRow)item!, study),
             ItemHeight = null,
             EstimatedItemHeight = ChapterReadingFeed.EstimatedRowHeight,
             Overscan = 2,
@@ -657,6 +660,9 @@ internal sealed class ReadingScreen : Component
                 {
                     Class = verseClass,
                     Ref = reference,
+                    OnPointerDown = TrackPressStart,
+                    OnPointerMove = TrackPressMove,
+                    OnPointerUp = TrackPressEnd,
                     OnClick = ev => OnVerseTap(verse, ev),
                     Children =
                     {
@@ -669,6 +675,80 @@ internal sealed class ReadingScreen : Component
                 },
             },
         };
+    }
+
+    // Row identity of the feed carries the Study state the row paints (mode, footnote markers,
+    // the active verse), so switching the mode or arriving notes make the repeater realize the
+    // rows again instead of keeping the ones it built before.
+    private object RowKey(ReadingRow row, bool study)
+    {
+        int key = ChapterReadingFeed.KeyOf(row);
+        if (!study)
+        {
+            return key;
+        }
+        var notes = StudyChapterNotes.Of(_notes, row.Verse);
+        return "study:" + key.ToString(CultureInfo.InvariantCulture)
+            + ":" + notes.Notes.Count.ToString(CultureInfo.InvariantCulture)
+            + (_studyVerse.Value == row.Verse ? ":active" : string.Empty);
+    }
+
+    // Tap or drag: the pointer path is measured from the raw pointer events of the verse row
+    // and the swipe panel between down and up, so a drag longer than TapSlop is known at the
+    // pointer-up regardless of the coordinates the click event carries.
+    private void TrackPressStart(PointerEvent e)
+    {
+        if (!e.IsPrimary)
+        {
+            return;
+        }
+        _downX = e.Position.X;
+        _downY = e.Position.Y;
+        _pressDown = true;
+        _pressMoved = false;
+        _tapDragged = false;
+    }
+
+    private void TrackPressMove(PointerEvent e)
+    {
+        if (!e.IsPrimary || !_pressDown)
+        {
+            return;
+        }
+        if (Math.Abs(e.Position.X - _downX) > TapSlop || Math.Abs(e.Position.Y - _downY) > TapSlop)
+        {
+            _pressMoved = true;
+        }
+    }
+
+    private void TrackPressEnd(PointerEvent e)
+    {
+        if (!e.IsPrimary)
+        {
+            return;
+        }
+        if (_pressDown)
+        {
+            TrackPressMove(e);
+        }
+        _pressDown = false;
+        _tapDragged = _pressMoved;
+    }
+
+    // True when the click is the tail of a drag and must not toggle the panel or close it: the
+    // pointer travelled more than TapSlop between down and up. A click synthesized by the
+    // keyboard carries no pointer path and stays a tap.
+    private bool IsDragEnd(PointerEvent e)
+    {
+        if (e.IsSynthetic)
+        {
+            return false;
+        }
+        if (_tapDragged || _pressMoved)
+        {
+            return true;
+        }
+        return Math.Abs(e.Position.X - _downX) > TapSlop || Math.Abs(e.Position.Y - _downY) > TapSlop;
     }
 
     // A tap on a verse still remembers the reading position (M4). In Study mode it also opens
@@ -688,7 +768,7 @@ internal sealed class ReadingScreen : Component
         }
         // A pointer that travelled is a drag (a text selection on the desktop, a swipe), not a
         // tap on the verse: the click that ends it must not toggle the panel.
-        if (Math.Abs(e.Position.X - _downX) > TapSlop || Math.Abs(e.Position.Y - _downY) > TapSlop)
+        if (IsDragEnd(e))
         {
             return;
         }
@@ -706,7 +786,7 @@ internal sealed class ReadingScreen : Component
     // chapter heading and the empty space under the last verse are all outside.
     private void OnPanelClick(PointerEvent e)
     {
-        if (!StudyMode || _studyVerse.Value == 0)
+        if (!StudyMode || _studyVerse.Value == 0 || IsDragEnd(e))
         {
             return;
         }
@@ -814,6 +894,7 @@ internal sealed class ReadingScreen : Component
         }
         _notes = StudyChapterNotes.Map(chapter);
         _cacheKey = _moduleId + "/" + reference.Book + "/" + reference.Chapter;
+        _cacheRows = null;
         _rows.Value = ChapterReadingFeed.Build(chapter);
     }
 
@@ -911,8 +992,7 @@ internal sealed class ReadingScreen : Component
         }
         _panOriginY = e.Position.Y;
         _panOriginSet = true;
-        _downX = e.Position.X;
-        _downY = e.Position.Y;
+        TrackPressStart(e);
         bool onVerseText = SelectionHitTest.IsVerseText(e.Target);
         _swipeSuppressed = SelectionPanGate.SuppressesSwipe(e.PointerType, onVerseText, StudyMode);
         if (onVerseText && VerseOf(e.Target) is { } verse)
@@ -930,7 +1010,12 @@ internal sealed class ReadingScreen : Component
     // the bubble follows it, and a drag that only moved the caret leaves no bubble behind.
     private void OnPanelPointerUp(PointerEvent e)
     {
-        if (!e.IsPrimary || ReaderSession.Failure is not null)
+        if (!e.IsPrimary)
+        {
+            return;
+        }
+        TrackPressEnd(e);
+        if (ReaderSession.Failure is not null)
         {
             return;
         }
@@ -978,6 +1063,10 @@ internal sealed class ReadingScreen : Component
 
     private void OnPanChanged(PanEvent e)
     {
+        if (_pressDown && (Math.Abs(e.Position.X - _downX) > TapSlop || Math.Abs(e.Position.Y - _downY) > TapSlop))
+        {
+            _pressMoved = true;
+        }
         if (_swipeSuppressed || !_swipe.Changed(e.Total.X, PanVertical(e)))
         {
             return;
