@@ -81,6 +81,17 @@ Fetch/verify commands and the `data/` layout: `docs/BUILD.md`.
 
 Toolchain paths and machine quirks — `docs/BUILD.md`.
 
+## Scripts
+
+For throwaway helper scripts use a C# file-based app, not python/node:
+`dotnet run app.cs` (first run compiles ~1 s, then cached; args after `--`).
+Directives go at the top of the file: `#:package Name@Version`,
+`#:project path/to/Project.csproj`, `#:property PublishAot=true`;
+`dotnet publish app.cs -c Release` gives a native binary.
+The .NET SDK is installed (`dotnet --version` → 11.0.100) — do not probe
+for interpreters or fall back to Perl. Bash stays for plain shell checks.
+Keep such scripts in the lane's `.empryo/tmp`.
+
 ## WSL builds — permanent rule
 
 All Linux-side work (F-Droid builds/verifies, `flutter build linux`,
