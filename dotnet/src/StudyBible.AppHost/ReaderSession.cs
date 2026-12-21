@@ -18,6 +18,7 @@ internal static class ReaderSession
 {
     private static ReaderShellState? _state;
     private static AppServices? _services;
+    private static bool _forceDark;
 
     public static AppServices Services => _services
         ?? throw new InvalidOperationException("ReaderSession.Start() has not run");
@@ -47,8 +48,8 @@ internal static class ReaderSession
             return;
         }
         _state = new ReaderShellState(_services);
+        _forceDark = forceDark;
         var settings = _services.Settings;
-        AppSettings.ReaderMode.Value = settings.ReaderMode;
         if (!firstRun)
         {
             AppSettings.Language.Value = settings.Language == UiLanguage.Ru ? "ru" : "en";
@@ -57,13 +58,47 @@ internal static class ReaderSession
                 AppSettings.IsDark.Value = settings.Theme == UiTheme.Dark;
             }
         }
-        string moduleId = _services.ReadingModuleId ?? string.Empty;
+        Mirror(settings);
+        SyncReadingModule();
+    }
+
+    /// <summary>
+    /// Publish a stored settings snapshot into the shell cells the screens read, and bump
+    /// <see cref="AppSettings.SettingsRevision"/> so a screen that does not read one of these
+    /// cells (the reading screen's font scale) still rebuilds on the change.
+    /// </summary>
+    public static void Mirror(ReaderSettings settings)
+    {
+        AppSettings.Theme.Value = settings.Theme;
+        AppSettings.FontScale.Value = settings.FontScale;
+        AppSettings.ReaderMode.Value = settings.ReaderMode;
+        AppSettings.Layers.Value = settings.Layers;
+        AppSettings.XrefModule.Value = settings.XrefModule;
+        AppSettings.InterlinearModule.Value = settings.InterlinearModule;
+        AppSettings.ModuleCacheMb.Value = settings.ModuleCacheMb;
+        AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
+    }
+
+    /// <summary>After a catalog rescan (module import): pick up the reading module and refresh the cells.</summary>
+    public static void RefreshAfterCatalogChange()
+    {
+        if (_services is null)
+        {
+            return;
+        }
+        SyncReadingModule();
+        Mirror(_services.Settings);
+    }
+
+    private static void SyncReadingModule()
+    {
+        string moduleId = Services.ReadingModuleId ?? string.Empty;
         if (moduleId.Length == 0)
         {
             return;
         }
-        var module = _services.Catalog.Find(moduleId);
-        var position = settings.Position;
+        var module = Services.Catalog.Find(moduleId);
+        var position = Services.Settings.Position;
         string book = module is not null && module.Books.Any(b => b.Code == position.Book)
             ? position.Book
             : module is not null && module.Books.Count > 0 ? module.Books[0].Code : AppSettings.BookDefault;
@@ -72,6 +107,17 @@ internal static class ReaderSession
         AppSettings.Chapter.Value = string.Equals(book, position.Book, StringComparison.Ordinal)
             ? position.Chapter
             : AppSettings.ChapterDefault;
+    }
+
+    // One place that persists a settings change: the store, AppServices, and the shell cells.
+    private static void Save(Func<ReaderSettings, ReaderSettings> change)
+    {
+        if (_services is null)
+        {
+            return;
+        }
+        _services.SaveSettings(change(_services.Settings));
+        Mirror(_services.Settings);
     }
 
     // Persist a chapter open and keep the shell cells in step with the stored position.
@@ -99,6 +145,26 @@ internal static class ReaderSession
         _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
     }
 
+    /// <summary>
+    /// Import a chosen module file (Stage 3 M7): validate, place, rescan the catalog and
+    /// re-link the user records, then refresh the shell cells so the module is live in Home
+    /// and Reading without a restart.
+    /// </summary>
+    public static async Task<ModuleImportResult> ImportModuleAsync(string name, Func<Task<Stream>> openRead)
+    {
+        if (_services is null)
+        {
+            return new ModuleImportResult(false, string.Empty, string.Empty, false,
+                "module: data directory is unavailable");
+        }
+        var result = await ModuleImporter.ImportAsync(_services, name, openRead).ConfigureAwait(false);
+        if (result.Ok)
+        {
+            RefreshAfterCatalogChange();
+        }
+        return result;
+    }
+
     public static ReadingPosition SelectTranslation(string moduleId)
     {
         var position = State.SelectTranslation(moduleId);
@@ -114,21 +180,11 @@ internal static class ReaderSession
     {
         string next = string.Equals(language, "ru", StringComparison.OrdinalIgnoreCase) ? "ru" : "en";
         AppSettings.Language.Value = next;
-        if (_state is not null)
-        {
-            _state.SaveLanguage(next == "ru" ? UiLanguage.Ru : UiLanguage.En);
-        }
+        Save(s => s with { Language = next == "ru" ? UiLanguage.Ru : UiLanguage.En });
     }
 
     /// <summary>Switch the reading pane between Reading and Study and persist the choice.</summary>
-    public static void SetReaderMode(ReaderMode mode)
-    {
-        AppSettings.ReaderMode.Value = mode;
-        if (_state is not null)
-        {
-            _state.SaveReaderMode(mode);
-        }
-    }
+    public static void SetReaderMode(ReaderMode mode) => Save(s => s with { ReaderMode = mode });
 
     /// <summary>Parallel translation picked in the Study panel; the module is read, not stored.</summary>
     public static void SetParallelModule(string moduleId) => AppSettings.ParallelModule.Value = moduleId ?? string.Empty;
@@ -149,14 +205,30 @@ internal static class ReaderSession
         return await services.Pipeline.LoadAsync(chapter, StudyLayerIds.Panel, source, ct).ConfigureAwait(false);
     }
 
-    public static void SetTheme(bool dark)
+    public static void SetTheme(bool dark) => SetUiTheme(dark ? UiTheme.Dark : UiTheme.Light);
+
+    /// <summary>Pick the colour theme; System follows the launch default (--dark stays on).</summary>
+    public static void SetUiTheme(UiTheme theme)
     {
-        AppSettings.IsDark.Value = dark;
-        if (_state is not null)
-        {
-            _state.SaveTheme(dark ? UiTheme.Dark : UiTheme.Light);
-        }
+        AppSettings.IsDark.Value = theme == UiTheme.System ? _forceDark : theme == UiTheme.Dark;
+        Save(s => s with { Theme = theme });
     }
+
+    /// <summary>Reading text size factor, clamped to the settings range.</summary>
+    public static void SetFontScale(double scale) => Save(s => s with { FontScale = scale });
+
+    /// <summary>Enable or disable one reading-pane layer.</summary>
+    public static void SetLayers(ReaderLayerSet layers) => Save(s => s with { Layers = layers });
+
+    /// <summary>Cross-reference module id; empty picks the shared consensus module.</summary>
+    public static void SetXrefModule(string moduleId) => Save(s => s with { XrefModule = moduleId ?? string.Empty });
+
+    /// <summary>Original-text module of the interlinear; empty runs the automatic probe (OQ 102).</summary>
+    public static void SetInterlinearModule(string moduleId) =>
+        Save(s => s with { InterlinearModule = moduleId ?? string.Empty });
+
+    /// <summary>Disk budget of the unpacked-module cache in MiB (clamped to the settings range).</summary>
+    public static void SetModuleCacheMb(int megabytes) => Save(s => s with { ModuleCacheMb = megabytes });
 
     public static void ToggleLanguage() => SetLanguage(AppSettings.Language.Value == "ru" ? "en" : "ru");
 

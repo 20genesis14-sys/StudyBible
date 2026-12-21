@@ -29,6 +29,7 @@ public class AwAuiSettingsTests
         Assert.Equal(ReaderMode.Reading, settings.ReaderMode);
         Assert.Equal(ReaderLayerSet.Default, settings.Layers);
         Assert.Equal(string.Empty, settings.XrefModule);
+        Assert.Equal(string.Empty, settings.InterlinearModule);
         Assert.Equal(400, settings.ModuleCacheMb);
         Assert.Equal(ReadingPosition.Default, settings.Position);
         Assert.Equal(UiLanguage.Ru, settings.Language);
@@ -59,6 +60,7 @@ public class AwAuiSettingsTests
             ReaderMode = ReaderMode.Study,
             Layers = new ReaderLayerSet(Xrefs: true, Compare: true, Footnotes: false, Strongs: false),
             XrefModule = "openbible-xrefs",
+            InterlinearModule = "oshb",
             ModuleCacheMb = 256,
             Position = new ReadingPosition("engbsb", "JHN", 3, 16),
             Language = UiLanguage.En,
@@ -136,6 +138,7 @@ public class AwAuiSettingsTests
             "\"readerMode\":\"scroll\"," +
             "\"layers\":{\"xrefs\":\"yes\",\"compare\":true,\"footnotes\":1,\"strongs\":false}," +
             "\"xrefModule\":42," +
+            "\"interlinearModule\":7," +
             "\"moduleCacheMb\":2001," +
             "\"position\":{\"module\":null,\"book\":\"ZZZZZ\",\"chapter\":0,\"verse\":-3}," +
             "\"uiLang\":\"de\"" +
@@ -149,6 +152,7 @@ public class AwAuiSettingsTests
         Assert.Equal(ReaderLayerSet.Default.Footnotes, parsed.Layers.Footnotes);
         Assert.False(parsed.Layers.Strongs);
         Assert.Equal(string.Empty, parsed.XrefModule);
+        Assert.Equal(string.Empty, parsed.InterlinearModule);
         Assert.Equal(400, parsed.ModuleCacheMb);
         Assert.Equal(ReadingPosition.Default, parsed.Position);
         Assert.Equal(UiLanguage.Ru, parsed.Language);
@@ -160,7 +164,7 @@ public class AwAuiSettingsTests
         var settings = ReaderSettingsStore.Parse(
             "{\"theme\":\"Light\",\"fontScale\":2.5,\"readerMode\":\"STUDY\"," +
             "\"layers\":{\"xrefs\":false,\"compare\":true,\"footnotes\":false,\"strongs\":true}," +
-            "\"xrefModule\":\"  os-xrefs \",\"moduleCacheMb\":100," +
+            "\"xrefModule\":\"  os-xrefs \",\"interlinearModule\":\" oshb \",\"moduleCacheMb\":100," +
             "\"position\":{\"module\":\"russyn\",\"book\":\"JHN\",\"chapter\":3,\"verse\":16}," +
             "\"uiLang\":\"en\"}");
         Assert.Equal(UiTheme.Light, settings.Theme);
@@ -168,6 +172,7 @@ public class AwAuiSettingsTests
         Assert.Equal(ReaderMode.Study, settings.ReaderMode);
         Assert.Equal(new ReaderLayerSet(false, true, false, true), settings.Layers);
         Assert.Equal("os-xrefs", settings.XrefModule);
+        Assert.Equal("oshb", settings.InterlinearModule);
         Assert.Equal(100, settings.ModuleCacheMb);
         Assert.Equal(new ReadingPosition("russyn", "JHN", 3, 16), settings.Position);
         Assert.Equal(UiLanguage.En, settings.Language);

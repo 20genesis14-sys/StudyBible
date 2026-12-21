@@ -78,6 +78,8 @@ public sealed record ReaderSettings
     public ReaderMode ReaderMode { get; init; } = ReaderMode.Reading;
     public ReaderLayerSet Layers { get; init; } = ReaderLayerSet.Default;
     public string XrefModule { get; init; } = string.Empty;
+    /// <summary>Original-text module the interlinear reads from; empty — the automatic probe (OQ 102).</summary>
+    public string InterlinearModule { get; init; } = string.Empty;
     public int ModuleCacheMb { get; init; } = DefaultModuleCacheMb;
     public ReadingPosition Position { get; init; } = ReadingPosition.Default;
     public UiLanguage Language { get; init; } = UiLanguage.Ru;
@@ -103,6 +105,7 @@ public sealed record ReaderSettings
             ReaderMode = Enum.IsDefined(ReaderMode) ? ReaderMode : ReaderMode.Reading,
             Layers = Layers ?? ReaderLayerSet.Default,
             XrefModule = XrefModule?.Trim() ?? string.Empty,
+            InterlinearModule = InterlinearModule?.Trim() ?? string.Empty,
             ModuleCacheMb = cacheMb,
             Position = (Position ?? ReadingPosition.Default).Normalized(),
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Ru,
@@ -123,7 +126,7 @@ public sealed class ReaderSettingsStore
     private static readonly string[] KnownKeys =
     {
         "version", "theme", "fontScale", "readerMode", "layers", "xrefModule",
-        "moduleCacheMb", "position", "uiLang",
+        "interlinearModule", "moduleCacheMb", "position", "uiLang",
     };
 
     private readonly UserData _userData;
@@ -191,6 +194,7 @@ public sealed class ReaderSettingsStore
                 }, ReaderMode.Reading),
                 Layers = ParseLayers(root),
                 XrefModule = ParseString(root, "xrefModule", string.Empty),
+                InterlinearModule = ParseString(root, "interlinearModule", string.Empty),
                 ModuleCacheMb = ParseInt(root, "moduleCacheMb", ReaderSettings.DefaultModuleCacheMb),
                 Position = ParsePosition(root),
                 Language = ParseEnum(root, "uiLang", new Dictionary<string, UiLanguage>(StringComparer.OrdinalIgnoreCase)
@@ -222,6 +226,7 @@ public sealed class ReaderSettingsStore
             writer.WriteBoolean("strongs", settings.Layers.Strongs);
             writer.WriteEndObject();
             writer.WriteString("xrefModule", settings.XrefModule);
+            writer.WriteString("interlinearModule", settings.InterlinearModule);
             writer.WriteNumber("moduleCacheMb", settings.ModuleCacheMb);
             writer.WriteStartObject("position");
             writer.WriteString("module", settings.Position.Module);
