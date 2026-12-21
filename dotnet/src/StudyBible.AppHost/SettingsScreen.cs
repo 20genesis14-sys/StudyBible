@@ -75,14 +75,14 @@ internal sealed class SettingsScreen : Component
         page.Children.Add(Card(Localization.Tr("Размер текста", "Text size"),
             Row(
                 StepButton("−", Localization.Tr("Меньше", "Smaller"),
-                    () => ReaderSession.SetFontScale(Math.Round(fontScale - FontStep, 2))),
+                    () => ReaderSession.SetFontScale(ReaderSettings.StepFontScale(fontScale, -FontStep))),
                 new Text(fontScale.ToString("0.0#", CultureInfo.InvariantCulture) + "×")
                 {
                     Class = "sb-row-title",
                     Style = "flex:0 0 auto;min-width:56px;text-align:center;font-size:15px;",
                 },
                 StepButton("+", Localization.Tr("Больше", "Larger"),
-                    () => ReaderSession.SetFontScale(Math.Round(fontScale + FontStep, 2)))),
+                    () => ReaderSession.SetFontScale(ReaderSettings.StepFontScale(fontScale, FontStep)))),
             new Text(Localization.Tr("И сказал Бог: да будет свет.", "And God said, Let there be light."))
             {
                 Style = "font-size:" + Pixels(19 * Math.Clamp(fontScale, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale))

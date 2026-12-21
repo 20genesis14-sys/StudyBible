@@ -89,6 +89,18 @@ public sealed record ReaderSettings
     /// <summary>Disk budget handed to the module cache (ModuleCache.EnsureUnpacked/Evict).</summary>
     public long ModuleCacheBytes => (long)ModuleCacheMb * 1024L * 1024L;
 
+    /// <summary>
+    /// Hold a requested font scale inside [MinFontScale, MaxFontScale]; a non-finite value
+    /// yields the default. The settings UI steps through this so a button at the bound stays
+    /// at the bound instead of handing ~Normalized a value it would roll back to the default.
+    /// </summary>
+    public static double ClampFontScale(double scale) =>
+        double.IsFinite(scale) ? Math.Clamp(scale, MinFontScale, MaxFontScale) : DefaultFontScale;
+
+    /// <summary>Step a font scale, rounded to two decimals and clamped to the range.</summary>
+    public static double StepFontScale(double scale, double step) =>
+        ClampFontScale(Math.Round(ClampFontScale(scale) + step, 2));
+
     /// <summary>Replace every out-of-range or broken field with its default (never throws).</summary>
     public ReaderSettings Normalized()
     {

@@ -196,8 +196,7 @@ internal sealed class ModulesScreen : Component
                 : Localization.Tr("Импорт не выполнен: ", "Import failed: ") + result.Message;
             _catalogRevision.Value = _catalogRevision.Value + 1;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException
-            or NotSupportedException or OperationCanceledException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
             Fail(Localization.Tr("Импорт не выполнен: ", "Import failed: ") + e.Message);
         }

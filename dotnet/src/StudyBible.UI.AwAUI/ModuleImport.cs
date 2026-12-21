@@ -83,7 +83,8 @@ public static class ModuleImporter
     private const string ImportCacheFolder = ".import-cache";
 
     /// <summary>Import a local .sb/.sbz file (the desktop picker hands a plain path).</summary>
-    public static Task<ModuleImportResult> ImportFileAsync(AppServices services, string sourcePath)
+    public static Task<ModuleImportResult> ImportFileAsync(AppServices services, string sourcePath,
+        ModuleImportSteps? postMove = null)
     {
         if (services is null) throw new ArgumentNullException(nameof(services));
         if (string.IsNullOrWhiteSpace(sourcePath))
@@ -91,7 +92,7 @@ public static class ModuleImporter
             return Task.FromResult(new ModuleImportResult(false, string.Empty, string.Empty, false, "module: empty file path"));
         }
         string name = Path.GetFileName(sourcePath);
-        return ImportAsync(services, name, () => Task.FromResult<Stream>(File.OpenRead(sourcePath)));
+        return ImportAsync(services, name, () => Task.FromResult<Stream>(File.OpenRead(sourcePath)), postMove);
     }
 
     /// <summary>
@@ -101,10 +102,11 @@ public static class ModuleImporter
     /// both answer with a stream, so the two platforms share one import path.
     /// </summary>
     public static async Task<ModuleImportResult> ImportAsync(AppServices services, string name,
-        Func<Task<Stream>> openRead)
+        Func<Task<Stream>> openRead, ModuleImportSteps? postMove = null)
     {
         if (services is null) throw new ArgumentNullException(nameof(services));
         if (openRead is null) throw new ArgumentNullException(nameof(openRead));
+        var steps = postMove ?? ModuleImportSteps.Default;
         string fileName = SafeName(name);
         if (!IsModuleFileName(fileName))
         {
@@ -145,6 +147,14 @@ public static class ModuleImporter
             return Fail("module: not a readable module (" + e.Message + ")");
         }
         Discard(null, importCache);
+        // Same header the catalog scan reads: an empty or blank meta.id would land a file in
+        // modules/ that ModuleCatalog.Scan reports as a failure only after the move, so it is
+        // refused here, before the modules directory or trash/ is touched.
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            Discard(staging, importCache);
+            return Fail("module: empty meta.id — the module catalog cannot read this file");
+        }
 
         string modulesDirectory = Path.GetFullPath(services.ModulesDirectory);
         string target = Path.GetFullPath(Path.Combine(modulesDirectory, fileName));
@@ -160,7 +170,8 @@ public static class ModuleImporter
             if (existing is null || !PathsEqual(existing.Path, target))
             {
                 string? occupant = TryReadModuleId(target);
-                if (!string.Equals(occupant, id, StringComparison.Ordinal))
+                if (id.Length == 0 || string.IsNullOrEmpty(occupant)
+                    || !string.Equals(occupant, id, StringComparison.Ordinal))
                 {
                     Discard(staging, importCache);
                     return Fail("module: '" + fileName + "' already exists and belongs to another module");
@@ -186,8 +197,29 @@ public static class ModuleImporter
             return Fail("module: cannot place '" + fileName + "' into the modules directory (" + e.Message + ")");
         }
 
-        services.RescanCatalog();
-        var stats = services.RelinkEntries();
+        // The file is in modules/ (and a replaced copy in trash/) from here on: a failure of the
+        // rescan or the relink is reported with that state spelled out, never lost to a throw.
+        try
+        {
+            steps.Rescan(services);
+        }
+        catch (Exception e) when (IsPostMoveFailure(e))
+        {
+            return new ModuleImportResult(false, id, title, replaced,
+                "module: '" + fileName + "' installed" + (replaced ? " (replaced the old copy)" : string.Empty)
+                + " but the catalog rescan failed (" + e.Message + ")");
+        }
+        RelinkStats stats;
+        try
+        {
+            stats = steps.Relink(services);
+        }
+        catch (Exception e) when (IsPostMoveFailure(e))
+        {
+            return new ModuleImportResult(false, id, title, replaced,
+                "module: '" + fileName + "' installed" + (replaced ? " (replaced the old copy)" : string.Empty)
+                + " but the record relink failed (" + e.Message + ")");
+        }
         var imported = services.Catalog.Find(id);
         string message = (replaced ? "replaced " : "installed ") + title
             + (kind.Length > 0 ? " (" + kind + ", " + id + ")" : " (" + id + ")")
@@ -199,6 +231,19 @@ public static class ModuleImporter
                 "module: imported file '" + fileName + "' is not readable by the catalog scan");
         }
         return new ModuleImportResult(true, id, title, replaced, message);
+    }
+
+    /// <summary>
+    /// Steps after the module file has been placed: the catalog re-scan and the record
+    /// re-link. The defaults call <see cref="AppServices.RescanCatalog"/> and
+    /// <see cref="AppServices.RelinkEntries"/>; tests hand in a throwing step to prove that a
+    /// failure after the move is reported with the installed state.
+    /// </summary>
+    public sealed record ModuleImportSteps(Action<AppServices> Rescan, Func<AppServices, RelinkStats> Relink)
+    {
+        public static ModuleImportSteps Default { get; } = new(
+            static services => services.RescanCatalog(),
+            static services => services.RelinkEntries());
     }
 
     public static bool IsModuleFileName(string? name)
@@ -289,6 +334,11 @@ public static class ModuleImporter
         {
         }
     }
+
+    private static bool IsPostMoveFailure(Exception e) =>
+        e is ModuleException or IOException or InvalidDataException or UnauthorizedAccessException
+            or System.Data.Common.DbException or InvalidOperationException or ObjectDisposedException
+            or ArgumentException or NotSupportedException;
 
     private static ModuleImportResult Fail(string message) =>
         new(false, string.Empty, string.Empty, false, message);

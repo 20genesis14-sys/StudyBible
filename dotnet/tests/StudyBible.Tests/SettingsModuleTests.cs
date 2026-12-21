@@ -9,8 +9,10 @@ namespace StudyBible.Tests;
 /// <summary>
 /// Settings that drive services of Stage 3 M7: the interlinear originals module pick
 /// (docs/OPEN-QUESTIONS.md 102 — a stored id wins over the probe, an unknown id falls back
-/// to it, and the pick survives a restart) and the module cache budget (saving moduleCacheMb
-/// evicts the unpacked cache down to the stored limit).
+/// to it, and the pick survives a restart), the module cache budget (saving moduleCacheMb
+/// evicts the unpacked cache down to the stored limit) and the text-size bounds (the step
+/// helper and the clamp keep a value inside 0.5–3.0 so a button at the bound stays there
+/// instead of handing Normalized a value it would roll back to the default).
 /// </summary>
 public class SettingsModuleTests
 {
@@ -39,8 +41,6 @@ public class SettingsModuleTests
             Assert.DoesNotContain(services.TokenisedModules, m => m.Id == "engbsb");
             services.SaveSettings(services.Settings with { InterlinearModule = "engbsb" });
             Assert.Equal("int_en", services.InterlinearModuleId);
-            services.SaveSettings(services.Settings with { InterlinearModule = "oshb" });
-            Assert.Equal("oshb", services.InterlinearModuleId);
             services.SaveSettings(services.Settings with { InterlinearModule = "oshb" });
             Assert.Equal("oshb", services.InterlinearModuleId);
         }
@@ -77,6 +77,44 @@ public class SettingsModuleTests
         using (var restarted = AppServices.Create(dataDir, userDataPath))
         {
             Assert.Equal(100L << 20, restarted.Settings.ModuleCacheBytes);
+        }
+    }
+
+    [Fact]
+    public void Font_scale_steps_and_clamps_stay_inside_the_range()
+    {
+        Assert.Equal(0.5, ReaderSettings.StepFontScale(0.5, -0.1));
+        Assert.Equal(0.5, ReaderSettings.StepFontScale(0.5, -1.0));
+        Assert.Equal(3.0, ReaderSettings.StepFontScale(3.0, 0.1));
+        Assert.Equal(3.0, ReaderSettings.StepFontScale(3.0, 1.0));
+        Assert.Equal(1.2, ReaderSettings.StepFontScale(1.0, 0.2), 6);
+        Assert.Equal(2.9, ReaderSettings.StepFontScale(3.0, -0.1), 6);
+        Assert.Equal(0.5, ReaderSettings.ClampFontScale(0.4));
+        Assert.Equal(3.0, ReaderSettings.ClampFontScale(3.1));
+        Assert.Equal(1.0, ReaderSettings.ClampFontScale(double.NaN));
+    }
+
+    [Fact]
+    public void Font_scale_at_the_bounds_survives_save_and_restart()
+    {
+        var dataDir = NewDataDir();
+        var userDataPath = Path.Combine(dataDir, "userdata.db");
+        using (var services = AppServices.Create(dataDir, userDataPath))
+        {
+            services.SaveSettings(services.Settings with { FontScale = 0.5 });
+            Assert.Equal(0.5, services.Settings.FontScale);
+            services.SaveSettings(services.Settings with { FontScale = 3.0 });
+            Assert.Equal(3.0, services.Settings.FontScale);
+            // Out-of-range values are still rolled back by Normalized; the settings UI clamps
+            // before saving (StepFontScale / ReaderSession.SetFontScale), so it never sends one.
+            services.SaveSettings(services.Settings with { FontScale = 3.1 });
+            Assert.Equal(ReaderSettings.DefaultFontScale, services.Settings.FontScale);
+            services.SaveSettings(services.Settings with { FontScale = 0.5 });
+            Assert.Equal(0.5, services.Settings.FontScale);
+        }
+        using (var restarted = AppServices.Create(dataDir, userDataPath))
+        {
+            Assert.Equal(0.5, restarted.Settings.FontScale);
         }
     }
 }

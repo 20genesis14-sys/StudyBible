@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using StudyBible.Core;
 using StudyBible.Data;
 using StudyBible.UI.AwAUI;
@@ -13,7 +14,9 @@ namespace StudyBible.Tests;
 /// Module import of Stage 3 M7 over real module files: the chosen .sbz is validated, placed
 /// into the modules directory, a replaced copy of the same module is retired to trash/ (never
 /// deleted), the catalog re-scan makes the module live without a restart, the user records
-/// re-link against the imported module, and the module survives the next launch.
+/// re-link against the imported module, and the module survives the next launch. Refusals
+/// (broken file, non-module extension, a name taken by another module, an empty meta.id) leave
+/// modules/ and trash/ untouched; a failure after the move is reported with the installed state.
 /// </summary>
 public class ModuleImportTests
 {
@@ -137,6 +140,40 @@ public class ModuleImportTests
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(dataDir, ModuleImporter.InboxFolder)));
     }
 
+    [Theory]
+    [InlineData("", "readable module")]
+    [InlineData(" ", "meta.id")]
+    public async Task A_module_with_an_empty_meta_id_is_refused_before_anything_moves(string idValue, string expected)
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir("russyn.sb");
+        var userDataPath = Path.Combine(dataDir, "userdata.db");
+        var source = CopyInto(dataDir, "russyn.sb", "nameless.sb");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+               {
+                   DataSource = source,
+                   Pooling = false,
+               }.ConnectionString))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE meta SET value=@value WHERE key='id'";
+            command.Parameters.AddWithValue("@value", idValue);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        using var services = AppServices.Create(dataDir, userDataPath);
+        var result = await ModuleImporter.ImportFileAsync(services, source);
+        Assert.False(result.Ok);
+        Assert.Contains(expected, result.Message);
+        Assert.False(File.Exists(Path.Combine(services.ModulesDirectory, "nameless.sb")));
+        Assert.Equal(new[] { "russyn" }, services.Catalog.Modules.Select(m => m.Id).ToArray());
+        Assert.Equal(new[] { "russyn.sb" }, Directory.EnumerateFiles(services.ModulesDirectory)
+            .Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Assert.False(Directory.Exists(Path.Combine(dataDir, ModuleImporter.TrashFolder)));
+        Assert.True(File.Exists(source));
+    }
+
     [Fact]
     public async Task A_non_module_extension_is_refused()
     {
@@ -173,5 +210,43 @@ public class ModuleImportTests
             Assert.NotEqual(string.Empty, entry.ModuleVer);
             Assert.NotEqual(string.Empty, entry.Context);
         }
+    }
+
+    [Fact]
+    public async Task A_failing_relink_after_the_move_is_reported_and_leaves_the_module_installed()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir("russyn.sb");
+        var source = CopyInto(dataDir, "engbsb.sbz", "engbsb.sbz");
+        var steps = new ModuleImporter.ModuleImportSteps(
+            static services => services.RescanCatalog(),
+            static _ => throw new InvalidOperationException("userdata lock"));
+        using var services = AppServices.Create(dataDir, Path.Combine(dataDir, "userdata.db"));
+        var result = await ModuleImporter.ImportFileAsync(services, source, steps);
+        Assert.False(result.Ok);
+        Assert.Contains("engbsb.sbz", result.Message);
+        Assert.Contains("installed", result.Message);
+        Assert.Contains("relink failed", result.Message);
+        Assert.Contains("userdata lock", result.Message);
+        Assert.True(File.Exists(Path.Combine(services.ModulesDirectory, "engbsb.sbz")));
+        Assert.NotNull(services.Catalog.Find("engbsb"));
+    }
+
+    [Fact]
+    public async Task A_failing_rescan_after_the_move_is_reported_and_leaves_the_module_installed()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir("russyn.sb");
+        var source = CopyInto(dataDir, "engbsb.sbz", "engbsb.sbz");
+        var steps = new ModuleImporter.ModuleImportSteps(
+            static _ => throw new InvalidOperationException("scan failed"),
+            static services => services.RelinkEntries());
+        using var services = AppServices.Create(dataDir, Path.Combine(dataDir, "userdata.db"));
+        var result = await ModuleImporter.ImportFileAsync(services, source, steps);
+        Assert.False(result.Ok);
+        Assert.Contains("installed", result.Message);
+        Assert.Contains("rescan failed", result.Message);
+        Assert.Contains("scan failed", result.Message);
+        Assert.True(File.Exists(Path.Combine(services.ModulesDirectory, "engbsb.sbz")));
     }
 }

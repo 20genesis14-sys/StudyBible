@@ -158,7 +158,9 @@ internal static class ReaderSession
                 "module: data directory is unavailable");
         }
         var result = await ModuleImporter.ImportAsync(_services, name, openRead).ConfigureAwait(false);
-        if (result.Ok)
+        // A failure after the move (rescan or relink) still leaves the module installed, so
+        // the shell cells are re-synced whenever the importer reports a module id.
+        if (result.ModuleId.Length > 0)
         {
             RefreshAfterCatalogChange();
         }
@@ -214,8 +216,9 @@ internal static class ReaderSession
         Save(s => s with { Theme = theme });
     }
 
-    /// <summary>Reading text size factor, clamped to the settings range.</summary>
-    public static void SetFontScale(double scale) => Save(s => s with { FontScale = scale });
+    /// <summary>Reading text size factor, clamped to the settings range so it never rolls back to 1.0.</summary>
+    public static void SetFontScale(double scale) =>
+        Save(s => s with { FontScale = ReaderSettings.ClampFontScale(scale) });
 
     /// <summary>Enable or disable one reading-pane layer.</summary>
     public static void SetLayers(ReaderLayerSet layers) => Save(s => s with { Layers = layers });
