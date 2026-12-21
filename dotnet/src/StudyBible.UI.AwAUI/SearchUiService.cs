@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using StudyBible.Core;
 using StudyBible.Data;
 
@@ -16,6 +17,32 @@ public enum SearchScope
 
 /// <summary>One row of the search screen: a verse hit with the engine snippet ([ ] around matches).</summary>
 public sealed record SearchUiHit(string Book, ushort Chapter, ushort Verse, string Snippet);
+
+/// <summary>
+/// Outcome of the «{id}-strongs» layer resolution: the opened layer reader (owned here — dispose
+/// with the search run), the fitting layer or null, the hash-mismatch flag of the oracle and the
+/// winning candidate path for diagnostics.
+/// </summary>
+public sealed class ResolvedStrongLayer : IDisposable
+{
+    public ResolvedStrongLayer(ModuleReader? reader, StrongLayerReader? layer, bool mismatch, string? path)
+    {
+        Reader = reader;
+        Layer = layer;
+        Mismatch = mismatch;
+        Path = path;
+    }
+
+    public ModuleReader? Reader { get; }
+
+    public StrongLayerReader? Layer { get; }
+
+    public bool Mismatch { get; }
+
+    public string? Path { get; }
+
+    public void Dispose() => Reader?.Dispose();
+}
 
 /// <summary>
 /// Search screen service (Stage 4 M2): the lexical engine (FtsSearch over the embedded FTS5
@@ -131,7 +158,8 @@ public static class SearchUiService
             return null;
         }
         var rawSuffix = tail.Length == 1 ? tail[0] : '\0';
-        if (tail.Length == 1 && !char.IsLetter(rawSuffix))
+        // Oracle lexicon.dart:130 — ASCII letters only; «G3056ж» is not a Strong number.
+        if (tail.Length == 1 && rawSuffix is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z')))
         {
             return null;
         }
@@ -197,9 +225,146 @@ public static class SearchUiService
         return result;
     }
 
+    /// <summary>Which empty-result explanation the oracle shows (search_screen.dart _emptyNotice).</summary>
+    public enum EmptyNotice
+    {
+        /// <summary>The scoped list is non-empty or the omnibox shows a reference card — no notice.</summary>
+        None,
+
+        /// <summary>A Strong-number search found nothing — the translation may lack the markup.</summary>
+        Strong,
+
+        /// <summary>Plain «Nothing found».</summary>
+        Plain,
+    }
+
+    /// <summary>
+    /// Empty-notice decision of the oracle (_emptyNotice): the input count is the SCOPED hit
+    /// count, so a scope chip that empties the visible list re-explains itself exactly like the
+    /// oracle recomputing _emptyNotice on the chip tap.
+    /// </summary>
+    public static EmptyNotice EmptyNoticeOf(int scopedHitCount, bool strong, bool hasRefCard)
+    {
+        if (scopedHitCount > 0 || hasRefCard)
+        {
+            return EmptyNotice.None;
+        }
+        return strong ? EmptyNotice.Strong : EmptyNotice.Plain;
+    }
+
+    /// <summary>
+    /// Resolve the «{id}-strongs» overlay layer of a module (oracle find_strongs_layer +
+    /// strongs_layer_fits): the .sbz/.sb candidate beside the module file first, then
+    /// «../work/strongs/layers/»; an unreadable candidate is skipped like in the oracle,
+    /// the first readable one wins. The layer applies only when target_id + target_hash +
+    /// tokenizer of its meta match the module (StrongLayerReader.Fits); a layer addressing
+    /// this module id with a stale hash is reported as Mismatch, so the screen can say why
+    /// the overlay is not in effect instead of silently falling back to the module markup.
+    /// The returned holder owns the opened layer reader — dispose it with the search run.
+    /// </summary>
+    public static ResolvedStrongLayer ResolveStrongsLayer(ModuleReader module, string modulePath,
+        string? cacheDirectory = null, long cacheBudget = 0)
+    {
+        var id = module.Meta.Id;
+        var candidates = new List<string>();
+        var dir = System.IO.Path.GetDirectoryName(modulePath);
+        if (dir is not null)
+        {
+            candidates.Add(System.IO.Path.Combine(dir, id + "-strongs.sbz"));
+            candidates.Add(System.IO.Path.Combine(dir, id + "-strongs.sb"));
+            var parent = System.IO.Path.GetDirectoryName(dir);
+            if (parent is not null)
+            {
+                candidates.Add(System.IO.Path.Combine(parent, "work", "strongs", "layers", id + "-strongs.sbz"));
+                candidates.Add(System.IO.Path.Combine(parent, "work", "strongs", "layers", id + "-strongs.sb"));
+            }
+        }
+        foreach (var candidate in candidates)
+        {
+            if (!System.IO.File.Exists(candidate))
+            {
+                continue;
+            }
+            ModuleReader layerReader;
+            try
+            {
+                layerReader = ModuleReader.Open(candidate, cacheDirectory, cacheBudget);
+            }
+            catch (Exception)
+            {
+                // Unreadable candidates (foreign-codec .sbz, corrupt files) are skipped exactly
+                // like the oracle — they must not shadow a working sibling candidate.
+                continue;
+            }
+            var layer = new StrongLayerReader(layerReader);
+            bool fits = layer.Fits(module);
+            var raw = layerReader.Meta.Raw;
+            bool addressed = raw.TryGetValue("target_id", out var target) && target == id;
+            bool mismatch = addressed && !fits
+                && raw.TryGetValue("target_hash", out var hash) && hash.Length > 0;
+            return new ResolvedStrongLayer(layerReader, fits ? layer : null, mismatch, candidate);
+        }
+        return new ResolvedStrongLayer(null, null, false, null);
+    }
+
+    /// <summary>
+    /// Books-view grouping of the oracle (search_screen.dart _booksView): hits grouped by book,
+    /// books in canonical list order with out-of-canon codes at the end in appearance order,
+    /// hits inside a book sorted by chapter then verse.
+    /// </summary>
+    public static List<(string Book, List<SearchUiHit> Hits)> GroupByBooks(IEnumerable<SearchUiHit> hits)
+    {
+        var byBook = new Dictionary<string, List<SearchUiHit>>(StringComparer.Ordinal);
+        var appearance = new List<string>();
+        foreach (var hit in hits)
+        {
+            if (!byBook.TryGetValue(hit.Book, out var list))
+            {
+                list = new List<SearchUiHit>();
+                byBook[hit.Book] = list;
+                appearance.Add(hit.Book);
+            }
+            list.Add(hit);
+        }
+        var order = appearance.ToList();
+        order.Sort((a, b) =>
+        {
+            var ia = CanonOrder(a);
+            var ib = CanonOrder(b);
+            if (ia < 0 && ib < 0)
+            {
+                return appearance.IndexOf(a).CompareTo(appearance.IndexOf(b));
+            }
+            if (ia < 0)
+            {
+                return 1;
+            }
+            if (ib < 0)
+            {
+                return -1;
+            }
+            return ia.CompareTo(ib);
+        });
+        var result = new List<(string, List<SearchUiHit>)>(order.Count);
+        foreach (var code in order)
+        {
+            var list = byBook[code];
+            list.Sort((x, y) => x.Chapter != y.Chapter
+                ? x.Chapter.CompareTo(y.Chapter)
+                : x.Verse.CompareTo(y.Verse));
+            result.Add((code, (List<SearchUiHit>)list));
+        }
+        return result;
+    }
+
     /// <summary>
     /// Split an engine snippet into (text, matched) runs at the [ ] markers, so the screen can
-    /// highlight the matched words instead of showing the brackets.
+    /// highlight the matched words instead of showing the brackets. Edge cases stay literal:
+    /// an unclosed «[» renders as text to the end, an empty «[]» renders as the two bracket
+    /// characters unhighlighted (the engine never emits either — they can only come from the
+    /// verse text itself). Highlighting is a .NET addition over the oracle, which prints the
+    /// raw snippet; the trade-off (brackets of the verse text itself are read as markers) is
+    /// recorded in DECISIONS "Stage 4 — search UI".
     /// </summary>
     public static List<(string Text, bool Matched)> SnippetRuns(string snippet)
     {
@@ -222,6 +387,13 @@ public static class SearchUiService
             {
                 runs.Add((snippet.Substring(open), false));
                 break;
+            }
+            if (close == open + 1)
+            {
+                // Empty «[]» is not a match marker — keep both brackets visible as plain text.
+                runs.Add(("[]", false));
+                pos = close + 1;
+                continue;
             }
             runs.Add((snippet.Substring(open + 1, close - open - 1), true));
             pos = close + 1;

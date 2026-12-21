@@ -15,8 +15,9 @@ public readonly record struct QueryRef(string Book, int Chapter, int Verse, int 
 /// Omnibox reference parsing (Stage 4 M2): port of apps/studybible-flutter/lib/refs.dart
 /// parseQueryRef — the whole query is one reference «Book Ch[:V[-V]]» («Ин 3:16», «ин 3 16»,
 /// «Быт 1» → verse 1, «John 3:16»). Book names resolve through the Russian, English and OSIS
-/// abbreviation tables of the oracle, then through the canonical catalog codes themselves
-/// («JHN 3:16»), which the oracle reaches through its module catalog lookup.
+/// abbreviation tables of the oracle, then — a deliberate extension beyond the oracle, whose
+/// _bookOf consults only those tables (refs.dart:476-480) — through the canonical catalog
+/// codes themselves («JHN 3:16»), so a pasted catalog reference still resolves.
 /// </summary>
 public static class QueryRefParser
 {
@@ -25,8 +26,12 @@ public static class QueryRefParser
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>Parse the whole query as one reference; null when it is a search query instead.</summary>
-    public static QueryRef? Parse(string query)
+    public static QueryRef? Parse(string? query)
     {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
         var m = Pattern.Match(query);
         if (m.Success)
         {

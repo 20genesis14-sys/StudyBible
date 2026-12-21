@@ -5,6 +5,7 @@ using AwAUI;
 using AwAUI.Router;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
+using StudyBible.UI.AwAUI;
 
 namespace StudyBible.AppHost;
 
@@ -50,18 +51,13 @@ internal sealed class AppShell : Component
         string translation = AppSettings.Translation.Value;
         string currentPath = router.FullPath;
 
-        var navigation = new List<Node>(6)
+        // Rail composition pinned by the rail test over ReaderShell.RailSections: one item per
+        // destination, in order, no duplicates.
+        var navigation = new List<Node>(ReaderShell.RailSections.Count);
+        foreach (var section in ReaderShell.RailSections)
         {
-            NavItem(router, Localization.Tr("Главная", "Home"), StudyBibleRoutes.HomePath, currentPath),
-            NavItem(router, Localization.Tr("Книги", "Books"), StudyBibleRoutes.BooksPath, currentPath),
-            NavItem(router, Localization.Tr("Главы", "Chapters"), StudyBibleRoutes.Chapters(book), currentPath),
-            NavItem(router, Localization.Tr("Чтение", "Reading"),
-                StudyBibleRoutes.Reading(translation, book, chapter), currentPath),
-            NavItem(router, Localization.Tr("Поиск", "Search"), StudyBibleRoutes.SearchPath, currentPath),
-            NavItem(router, Localization.Tr("Поиск", "Search"), StudyBibleRoutes.SearchPath, currentPath),
-              NavItem(router, Localization.Tr("Библиотека", "Library"), StudyBibleRoutes.ModulesPath, currentPath),
-              NavItem(router, Localization.Tr("Настройки", "Settings"), StudyBibleRoutes.SettingsPath, currentPath),
-        };
+            navigation.Add(NavItem(router, RailLabel(section), RailPath(section, translation, book, chapter), currentPath));
+        }
 
         double height = AppSettings.WindowHeight.Value;
         var shell = new Div
@@ -109,6 +105,30 @@ internal sealed class AppShell : Component
         shell.Children.Add(BottomBar(router, currentPath, translation, book, chapter));
         return shell;
     }
+
+    private static string RailLabel(string section) => section switch
+    {
+        "home" => Localization.Tr("Главная", "Home"),
+        "books" => Localization.Tr("Книги", "Books"),
+        "chapters" => Localization.Tr("Главы", "Chapters"),
+        "reading" => Localization.Tr("Чтение", "Reading"),
+        "search" => Localization.Tr("Поиск", "Search"),
+        "library" => Localization.Tr("Библиотека", "Library"),
+        "settings" => Localization.Tr("Настройки", "Settings"),
+        _ => section,
+    };
+
+    private static string RailPath(string section, string translation, string book, int chapter) => section switch
+    {
+        "home" => StudyBibleRoutes.HomePath,
+        "books" => StudyBibleRoutes.BooksPath,
+        "chapters" => StudyBibleRoutes.Chapters(book),
+        "reading" => StudyBibleRoutes.Reading(translation, book, chapter),
+        "search" => StudyBibleRoutes.SearchPath,
+        "library" => StudyBibleRoutes.ModulesPath,
+        "settings" => StudyBibleRoutes.SettingsPath,
+        _ => StudyBibleRoutes.HomePath,
+    };
 
     private static Node BottomBar(Router router, string currentPath, string translation, string book, int chapter) =>
         new Div

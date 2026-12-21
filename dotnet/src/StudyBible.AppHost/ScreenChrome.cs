@@ -24,12 +24,12 @@ internal static class ScreenChrome
     private static readonly SvgDocument PlayIcon = SvgDocument.Parse(
         SvgOpen + "<path d=\"M8 5.5l11 6.5-11 6.5z\" fill=\"currentColor\"></path></svg>");
 
-      private static readonly SvgDocument BookIcon = SvgDocument.Parse(
+    private static readonly SvgDocument BookIcon = SvgDocument.Parse(
         SvgOpen + "<path d=\"M4 19.5A2.5 2.5 0 0 1 6.5 17H20\" " + SvgStroke + "</path>"
         + "<path d=\"M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z\" " + SvgStroke + "</path></svg>");
 
-      /// <summary>Open-book mark of the search omnibox reference card.</summary>
-      public static SvgDocument BookIconDocument => BookIcon;
+    /// <summary>Open-book mark of the search omnibox reference card.</summary>
+    public static SvgDocument BookIconDocument => BookIcon;
 
     /// <summary>44x44 up arrow: hierarchical back from a page, the caller picks the table.</summary>
     public static Node UpButton(Router router, string routeName, string book, string translation,
