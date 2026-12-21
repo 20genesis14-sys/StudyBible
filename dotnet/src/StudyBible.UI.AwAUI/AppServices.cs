@@ -160,10 +160,13 @@ public sealed class AppServices : IDisposable
     /// <summary>
     /// Module id <see cref="OpenInterlinear"/> reads originals from, resolved on first read
     /// of this property: the first catalog module (catalog order is module id order) that
-    /// carries tokens and alignment, kind "interlinear" tried before kind "bible". Without a
-    /// kind "interlinear" module the pick is any bible module with tokens — in a full data
-    /// directory that can be a translation module, not a source text: the settings slot of
-    /// docs/OPEN-QUESTIONS.md 102 is what makes the choice the user's.
+    /// carries token rows and alignment, kind "interlinear" tried before kind "bible". A
+    /// module counts only when its tokens are real (see <see cref="HasInterlinearRows"/>) —
+    /// bible translations such as engbsb keep an empty tokens table, and a schema-only probe
+    /// picked one of them and left the interlinear without originals (docs/OPEN-QUESTIONS.md
+    /// 102). Without a kind "interlinear" module the pick is any bible module with token
+    /// rows, so a full data directory can still resolve to a tokenised translation rather than
+    /// a source text: the settings slot of docs/OPEN-QUESTIONS.md 102 makes the choice the user's.
     /// </summary>
     public string? InterlinearModuleId
     {
