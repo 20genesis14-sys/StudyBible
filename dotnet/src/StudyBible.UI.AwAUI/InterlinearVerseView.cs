@@ -165,14 +165,24 @@ public sealed class InterlinearPainters
 {
     private readonly Dictionary<ushort, InterlinearPainter> _painters = new();
     private readonly Dictionary<ushort, InterlinearVerseLayout> _layouts = new();
+    private readonly InterlinearWordLayouts _words;
     private InterlinearStyle? _style;
 
+    /// <param name="words">
+    /// Word layouts to share with the painters; null makes a cache of this chapter only. The
+    /// reading screen hands its feed the one cache of the mounted screen, so it lives across a
+    /// chapter switch too (the feed opens a new source for the next chapter).
+    /// </param>
+    public InterlinearPainters(InterlinearWordLayouts? words = null) =>
+        _words = words ?? new InterlinearWordLayouts();
+
     /// <summary>
-    /// Word layouts the painters of this chapter share, keyed by content (see
+    /// Word layouts the painters share, keyed by content (see
     /// <see cref="InterlinearWordLayouts"/>): a word form painted in one verse is painted from
-    /// the same laid out word in the next, and a retune that drops the verses keeps them.
+    /// the same laid out word in the next, and a retune — or a chapter switch, when the cache is
+    /// the screen's — keeps them.
     /// </summary>
-    public InterlinearWordLayouts Words { get; } = new();
+    public InterlinearWordLayouts Words => _words;
 
     /// <summary>Painter of a verse for this layout and style; a new layout of the same verse replaces it.</summary>
     public InterlinearPainter For(InterlinearVerseLayout verse, InterlinearStyle style)

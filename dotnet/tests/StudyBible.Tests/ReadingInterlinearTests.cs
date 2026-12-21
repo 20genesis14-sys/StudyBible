@@ -233,6 +233,112 @@ public class ReadingInterlinearTests
     }
 
     [Fact]
+    public void A_chapter_switch_keeps_the_word_layouts_the_screen_already_paid_for()
+    {
+        // the screen keeps one word cache for its life (ReadingInterlinearFeeds.Words): the next
+        // chapter opens a new source and its painters start from that cache, so the word forms
+        // the reader has already seen are not laid out again
+        string data = DataFolder("oshb.sb", "engbsb.sb");
+        using var services = Services(data, "engbsb");
+        var options = Options(WideWidth);
+        var style = new InterlinearStyle();
+        string moduleId = services.InterlinearModuleId!;
+        var engine = InterlinearEngine();
+        using var feeds = new ReadingInterlinearFeeds();
+
+        var first = feeds.Sync(services, moduleId, "engbsb", "PSA", 119, LoadChapter(services, "PSA", 119),
+            ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 119), options, style, null);
+        Assert.NotNull(first);
+        Assert.Same(feeds.Words, first!.Words);
+        PaintScreen(first, ScreenVerses(first), engine, style, layout => first.Painter(layout));
+        int missesAfterFirst = feeds.Words.Misses;
+        int hitsAfterFirst = feeds.Words.Hits;
+
+        var second = feeds.Sync(services, moduleId, "engbsb", "PSA", 120, LoadChapter(services, "PSA", 120),
+            ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 120), options, style, null);
+        Assert.NotNull(second);
+        Assert.NotSame(first, second);
+        Assert.Same(feeds.Words, second!.Words);
+        Assert.True(feeds.Words.Count > 0, "the word cache is empty after the switch");
+
+        // the same first screen of the new chapter twice: through the screen's cache (what the
+        // reader gets) and through a cache that starts empty (what a per-source cache did)
+        var verses = ScreenVerses(second);
+        var coldWords = new InterlinearWordLayouts();
+        var coldPainters = new InterlinearPainters(coldWords);
+        PaintScreen(second, verses, engine, style, layout => coldPainters.For(layout, style));
+        int coldMisses = coldWords.Misses;
+        int warmMisses = feeds.Words.Misses - missesAfterFirst;
+
+        // both sides at their first paint of that screen: the warm one through the screen's cache,
+        // the cold one through a cache that starts empty in every pass
+        double warmBest = double.MaxValue, coldBest = double.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            PaintScreen(second, verses, engine, style, layout => second.Painter(layout));
+            watch.Stop();
+            warmBest = Math.Min(warmBest, watch.Elapsed.TotalMilliseconds);
+
+            var freshPainters = new InterlinearPainters(new InterlinearWordLayouts());
+            watch.Restart();
+            PaintScreen(second, verses, engine, style, layout => freshPainters.For(layout, style));
+            watch.Stop();
+            coldBest = Math.Min(coldBest, watch.Elapsed.TotalMilliseconds);
+        }
+        _output.WriteLine("chapter switch PSA 119 -> 120: warm word misses " + warmMisses
+            + " against cold " + coldMisses
+            + "; screen paint best of 5: warm " + warmBest.ToString("F3") + " ms, cold " + coldBest.ToString("F3") + " ms"
+            + "; cache held " + feeds.Words.Count + " words, hits " + hitsAfterFirst + " -> " + feeds.Words.Hits);
+
+        Assert.True(warmMisses < coldMisses,
+            "a warm cache must lay out fewer word forms than a cold one: " + warmMisses + " vs " + coldMisses);
+        Assert.True(warmBest <= coldBest * 1.25,
+            "warm " + warmBest.ToString("F3") + " ms vs cold " + coldBest.ToString("F3") + " ms");
+    }
+
+    // The first screen of a chapter: the verses a 760 px viewport shows of the feed.
+    private static System.Collections.Generic.List<ushort> ScreenVerses(ReadingInterlinearSource source)
+    {
+        var verses = new System.Collections.Generic.List<ushort>(15);
+        foreach (var number in Enumerable.Range(1, 15))
+        {
+            if (source.Layout((ushort)number) is not null)
+            {
+                verses.Add((ushort)number);
+            }
+        }
+        return verses;
+    }
+
+    private static void PaintScreen(ReadingInterlinearSource source, System.Collections.Generic.List<ushort> verses,
+        AwAUI.Text.TextEngine engine, InterlinearStyle style, Func<InterlinearVerseLayout, InterlinearPainter> painterOf)
+    {
+        var dc = new AwAUI.Graphics.DrawingContext();
+        foreach (ushort verse in verses)
+        {
+            var layout = source.Layout(verse);
+            if (layout is null)
+            {
+                continue;
+            }
+            var surface = (DrawingSurface)InterlinearVerseView.Build(painterOf(layout));
+            var context = new DrawingSurfacePaintContext(dc, new Rect(0, 0, layout.Width, layout.Height),
+                engine, null!, 1f);
+            surface.DrawTile!(context, new Rect(0, 0, layout.Width, layout.Height));
+        }
+        dc.Finish();
+    }
+
+    private static AwAUI.Text.TextEngine InterlinearEngine()
+    {
+        var fonts = new AwAUI.Text.FontCollection();
+        fonts.Register(TestData.Bytes("StudyBible.Tests.NotoSerifHebrew.ttf"));
+        fonts.Register(TestData.Bytes("StudyBible.Tests.GentiumBookPlus-Regular.ttf"));
+        return new AwAUI.Text.DefaultTextEngine(fonts, null, new[] { "Gentium Book Plus", "Noto Serif Hebrew" });
+    }
+
+    [Fact]
     public void A_failed_open_is_remembered_for_the_key_and_not_tried_again()
     {
         // a data folder whose only module is a truncated file: opening it fails, and every

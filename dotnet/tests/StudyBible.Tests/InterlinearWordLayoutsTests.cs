@@ -1,7 +1,11 @@
 // Word glyph-run cache of the drawn interlinear (Stage 4 perf step (a)): one laid out word
-// shared by every verse and every painter of the same content, and the drawn result byte for
-// byte what it was without the cache — the command hash of the recorded display list is the
-// proof, the same way the M8 pixel diff was for the screens.
+// shared by every verse, every painter and every chapter of the same content, and the drawn
+// result equal to what it was without the cache. What the comparison proves: the same commands,
+// the same glyph ids and positions, the same face, flags, variation and bounds and the same paint
+// of every glyph run, and the same command bytes length. What it deliberately leaves out: the
+// glyph-run resource index of a command — a word form drawn twice is one run in the cache and two
+// runs of identical shape without it, so the recorded bytes and the display list content hash
+// (which hashes resource identity) differ while every drawn pixel stays the same.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,6 +13,7 @@ using System.Linq;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Graphics.Commands;
+using AwAUI.Graphics.Text;
 using AwAUI.Text;
 using AwAUI.UI;
 using StudyBible.UI.AwAUI;
@@ -61,9 +66,10 @@ public class InterlinearWordLayoutsTests
         return dc.Finish();
     }
 
-    // What a display list draws, free of the resource indices its commands carry: the op, the
-    // origin, the glyph ids and positions of every glyph run, and the raw payload of everything
-    // that is not a glyph run.
+    // What a display list draws, with the resource index of every command replaced by the content
+    // it points at: the op, the origin and paint of every drawing command, and for a glyph run its
+    // face, size, flags, variation, bounds, glyph ids and positions. Everything that does not
+    // reference a glyph run is compared as raw payload bytes.
     private static string Signature(DisplayList list)
     {
         var text = new System.Text.StringBuilder();
@@ -76,15 +82,20 @@ public class InterlinearWordLayoutsTests
                 {
                     var command = reader.Read<DrawGlyphRunCmd>();
                     var run = reader.GetGlyphRun(command);
-                    text.Append("run ").Append(command.Origin.X).Append(',').Append(command.Origin.Y)
-                        .Append(' ').Append(run.Size);
+                    text.Append("run ").Append(PointOf(command.Origin))
+                        .Append(" paint=").Append(PaintOf(command.Paint))
+                        .Append(" size=").Append(FloatOf(run.Size))
+                        .Append(" flags=").Append(run.Flags)
+                        .Append(" face=").Append(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(run.Face))
+                        .Append(" variation=").Append(VariationOf(run.Variation))
+                        .Append(" bounds=").Append(RectOf(run.Bounds));
                     foreach (ushort glyph in run.Glyphs)
                     {
                         text.Append(' ').Append(glyph);
                     }
                     foreach (var point in run.Positions)
                     {
-                        text.Append(" @").Append(point.X).Append(',').Append(point.Y);
+                        text.Append(" @").Append(PointOf(point));
                     }
                     text.Append('\n');
                     break;
@@ -93,11 +104,15 @@ public class InterlinearWordLayoutsTests
                 {
                     var command = reader.Read<DrawGlyphRunInlineCmd>();
                     reader.GetInlineGlyphRun(command, out var xs, out var glyphs);
-                    text.Append("inline ").Append(command.Origin.X).Append(',').Append(command.Origin.Y)
-                        .Append(' ').Append(command.Size);
+                    text.Append("inline ").Append(PointOf(command.Origin))
+                        .Append(" paint=").Append(PaintOf(command.Paint))
+                        .Append(" size=").Append(FloatOf(command.Size))
+                        .Append(" flags=").Append(command.RunFlags)
+                        .Append(" face=").Append(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(
+                            reader.GetResource<FontFace>(command.FaceRef)));
                     for (int i = 0; i < glyphs.Length; i++)
                     {
-                        text.Append(' ').Append(glyphs[i]).Append('@').Append(xs[i]);
+                        text.Append(' ').Append(glyphs[i]).Append('@').Append(FloatOf(xs[i]));
                     }
                     text.Append('\n');
                     break;
@@ -111,6 +126,32 @@ public class InterlinearWordLayoutsTests
                     text.Append('\n');
                     break;
             }
+        }
+        return text.ToString();
+    }
+
+    private static string FloatOf(float value) =>
+        value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string PointOf(Point point) => FloatOf(point.X) + "," + FloatOf(point.Y);
+
+    private static string RectOf(Rect rect) =>
+        PointOf(new Point(rect.X, rect.Y)) + " " + FloatOf(rect.Width) + "x" + FloatOf(rect.Height);
+
+    private static string PaintOf(in PaintData paint) =>
+        "[" + FloatOf(paint.Color.R) + "," + FloatOf(paint.Color.G) + "," + FloatOf(paint.Color.B)
+        + "," + FloatOf(paint.Color.A) + " brush=" + paint.BrushRef + " blend=" + paint.BlendMode + "]";
+
+    private static string VariationOf(in FontVariation variation)
+    {
+        if (variation.IsDefault)
+        {
+            return "default";
+        }
+        var text = new System.Text.StringBuilder();
+        foreach (var setting in variation.Settings)
+        {
+            text.Append(setting.Tag).Append(':').Append(FloatOf(setting.Value)).Append(';');
         }
         return text.ToString();
     }
@@ -185,9 +226,11 @@ public class InterlinearWordLayoutsTests
             + " | alone commands=" + plain.CommandCount + " bytes=" + plain.CommandBytes.Length);
         // the command bytes differ in nothing but the glyph-run resource each command points at:
         // a word form drawn twice is one run in the cache and two runs of the same shape without
-        // it, so the resource index of a repeated word differs while every drawn glyph, position
-        // and colour stays the same
+        // it, so the resource index of a repeated word — and with it the display list content
+        // hash, which hashes resource identity — differs, while the command count, the byte
+        // length and every drawn glyph, position, face, bound and paint stay the same
         Assert.Equal(plain.CommandCount, cached.CommandCount);
+        Assert.Equal(plain.CommandBytes.Length, cached.CommandBytes.Length);
         Assert.True(withCache == withoutCache, "the drawn commands differ: " + Describe(withCache, withoutCache));
     }
 
@@ -227,7 +270,7 @@ public class InterlinearWordLayoutsTests
     }
 
     [Fact]
-    public void Sharing_the_word_layouts_is_not_slower_than_laying_every_word_out_alone()
+    public void A_warm_cache_paints_a_page_without_laying_its_words_out_again()
     {
         var shaper = InterlinearLayoutTests.Shaper();
         var options = InterlinearLayoutTests.Options();
@@ -235,35 +278,45 @@ public class InterlinearWordLayoutsTests
         var verses = Verses("oshb.sb", "PSA", 119, 30, shaper, options);
         var engine = Engine();
 
-        // the same work twice: once with the word layouts shared across the verses (what the
-        // screen does now) and once with a painter of its own per verse (the code before the
-        // cache, which lays every word out again). Best of five alternating passes, so a
-        // collection pause of the shared test host cannot decide the comparison.
-        double sharedBest = double.MaxValue, aloneBest = double.MaxValue;
+        // What the screen pays on a repaint after a retune, a chapter switch or a rebuild: the
+        // same page with the word cache warm (the screen's cache) against the same page with a
+        // cache that starts empty (a painter per verse, the code before the cache). The counters
+        // are the proof and are deterministic; the times are printed, not asserted, because the
+        // test host shares the machine.
+        var coldPainters = new InterlinearPainters();
+        coldPainters.For(verses[0], style);
+        Paint(verses, coldPainters, style, engine);          // one cold pass to fill a cache
+        int coldMisses = coldPainters.Words.Misses;
+        int coldHits = coldPainters.Words.Hits;
+
+        double warmBest = double.MaxValue, coldBest = double.MaxValue;
+        int warmMissesBefore = 0;
         for (int pass = 0; pass < 5; pass++)
         {
             var watch = Stopwatch.StartNew();
-            Paint(verses, new InterlinearPainters(), style, engine);
+            Paint(verses, coldPainters, style, engine);
             watch.Stop();
-            sharedBest = Math.Min(sharedBest, watch.Elapsed.TotalMilliseconds);
-
-            watch.Restart();
-            var dc = new DrawingContext();
-            foreach (var verse in verses)
+            warmBest = Math.Min(warmBest, watch.Elapsed.TotalMilliseconds);
+            if (pass == 0)
             {
-                var surface = (DrawingSurface)InterlinearVerseView.Build(new InterlinearPainter(verse, style));
-                var context = new DrawingSurfacePaintContext(dc, new Rect(0, 0, verse.Width, verse.Height),
-                    engine, null!, 1f);
-                surface.DrawTile!(context, new Rect(0, 0, verse.Width, verse.Height));
+                warmMissesBefore = coldPainters.Words.Misses - coldMisses;
             }
-            dc.Finish();
-            watch.Stop();
-            aloneBest = Math.Min(aloneBest, watch.Elapsed.TotalMilliseconds);
         }
-        _output.WriteLine("first paint of 30 verses of oshb PSA 119, best of 5: with the word cache "
-            + sharedBest.ToString("F3") + " ms, a painter per verse " + aloneBest.ToString("F3") + " ms");
-        Assert.True(sharedBest <= aloneBest,
-            "shared " + sharedBest.ToString("F3") + " ms vs alone " + aloneBest.ToString("F3") + " ms");
+        for (int pass = 0; pass < 5; pass++)
+        {
+            var fresh = new InterlinearPainters();
+            var watch = Stopwatch.StartNew();
+            Paint(verses, fresh, style, engine);
+            watch.Stop();
+            coldBest = Math.Min(coldBest, watch.Elapsed.TotalMilliseconds);
+        }
+        _output.WriteLine("30 verses of oshb PSA 119: cold pass lays out " + coldMisses
+            + " word forms (" + coldHits + " hits), a warm pass lays out " + warmMissesBefore
+            + "; best of 5: warm " + warmBest.ToString("F3") + " ms, cold " + coldBest.ToString("F3") + " ms");
+        Assert.Equal(0, warmMissesBefore);
+        Assert.True(coldMisses > 0, "the cold pass must lay words out: " + coldMisses);
+        Assert.True(warmBest <= coldBest * 1.25,
+            "warm " + warmBest.ToString("F3") + " ms vs cold " + coldBest.ToString("F3") + " ms");
     }
 
     [Fact]
