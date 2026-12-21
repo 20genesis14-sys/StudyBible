@@ -31,8 +31,10 @@ internal sealed class SettingsScreen : Component
         double fontScale = AppSettings.FontScale.Value;
         ReaderMode mode = AppSettings.ReaderMode.Value;
         ReaderLayerSet layers = AppSettings.Layers.Value;
+        string readingFont = AppSettings.ReadingFont.Value;
         string xref = AppSettings.XrefModule.Value;
         string interlinear = AppSettings.InterlinearModule.Value;
+        string compare = AppSettings.ParallelModule.Value;
         int cacheMb = AppSettings.ModuleCacheMb.Value;
         _ = AppSettings.SettingsRevision.Value;
 
@@ -91,6 +93,31 @@ internal sealed class SettingsScreen : Component
             Muted(Localization.Tr("От 0,5 до 3,0 — тот же масштаб, что у текста на экране чтения.",
                 "0.5 to 3.0 — the same scale the verse text on the reading screen uses."))));
 
+        var fontRow = new Div
+        {
+            Class = "row",
+            Style = "flex-wrap:wrap;flex-direction:row;align-items:center;",
+        };
+        foreach (string family in ReaderSettings.ReadingFonts)
+        {
+            string picked = family;
+            // The family carries its own name: it is what the reader sees in the font,
+            // not the file name the build embeds.
+            fontRow.Children.Add(Option(family,
+                string.Equals(readingFont, family, StringComparison.Ordinal),
+                () => ReaderSession.SetReadingFont(picked)));
+        }
+        page.Children.Add(Card(Localization.Tr("Шрифт чтения", "Reading font"),
+            fontRow,
+            new Text(Localization.Tr("И сказал Бог: да будет свет.", "And God said, Let there be light."))
+            {
+                Style = "font-family:\"" + readingFont + "\",serif;font-size:"
+                    + Pixels(19 * Math.Clamp(fontScale, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale))
+                    + ";line-height:1.5;color:var(--sb-text);",
+            },
+            Muted(Localization.Tr("Шрифт текста стихов. Интерфейс и подстрочник остаются на Literata.",
+                "The font of the verse text. The interface and the interlinear stay on Literata."))));
+
         page.Children.Add(Card(Localization.Tr("Режим чтения", "Reading mode"),
             Row(
                 Option(Localization.Tr("Чтение", "Reading"), mode == ReaderMode.Reading,
@@ -123,6 +150,25 @@ internal sealed class SettingsScreen : Component
             ModulePicker(services.TokenisedModules, interlinear, string.Empty,
                 Localization.Tr("Авто", "Auto"), ReaderSession.SetInterlinearModule),
             Muted(DescribeInterlinear(services, interlinear))));
+
+        bool interlinearAvailable = services.InterlinearModuleId is not null;
+        bool interlinearOn = interlinearAvailable && ReadingInterlinear.Enabled.Value;
+        page.Children.Add(Card(Localization.Tr("Подстрочник", "Interlinear"),
+            Row(
+                Option(Localization.Tr("Включён", "On"), interlinearOn,
+                    () => ReaderSession.SetInterlinear(true)),
+                Option(Localization.Tr("Выключен", "Off"), !interlinearOn,
+                    () => ReaderSession.SetInterlinear(false))),
+            Muted(interlinearAvailable
+                ? Localization.Tr("Подстрочник под текстом стихов в режиме чтения; выбор сохраняется.",
+                    "The interlinear under the verse text in Reading mode; the choice is stored.")
+                : Localization.Tr("Подходящего модуля с разметкой слов нет.",
+                    "No module carrying tokens and alignment is installed."))));
+
+        page.Children.Add(Card(Localization.Tr("Параллельный модуль", "Parallel module"),
+            ModulePicker(StudyModules.ParallelCandidates(services.Catalog, services.ReadingModuleId),
+                compare, string.Empty, Localization.Tr("Авто", "Auto"), ReaderSession.SetParallelModule),
+            Muted(DescribeParallel(services, compare))));
 
         page.Children.Add(Card(Localization.Tr("Кэш модулей", "Module cache"),
             Row(
@@ -225,6 +271,23 @@ internal sealed class SettingsScreen : Component
             ? Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ", "
                 + Localization.Tr("авто", "auto") + ")"
             : Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ")";
+    }
+
+    private static string DescribeParallel(AppServices services, string configured)
+    {
+        string? resolved = StudyModules.ParallelModuleId(services.Catalog, services.ReadingModuleId, configured);
+        if (resolved is null)
+        {
+            return Localization.Tr("Другой перевод для сравнения не установлен.",
+                "No other translation is installed to compare with.");
+        }
+        string title = ReaderShell.TranslationTitle(services.Catalog, resolved);
+        return (configured.Length == 0
+                ? Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ", "
+                    + Localization.Tr("авто", "auto") + ")"
+                : Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ")")
+            + ". " + Localization.Tr("Сравнивается в панели изучения.",
+                "Compared against in the Study panel.");
     }
 
     private static string DescribeInterlinear(AppServices services, string configured)

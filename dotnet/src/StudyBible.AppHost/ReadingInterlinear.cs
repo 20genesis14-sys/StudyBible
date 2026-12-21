@@ -14,12 +14,12 @@ namespace StudyBible.AppHost;
 
 // Interlinear layer of the reading screen (Stage 3 M6 integration): the chrome switch, the
 // feed of one chapter bound to the verse repeater, and the word card a tap on an original
-// word opens. The switch is a process cell of its own and is not persisted: ReaderSettings
-// belongs to the settings milestone (docs/OPEN-QUESTIONS.md 106), and the original module
-// pick stays AppServices.InterlinearModuleId (OQ 102). No type here writes a setting.
+// word opens. The switch mirrors ReaderSettings.Interlinear through ReaderSession (OQ 109),
+// so the choice survives a restart; this type never writes a setting itself — the settings
+// screen and the chrome switch of the reading screen both go through ReaderSession.
 internal static class ReadingInterlinear
 {
-    /// <summary>Interlinear switch of the reading chrome; process state, not a reader setting (OQ 106).</summary>
+    /// <summary>Interlinear switch of the reading chrome; mirrors ReaderSettings.Interlinear (OQ 109).</summary>
     public static State<bool> Enabled { get; } = new(false);
 
     /// <summary>Font ids the tier composer asks the shared shaper for; 1:1 with <see cref="FontFiles"/>.</summary>

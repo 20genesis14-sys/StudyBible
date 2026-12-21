@@ -10,9 +10,10 @@ namespace StudyBible.Tests;
 /// Settings that drive services of Stage 3 M7: the interlinear originals module pick
 /// (docs/OPEN-QUESTIONS.md 102 — a stored id wins over the probe, an unknown id falls back
 /// to it, and the pick survives a restart), the module cache budget (saving moduleCacheMb
-/// evicts the unpacked cache down to the stored limit) and the text-size bounds (the step
+/// evicts the unpacked cache down to the stored limit), the text-size bounds (the step
 /// helper and the clamp keep a value inside 0.5–3.0 so a button at the bound stays there
-/// instead of handing Normalized a value it would roll back to the default).
+/// instead of handing Normalized a value it would roll back to the default) and the reading
+/// font, the interlinear switch and the parallel module (docs/OPEN-QUESTIONS.md 96, 97, 109).
 /// </summary>
 public class SettingsModuleTests
 {
@@ -95,6 +96,47 @@ public class SettingsModuleTests
         Assert.Equal(100, ReaderSettings.ClampModuleCacheMb(50));
         Assert.Equal(2000, ReaderSettings.ClampModuleCacheMb(2500));
         Assert.Equal(400, ReaderSettings.ClampModuleCacheMb(400));
+    }
+
+    [Fact]
+    public void Reading_font_interlinear_and_compare_module_survive_a_restart()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir("russyn.sb", "engbsb.sb", "int_en.sb");
+        var userDataPath = Path.Combine(dataDir, "userdata.db");
+        using (var services = AppServices.Create(dataDir, userDataPath))
+        {
+            Assert.Equal("Literata", services.Settings.ReadingFont);
+            Assert.False(services.Settings.Interlinear);
+            Assert.Equal(string.Empty, services.Settings.CompareModule);
+            services.SaveSettings(services.Settings with
+            {
+                ReadingFont = "Gentium Book Plus",
+                Interlinear = true,
+                CompareModule = "engbsb",
+            });
+            Assert.Equal("Gentium Book Plus", services.Settings.ReadingFont);
+            Assert.True(services.Settings.Interlinear);
+            Assert.Equal("russyn", services.ReadingModuleId);
+            Assert.Equal("engbsb", StudyModules.ParallelModuleId(
+                services.Catalog, services.ReadingModuleId, services.Settings.CompareModule));
+        }
+        using (var restarted = AppServices.Create(dataDir, userDataPath))
+        {
+            Assert.Equal("Gentium Book Plus", restarted.Settings.ReadingFont);
+            Assert.True(restarted.Settings.Interlinear);
+            Assert.Equal("engbsb", restarted.Settings.CompareModule);
+            Assert.Equal("engbsb", StudyModules.ParallelModuleId(
+                restarted.Catalog, restarted.ReadingModuleId, restarted.Settings.CompareModule));
+            // A family this build does not embed rolls back to the default instead of sticking.
+            restarted.SaveSettings(restarted.Settings with { ReadingFont = "Noto Serif Hebrew" });
+            Assert.Equal("Literata", restarted.Settings.ReadingFont);
+            // A stored parallel module that is not a candidate of the translation being read
+            // (int_en is an interlinear, not a bible) falls back to the first candidate.
+            restarted.SaveSettings(restarted.Settings with { CompareModule = "int_en" });
+            Assert.Equal("engbsb", StudyModules.ParallelModuleId(
+                restarted.Catalog, restarted.ReadingModuleId, restarted.Settings.CompareModule));
+        }
     }
 
     [Fact]

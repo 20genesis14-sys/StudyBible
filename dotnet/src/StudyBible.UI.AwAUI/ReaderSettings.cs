@@ -73,13 +73,30 @@ public sealed record ReaderSettings
     public const double MaxFontScale = 3.0;
     public const double DefaultFontScale = 1.0;
 
+    /// <summary>Family of the verse text when the reader has not picked another one.</summary>
+    public const string DefaultReadingFont = "Literata";
+
+    /// <summary>
+    /// Families the verse text can be set to (OQ 96): the embedded faces whose glyphs cover
+    /// the translation text. Noto Serif Hebrew stays out — it is the Hebrew face of the
+    /// interlinear, not a text face of a Russian or English verse.
+    /// </summary>
+    public static IReadOnlyList<string> ReadingFonts { get; } =
+        new[] { DefaultReadingFont, "Gentium Book Plus" };
+
     public UiTheme Theme { get; init; } = UiTheme.System;
     public double FontScale { get; init; } = DefaultFontScale;
+    /// <summary>Family of the verse text; one of <see cref="ReadingFonts"/> (OQ 96).</summary>
+    public string ReadingFont { get; init; } = DefaultReadingFont;
     public ReaderMode ReaderMode { get; init; } = ReaderMode.Reading;
     public ReaderLayerSet Layers { get; init; } = ReaderLayerSet.Default;
     public string XrefModule { get; init; } = string.Empty;
     /// <summary>Original-text module the interlinear reads from; empty — the automatic probe (OQ 102).</summary>
     public string InterlinearModule { get; init; } = string.Empty;
+    /// <summary>Interlinear switch of the reading chrome (OQ 109).</summary>
+    public bool Interlinear { get; init; }
+    /// <summary>Parallel translation of the Study panel; empty — the first candidate (OQ 97).</summary>
+    public string CompareModule { get; init; } = string.Empty;
     public int ModuleCacheMb { get; init; } = DefaultModuleCacheMb;
     public ReadingPosition Position { get; init; } = ReadingPosition.Default;
     public UiLanguage Language { get; init; } = UiLanguage.Ru;
@@ -96,6 +113,20 @@ public sealed record ReaderSettings
     /// </summary>
     public static double ClampFontScale(double scale) =>
         double.IsFinite(scale) ? Math.Clamp(scale, MinFontScale, MaxFontScale) : DefaultFontScale;
+
+    /// <summary>The known reading family matching <paramref name="family"/>, else the default.</summary>
+    public static string NormalizeReadingFont(string? family)
+    {
+        var trimmed = family?.Trim();
+        foreach (string known in ReadingFonts)
+        {
+            if (string.Equals(known, trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return known;
+            }
+        }
+        return DefaultReadingFont;
+    }
 
     /// <summary>Step a font scale, rounded to two decimals and clamped to the range.</summary>
     public static double StepFontScale(double scale, double step) =>
@@ -119,9 +150,11 @@ public sealed record ReaderSettings
             Theme = Enum.IsDefined(Theme) ? Theme : UiTheme.System,
             FontScale = fontScale,
             ReaderMode = Enum.IsDefined(ReaderMode) ? ReaderMode : ReaderMode.Reading,
+            ReadingFont = NormalizeReadingFont(ReadingFont),
             Layers = Layers ?? ReaderLayerSet.Default,
             XrefModule = XrefModule?.Trim() ?? string.Empty,
             InterlinearModule = InterlinearModule?.Trim() ?? string.Empty,
+            CompareModule = CompareModule?.Trim() ?? string.Empty,
             ModuleCacheMb = cacheMb,
             Position = (Position ?? ReadingPosition.Default).Normalized(),
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Ru,
@@ -141,8 +174,9 @@ public sealed class ReaderSettingsStore
 {
     private static readonly string[] KnownKeys =
     {
-        "version", "theme", "fontScale", "readerMode", "layers", "xrefModule",
-        "interlinearModule", "moduleCacheMb", "position", "uiLang",
+        "version", "theme", "fontScale", "readingFont", "readerMode", "layers",
+        "xrefModule", "interlinearModule", "interlinear", "compareModule",
+        "moduleCacheMb", "position", "uiLang",
     };
 
     private readonly UserData _userData;
@@ -203,6 +237,7 @@ public sealed class ReaderSettingsStore
                     ["system"] = UiTheme.System,
                 }, UiTheme.System),
                 FontScale = ParseDouble(root, "fontScale", ReaderSettings.DefaultFontScale),
+                ReadingFont = ParseString(root, "readingFont", ReaderSettings.DefaultReadingFont),
                 ReaderMode = ParseEnum(root, "readerMode", new Dictionary<string, ReaderMode>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["reading"] = ReaderMode.Reading,
@@ -211,6 +246,8 @@ public sealed class ReaderSettingsStore
                 Layers = ParseLayers(root),
                 XrefModule = ParseString(root, "xrefModule", string.Empty),
                 InterlinearModule = ParseString(root, "interlinearModule", string.Empty),
+                Interlinear = ParseBool(root, "interlinear", false),
+                CompareModule = ParseString(root, "compareModule", string.Empty),
                 ModuleCacheMb = ParseInt(root, "moduleCacheMb", ReaderSettings.DefaultModuleCacheMb),
                 Position = ParsePosition(root),
                 Language = ParseEnum(root, "uiLang", new Dictionary<string, UiLanguage>(StringComparer.OrdinalIgnoreCase)
@@ -234,6 +271,7 @@ public sealed class ReaderSettingsStore
             writer.WriteNumber("version", ReaderSettings.SchemaVersion);
             writer.WriteString("theme", settings.Theme.ToString().ToLowerInvariant());
             writer.WriteNumber("fontScale", settings.FontScale);
+            writer.WriteString("readingFont", settings.ReadingFont);
             writer.WriteString("readerMode", settings.ReaderMode.ToString().ToLowerInvariant());
             writer.WriteStartObject("layers");
             writer.WriteBoolean("xrefs", settings.Layers.Xrefs);
@@ -243,6 +281,8 @@ public sealed class ReaderSettingsStore
             writer.WriteEndObject();
             writer.WriteString("xrefModule", settings.XrefModule);
             writer.WriteString("interlinearModule", settings.InterlinearModule);
+            writer.WriteBoolean("interlinear", settings.Interlinear);
+            writer.WriteString("compareModule", settings.CompareModule);
             writer.WriteNumber("moduleCacheMb", settings.ModuleCacheMb);
             writer.WriteStartObject("position");
             writer.WriteString("module", settings.Position.Module);
@@ -325,6 +365,15 @@ public sealed class ReaderSettingsStore
             return fallback;
         }
         return value.TryGetDouble(out var number) && double.IsFinite(number) ? number : fallback;
+    }
+
+    private static bool ParseBool(JsonElement root, string name, bool fallback)
+    {
+        if (!TryGet(root, name, out var value) || value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return fallback;
+        }
+        return value.GetBoolean();
     }
 
     private static int ParseInt(JsonElement root, string name, int fallback)

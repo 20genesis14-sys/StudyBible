@@ -311,11 +311,13 @@ internal sealed class ReadingScreen : Component
         ReaderSession.SetReaderMode(mode);
     }
 
+    // The switch is a stored setting (OQ 109): the change goes through ReaderSession, whose
+    // Mirror puts the saved value back into ReadingInterlinear.Enabled.
     private void ToggleInterlinear()
     {
         bool on = !ReadingInterlinear.Enabled.Value;
         ClearWordCard();
-        ReadingInterlinear.Enabled.Value = on;
+        ReaderSession.SetInterlinear(on);
         if (!on)
         {
             CloseInterlinear();
@@ -908,7 +910,7 @@ internal sealed class ReadingScreen : Component
         var text = new Text(row.Text)
         {
             Class = "sb-verse-text",
-            Style = "font-size:" + Pixels(19 * fontScale) + ";line-height:1.5;",
+            Style = VerseTextStyle(fontScale),
         };
         if (study)
         {
@@ -1146,6 +1148,12 @@ internal sealed class ReadingScreen : Component
 
     private static string Pixels(double value) =>
         value.ToString("0.##", CultureInfo.InvariantCulture) + "px";
+
+    // Verse text takes the stored reading family (OQ 96) with the serif fallback of the shell;
+    // the interlinear keeps its own composed faces, which are picked by font id, not by CSS.
+    private static string VerseTextStyle(double fontScale) =>
+        "font-family:\"" + AppSettings.ReadingFont.Value + "\",serif;font-size:"
+        + Pixels(19 * fontScale) + ";line-height:1.5;";
 
     // ------------------------------------------------------------ chapter load
 
