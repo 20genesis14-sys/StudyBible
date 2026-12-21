@@ -4814,17 +4814,23 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   a fixed 0.5: `ReaderSettings.StudyPaneRatio` (canonical `ui_settings` key `studyPaneRatio`,
   default 0.5, range 0.25–0.75 held by `ClampStudyPaneRatio` and rolled back by `Normalized`,
   three decimals) mirrors into `AppSettings.StudyPaneRatio` and the share is dragged by a plain
-  8 px `sb-study-divider` node between the feed and the pane (`StudyPaneSplit.RatioAt` maps the
-  divider position inside the split to the share, the rule the Flutter split-divider uses).
-  **Trap:** a rebuild of the reading screen replaces the grab strip and drops the pointer
+  8 px `sb-study-divider` node between the feed and the pane. The share follows the pointer
+  travel over the split width, not the pointer position (`StudyPaneSplit.DraggedRatio`,
+  the delta rule of the Flutter split-divider at `reading_screen.dart:1447`): the press on the
+  strip changes nothing, so grabbing the bar anywhere on its 8 px never moves the pane.
+  **Trap 1 (review):** a position rule jumped the pane by up to 8 px on the first move after the
+  press — A/B on the published binary, 1 px of travel from the left edge of the strip moved the
+  pane edge 667 → 661 and stored 0.507; the delta rule moves it 667 → 668 and stores 0.499.
+  **Trap 2:** a rebuild of the reading screen replaces the grab strip and drops the pointer
   capture, so a drag that wrote the settings cell like a normal build-time value moved nothing
   (0.5 before and after, live). The pane width is therefore a `BindStyle` binding
   (`PaneStyle`): the drag restyles the pane in place, and only the pointer-up writes the store
   (a cancelled pointer reverts to the share the drag started at). Live on the published
-  linux-x64 `--software` binary under Xvfb: 0.5 → 0.669 → clamped 0.75 and 0.25 with the pane
-  edge at 440 px and 894 px of 1120, `ui_settings.studyPaneRatio` = 0.75 / 0.25 / 0.404 after
-  three drags, and the pane came back at the stored share after a restart; the narrow 360×792
-  sheet stayed at y 321 (the divider is a wide-window element only).
+  linux-x64 `--software` binary under Xvfb: a 150 px travel moved the bar centre to the pointer
+  (x 512) with the pane at 0.665, clamped 0.75 (pane edge 439 of 1120) and 0.25 (edge 893) with
+  `ui_settings.studyPaneRatio` = 0.75 / 0.25, and the pane came back at the stored share after
+  a restart; the narrow 360×792 sheet stayed at y 321 (the divider is a wide-window element
+  only).
 - **OQ 99 — Escape on the selection bubble.** The bubble still closes on a pointer-down in the
   feed, on an action and on a new selection; it now also closes on a bare Escape, hooked once on
   `Root.Input.PreviewKeyDown` while the reading screen is mounted (`SelectionBubbleKeys`

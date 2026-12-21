@@ -91,6 +91,7 @@ internal sealed class ReadingScreen : Component
     private InputManager? _input;
     private long _dividerPointer = -1;
     private double _dividerStartRatio;
+    private double _dividerStartX;
     private List<ReadingRow>? _lastRows;
     private List<ReadingRow>? _cacheRows;
     private string _cacheKey = string.Empty;
@@ -655,6 +656,7 @@ internal sealed class ReadingScreen : Component
         e.PreventDefault();
         _dividerPointer = e.PointerId;
         _dividerStartRatio = AppSettings.StudyPaneRatio.Value;
+        _dividerStartX = e.Position.X;
         divider.SetPointerCapture(e.PointerId);
     }
 
@@ -669,7 +671,8 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
-        AppSettings.StudyPaneRatio.Value = StudyPaneSplit.RatioAt(e.Position.X - rect.Left, rect.Width);
+        AppSettings.StudyPaneRatio.Value = StudyPaneSplit.DraggedRatio(
+            _dividerStartRatio, e.Position.X, _dividerStartX, rect.Width);
     }
 
     private void OnDividerPointerUp(PointerEvent e)

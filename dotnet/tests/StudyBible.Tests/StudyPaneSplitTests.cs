@@ -7,9 +7,10 @@ namespace StudyBible.Tests;
 
 /// <summary>
 /// Study pane divider of the reading screen (open question 98): the pane takes a share of the
-/// reading split inside the design range 0.25–0.75 — the same rule the Flutter split-divider
-/// uses — and the share is a stored reader setting, so a drag survives a restart and a broken
-/// value rolls back to the default instead of collapsing a pane.
+/// reading split inside the design range 0.25–0.75 — the delta rule of the Flutter split-divider,
+/// so a press on the grab strip never moves the pane — and the share is a stored reader setting,
+/// so a drag survives a restart and a broken value rolls back to the default instead of
+/// collapsing a pane.
 /// </summary>
 public class StudyPaneSplitTests
 {
@@ -39,32 +40,73 @@ public class StudyPaneSplitTests
     }
 
     [Theory]
-    // The pane sits on the right: a divider in the middle leaves half of the split to each side.
-    [InlineData(560, 1120, 0.5)]
-    [InlineData(280, 1120, 0.75)]
-    [InlineData(840, 1120, 0.25)]
-    // Dragged to either edge the share stops at the bound of the design range.
-    [InlineData(0, 1120, 0.75)]
-    [InlineData(1120, 1120, 0.25)]
-    [InlineData(1400, 1120, 0.25)]
-    public void The_share_follows_the_divider_position_in_the_split(double dividerX, double splitWidth, double expected)
+    // Pressed at x = 1000 in a split of 908 px (a 1120 px window: rail 212). The pane sits on the
+    // right, so a pointer that travels right leaves it a smaller share, and the travel is measured
+    // over the split width — the delta rule of the Flutter split-divider.
+    [InlineData(0.5, 1000, 0.5)]    // no travel
+    [InlineData(0.5, 800, 0.72)]    // 200 px left: 0.5 + 200/908
+    [InlineData(0.5, 0, 0.75)]      // dragged far left stops on the bound
+    [InlineData(0.5, 2000, 0.25)]   // dragged far right stops on the bound
+    [InlineData(0.75, 1100, 0.64)]  // from the wide pane: 0.75 - 100/908
+    [InlineData(0.25, 600, 0.69)]   // from the narrow pane: 0.25 + 400/908
+    public void The_share_follows_the_pointer_travel_over_the_split(
+        double startRatio, double pointerX, double expected)
     {
-        Assert.Equal(expected, StudyPaneSplit.RatioAt(dividerX, splitWidth), 6);
+        Assert.Equal(expected, StudyPaneSplit.DraggedRatio(startRatio, pointerX, 1000, 908), 2);
+    }
+
+    [Theory]
+    // A press anywhere on the 8 px grab strip — left edge, bar, right edge — with no travel must
+    // leave the pane exactly where it was: the share is the one the drag started with, not a
+    // coordinate of the strip.
+    [InlineData(0.5)]
+    [InlineData(0.25)]
+    [InlineData(0.75)]
+    [InlineData(0.4)]
+    public void Pressing_the_grab_strip_never_moves_the_pane(double startRatio)
+    {
+        double stripLeft = 212 + ((1 - startRatio) * 908) - 8;
+        foreach (double x in new[] { stripLeft, stripLeft + 4, stripLeft + 8 })
+        {
+            Assert.Equal(startRatio, StudyPaneSplit.DraggedRatio(startRatio, x, x, 908), 6);
+        }
+    }
+
+    [Fact]
+    public void A_one_pixel_travel_is_under_a_thousandth_of_the_split()
+    {
+        // No step of the drag is a jump: one pixel of travel is 1/908 of the share, and it does not
+        // depend on where on the strip the press landed.
+        double fromLeftEdge = StudyPaneSplit.DraggedRatio(0.5, 666, 658, 908);
+        double fromBar = StudyPaneSplit.DraggedRatio(0.5, 670, 662, 908);
+        double fromRightEdge = StudyPaneSplit.DraggedRatio(0.5, 674, 666, 908);
+        Assert.Equal(0.491, fromLeftEdge, 3);
+        Assert.Equal(fromLeftEdge, fromBar, 3);
+        Assert.Equal(fromLeftEdge, fromRightEdge, 3);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-100)]
     [InlineData(double.NaN)]
-    public void A_split_without_a_width_keeps_the_default_share(double splitWidth)
+    public void A_split_without_a_width_keeps_the_share_the_drag_started_with(double splitWidth)
     {
-        Assert.Equal(ReaderSettings.DefaultStudyPaneRatio, StudyPaneSplit.RatioAt(100, splitWidth));
+        Assert.Equal(0.6, StudyPaneSplit.DraggedRatio(0.6, 500, 400, splitWidth));
+        Assert.Equal(0.5, StudyPaneSplit.DraggedRatio(ReaderSettings.DefaultStudyPaneRatio, 100, 0, splitWidth));
     }
 
     [Fact]
-    public void A_broken_divider_position_keeps_the_default_share()
+    public void A_broken_pointer_keeps_the_share_the_drag_started_with()
     {
-        Assert.Equal(ReaderSettings.DefaultStudyPaneRatio, StudyPaneSplit.RatioAt(double.NaN, 1120));
+        Assert.Equal(0.5, StudyPaneSplit.DraggedRatio(0.5, double.NaN, 400, 1120));
+        Assert.Equal(0.5, StudyPaneSplit.DraggedRatio(0.5, 500, double.NaN, 1120));
+    }
+
+    [Fact]
+    public void A_starting_share_outside_the_range_is_clamped_before_the_travel_is_applied()
+    {
+        Assert.Equal(0.75, StudyPaneSplit.DraggedRatio(0.9, 400, 400, 908));
+        Assert.Equal(0.25, StudyPaneSplit.DraggedRatio(0.1, 400, 400, 908));
     }
 
     [Theory]
@@ -107,15 +149,47 @@ public class StudyPaneSplitTests
     public void The_screen_and_the_style_sheet_carry_the_divider_the_drag_is_wired_to()
     {
         // The drag lives on one class name: the reading screen puts it on the grab strip and the
-        // style sheet gives it the col-resize cursor, so the two cannot drift apart unnoticed.
+        // style sheet gives it the col-resize cursor and the width the constant names, so the
+        // three cannot drift apart unnoticed.
         string root = RepoRoot();
         string screen = File.ReadAllText(Path.Combine(root, "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs"));
         string css = File.ReadAllText(Path.Combine(root, "dotnet", "src", "StudyBible.AppHost", "ShellStyles.cs"));
         Assert.Contains("\"sb-study-divider\"", screen, StringComparison.Ordinal);
         Assert.Contains(".sb-study-divider {", css, StringComparison.Ordinal);
         Assert.Contains("col-resize", css, StringComparison.Ordinal);
+        Assert.Contains("flex: 0 0 " + StudyPaneSplit.DividerWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "px;",
+            css, StringComparison.Ordinal);
         Assert.Contains("SetPointerCapture", screen, StringComparison.Ordinal);
-        Assert.Contains("StudyPaneSplit.RatioAt", screen, StringComparison.Ordinal);
+        Assert.Contains("StudyPaneSplit.DraggedRatio", screen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_divider_belongs_to_the_wide_window_only()
+    {
+        // A narrow window keeps the bottom sheet of its own 62 % size: the reading screen adds the
+        // grab strip in the wide branch alone, so a sheet never takes a drag that moves a share
+        // it does not use.
+        string screen = File.ReadAllText(Path.Combine(RepoRoot(), "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs"));
+        int start = screen.IndexOf("private Node BuildStudyBody(", StringComparison.Ordinal);
+        Assert.True(start >= 0, "missing BuildStudyBody");
+        int end = screen.IndexOf("private Node BuildStudyDivider()", start, StringComparison.Ordinal);
+        Assert.True(end > start, "missing BuildStudyDivider");
+        string body = screen.Substring(start, end - start);
+        int guard = body.IndexOf("if (!narrow)", StringComparison.Ordinal);
+        int divider = body.IndexOf("BuildStudyDivider()", StringComparison.Ordinal);
+        Assert.True(guard >= 0 && divider > guard, "BuildStudyDivider must sit behind if (!narrow)");
+        Assert.Equal(1, CountOf(body, "BuildStudyDivider()"));
+    }
+
+    private static int CountOf(string text, string needle)
+    {
+        int count = 0;
+        for (int at = text.IndexOf(needle, StringComparison.Ordinal); at >= 0;
+            at = text.IndexOf(needle, at + needle.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+        return count;
     }
 
     private static string RepoRoot()
