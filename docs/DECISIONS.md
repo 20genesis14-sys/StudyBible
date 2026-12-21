@@ -4807,3 +4807,33 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `An_alignment_only_verse_read_after_a_verse_with_tokens_does_not_throw` (KeyNotFoundException
   before the fix), and the existing interlinear tests moved from `ChapterReads` to
   `VerseListReads`/`VerseReads`. `dotnet build` 0 warnings, `dotnet test` 455 passed.
+
+## Stage 4 — OQ 98 and OQ 99: Study pane divider and Escape on the selection bubble (2026-12-21)
+
+- **OQ 98 — draggable divider (0.25–0.75).** The Study pane of the reading screen no longer takes
+  a fixed 0.5: `ReaderSettings.StudyPaneRatio` (canonical `ui_settings` key `studyPaneRatio`,
+  default 0.5, range 0.25–0.75 held by `ClampStudyPaneRatio` and rolled back by `Normalized`,
+  three decimals) mirrors into `AppSettings.StudyPaneRatio` and the share is dragged by a plain
+  8 px `sb-study-divider` node between the feed and the pane (`StudyPaneSplit.RatioAt` maps the
+  divider position inside the split to the share, the rule the Flutter split-divider uses).
+  **Trap:** a rebuild of the reading screen replaces the grab strip and drops the pointer
+  capture, so a drag that wrote the settings cell like a normal build-time value moved nothing
+  (0.5 before and after, live). The pane width is therefore a `BindStyle` binding
+  (`PaneStyle`): the drag restyles the pane in place, and only the pointer-up writes the store
+  (a cancelled pointer reverts to the share the drag started at). Live on the published
+  linux-x64 `--software` binary under Xvfb: 0.5 → 0.669 → clamped 0.75 and 0.25 with the pane
+  edge at 440 px and 894 px of 1120, `ui_settings.studyPaneRatio` = 0.75 / 0.25 / 0.404 after
+  three drags, and the pane came back at the stored share after a restart; the narrow 360×792
+  sheet stayed at y 321 (the divider is a wide-window element only).
+- **OQ 99 — Escape on the selection bubble.** The bubble still closes on a pointer-down in the
+  feed, on an action and on a new selection; it now also closes on a bare Escape, hooked once on
+  `Root.Input.PreviewKeyDown` while the reading screen is mounted (`SelectionBubbleKeys`
+  decides when the key belongs to the bubble: only with the bubble open, only Escape with no
+  modifiers). The handler closes the bubble and nothing else: `e.PreventDefault()` is what keeps
+  the selection, because AwAUI's own default key action collapses the selection on Escape when
+  the event is not consumed — so one Escape closes the bubble and leaves the highlight, and a
+  second Escape (bubble already closed, key left alone) collapses the selection as before.
+  Live on the published binary: after a text drag the bubble and highlight covered 22 813 px
+  (bbox (306,87)-(610,166)); Escape removed the bubble and left 5 414 px of highlight
+  (306,138)-(499,166); a second Escape changed 1 905 px (the highlight going away) and the
+  pointer-down path still clears the selection.

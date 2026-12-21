@@ -73,6 +73,10 @@ public sealed record ReaderSettings
     public const double MaxFontScale = 3.0;
     public const double DefaultFontScale = 1.0;
 
+    public const double MinStudyPaneRatio = 0.25;
+    public const double MaxStudyPaneRatio = 0.75;
+    public const double DefaultStudyPaneRatio = 0.5;
+
     /// <summary>Family of the verse text when the reader has not picked another one.</summary>
     public const string DefaultReadingFont = "Literata";
 
@@ -97,6 +101,8 @@ public sealed record ReaderSettings
     public bool Interlinear { get; init; }
     /// <summary>Parallel translation of the Study panel; empty — the first candidate (OQ 97).</summary>
     public string CompareModule { get; init; } = string.Empty;
+    /// <summary>Share of the reading split the Study pane takes on a wide window (OQ 98).</summary>
+    public double StudyPaneRatio { get; init; } = DefaultStudyPaneRatio;
     public int ModuleCacheMb { get; init; } = DefaultModuleCacheMb;
     public ReadingPosition Position { get; init; } = ReadingPosition.Default;
     public UiLanguage Language { get; init; } = UiLanguage.Ru;
@@ -136,6 +142,16 @@ public sealed record ReaderSettings
     public static double StepFontScale(double scale, double step) =>
         ClampFontScale(Math.Round(ClampFontScale(scale) + step, 2));
 
+    /// <summary>
+    /// Hold a requested Study pane share inside [MinStudyPaneRatio, MaxStudyPaneRatio]; a
+    /// non-finite value yields the default. The divider drag goes through this so a drag to the
+    /// edge stays on the edge instead of handing ~Normalized a value it would roll back.
+    /// </summary>
+    public static double ClampStudyPaneRatio(double ratio) =>
+        double.IsFinite(ratio)
+            ? Math.Round(Math.Clamp(ratio, MinStudyPaneRatio, MaxStudyPaneRatio), 3, MidpointRounding.AwayFromZero)
+            : DefaultStudyPaneRatio;
+
     /// <summary>Hold a requested cache budget inside [MinModuleCacheMb, MaxModuleCacheMb].</summary>
     public static int ClampModuleCacheMb(int megabytes) =>
         Math.Clamp(megabytes, MinModuleCacheMb, MaxModuleCacheMb);
@@ -146,6 +162,10 @@ public sealed record ReaderSettings
         var fontScale = double.IsFinite(FontScale) && FontScale >= MinFontScale && FontScale <= MaxFontScale
             ? FontScale
             : DefaultFontScale;
+        var paneRatio = double.IsFinite(StudyPaneRatio)
+            && StudyPaneRatio >= MinStudyPaneRatio && StudyPaneRatio <= MaxStudyPaneRatio
+            ? Math.Round(StudyPaneRatio, 3, MidpointRounding.AwayFromZero)
+            : DefaultStudyPaneRatio;
         var cacheMb = ModuleCacheMb >= MinModuleCacheMb && ModuleCacheMb <= MaxModuleCacheMb
             ? ModuleCacheMb
             : DefaultModuleCacheMb;
@@ -159,6 +179,7 @@ public sealed record ReaderSettings
             XrefModule = XrefModule?.Trim() ?? string.Empty,
             InterlinearModule = InterlinearModule?.Trim() ?? string.Empty,
             CompareModule = CompareModule?.Trim() ?? string.Empty,
+            StudyPaneRatio = paneRatio,
             ModuleCacheMb = cacheMb,
             Position = (Position ?? ReadingPosition.Default).Normalized(),
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Ru,
@@ -181,7 +202,7 @@ public sealed class ReaderSettingsStore
     private static readonly string[] KnownKeys =
     {
         "version", "theme", "fontScale", "readingFont", "readerMode", "layers",
-        "xrefModule", "interlinearModule", "interlinear", "compareModule",
+        "xrefModule", "interlinearModule", "interlinear", "compareModule", "studyPaneRatio",
         "moduleCacheMb", "position", "uiLang",
         "activePlan", "planStart",
     };
@@ -255,6 +276,7 @@ public sealed class ReaderSettingsStore
                 InterlinearModule = ParseString(root, "interlinearModule", string.Empty),
                 Interlinear = ParseBool(root, "interlinear", false),
                 CompareModule = ParseString(root, "compareModule", string.Empty),
+                StudyPaneRatio = ParseDouble(root, "studyPaneRatio", ReaderSettings.DefaultStudyPaneRatio),
                 ModuleCacheMb = ParseInt(root, "moduleCacheMb", ReaderSettings.DefaultModuleCacheMb),
                 Position = ParsePosition(root),
                 Language = ParseEnum(root, "uiLang", new Dictionary<string, UiLanguage>(StringComparer.OrdinalIgnoreCase)
@@ -292,6 +314,7 @@ public sealed class ReaderSettingsStore
             writer.WriteString("interlinearModule", settings.InterlinearModule);
             writer.WriteBoolean("interlinear", settings.Interlinear);
             writer.WriteString("compareModule", settings.CompareModule);
+            writer.WriteNumber("studyPaneRatio", settings.StudyPaneRatio);
             writer.WriteNumber("moduleCacheMb", settings.ModuleCacheMb);
             writer.WriteStartObject("position");
             writer.WriteString("module", settings.Position.Module);

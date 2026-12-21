@@ -33,6 +33,10 @@ internal static class AppSettings
     /// <summary>Parallel translation of the Study panel; mirrors the stored compareModule.</summary>
     public static State<string> ParallelModule { get; } = new(string.Empty);
 
+    /// <summary>Share of the reading split the Study pane takes on a wide window (OQ 98).</summary>
+    public static State<double> StudyPaneRatio { get; } =
+        new(StudyBible.UI.AwAUI.ReaderSettings.DefaultStudyPaneRatio);
+
     /// <summary>Reading text size factor (0.5–3.0); mirrors the stored reader settings.</summary>
     public static State<double> FontScale { get; } = new(StudyBible.UI.AwAUI.ReaderSettings.DefaultFontScale);
 

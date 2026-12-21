@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AwAUI.Controls;
+using AwAUI.Platform;
 using AwAUI.Router;
 using AwAUI.UI;
 using StudyBible.App;
@@ -34,9 +35,6 @@ internal sealed class ReadingScreen : Component
 {
     private const string TransformTransition = "transition:transform 220ms cubic-bezier(0.33,1,0.68,1);";
 
-    /// <summary>Share of the reading screen the Study pane takes on a wide window (design 0.25–0.75, default 0.5).</summary>
-    private const double StudyPaneRatio = 0.5;
-
     /// <summary>Share of the reading screen the Study sheet takes under 600 CSS px (design ceiling 0.62).</summary>
     private const double StudySheetRatio = 0.62;
 
@@ -64,6 +62,7 @@ internal sealed class ReadingScreen : Component
     private readonly ScrollController _scroll = new();
     private readonly Ref<Element> _panelRef = new();
     private readonly Ref<Element> _screenRef = new();
+    private readonly Ref<Element> _splitRef = new();
     private readonly Dictionary<ushort, Ref<Element>> _verseRefs = new();
     private readonly State<int> _wordIndex = new(-1);
     private readonly State<ushort> _wordVerse = new((ushort)0);
@@ -89,6 +88,9 @@ internal sealed class ReadingScreen : Component
     };
 
     private Router? _router;
+    private InputManager? _input;
+    private long _dividerPointer = -1;
+    private double _dividerStartRatio;
     private List<ReadingRow>? _lastRows;
     private List<ReadingRow>? _cacheRows;
     private string _cacheKey = string.Empty;
@@ -135,6 +137,8 @@ internal sealed class ReadingScreen : Component
     protected override void OnUnmount()
     {
         _scroll.ScrollEnd -= OnVerseScrollEnd;
+        if (_input is not null) _input.PreviewKeyDown -= OnPreviewKeyDown;
+        _input = null;
         DetachPan();
         CloseInterlinear();
     }
@@ -145,6 +149,7 @@ internal sealed class ReadingScreen : Component
     {
         Router router = this.UseRouter();
         _router = router;
+        HookEscapeKeys();
         RouteParams route = this.UseRouteParams();
         string translation = this.UseQueryParams().GetString(StudyBibleRoutes.TranslationQuery,
             AppSettings.TranslationDefault) ?? AppSettings.TranslationDefault;
@@ -481,7 +486,7 @@ internal sealed class ReadingScreen : Component
         double bodyHeight)
     {
         bool panelOpen = _studyVerse.Value > 0;
-        var split = new Div { Class = narrow ? "sb-study-split column" : "sb-study-split" };
+        var split = new Div { Class = narrow ? "sb-study-split column" : "sb-study-split", Ref = _splitRef };
         if (bodyHeight > 0)
         {
             split.Style = "height:" + WholePixels(bodyHeight) + ";";
@@ -506,9 +511,34 @@ internal sealed class ReadingScreen : Component
         split.Children.Add(feedWrap);
         if (panelOpen)
         {
+            if (!narrow)
+            {
+                split.Children.Add(BuildStudyDivider());
+            }
             split.Children.Add(BuildStudyPanel(narrow, fontScale, bookName, chapter, bodyHeight));
         }
         return split;
+    }
+
+    // Divider between the feed and the Study pane on a wide window (OQ 98): the shell sizes both
+    // children itself — AwAUI does not stretch flex children — so the grab strip carries its own
+    // pointer capture and moves the pane share, which the drag writes to the settings on release.
+    private Node BuildStudyDivider() => new Div
+    {
+        Class = "sb-study-divider",
+        Children = new NodeList { new Div { Class = "sb-study-divider-bar" } },
+        OnPointerDown = OnDividerPointerDown,
+        OnPointerMove = OnDividerPointerMove,
+        OnPointerUp = OnDividerPointerUp,
+        OnPointerCancel = OnDividerPointerCancel,
+    };
+
+    // Share and height of the wide Study pane, re-evaluated on a drag and on a resize.
+    private string PaneStyle()
+    {
+        double bodyHeight = BodyHeight();
+        return "width:" + (AppSettings.StudyPaneRatio.Value * 100).ToString("0.##", CultureInfo.InvariantCulture)
+            + "%;" + (bodyHeight > 0 ? "height:" + WholePixels(bodyHeight) + ";" : string.Empty);
     }
 
     private Node BuildStudyPanel(bool narrow, double fontScale, string bookName, int chapter, double bodyHeight)
@@ -536,8 +566,9 @@ internal sealed class ReadingScreen : Component
         }
         else
         {
-            panel.Style = "width:" + (StudyPaneRatio * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%;"
-                + (bodyHeight > 0 ? "height:" + WholePixels(bodyHeight) + ";" : string.Empty);
+            // The share is a binding, not a build-time value: a drag rewrites the pane width in
+            // place, so the grab strip that holds the pointer is never replaced under the drag.
+            panel.BindStyle = PaneStyle;
         }
         panel.Children.Add(tab switch
         {
@@ -606,6 +637,66 @@ internal sealed class ReadingScreen : Component
     {
         _studyVerse.Value = 0;
         _popupOpen.Value = false;
+    }
+
+    // The grab strip between feed and pane holds the pointer for the length of one drag, so the
+    // pane follows the pointer even when it leaves the strip. The share lives in the shell cell
+    // while dragging (no settings write per move) and reaches the store once the pointer is up.
+    private void OnDividerPointerDown(PointerEvent e)
+    {
+        if (!e.IsPrimary || e.Button != PointerButtons.Left)
+        {
+            return;
+        }
+        if (e.CurrentTarget is not { } divider || _splitRef.Current is null)
+        {
+            return;
+        }
+        e.PreventDefault();
+        _dividerPointer = e.PointerId;
+        _dividerStartRatio = AppSettings.StudyPaneRatio.Value;
+        divider.SetPointerCapture(e.PointerId);
+    }
+
+    private void OnDividerPointerMove(PointerEvent e)
+    {
+        if (_dividerPointer < 0 || e.PointerId != _dividerPointer || _splitRef.Current is not { } split)
+        {
+            return;
+        }
+        var rect = split.BoundingRect;
+        if (!(rect.Width > 0))
+        {
+            return;
+        }
+        AppSettings.StudyPaneRatio.Value = StudyPaneSplit.RatioAt(e.Position.X - rect.Left, rect.Width);
+    }
+
+    private void OnDividerPointerUp(PointerEvent e)
+    {
+        if (_dividerPointer < 0 || e.PointerId != _dividerPointer)
+        {
+            return;
+        }
+        ReleaseDivider(e);
+        ReaderSession.SetStudyPaneRatio(AppSettings.StudyPaneRatio.Value);
+    }
+
+    // A lost pointer leaves the pane where the drag started instead of where it happened to be.
+    private void OnDividerPointerCancel(PointerEvent e)
+    {
+        if (_dividerPointer < 0 || e.PointerId != _dividerPointer)
+        {
+            return;
+        }
+        ReleaseDivider(e);
+        AppSettings.StudyPaneRatio.Value = _dividerStartRatio;
+    }
+
+    private void ReleaseDivider(PointerEvent e)
+    {
+        _dividerPointer = -1;
+        e.CurrentTarget?.ReleasePointerCapture(e.PointerId);
     }
 
     private void OnParallelModuleChanged(int index)
@@ -726,6 +817,29 @@ internal sealed class ReadingScreen : Component
                     DeleteSelection),
             },
         };
+    }
+
+    // Root-level key capture of the reading screen: the selection bubble is a plain node, not an
+    // AwAUI Popup, so it takes Escape itself — a bare Escape closes the bubble and leaves the
+    // selection on screen (OQ 99). Anything else, or a press with no bubble open, is left alone.
+    private void HookEscapeKeys()
+    {
+        if (_input is not null || Root is not { } root)
+        {
+            return;
+        }
+        _input = root.Input;
+        _input.PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    private void OnPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsRepeat || !SelectionBubbleKeys.DismissesBubble(_popupOpen.Value, e.PhysicalKey, e.Modifiers))
+        {
+            return;
+        }
+        e.PreventDefault();
+        _popupOpen.Value = false;
     }
 
     // The selected text is snapshotted when the drag ends: the pointer-down of the bubble
