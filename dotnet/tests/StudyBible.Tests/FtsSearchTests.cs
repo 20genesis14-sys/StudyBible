@@ -81,6 +81,29 @@ public class FtsSearchTests
     }
 
     [Fact]
+    public void Duplicate_book_order_keeps_relational_scan_order()
+    {
+        var path = OracleModules.CreateModule(db =>
+        {
+            OracleModules.Exec(db, @"
+  DELETE FROM books;
+  INSERT INTO books VALUES(1,'AAA',1,'A'),(2,'BBB',1,'B');
+  INSERT INTO verses VALUES(1,1,1,'light in a one'),(1,2,1,'light in a two'),(2,1,1,'light in b one');
+  ");
+        });
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            Assert.False(module.HasEmbeddedFts);
+            var hits = FtsSearch.Search(module, "light", 3);
+            Assert.Equal(
+                new[] { "AAA 1:1", "BBB 1:1", "AAA 2:1" },
+                hits.ConvertAll(h => $"{h.Book} {h.Chapter}:{h.Verse}"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Stale_norm_version_ignores_embedded_index()
     {
         var path = CreateFtsModule(normVersion: "1");

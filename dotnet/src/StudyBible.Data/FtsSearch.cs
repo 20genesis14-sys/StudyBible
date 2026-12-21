@@ -292,7 +292,8 @@ public static class FtsSearch
         var bookIdsInCanonicalOrder = true;
         for (var i = 1; i < module.Books.Count; i++)
         {
-            if (module.Books[i].BookId <= module.Books[i - 1].BookId)
+            if (module.Books[i].BookId <= module.Books[i - 1].BookId ||
+                module.Books[i].Order <= module.Books[i - 1].Order)
             {
                 bookIdsInCanonicalOrder = false;
                 break;
@@ -300,8 +301,9 @@ public static class FtsSearch
         }
         if (bookIdsInCanonicalOrder)
         {
-            // The verses primary key already walks the module in canonical order, so
-            // SQLite can stream rows straight from the index. A join ordered by b.ord
+            // The verses primary key already walks the module in canonical order when
+            // ord is strictly increasing in lockstep with book_id, so SQLite can stream
+            // rows straight from the index. A join ordered by b.ord
             // forces a temp B-tree instead: even a limit-20 hit on GEN 1 first
             // materializes and sorts all 31k rows.
             var codes = new Dictionary<long, string>();
