@@ -25,7 +25,7 @@ namespace StudyBible.AppHost;
 // to footnote/cross-reference spans. Results render as a flat list or the by-books accordion
 // of the oracle (canon-ordered groups with count pills). The Strong-article tap of the
 // oracle's omnibox card is deferred — the .NET shell has no Strong dictionary surface yet
-// (OPEN-QUESTIONS 114).
+// (OPEN-QUESTIONS 115).
 internal sealed class SearchScreen : Component
 {
     private const string PillBase =
@@ -213,7 +213,7 @@ internal sealed class SearchScreen : Component
         page.Children.Add(chips);
 
         // Omnibox cards of the oracle: a pure reference offers the direct jump, a Strong number
-        // the dictionary entry (the article surface itself is deferred, OPEN-QUESTIONS 114).
+        // the dictionary entry (the article surface itself is deferred, OPEN-QUESTIONS 115).
         if (directRef is { } jumpRef)
         {
             var label = ReaderShell.BookAbbr(module, jumpRef.Book, ReaderSession.Profile)
@@ -532,7 +532,7 @@ internal sealed class SearchScreen : Component
         // Oracle _run (search_screen.dart:209): every run touches the query into history; a
         // Strong-number run additionally touches the dictionary entry (oracle _openStrong:191 —
         // the .NET reverse-Strong result list IS the strong lookup surface, the article screen
-        // itself is deferred, OPEN-QUESTIONS 114).
+        // itself is deferred, OPEN-QUESTIONS 115).
         services!.TouchSearchHistory(q);
         if (strong is not null)
         {

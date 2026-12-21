@@ -4899,7 +4899,7 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   the extension deliberately — a pasted catalog reference still jumps — and it is documented here
   rather than claimed as parity. (b) The history write for a Strong-number run uses the reverse-Strong
   result list as the dictionary surface: the oracle writes `hist:dict` when its Strong article
-  screen opens; that screen is deferred here (OPEN-QUESTIONS 114), so the touch lands when the
+  screen opens; that screen is deferred here (OPEN-QUESTIONS 115), so the touch lands when the
   Strong reverse search runs. Both write formats themselves are byte-compatible with the oracle
   (`hist:search` module "search"/book SRH/query in context; `hist:dict` module "lexicon"/book
   LEX/"{strong}|{word}" in context, dedupe by query / strong number).
