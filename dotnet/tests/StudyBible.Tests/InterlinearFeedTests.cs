@@ -278,7 +278,7 @@ public class InterlinearFeedTests
     private static string SyntheticModule()
     {
         ModuleReader.EnsureProvider();
-        string path = Path.Combine(Path.GetTempPath(), "sbm-m6-" + Guid.NewGuid().ToString("N") + ".sb");
+        string path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-m6-" + Guid.NewGuid().ToString("N") + ".sb");
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
         Exec(db, @"

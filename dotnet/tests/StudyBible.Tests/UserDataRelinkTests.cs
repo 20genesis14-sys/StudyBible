@@ -62,7 +62,7 @@ public class UserDataRelinkTests
     [Fact]
     public void Relink_moves_to_nearby_verse()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -91,7 +91,7 @@ public class UserDataRelinkTests
     [Fact]
     public void Orphan_when_context_gone()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -118,7 +118,7 @@ public class UserDataRelinkTests
     [Fact]
     public void Missing_context_is_stamped_from_current_verse()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -147,7 +147,7 @@ public class UserDataRelinkTests
     [Fact]
     public void Uninstalled_module_is_skipped()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -167,7 +167,7 @@ public class UserDataRelinkTests
     [Fact]
     public void Context_stamping_counts_unicode_scalars_not_utf16_units()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {

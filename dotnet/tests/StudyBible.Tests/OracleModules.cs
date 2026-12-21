@@ -18,7 +18,7 @@ internal static class OracleModules
     internal static string CreateModule(Action<SqliteConnection> fill, string required = "pack", long applicationId = 0x53424D31)
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-oracle-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-oracle-" + Guid.NewGuid().ToString("N") + ".sb");
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
         Exec(db, @"

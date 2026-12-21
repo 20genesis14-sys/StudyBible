@@ -339,7 +339,7 @@ public class ModuleCacheTests
     {
         public TempDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sbcache-test-" + Guid.NewGuid().ToString("N"));
+            Path = System.IO.Path.Combine(AwAuiTestData.NewTempDir(), "sbcache-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path);
         }
 

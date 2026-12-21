@@ -13,7 +13,7 @@ public class UserDataExtraTests
     [Fact]
     public void Tombstone_propagates_on_import()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -45,7 +45,7 @@ public class UserDataExtraTests
     [Fact]
     public void Reopen_same_db()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {

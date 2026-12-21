@@ -83,7 +83,7 @@ public class SearchEngineTests
     private static string CreateModule(bool createFts = true, bool corruptFts = false, string normVersion = "2")
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-search-port-test-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-search-port-test-" + Guid.NewGuid().ToString("N") + ".sb");
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
         Exec(db, @"

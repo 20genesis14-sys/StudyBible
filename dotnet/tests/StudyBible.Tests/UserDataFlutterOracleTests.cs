@@ -96,7 +96,7 @@ public class UserDataFlutterOracleTests
             // External user data is never committed; without a local copy there is nothing to compare.
             return;
         }
-        var dir = Path.Combine(Path.GetTempPath(), "ud-oracle-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-oracle-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {

@@ -242,7 +242,7 @@ the SDK maps the NativeAOT runtime pack of `linux-bionic-*` to the glibc
 `runtimes/linux-bionic-arm64` assets, and tries to link with the host clang
 instead of the Android NDK. The same failure reproduces on `StudyBible.Headless`
 and on an empty AOT console project (open question 87). Until it is fixed, pass
-the five properties explicitly:
+the six properties explicitly:
 
 ```bash
 NDK=~/Android/Sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64

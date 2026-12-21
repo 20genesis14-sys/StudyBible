@@ -17,7 +17,7 @@ public class ReadingPlanHomeTests
 {
     private static string NewUserDataPath()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sbplan-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "sbplan-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         return Path.Combine(dir, "userdata.db");
     }

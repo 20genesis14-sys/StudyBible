@@ -13,7 +13,7 @@ public class UserDataTests
     [Fact]
     public void Roundtrip_notes_marks_highlights_tombstones_and_merge()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -78,7 +78,7 @@ public class UserDataTests
     [Fact]
     public void Wal_mode_and_busy_timeout_are_set()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -101,7 +101,7 @@ public class UserDataTests
     [Fact]
     public void Frag_and_canon_roundtrip_through_export_import()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -129,7 +129,7 @@ public class UserDataTests
     [Fact]
     public void Entries_for_chapter_and_foreign_canon_filter()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {

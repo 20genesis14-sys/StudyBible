@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace StudyBible.Tests;
 
@@ -46,11 +47,48 @@ internal static class AwAuiTestData
         return File.Exists(path) ? path : null;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentBag<string> TempDirs = new();
+    private static int _cleanupHooked;
+
     internal static string NewTempDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "sbm2-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        TrackTempDir(dir);
         return dir;
+    }
+
+    /// <summary>
+    /// Register a temp directory for deletion when the test process exits. Tests are
+    /// parallel and most fixture objects outlive their test, so per-test deletion is not
+    /// reliable; the process-exit sweep is the one place that always runs. Only directories
+    /// this process created are tracked — a shared /tmp is never swept by prefix.
+    /// </summary>
+    internal static void TrackTempDir(string dir)
+    {
+        TempDirs.Add(dir);
+        if (Interlocked.Exchange(ref _cleanupHooked, 1) == 0)
+        {
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => CleanupTempDirs();
+        }
+    }
+
+    private static void CleanupTempDirs()
+    {
+        foreach (var dir in TempDirs)
+        {
+            try
+            {
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, true);
+                }
+            }
+            catch
+            {
+                // best-effort sweep at process exit
+            }
+        }
     }
 
     internal static string NewTempUserData()

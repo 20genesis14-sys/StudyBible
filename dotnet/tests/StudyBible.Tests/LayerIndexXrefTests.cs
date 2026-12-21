@@ -32,7 +32,7 @@ public class LayerIndexXrefTests : IDisposable
     private string CreateModule(Action<SqliteConnection> fill, string metaExtra = "", string extraSchema = "")
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-m2-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-m2-" + Guid.NewGuid().ToString("N") + ".sb");
         _paths.Add(path);
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
