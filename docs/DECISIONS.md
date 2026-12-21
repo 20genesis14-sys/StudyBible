@@ -4879,6 +4879,344 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `dotnet publish …Android.csproj -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`
   produces `dev.studybible.reader-Signed.apk` (24 621 718 B).
 
+## Stage 4 — OQ 94 tails
+
+- **What.** The three leftover tails of OQ 94 close with Flutter v1.1.2 as the oracle
+  (`lib/screens/plan_screen.dart`, `lib/screens/history_screen.dart`, `lib/plans.dart`):
+  - **Reading plan screen** — new `dotnet/src/StudyBible.AppHost/ReadingPlanScreen.cs` on route
+    `/plan` (`StudyBibleRoutes.PlanPath`, name `plan`, up-table to `/home`), reached from the
+    Home "Today in the plan" card (which now always opens that screen, as the Flutter card pushes
+    `PlanScreen`) and from a new "Open plan" pill of the Settings "Reading plan" card. Without an
+    active plan it shows the picker (one card per plan with "N дн. · M гл." and "Start"); with one
+    it shows the oracle's active view: percentage, plan title, "Day N of M · R/T ch.", "Plan
+    completed 🎉", the streak line ("Streak: N days 🔥"), the progress bar, the week strip of seven
+    day dots, today's passages with their done marks and "Mark day as read", the next three days as
+    muted rows, "The plan starts tomorrow." for a start of tomorrow, the "Stop plan" × and "Change
+    plan". A start further out than tomorrow is handled without a day number (see the r1 fixes
+    below): the head line reads "План начнётся DD.MM.YYYY" and no upcoming rows are listed.
+  - **Day marks** — the mark is the record the Flutter app itself writes: highlight of the
+    pseudo-module `*` with text `read` at verse 0 (`apps/studybible-flutter/rust/src/api/userdata.rs`
+    `progress_mark_read`). `AppServices.ReadChapters`/`MarkChapterRead`/`MarkChaptersRead` read and
+    write it, so both apps keep one progress store; `PlanProgress` in
+    `StudyBible.UI.AwAUI/ReadingPlans.cs` carries the oracle's pure rules (`ReadingDone`, `DayDone`,
+    `ReadChapters`, `Streak`, `OpenChapter`), `ReadingPlan.TotalChapters` joins them.
+    `ReaderSession.MarkDayRead` marks a whole day and bumps the settings revision so the plan and
+    Home rebuild. The .NET reading screen still does not mark a chapter read on open — that file
+    belongs to the reading lane, so the plan screen is the only writer today.
+  - **Full history screen** — new `dotnet/src/StudyBible.AppHost/ReadingHistoryScreen.cs` on route
+    `/history`, opened by the "All history" action beside the Home "Recently read" label. It lists
+    every chapter entry of userdata.db (`AppServices.ReadingHistory()`, newest first) with the
+    canonical short book name (`BookShort.Of`, the oracle's `bookShort`), chapter and verse,
+    "translation · dd.MM.yyyy HH:mm" and a tap that opens the chapter in the translation the entry
+    was recorded in and stores the position; the empty state is the oracle's line "History is empty — open
+    any chapter". The oracle screen has no clear action, so none was invented; its `hist:dict` and
+    `hist:search` rows lead to the lexicon and search screens this shell does not have yet, so the
+    list holds chapter entries only.
+  - **Start a plan from an arbitrary date** — `ReaderSession.SetActivePlan(planId, startDate)`
+    takes a strict yyyy-mm-dd date (`PlanLibrary.StartDateFor`: a valid date is kept, anything else
+    starts the plan today), `ReaderSession.SetPlanStart(date)` moves the start of a running plan and
+    keeps the stored date when the value is not a calendar date
+    (`PlanLibrary.IsValidPlanStartDate`). Both write the canonical `ui_settings` key `planStart`
+    through `ReaderSession.Save`. The plan screen carries the field and the "Today" button twice:
+    in the picker (the date the new plan starts on) and on the active plan (the date of the running
+    plan). The Flutter plan screen has neither, so the field is a .NET addition on top of the
+    oracle's stored key, not a new format.
+- **Why.** The .NET reader had the Home cards but nowhere to go from them: the plan card only
+  jumped to the first passage of the day and the history card was six chips with no list. Progress
+  marks reuse the Flutter store instead of a second table, so a userdata.db moved between the two
+  apps keeps its plan progress. Invalid dates roll back the way `ReaderSettings.Normalized` treats
+  a broken stored value, so `ui_settings` can never hold a date the day counter cannot parse.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 523 passed, 0 failed (dev baseline 511; +12 in
+  `ReadingPlanHomeTests` for `PlanProgress`, the read records, `StartDateFor`, the canonical
+  planStart rollback and the full history list); `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 `IL2xxx`/`IL3xxx`, binary
+  26 694 144 B. Live run of that binary under Xvfb :77 1280×800×24, window 1120×760, `--software`,
+  own data directory with `russyn.sb` and a seeded userdata.db: Home card → `/plan`; typed
+  `2026-12-01`, "Start" wrote `"activePlan":"chronological","planStart":"2026-12-01"`; "Mark day as
+  read" wrote three `*`/`hl`/`read` records (EXO 11–13) and the streak line appeared; `2026-02-30`
+  in the running plan's field left planStart untouched; `2026-11-21` moved it (day 31 of 366);
+  "Change plan" emptied both keys and returned the picker; "Today" + Start stored today's local
+  date, and a typed `2026-02-30` in the picker also fell back to today; Settings → "Open plan"
+  landed on the plan screen without touching the settings; Home → "All history" listed all ten
+  seeded entries and a row tap stored `russyn/ACT/9:1`. Proof: 17 first-round frames, `journal.txt`
+  in `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/`; the r1 pass below adds `shots-r1/`,
+  `journal-r1.txt` and the checkpointed `userdata-r1.db` (the first-round `userdata-final.db` was
+  a copy without its `-wal`, so it held only the seeded rows — moved to
+  `.empryo/tmp/trash/oq94-tails-r1/` with a manifest).
+
+- **What changed after the M1 review r1 (Muse Ember 1.1 and Forge, both FAIL), commit `260da99`.**
+  - **Future plan start (blocker).** A plan started further out than tomorrow used to index
+    `plan.Days[todayIndex + 1]` with a negative index and print "День -N из M". The Flutter screen
+    cannot reach that state (its picker always starts today), so this is the .NET field's own path:
+    `PlanProgress.DayNumberShown(todayIndex, dayCount)` returns the oracle's `math.min(todayIndex + 1,
+    dayCount)` for a started plan and for a start of tomorrow (the oracle's own "День 0"), and null
+    for a start further out; `PlanProgress.UpcomingDays(todayIndex, dayCount)` lists the three days
+    after today and never yields a negative index (empty while the start is more than three days
+    away). The plan screen shows "План начнётся DD.MM.YYYY" (`PlanLibrary.StartDateText`) as the head
+    line in that case, keeps the oracle's "План начнётся завтра." for a start of tomorrow, and lists
+    no upcoming days. Tomorrow and today keep the oracle's exact wording and rows.
+  - **History row opens its own translation (major).** The row tap used the current reading module;
+    the oracle passes `e.module`. `AppServices.TranslationModuleId` says whether a module id is an
+    installed bible translation (the same test `ReaderShell.Translations` applies, so a layer or
+    dictionary module never counts), `AppServices.HistoryEntryModule` answers the row's module — the
+    entry's own when installed, else the current reading module — and
+    `ReaderSession.OpenChapterIn` switches the flow to it and opens the chapter, storing the
+    position. A translation that has been removed therefore still opens its chapter in what the
+    reader has now instead of leaving a broken route.
+  - **Short book names.** `BookShort.Of(code, profile)` (new
+    `dotnet/src/StudyBible.UI.AwAUI/BookShort.cs`) is the oracle's `bookShort(code)` called with no
+    fallback argument, which is how the plan and the history screens call it: the 66 canon books in
+    the interface language — Russian canon short names ("Быт 1–3", "Пс 22") and the oracle's own
+    English table kShortNameEn ("Ge 1–3", "Mt", "Jn", "1Jn") — and the code itself for anything
+    outside that canon, including the twelve deuterocanonical builtin codes (TOB, JDT, WIS, SIR,
+    LJE, BAR, 1MA, 2MA, 3MA, 1ES, 2ES, MAN) that the catalog does carry abbreviations for; the
+    translation title never enters these rows, so the history row keeps the entry's own translation
+    for its module, not the current one. `ReaderShell.BookAbbr` keeps its own order (module title
+    first) for the book tiles and the Home cards, and the difference on Home is filed as open
+    question 114.
+  - **"All history" tap target.** The action beside the Home "Recently read" label is a 40 px pill
+    with padding instead of the bare accent glyphs (the oracle uses a `TextButton`), measured in the
+    live frame: pill x 963..1075, y 426..466 against glyphs x 976..1059, y 442..455.
+  - **Pinned tests.** `PlanProgress.UpcomingDays`/`DayNumberShown`, `PlanLibrary.StartDateText` and
+    `PlanLibrary.PlanStartAfter` (the rollback `ReaderSession.SetPlanStart` delegates to: a strict
+    date is taken, anything else keeps the stored one), a future planStart in the canonical document,
+    `BookShort.Of` (canon names in both profiles, the twelve off-canon codes kept as codes) and a
+    comparison of both profiles against the oracle tables parsed out of
+    `apps/studybible-flutter/lib/data.dart` — 66/66 for kCatalog and 66/66 for kShortNameEn — plus
+    `ReaderShell.BookAbbr` unchanged, and `AppServices.TranslationModuleId`/`HistoryEntryModule`
+    over a real catalog with two translations and a layer module.
+  - **Numbering and evidence.** The earlier entry said "N dн." (mixed Latin d and Cyrillic н) — now
+    "N дн.". The first-round proof copy `userdata-final.db` was taken without the `-wal` sidecar and
+    therefore held only the seeded rows; the honest pack is `shots-r1/` (12 frames with 12
+    distinct md5 hashes; the four byte-identical captures of an unchanged screen — r1-04, r1-10,
+    r1-12 and r1-14 — were dropped to `.empryo/tmp/trash/oq94-tails-r1/` with a manifest),
+    `journal-r1.txt` and `userdata-r1.db` — the database after `PRAGMA wal_checkpoint(TRUNCATE)`
+    with the three read records, `ui_settings` and the eight history rows.
+- **Checks after the r1 fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings,
+  0 errors; `dotnet test dotnet/StudyBible.slnx -c Release`: 530 passed, 0 failed (523 before the
+  r1 fixes, dev baseline 511; +7 methods); `dotnet publish dotnet/src/StudyBible.AppHost -r
+  linux-x64 -c Release`: 0 `IL2xxx`/`IL3xxx`, binary 26 694 160 B. Live run of that binary under
+  Xvfb :78 1280×800×24, window 1120×760, `--software`, own data directory with `russyn.sb` and
+  `ru_rlob.sb` and eight seeded history rows: a typed `2027-01-10` + "Start" stored
+  `"activePlan":"chronological","planStart":"2027-01-10"` and `/plan` drew without an exception
+  (empty `app2.log`, head line "План начнётся 10.01.2027", no today card, no upcoming rows), and so
+  did every reopen; applying `2026-12-25` brought the today card and the next three days back and
+  `2027-01-10` returned to the future view; the "All history" pill opened `/history` from a click
+  8 px left of its first glyph; a history row recorded in `ru_rlob` opened `PSA 23` with
+  `position.module = "ru_rlob"`, and the row of the removed translation `oldtrans` opened `JHN 3` in
+  the current `ru_rlob` without a crash; "Mark day as read" still wrote the three `*`/`hl`/`read`
+  records (GEN 1–3). Proof: `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/shots-r1/`,
+  `journal-r1.txt`, `userdata-r1.db`.
+
+- **What changed after the M1 review r2 (Muse Ember 1.1, four minor), commit follows the r2 pass.**
+  - **N1 English short names.** `BookShort.Of` took the catalog `abbr_en` (Gen, Exod, 1Kgs, Matt,
+    Mark, Luke, John, 1John) while the oracle's kShortNameEn gives Ge, Ex, 1Ki, Mt, Mk, Lk, Jn,
+    1Jn: 11 of the 66 canon books differed, the Synodal profile differed on none. The oracle's
+    English table is now inside `BookShort.cs` one for one (66 entries), the Russian names stay
+    the canon abbreviations of the profile (kCatalog short names). The comparison runs in the
+    suite (`ReadingPlanHomeTests.Short_book_names_match_the_oracle_tables_for_all_66_canon_books`,
+    tables parsed out of `apps/studybible-flutter/lib/data.dart`) and as a stand-alone pass:
+    66/66 for kCatalog, 66/66 for kShortNameEn, output in
+    `.empryo/tmp/oq94-tails/short-names-oracle.txt`.
+  - **N2 off-canon codes.** The oracle calls `bookShort(code)` with no fallback argument in the
+    plan and the history screens, so a code outside the 66-book canon comes back as the code
+    itself. `BookShort.Of(code, profile)` now does exactly that: the twelve deuterocanonical
+    builtin codes (TOB, JDT, WIS, SIR, LJE, BAR, 1MA, 2MA, 3MA, 1ES, 2ES, MAN) keep their codes
+    even though the catalog carries abbreviations for them, and the translation title no longer
+    takes part at all — the earlier wording about a module-title fallback is gone, together with
+    the module parameter. The history row therefore no longer looks up the current module for
+    its label; it keeps the entry's own translation for both the label and the chapter it opens.
+  - **N3 comment.** `PlanProgress.UpcomingDays` described itself as empty below `todayIndex -1`
+    while the code lists `[0, 1]` at `-2` and `[0]` at `-3` (indices inside `today+1..today+3`,
+    clamped at 0). The behaviour is the intended one and the tests pin it; only the comment was
+    wrong and now states the rule exactly.
+  - **N4 evidence count.** `shots-r1/` held 13 files with 12 distinct md5 hashes: r1-12 (a future
+    start applied on the running plan) is byte-identical to r1-08, as the two reopens were. r1-12
+    was dropped to `.empryo/tmp/trash/oq94-tails-r1/` with a manifest line, so `shots-r1/` is 12
+    files with 12 distinct hashes, and `journal-r1.txt` and this entry say so. The sidecar files
+    that `sqlite3` created while the database was inspected were moved to the same trash with
+    their own manifest line; `userdata-r1.db` was checkpointed first and still holds the three read
+    records, `ui_settings` and the eight history rows.
+- **Checks after the r2 fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings,
+  0 errors; `dotnet test dotnet/StudyBible.slnx -c Release`: 531 passed, 0 failed (530 before the
+  r2 fixes, dev baseline 511; +1 method — the short-name comparison); `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 `IL2xxx`/`IL3xxx`, binary 26 698 256 B
+  (26 694 160 B before the English table). Live run of that binary under Xvfb :79, `--software`,
+  same data directory: Settings → English wrote `"uiLang":"en"`, Home, `/history` (8 rows) and
+  `/plan` (active chronological plan with the today card and the start-date card) drew in English
+  with an empty log. Proof: `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/shots-r2/` (5 frames,
+  5 distinct hashes), `journal-r2.txt` and `short-names-oracle.txt`.
+
+## Stage 4 perf — (a) glyph-run cache (2026-12-21, corrected 2026-12-21 r2)
+
+First step of the Stage 4 perf backlog (`.empryo/tmp/perf-stage4/`, branch `mito/lane-6`, base
+`19f410f`, commit 8236d29 plus its revision r2): the measurement stand, and the word-level
+glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hidden panels and
+(d) C# 15/NativeAOT hot paths are untouched and keep this stand.
+
+- **The stand** (`tools/measure4.py`, `tools/run-stand.sh`, `tools/ab2.py`, `tools/ab-cold.py`,
+  seeded scenes from `tools/seed-data.sh`): the published linux-x64 NativeAOT
+  `StudyBible.AppHost` under Xvfb 1280x800x24, window 1120x760, `--software`, synthetic XTest
+  input, a private X display and a **fresh copy of the seeded scene folder per run** (the app
+  writes the reading position back into `userdata.db`; without the copy a scene walks down the
+  chapter and the next run measures something else). Five scenes: reading russyn PSA 118,
+  reading engbsb GEN 1, interlinear oshb PSA 118 (Hebrew), interlinear ugnt JHN 1 (Greek), long
+  text run (russyn PSA 118, 300 wheel steps). The scene folders are templates that the three
+  drivers re-seed at start; nothing but the per-run copy is written, so a scene always starts at
+  verse 1. Metrics: cold start, PSS 4 s after the open, and
+  per scroll the frame intervals plus the CPU seconds of the process. Method and baseline:
+  `.empryo/tmp/perf-stage4/baseline.md`; A/B numbers and the traps: `after.md`; raw logs in
+  `raw/`. **Two traps for the next steps**: Xvfb caps cadence at 60 Hz, so a scroll step can only
+  lose frames, never beat the display (compare CPU seconds, cold start, PSS); and the software
+  rasterizer dominates a scroll frame, so the stand cannot see the layout work the cache removes
+  (see the numbers below).
+- **What AwAUI 0.3.4 already has** (tag `v0.3.4`, clone in `.empryo/tmp/perf-stage4/awaui-src`):
+  `TextEngine.ShapeCache` memoises word shaping; `RenderPipeline.BuildShared` shares whole
+  paragraph layouts by (text, `ParagraphStyle`) for plain paragraphs up to
+  `MaxSharedParagraphLength = 256` chars, 512 entries in two generations; `TextLayout.Paint`
+  caches its `PaintData` (glyph runs) after the first paint and reuses runs from the previous
+  paint (`TryReuseGlyphRun`, `Extras.PrevPaintRuns`), and `TextLayout.WithPrefixStyles` /
+  `TextLayout.Incremental` reuse the analysis prefix (`SourceSpan.CommonPrefixLength`). Our
+  reading scenes stay inside the 256-char cap (longest verse 215 chars of engbsb GEN 1, 92 of
+  russyn PSA 118), so the plain reading feed needed nothing from us and got nothing but the
+  library. There is no public, bounded, content-keyed layout cache for callers that paint through
+  `DrawingContext` themselves — which is what the drawn interlinear does.
+- **What changed** (`InterlinearWordLayouts`, `InterlinearVerseView`, `ReadingInterlinear`): the
+  interlinear painters share one `TextLayout` per word **content** — text, family, size, colour,
+  direction, weight — instead of one per word box per verse. `InterlinearWordLayouts` holds two
+  generations of 2048 entries keyed by that content; `ReadingInterlinearFeeds.Words` owns it for
+  the mounted screen and hands it to every `ReadingInterlinearSource` its feed opens, so it
+  survives a retune **and** a chapter switch (a new chapter opens a new source; a cache inside a
+  source started empty — that was r1 and the review was right about it). `InterlinearPainters`
+  takes the cache, `InterlinearPainter` asks it, and the old private `BuildLayout` moved into the
+  cache as the single place a word becomes a `TextLayout`. Nothing of geometry, pairing, the
+  composer or the text changed.
+- **What is proven, and what is not.** Proven, in process, through the real feed sources
+  (`InterlinearWordLayoutsTests`, `ReadingInterlinearTests`, 5 repeats, counters identical in
+  every run, raw `raw/inprocess-r3.txt`): a repaint of 30 verses of oshb PSA 119 through **fresh
+  painters on both sides** (only the word cache differs) lays out **0** word forms with 575 hits,
+  against 366 word forms (209 hits) with an empty cache; paint best of 5 **0.691 ms median**
+  (0.528–1.358) against **5.137 ms** (4.365–11.057). The **first paint of the next chapter**
+  (PSA 120 after PSA 119) through the screen's cache lays out **94** of its 125 word forms and
+  hits the cache **61** times — the next chapter is not free, the forms it never showed are still
+  laid out; its single first-paint samples (2.472 ms median against 8.892 ms, run 5 inverted) are
+  too noisy to claim a factor, so the factor claim rests on the same screen with fresh painters on
+  both sides: **0.193 ms median** (0.163–0.456) against **1.431 ms** (1.117–4.453). Per run that
+  best-of-5 cold/warm ratio is 6.85–9.77 on the switched screen and 7.43–8.27 on the 30 verses.
+  Both medians and every range are recomputed from `raw/inprocess-r3.txt` by `tools/recount.py`
+  (output in `raw/inprocess-r3-stats.txt`), and `tools/check-evidence.py` is the gate over these
+  documents: it checks that every path this section, `after.md` and `baseline.md` name exists,
+  that the quoted medians are the recomputed ones and that no withdrawn number is quoted as a
+  result, and exits non-zero on any failure (run in `raw/check-evidence-r7.txt`). A retune to the
+  328 px line lays 15 verses out in 0.44 ms median (0.41–0.77) with the word misses unchanged
+  (208 → 208). **Not proven**: any effect on the scroll CPU of the
+  stand. With the fixed stand and a randomised paired A/B (8 pairs per scene, random order inside
+  each pair, loadavg recorded, all 24 pairs clean): oshb PSA 118 0.23 s before (0.22–0.24)
+  against 0.23 s after (0.22–0.26), after lower in 3 of 8 pairs; ugnt JHN 1 0.21 s (0.19–0.23)
+  against 0.23 s (0.18–0.26), 3 of 8; the unchanged plain-reading control 0.26 s (0.23–0.29)
+  against 0.26 s (0.23–0.28), 5 of 8. Frame intervals 16.6–16.8 ms median in both binaries (60
+  Hz ceiling), PSS 53.7 against 53.6 MiB, cold start in a randomised A/B 88.0 ms before (62.5–
+  112.3) against 67.0 ms after (55.4–90.4), n = 5, after lower in 4 of 5 pairs. **The r1 numbers
+  −31 % / −32 % are withdrawn**: they came from a moving scene (no per-run data copy), a fixed
+  before-first order and foreign load. The r2 review (Muse Ember 1.1, findings N1–N3) corrected
+  the proof of this section: the chapter-switch "0 misses" was read before the warm paint (the
+  real figure is 94 of 125), the warm-repaint test reused its painters instead of isolating the
+  cache, and the quoted times came from a raw file that a later capture had overwritten; all three
+  are fixed in r4 and `after.md` maps every number to the raw file it comes from.
+- **No drawing change, to the limit of what the test proves.** Five verses of oshb PSA 119 record
+  368 commands and 5520 bytes either way, and the drawn signature is equal in every field the
+  display list holds for a glyph run: op, origin, paint colour/brush/blend, face, size, flags,
+  variation, bounds, glyph ids and glyph positions. What is deliberately **not** equal: the
+  glyph-run resource index of a command, and with it the display list content hash (it hashes
+  resource identity) — a word form drawn twice is one run in the cache and two runs of identical
+  shape without it. `InterlinearRenderTests` and `ShapeGoldenTests` pass unchanged.
+- **Upstream request to AwAUI** (not blocking us): (1) a public, bounded, content-keyed
+  `TextLayout` cache in `AwAUI.Text` for callers that record their own `DrawingContext`
+  (`TextEngine.CreateLayout` results are already immutable and paint-cached, so the cache is about
+  130 lines — ours lives in `StudyBible.UI.AwAUI/InterlinearWordLayouts.cs`); (2) make the
+  `MaxSharedParagraphLength = 256` cap of `RenderPipeline.BuildShared` configurable or expose
+  paragraph sharing for longer runs — a long verse or a commentary line will cross it, and today a
+  paragraph over 256 chars is re-laid out per element with no sharing.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 517 passed, 0 failed (dev baseline 511 plus 6
+  new tests: 5 in `InterlinearWordLayoutsTests`, 1 in `ReadingInterlinearTests`); `dotnet publish
+  dotnet/src/StudyBible.AppHost -c Release -r linux-x64` publishes a 26 599 744 B binary with no
+  `IL2xxx` / `IL3xxx` line.
+
+## Stage 4 — search UI (2026-12-21)
+
+- **What.** The AwAUI search screen (`dotnet/src/StudyBible.AppHost/SearchScreen.cs` plus the
+  engine-facing `SearchUiService` in `dotnet/src/StudyBible.UI.AwAUI/`) over the existing FTS5
+  engine (`FtsSearchEngine`/`FtsSearch.cs`/`SearchQuery.cs`), ported behaviorally from
+  `apps/studybible-flutter/lib/screens/search_screen.dart`. One omnibox field understands three
+  input kinds like the oracle: a reference («Ин 3:16», «John 3:16» — the card under the
+  field offers the jump to the chapter, submit on a pure reference navigates straight away), a
+  Strong number («G3056»/«H1234» — reverse search over the module markup, paged), and plain words.
+  Results render as verse cards with match highlighting, the running counter and truncation notice
+  mirror the oracle; clicking a hit opens the reading screen at the verse. Scope chips
+  (All / Old Testament / New Testament / This book) filter the fetched page client-side exactly
+  like the oracle; the notes chip switches the scan to footnote/cross-reference spans. Empty,
+  no-module and failure states are localized ru/en through `Localization.Tr`.
+  - **Recorded deviations from the oracle.** (a) Canonical catalog book codes resolve as references
+  («JHN 3:16», «1CO 13:4»): the oracle's `_bookOf` consults only the ru/en/OSIS abbreviation
+  tables (refs.dart:476-480), so there the same input is a plain text search. The .NET side keeps
+  the extension deliberately — a pasted catalog reference still jumps — and it is documented here
+  rather than claimed as parity. (b) The history write for a Strong-number run uses the reverse-Strong
+  result list as the dictionary surface: the oracle writes `hist:dict` when its Strong article
+  screen opens; that screen is deferred here (OPEN-QUESTIONS 115), so the touch lands when the
+  Strong reverse search runs. Both write formats themselves are byte-compatible with the oracle
+  (`hist:search` module "search"/book SRH/query in context; `hist:dict` module "lexicon"/book
+  LEX/"{strong}|{word}" in context, dedupe by query / strong number). The touches land exactly
+  where the oracle lands them — in `_run` and `_openRef` only: the hit tap is pure navigation
+  (oracle `_openHit` search_screen.dart:676-687 → `openVerse`), so clicking a result never moves
+  the query in the history. Live proof in `.empryo/tmp/search-ui/drive-report-r3.txt`: the
+  `hist:search` row keeps the identical id and `updated` across a hit click that navigates.
+- **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
+  words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
+  set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`
+  green on both sides). FTS5-native boolean syntax (`OR`, `NOT`, parentheses, unary `-`) is
+  NOT part of the contract on either side: both the Rust oracle and the .NET engine treat them as
+  literal text, so the UI neither documents nor parses them. Anything else would be a promised
+  feature the engine does not have.
+- **Evidence hooks.** `STUDYBIBLE_SEARCH_DEMO` (prefill the omnibox, run once on mount) and
+  `STUDYBIBLE_START_ROUTE` (override the initial location for deep links and headless evidence
+  runs) are both compiled only in DEBUG builds (`#if DEBUG` — neither can ship in Release).
+  Interactive input is proven live on the NativeAOT Release binary under Xvfb with no env hooks
+  at all: the run reaches /search by clicking the rail item, xdotool keystrokes reach the omnibox
+  TextBox (typing «свет» repaints the field, submit renders the results), scope-chip clicks
+  re-render the list, and a hit click opens the reading screen — proven end-to-end by the ground
+  truth in userdata.db, where ui_settings.position moves from GEN:1:1 to GEN:1:3 (the first
+  «свет» hit). Pixel diffs and screenshots per step in `.empryo/tmp/search-ui/` (drive-report.txt
+  has the numbers). The engine/service level is pinned by the unit tests; the screen composition
+  laws (rail order, failure-before-services) are pinned structurally in `SearchScreenTests`.
+- **Userdata thread-safety.** The Strong auto-search debounce fires on a threadpool timer, so its
+  history touches race the UI thread on the single userdata `SqliteConnection`. AwAUI 0.3.4 has no
+  UI-thread dispatcher to marshal onto, so instead every `UserData` instance method is
+  `[MethodImpl(Synchronized)]` — they serialize on the instance monitor, and composite
+  read-modify-write sequences (`AppServices.PushHistory` dedupe-then-insert) lock the instance
+  itself for atomicity on the same monitor. The timer callback additionally carries the oracle's
+  mounted guard (a disposed flag set in `OnUnmount`), and `RunSearch` wraps its synchronous prefix
+  so a failure degrades into the error notice instead of escaping unhandled off the UI thread.
+  Pinned by `UserDataExtraTests.Concurrent_reads_and_writes_from_many_threads_do_not_throw` and the
+  structural pins of `SearchScreenTests`.
+- **Screen-owned structures stay on the UI thread.** The hit-tile cache is written by `TileOf`
+  inside `Build`, so it is pruned inside `Build` too (against the hit list that replaced the
+  previous one) and dropped wholesale when the tile inputs — translation or name profile — change;
+  a cached tile bakes the abbreviation of its build time. The background completion never names
+  the cache: the F15 lazy-build had briefly pruned it there, which raced the per-keystroke
+  enumeration of the same `Dictionary` (M2 r3 finding 1).
+- **Notice lifecycle of the oracle.** `_notice` is null until `_run` computes it
+  (search_screen.dart:109/:268), so the empty notice is gated on a completed run — a freshly
+  opened screen renders nothing of the kind, and a run that found nothing does
+  (`.empryo/tmp/search-ui/g0-fresh-search.png` vs `g1-empty-result.png` pixel proof). The no-.sb
+  path clears the hits with the notice (oracle search_screen.dart:214-225), so a stale list of
+  the previous translation never sits under it.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors. Xvfb runs
+  of the published binary with russyn.sb: query «свет» → 106 engine hits rendered with highlight;
+  the zero-result state renders its notice only after a run (the fresh screen shows none); the reference card renders for
+  «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
+
 ## Stage 4 — TTS (2026-12-22)
 
 - **What.** The read-aloud milestone of Stage 4 (branch `mito/tts`, base `19f410f`) ports

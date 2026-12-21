@@ -30,6 +30,15 @@ public static class ReaderShell
     /// <summary>Module meta <c>kind</c> of a readable translation.</summary>
     public const string BibleKind = "bible";
 
+    /// <summary>
+    /// Navigation rail composition in display order — the single structural truth the shell
+    /// builds the rail from and the rail test pins: one section per destination, no duplicates.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RailSections = new[]
+    {
+        "home", "books", "chapters", "reading", "search", "library", "settings",
+    };
+
     private const int OldTestamentLastCanonOrder = 39;
 
     /// <summary>Installed translations: bible-kind modules that carry books, in catalog order.</summary>

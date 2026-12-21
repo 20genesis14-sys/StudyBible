@@ -120,8 +120,8 @@ internal sealed class HomeScreen : Component
 
     // «Сегодня по плану» (OQ 94, oracle: flutter home_screen.dart _planCard): the active
     // plan's title, the calendar day of the plan and today's passages. The tap opens the
-    // first passage of the day in the reading flow; without a plan the card leads to the
-    // settings picker — the .NET shell has no plan screen, so the picker lives in Settings.
+    // reading plan screen, as the Flutter card pushes PlanScreen; without a plan that screen
+    // shows the plan picker, so the card leads there too.
     private static Node PlanCard(Router router)
     {
         var services = ReaderSession.Services;
@@ -129,10 +129,10 @@ internal sealed class HomeScreen : Component
         var card = new Div { Class = "sb-card" };
         card.Children.Add(new Text(Localization.Tr("Сегодня по плану", "Today in the plan")) { Class = "sb-card-label" });
         var plan = services.ActivePlan();
+        card.OnClick = ev => { _ = router.GoAsync(StudyBibleRoutes.PlanPath); };
         if (plan is null)
         {
             card.Children.Add(new Text(Localization.Tr("Выберите план чтения", "Choose a reading plan")) { Class = "sb-muted" });
-            card.OnClick = ev => { _ = router.GoAsync(StudyBibleRoutes.SettingsPath); };
             return card;
         }
         string title = ru || plan.TitleEn.Length == 0 ? plan.Title : plan.TitleEn;
@@ -173,13 +173,6 @@ internal sealed class HomeScreen : Component
                 : passage.From.ToString(CultureInfo.InvariantCulture) + "–" + passage.To.ToString(CultureInfo.InvariantCulture));
         }
         card.Children.Add(new Text(parts.ToString()) { Class = "sb-row-title" });
-        var first = today[0];
-        card.OnClick = ev =>
-        {
-            var opened = ReaderSession.OpenChapter(first.Book, first.From);
-            string moduleId = services.ReadingModuleId ?? string.Empty;
-            _ = router.GoAsync(StudyBibleRoutes.Reading(moduleId, opened.Book, opened.Chapter));
-        };
         return card;
     }
 
@@ -228,7 +221,31 @@ internal sealed class HomeScreen : Component
             return null;
         }
         var card = new Div { Class = "sb-card" };
-        card.Children.Add(new Text(Localization.Tr("Недавно читали", "Recently read")) { Class = "sb-card-label" });
+        // Oracle: the "All history" action beside the label opens the full history screen.
+        card.Children.Add(new Div
+        {
+            Style = "display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;",
+            Children =
+            {
+                new Text(Localization.Tr("Недавно читали", "Recently read")) { Class = "sb-card-label" },
+                // Oracle: a TextButton, so the tap target is a full 40px pill, not the glyphs of
+                // the label — the same size as the pills of the settings and the plan screens.
+                new Div
+                {
+                    Class = "pill",
+                    Style = "min-height:40px;padding:8px 14px;display:flex;align-items:center;"
+                        + "justify-content:center;box-sizing:border-box;cursor:pointer;"
+                        + "font-size:13px;font-weight:600;",
+                    AriaLabel = Localization.Tr("Вся история", "All history"),
+                    Children = new NodeList
+                    {
+                        new Text(Localization.Tr("Вся история", "All history"))
+                        { Style = "font-size:13px;font-weight:600;color:var(--sb-accent);" },
+                    },
+                    OnClick = ev => { _ = router.GoAsync(StudyBibleRoutes.HistoryPath); },
+                },
+            },
+        });
         var chips = new Div { Class = "sb-chips" };
         var module = services.Catalog.Find(services.ReadingModuleId);
         foreach (var entry in entries)

@@ -911,6 +911,35 @@ internal static class ShellStyles
             color: var(--sb-accent);
             font-weight: 600;
         }
+        /* Search (Stage 4 M2): omnibox reference card, hit list rows. */
+        .sb-omnibox-card {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--sb-accent);
+            background: var(--sb-surface);
+            cursor: pointer;
+            color: var(--sb-accent);
+        }
+        .sb-search-list {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .sb-search-hit {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .sb-search-hit:hover {
+            background: var(--sb-surface);
+        }
         /* Read-aloud player (Stage 4 M5): the mini player of the reading screen, an absolute
            node at the bottom like the word card, so the verse feed and the Study heights never
            change when it appears. The bar holds the verse controls of the running session; the

@@ -60,6 +60,43 @@ public static class FtsSearch
         return Scan(module, terms, limit);
     }
 
+    /// <summary>
+    /// Notes/footnotes/cross-references scan (Rust search.rs search_notes): spans of kinds
+    /// f/n/x in canonical order, matched in managed code with the same lexemes as verse
+    /// search. Header notes (verse IS NULL) answer with verse 1 so the jump opens the chapter
+    /// start. Stage 4 M2 ports the module-only scan; the external xref-layer pass of the
+    /// oracle (eng→target_vrs verse conversion) is open — docs/OPEN-QUESTIONS.md.
+    /// </summary>
+    public static List<FtsHit> SearchNotes(ModuleReader module, string query, int limit)
+    {
+        var terms = SearchQuery.Parse(query);
+        if (terms.Count == 0 || limit <= 0)
+        {
+            return new List<FtsHit>();
+        }
+        var hits = new List<FtsHit>();
+        using var command = module.CreateQuery(
+            "SELECT b.code, s.chapter, s.verse, CAST(s.text AS BLOB) " +
+            "FROM spans s JOIN books b ON b.book_id = s.book_id " +
+            "WHERE s.kind IN ('f','n','x') AND s.text != '' " +
+            "ORDER BY b.ord, s.chapter, s.verse");
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var norm = Normalize.ForSearch(TextTools.CollapseSpaces(ModuleReader.Utf8(reader.GetValue(3), "spans.text")));
+            if (SearchQuery.ScanMatch(norm, terms) is { } snippet)
+            {
+                var verse = reader.IsDBNull(2) ? (ushort)1 : Math.Max((ushort)1, checked((ushort)reader.GetInt64(2)));
+                hits.Add(new FtsHit(reader.GetString(0), checked((ushort)reader.GetInt64(1)), verse, snippet));
+                if (hits.Count >= limit)
+                {
+                    return hits;
+                }
+            }
+        }
+        return hits;
+    }
+
     /// <summary>Exact scan match behind a conservative UTF-8 prefilter: uncommon or
     /// invalid bytes always take the strict decode/normalize path; a negative answer is
     /// emitted only for one-to-one ASCII/Cyrillic text where the required literal is absent.</summary>

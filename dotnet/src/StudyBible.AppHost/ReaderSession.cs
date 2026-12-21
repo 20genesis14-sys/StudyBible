@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -140,6 +141,24 @@ internal static class ReaderSession
         return position;
     }
 
+    /// <summary>
+    /// Open a chapter in the translation a history row was recorded in (OQ 94 tails, oracle:
+    /// history_screen.dart passes `e.module`): the reading flow switches to that translation when
+    /// it is installed and else stays in the current one, then the chapter opens and the position
+    /// is stored (<see cref="AppServices.HistoryEntryModule"/> makes the choice).
+    /// </summary>
+    public static ReadingPosition OpenChapterIn(string? moduleId, string book, int chapter, int verse = 1)
+    {
+        string resolved = Services.HistoryEntryModule(moduleId);
+        if (resolved.Length > 0 && !string.Equals(resolved, Services.ReadingModuleId, StringComparison.Ordinal))
+        {
+            State.SelectTranslation(resolved);
+        }
+        var position = State.OpenChapter(book, chapter, verse);
+        ApplyPosition(position);
+        return position;
+    }
+
     // The verse the reader stopped at (scroll end or a verse tap): the Continue card and
     // the next launch resume the same spot, so only the verse cell of the position changes.
     public static ReadingPosition SaveVerse(int verse) => State.SaveVerse(verse);
@@ -253,14 +272,53 @@ internal static class ReaderSession
     /// the day index of the Home card is the calendar distance from this date, and picking
     /// another plan or the same one again restarts the count, as the Flutter plan screen does.
     /// </summary>
-    public static void SetActivePlan(string planId)
+    public static void SetActivePlan(string planId) => SetActivePlan(planId, null);
+
+    /// <summary>
+    /// Pick the active reading plan starting on <paramref name="startDate"/> (OQ 94 tails): a
+    /// strict yyyy-mm-dd date starts the count on that day, an empty or broken date starts it
+    /// today, as the Flutter plan screen does. Empty id clears the plan and its start date.
+    /// </summary>
+    public static void SetActivePlan(string planId, string? startDate)
     {
         string id = planId ?? string.Empty;
         string start = id.Length == 0
             ? string.Empty
-            : DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            : PlanLibrary.StartDateFor(startDate?.Trim(), DateOnly.FromDateTime(DateTime.Now));
         Save(s => s with { ActivePlan = id, PlanStart = start });
     }
+
+    /// <summary>
+    /// Move the start date of the active plan (OQ 94 tails). The canonical planStart key takes
+    /// only a strict yyyy-mm-dd calendar date (PlanLibrary.IsValidPlanStartDate); a broken date
+    /// rolls back to the stored one, the way ReaderSettings.Normalized never lets the document
+    /// hold an invalid value.
+    /// </summary>
+    public static void SetPlanStart(string? date)
+    {
+        string stored = Services.Settings.PlanStart;
+        string next = PlanLibrary.PlanStartAfter(date, stored);
+        if (string.Equals(next, stored, StringComparison.Ordinal))
+        {
+            TouchUi();
+            return;
+        }
+        Save(s => s with { PlanStart = next });
+    }
+
+    /// <summary>
+    /// Mark a plan day read (OQ 94 tails, oracle: "Отметить день прочитанным"): every chapter of
+    /// the day's passages becomes a read record of userdata.db. The settings revision bumps so
+    /// screens holding the plan rebuild with the new marks.
+    /// </summary>
+    public static void MarkDayRead(IReadOnlyList<PlanReading> day)
+    {
+        Services.MarkChaptersRead(day);
+        TouchUi();
+    }
+
+    /// <summary>Bump the settings revision so every subscribed screen rebuilds on a screen-local change.</summary>
+    public static void TouchUi() => AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
 
     /// <summary>Original-text module of the interlinear; empty runs the automatic probe (OQ 102).</summary>
     public static void SetInterlinearModule(string moduleId) =>
