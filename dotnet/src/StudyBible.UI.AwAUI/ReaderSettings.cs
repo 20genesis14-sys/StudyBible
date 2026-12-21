@@ -101,6 +101,10 @@ public sealed record ReaderSettings
     public static double StepFontScale(double scale, double step) =>
         ClampFontScale(Math.Round(ClampFontScale(scale) + step, 2));
 
+    /// <summary>Hold a requested cache budget inside [MinModuleCacheMb, MaxModuleCacheMb].</summary>
+    public static int ClampModuleCacheMb(int megabytes) =>
+        Math.Clamp(megabytes, MinModuleCacheMb, MaxModuleCacheMb);
+
     /// <summary>Replace every out-of-range or broken field with its default (never throws).</summary>
     public ReaderSettings Normalized()
     {

@@ -127,16 +127,14 @@ internal sealed class SettingsScreen : Component
         page.Children.Add(Card(Localization.Tr("Кэш модулей", "Module cache"),
             Row(
                 StepButton("−", Localization.Tr("Меньше", "Smaller"),
-                    () => ReaderSession.SetModuleCacheMb(Math.Clamp(cacheMb - CacheStepMb,
-                        ReaderSettings.MinModuleCacheMb, ReaderSettings.MaxModuleCacheMb))),
+                    () => ReaderSession.SetModuleCacheMb(ReaderSettings.ClampModuleCacheMb(cacheMb - CacheStepMb))),
                 new Text(CacheLabel(cacheMb))
                 {
                     Class = "sb-row-title",
                     Style = "flex:0 0 auto;min-width:96px;text-align:center;font-size:15px;",
                 },
                 StepButton("+", Localization.Tr("Больше", "Larger"),
-                    () => ReaderSession.SetModuleCacheMb(Math.Clamp(cacheMb + CacheStepMb,
-                        ReaderSettings.MinModuleCacheMb, ReaderSettings.MaxModuleCacheMb)))),
+                    () => ReaderSession.SetModuleCacheMb(ReaderSettings.ClampModuleCacheMb(cacheMb + CacheStepMb)))),
             Muted(Localization.Tr("Распакованные .sbz лежат в .sbcache; лишнее вытесняется до этого предела.",
                 "Unpacked .sbz files live in .sbcache and are evicted down to this budget."))));
 

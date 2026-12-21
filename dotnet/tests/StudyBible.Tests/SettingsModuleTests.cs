@@ -92,6 +92,9 @@ public class SettingsModuleTests
         Assert.Equal(0.5, ReaderSettings.ClampFontScale(0.4));
         Assert.Equal(3.0, ReaderSettings.ClampFontScale(3.1));
         Assert.Equal(1.0, ReaderSettings.ClampFontScale(double.NaN));
+        Assert.Equal(100, ReaderSettings.ClampModuleCacheMb(50));
+        Assert.Equal(2000, ReaderSettings.ClampModuleCacheMb(2500));
+        Assert.Equal(400, ReaderSettings.ClampModuleCacheMb(400));
     }
 
     [Fact]

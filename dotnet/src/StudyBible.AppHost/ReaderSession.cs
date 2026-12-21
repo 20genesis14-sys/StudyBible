@@ -231,7 +231,8 @@ internal static class ReaderSession
         Save(s => s with { InterlinearModule = moduleId ?? string.Empty });
 
     /// <summary>Disk budget of the unpacked-module cache in MiB (clamped to the settings range).</summary>
-    public static void SetModuleCacheMb(int megabytes) => Save(s => s with { ModuleCacheMb = megabytes });
+    public static void SetModuleCacheMb(int megabytes) =>
+        Save(s => s with { ModuleCacheMb = ReaderSettings.ClampModuleCacheMb(megabytes) });
 
     public static void ToggleLanguage() => SetLanguage(AppSettings.Language.Value == "ru" ? "en" : "ru");
 

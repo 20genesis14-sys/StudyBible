@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using StudyBible.Core;
 using StudyBible.Data;
@@ -163,31 +164,25 @@ public static class ModuleImporter
             Discard(staging, importCache);
             return Fail("module: file name leaves the modules directory");
         }
-        var existing = services.Catalog.Find(id);
-        bool replaced = existing is not null || File.Exists(target);
         if (File.Exists(target))
         {
-            if (existing is null || !PathsEqual(existing.Path, target))
+            // A file of this name stays only when it already is this module; anything else
+            // (another module, an unreadable file) is not ours to overwrite.
+            string? occupant = TryReadModuleId(target);
+            if (string.IsNullOrEmpty(occupant) || !string.Equals(occupant, id, StringComparison.Ordinal))
             {
-                string? occupant = TryReadModuleId(target);
-                if (id.Length == 0 || string.IsNullOrEmpty(occupant)
-                    || !string.Equals(occupant, id, StringComparison.Ordinal))
-                {
-                    Discard(staging, importCache);
-                    return Fail("module: '" + fileName + "' already exists and belongs to another module");
-                }
+                Discard(staging, importCache);
+                return Fail("module: '" + fileName + "' already exists and belongs to another module");
             }
         }
+        var duplicates = DuplicateFiles(services, modulesDirectory, id, target);
+        bool replaced = duplicates.Count > 0;
         try
         {
             Directory.CreateDirectory(modulesDirectory);
-            if (existing is not null && File.Exists(existing.Path) && !PathsEqual(existing.Path, target))
+            foreach (var duplicate in duplicates)
             {
-                Retire(services.DataDirectory, existing.Path);
-            }
-            if (File.Exists(target))
-            {
-                Retire(services.DataDirectory, target);
+                Retire(services.DataDirectory, duplicate);
             }
             File.Move(staging, target, overwrite: false);
         }
@@ -221,16 +216,72 @@ public static class ModuleImporter
                 + " but the record relink failed (" + e.Message + ")");
         }
         var imported = services.Catalog.Find(id);
+        if (imported is null)
+        {
+            return new ModuleImportResult(false, id, title, false,
+                "module: installed '" + fileName + "' but the catalog scan does not list it");
+        }
+        if (!PathsEqual(imported.Path, target))
+        {
+            // Something else is now the live copy of this id: report that honestly instead of
+            // claiming a replacement the catalog did not take.
+            return new ModuleImportResult(false, id, title, false,
+                "module: '" + fileName + "' installed but the catalog now reads '"
+                + Path.GetFileName(imported.Path) + "' for id '" + id + "' (installed-but-shadowed)");
+        }
         string message = (replaced ? "replaced " : "installed ") + title
             + (kind.Length > 0 ? " (" + kind + ", " + id + ")" : " (" + id + ")")
             + "; records: checked " + stats.Checked.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + ", skipped " + stats.Skipped.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (imported is null)
-        {
-            return new ModuleImportResult(false, id, title, replaced,
-                "module: imported file '" + fileName + "' is not readable by the catalog scan");
-        }
         return new ModuleImportResult(true, id, title, replaced, message);
+    }
+
+    /// <summary>
+    /// Every file of the modules directory that already carries this module id: the catalog
+    /// winner, any extra copy the catalog skips silently, and the target itself. All of them
+    /// go to trash/ before the imported file is placed, so the new file becomes the live one
+    /// and no older duplicate can win the next scan.
+    /// </summary>
+    private static List<string> DuplicateFiles(AppServices services, string modulesDirectory, string id,
+        string target)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        void Add(string path)
+        {
+            string full = Path.GetFullPath(path);
+            if (File.Exists(full) && seen.Add(full))
+            {
+                result.Add(full);
+            }
+        }
+        if (services.Catalog.Find(id) is { } existing)
+        {
+            Add(existing.Path);
+        }
+        if (File.Exists(target))
+        {
+            Add(target);
+        }
+        if (!Directory.Exists(modulesDirectory))
+        {
+            return result;
+        }
+        var catalogPaths = new HashSet<string>(
+            services.Catalog.Modules.Select(m => Path.GetFullPath(m.Path)), StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(modulesDirectory))
+        {
+            string full = Path.GetFullPath(path);
+            if (seen.Contains(full) || !IsModuleFileName(full) || catalogPaths.Contains(full))
+            {
+                continue;
+            }
+            if (string.Equals(TryReadModuleId(full), id, StringComparison.Ordinal))
+            {
+                Add(full);
+            }
+        }
+        return result;
     }
 
     /// <summary>
@@ -269,7 +320,8 @@ public static class ModuleImporter
         try
         {
             using var reader = ModuleReader.Open(path);
-            return reader.Meta.Id;
+            string id = reader.Meta.Id;
+            return string.IsNullOrWhiteSpace(id) ? null : id;
         }
         catch (Exception e) when (e is ModuleException or IOException or InvalidDataException
             or UnauthorizedAccessException or System.Data.Common.DbException)

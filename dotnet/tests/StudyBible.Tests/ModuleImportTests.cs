@@ -249,4 +249,59 @@ public class ModuleImportTests
         Assert.Contains("scan failed", result.Message);
         Assert.True(File.Exists(Path.Combine(services.ModulesDirectory, "engbsb.sbz")));
     }
+
+    [Fact]
+    public async Task Importing_over_duplicate_files_of_the_same_id_retires_every_copy()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir();
+        var modulesDir = Path.Combine(dataDir, "modules");
+        Directory.CreateDirectory(modulesDir);
+        var real = RealModule("russyn.sb");
+        File.Copy(real, Path.Combine(modulesDir, "aaa-old.sb"));
+        File.Copy(real, Path.Combine(modulesDir, "mmm-old.sb"));
+        var source = CopyInto(dataDir, "russyn.sb", "zzz-new.sb");
+        var userDataPath = Path.Combine(dataDir, "userdata.db");
+
+        using var services = AppServices.Create(dataDir, userDataPath);
+        Assert.Equal("aaa-old.sb", Path.GetFileName(services.Catalog.Find("russyn")!.Path));
+        var result = await ModuleImporter.ImportFileAsync(services, source);
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal("russyn", result.ModuleId);
+        Assert.True(result.Replaced);
+        Assert.Equal("zzz-new.sb", Path.GetFileName(services.Catalog.Find("russyn")!.Path));
+        Assert.Equal(new[] { "zzz-new.sb" }, Directory.EnumerateFiles(modulesDir)
+            .Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        var trash = Directory.EnumerateFiles(Path.Combine(dataDir, ModuleImporter.TrashFolder))
+            .Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(2, trash.Length);
+        Assert.Contains(trash, n => n!.StartsWith("aaa-old.sb.", StringComparison.Ordinal));
+        Assert.Contains(trash, n => n!.StartsWith("mmm-old.sb.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_module_shadowed_after_the_rescan_is_reported_honestly()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir();
+        var userDataPath = Path.Combine(dataDir, "userdata.db");
+        var source = CopyInto(dataDir, "russyn.sb", "zzz-new.sb");
+        var steps = new ModuleImporter.ModuleImportSteps(
+            services =>
+            {
+                // A concurrent writer drops another copy of the same id that sorts first.
+                File.Copy(source, Path.Combine(services.ModulesDirectory, "aaa-late.sb"), overwrite: true);
+                services.RescanCatalog();
+            },
+            static services => services.RelinkEntries());
+        using var services = AppServices.Create(dataDir, userDataPath);
+        var result = await ModuleImporter.ImportFileAsync(services, source, steps);
+        Assert.False(result.Ok);
+        Assert.False(result.Replaced);
+        Assert.Contains("installed", result.Message);
+        Assert.Contains("aaa-late.sb", result.Message);
+        Assert.Contains("installed-but-shadowed", result.Message);
+        Assert.True(File.Exists(Path.Combine(services.ModulesDirectory, "zzz-new.sb")));
+        Assert.Equal("aaa-late.sb", Path.GetFileName(services.Catalog.Find("russyn")!.Path));
+    }
 }
