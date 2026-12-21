@@ -4919,4 +4919,27 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   0 warnings, 0 errors. `dotnet test dotnet/StudyBible.slnx -c Release --no-restore`: 517 passed, 0 failed.
   Release publishes completed for linux-x64 and android-arm64. Unit coverage: xref labels are individual
   clickable spans, footnote references are spans and the selected note card is tinted, semicolon-joined layer
-  xrefs remain separate navigation targets, and the screen/stylesheet wiring is pinned in `InlineFlowTests`.
+  xrefs remain separate navigation targets.
+
+## Stage 4 — M6 review r1 fixes: single click channel and behavioural pins (2026-12-22)
+
+- **F1 — duplicate click/tap dispatch removed.** AwAUI 0.3.4 raises the pointer Click path before the gesture
+  Tap path, and `PreventDefault` stops neither bubbling nor the second dispatch; the interactive study nodes now
+  use Click only. The inner xref/reference/action node calls `StopPropagation`, while its touch-sized parent
+  remains a fallback for padding hits, so one physical tap invokes the action once. The note marker uses the same
+  single-channel pattern. The desktop proof is `.empryo/tmp/oq89-100/live-f1-r2.txt`: one click on the first
+  Parallels label produced exactly one `inline-ref-nav PSA 119:64` trace and navigated the reader
+  (`desktop-r2-5-parallels-correct.png` -> `desktop-r2-6-xref-click.png`, 349 080 changed px).
+  `STUDYBIBLE_TRACE_INLINE_REF=1` is an opt-in diagnostic trace used for that count.
+- **F2 — behaviour pinned instead of source strings.** `InlineFlowTests` now mounts the real panel nodes in a
+  `UIRoot` and dispatches Click: the xref span opens exactly its parsed `InlineRef` once, a footnote reference
+  does the same, and a nested bubble action fires once. `StudyInteractionGuards` carries the pure
+  selection/reference rules; tests cover the empty-`SelectedText` TextContent fallback, the snapshot path after
+  the bubble press has cleared the live selection, out-of-range note indices and non-positive chapter/verse
+  references.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release`: 0
+  IL2xxx/IL3xxx lines, 26 624 704 B binary. Android was not republished for r2 because the production change is
+  limited to shared event handlers and guards; the Android build consumes the same Click path, so the device
+  behaviour is not expected to regress.

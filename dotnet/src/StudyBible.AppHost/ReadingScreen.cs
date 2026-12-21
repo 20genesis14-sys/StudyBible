@@ -732,7 +732,7 @@ internal sealed class ReadingScreen : Component
     // stored reading position, and a different chapter goes through the normal reading route.
     private void OpenInlineRef(InlineRef reference)
     {
-        if (ReaderSession.Failure is not null || reference.Chapter <= 0 || reference.Verse <= 0)
+        if (ReaderSession.Failure is not null || !StudyInteractionGuards.CanOpenInlineRef(reference))
         {
             return;
         }
@@ -754,6 +754,10 @@ internal sealed class ReadingScreen : Component
         {
             if (_router is not null)
             {
+                if (Environment.GetEnvironmentVariable("STUDYBIBLE_TRACE_INLINE_REF") == "1")
+                {
+                    Console.Error.WriteLine("inline-ref-nav " + position.Book + " " + position.Chapter + ":" + position.Verse);
+                }
                 _ = _router.GoAsync(StudyBibleRoutes.Reading(_translation, position.Book, position.Chapter));
             }
             return;
@@ -927,25 +931,14 @@ internal sealed class ReadingScreen : Component
             // The bubble press itself clears the live selection before the action click runs, so
             // the endpoint ranges are snapshotted while the selection is still alive.
             _selectionRanges.Clear();
-            var pieces = new List<string>();
             foreach (var element in SelectionEndpointElements(selection))
             {
                 if (selection.TryGetSelectionRange(element, out int start, out int end) && end > start)
                 {
                     _selectionRanges.Add((element, start, end));
-                    string content = element.TextContent ?? string.Empty;
-                    int safeStart = Math.Clamp(start, 0, content.Length);
-                    int safeEnd = Math.Clamp(end, safeStart, content.Length);
-                    if (safeEnd > safeStart)
-                    {
-                        pieces.Add(content.Substring(safeStart, safeEnd - safeStart));
-                    }
                 }
             }
-            if (_selectionText.Length == 0 && pieces.Count > 0)
-            {
-                _selectionText = string.Join(' ', pieces).Trim();
-            }
+            _selectionText = StudyInteractionGuards.SnapshotSelectedText(_selectionText, _selectionRanges);
             if (VerseOf(selection.AnchorElement) is { } anchorVerse)
             {
                 _selectionVerse = anchorVerse;
@@ -1011,20 +1004,17 @@ internal sealed class ReadingScreen : Component
     // the bubble press has cleared it (see SnapshotSelection).
     private IEnumerable<(Element Element, int Start, int End)> HighlightableSelectionRanges(TextSelection selection)
     {
-        if (selection.HasSelection)
+        return StudyInteractionGuards.EffectiveSelectionRanges(selection.HasSelection, LiveSelectionRanges(selection), _selectionRanges);
+    }
+
+    private static IEnumerable<(Element Element, int Start, int End)> LiveSelectionRanges(TextSelection selection)
+    {
+        foreach (var element in SelectionEndpointElements(selection))
         {
-            foreach (var element in SelectionEndpointElements(selection))
+            if (selection.TryGetSelectionRange(element, out int start, out int end) && end > start)
             {
-                if (selection.TryGetSelectionRange(element, out int start, out int end) && end > start)
-                {
-                    yield return (element, start, end);
-                }
+                yield return (element, start, end);
             }
-            yield break;
-        }
-        foreach (var range in _selectionRanges)
-        {
-            yield return range;
         }
     }
 
@@ -1277,7 +1267,7 @@ internal sealed class ReadingScreen : Component
                 }
                 continue;
             }
-            if (part.NoteIndex < 0 || part.NoteIndex >= notes.Notes.Count)
+            if (!StudyInteractionGuards.IsValidNoteIndex(part.NoteIndex, notes.Notes.Count))
             {
                 continue;
             }
@@ -1286,17 +1276,13 @@ internal sealed class ReadingScreen : Component
             {
                 Class = "sb-note-mark",
                 OnClick = ev => OpenNoteMarker(verse, noteIndex, ev),
-                OnTap = ev =>
-                {
-                    ev.PreventDefault();
-                    OpenNoteMarker(verse, noteIndex);
-                },
             });
         }
     }
 
     private void OpenNoteMarker(ushort verse, int noteIndex, PointerEvent e)
     {
+        e.StopPropagation();
         e.PreventDefault();
         OpenNoteMarker(verse, noteIndex);
     }

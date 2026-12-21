@@ -185,11 +185,7 @@ internal static class ReadingStudyPanel
                 Class = referenceClass,
                 OnClick = ev =>
                 {
-                    ev.PreventDefault();
-                    openRef?.Invoke(reference);
-                },
-                OnTap = ev =>
-                {
+                    ev.StopPropagation();
                     ev.PreventDefault();
                     openRef?.Invoke(reference);
                 },
@@ -228,11 +224,7 @@ internal static class ReadingStudyPanel
                 Class = "sb-xref-ref-text",
                 OnClick = ev =>
                 {
-                    ev.PreventDefault();
-                    openRef?.Invoke(reference);
-                },
-                OnTap = ev =>
-                {
+                    ev.StopPropagation();
                     ev.PreventDefault();
                     openRef?.Invoke(reference);
                 },
@@ -242,11 +234,6 @@ internal static class ReadingStudyPanel
                 Class = "sb-xref-ref",
                 Children = new NodeList { labelNode },
                 OnClick = ev =>
-                {
-                    ev.PreventDefault();
-                    openRef?.Invoke(reference);
-                },
-                OnTap = ev =>
                 {
                     ev.PreventDefault();
                     openRef?.Invoke(reference);
@@ -387,15 +374,17 @@ internal static class ReadingStudyPanel
     {
         var text = new Text(label)
         {
-            OnClick = _ => clicked(),
-            OnTap = _ => clicked(),
+            OnClick = ev =>
+            {
+                ev.StopPropagation();
+                clicked();
+            },
         };
         return new Div
         {
             Class = "sb-study-action",
             Children = new NodeList { text },
             OnClick = _ => clicked(),
-            OnTap = _ => clicked(),
         };
     }
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using AwAUI.UI;
 using StudyBible.AppHost;
@@ -12,21 +11,97 @@ namespace StudyBible.Tests;
 /// <summary>
 /// Inline-flow wiring of Stage 4 OQ 100: xref labels and footnote references become real spans
 /// instead of one plain string, and a note card carries the selected-note tint of its marker.
+/// The click tests mount the real nodes in a UIRoot and dispatch the same Click channel AwAUI
+/// raises for both mouse and touch; they count the callback instead of only checking that a
+/// handler exists.
 /// </summary>
 public class InlineFlowTests
 {
     [Fact]
-    public void Xref_labels_of_the_parallels_card_are_individual_clickable_spans()
+    public void Xref_click_dispatches_the_exact_reference_once()
     {
+        var opened = new List<InlineRef>();
         var node = ReadingStudyPanel.ParallelsTab(
             new[] { "other" }, new[] { "Other" }, 0, _ => { },
-            "parallel", "ru", "Быт 1:1; Пс 22:2", false, _ => { });
+            "parallel", "ru", "Быт 1:1; Пс 22:2", false, opened.Add);
 
-        var refs = Walk(node).OfType<AwAUI.UI.Span>()
-            .Where(s => s.Class.ToString().Contains("sb-xref-ref", StringComparison.Ordinal))
-            .ToList();
-        Assert.Equal(2, refs.Count);
-        Assert.All(refs, span => Assert.NotNull(span.OnClick));
+        var root = new UIRoot();
+        root.Mount(node);
+        var labels = Walk(root.RootElement).Where(e => HasClass(e, "sb-xref-ref-text")).ToList();
+        var boxes = Walk(root.RootElement).Where(e => HasClass(e, "sb-xref-ref")).ToList();
+        Assert.Equal(2, labels.Count);
+        Assert.Equal(2, boxes.Count);
+
+        root.Input.DispatchClick(labels[0]);
+        Assert.Equal(new[] { new InlineRef("GEN", 1, 1) }, opened);
+
+        root.Input.DispatchClick(boxes[1]);
+        Assert.Equal(new[] { new InlineRef("GEN", 1, 1), new InlineRef("PSA", 22, 2) }, opened);
+    }
+
+    [Fact]
+    public void Footnote_reference_click_dispatches_the_exact_reference_once()
+    {
+        var opened = new List<InlineRef>();
+        var notes = new[]
+        {
+            new StudyBible.UI.AwAUI.StudyNote('f', "а", "см. Быт 1:1 и далее"),
+        };
+        var node = ReadingStudyPanel.NotesTab(notes, 1.0, openRef: opened.Add);
+
+        var root = new UIRoot();
+        root.Mount(node);
+        var reference = Walk(root.RootElement).Single(e => HasClass(e, "sb-note-ref"));
+        root.Input.DispatchClick(reference);
+
+        Assert.Equal(new[] { new InlineRef("GEN", 1, 1) }, opened);
+    }
+
+    [Fact]
+    public void Selection_bubble_action_click_fires_once_from_the_nested_text()
+    {
+        int note = 0;
+        int copy = 0;
+        int delete = 0;
+        var node = ReadingStudyPanel.SelectionBubble(-1, _ => { }, () => note++, () => copy++, () => delete++);
+        var root = new UIRoot();
+        root.Mount(node);
+
+        var actions = Walk(root.RootElement).Where(e => HasClass(e, "sb-study-action")).ToList();
+        Assert.Equal(3, actions.Count);
+        var copyText = actions[1].Children.Single();
+        root.Input.DispatchClick(copyText);
+
+        Assert.Equal(0, note);
+        Assert.Equal(1, copy);
+        Assert.Equal(0, delete);
+    }
+
+    [Fact]
+    public void Interactive_inline_nodes_use_click_without_a_parallel_tap_channel()
+    {
+        var parallels = ReadingStudyPanel.ParallelsTab(
+            new[] { "other" }, new[] { "Other" }, 0, _ => { },
+            "parallel", "ru", "Быт 1:1", false, _ => { });
+        var notes = ReadingStudyPanel.NotesTab(new[]
+        {
+            new StudyBible.UI.AwAUI.StudyNote('f', "а", "Быт 1:1"),
+        }, 1.0, openRef: _ => { });
+        var bubble = ReadingStudyPanel.SelectionBubble(-1, _ => { }, () => { }, () => { }, () => { });
+
+        foreach (var node in new[] { parallels, notes, bubble })
+        {
+            foreach (var element in Walk(node).OfType<ElementNode>())
+            {
+                string classes = element.Class.ToString();
+                if (classes.Contains("sb-xref-ref", StringComparison.Ordinal)
+                    || classes.Contains("sb-note-ref", StringComparison.Ordinal)
+                    || classes.Contains("sb-study-action", StringComparison.Ordinal))
+                {
+                    Assert.Null(element.OnTap);
+                }
+            }
+        }
     }
 
     [Fact]
@@ -59,21 +134,89 @@ public class InlineFlowTests
     }
 
     [Fact]
-    public void The_screen_and_stylesheet_wire_touch_selection_and_superscript_markers()
+    public void Selection_snapshot_uses_textcontent_ranges_when_selected_text_is_empty()
     {
-        string root = RepoRoot();
-        string screen = File.ReadAllText(Path.Combine(root, "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs"));
-        string css = File.ReadAllText(Path.Combine(root, "dotnet", "src", "StudyBible.AppHost", "ShellStyles.cs"));
+        var first = MountedText("abcdef");
+        var second = MountedText("ghij");
+        var ranges = new (Element Element, int Start, int End)[]
+        {
+            (first, 1, 4),
+            (second, 0, 2),
+        };
 
-        Assert.Contains("SelectionChanged += OnSelectionChanged", screen, StringComparison.Ordinal);
-        Assert.Contains("OnPanelPointerUp", screen, StringComparison.Ordinal);
-        Assert.Contains("SelectionPanGate.SuppressesSwipe", screen, StringComparison.Ordinal);
-        Assert.Contains("StudyChapterNotes.InlineParts", screen, StringComparison.Ordinal);
-        Assert.Contains("OpenInlineRef", screen, StringComparison.Ordinal);
-        Assert.Contains("user-select: text;", css, StringComparison.Ordinal);
-        Assert.Contains("vertical-align: super;", css, StringComparison.Ordinal);
-        Assert.Contains(".sb-study-card.selected-note", css, StringComparison.Ordinal);
-        Assert.DoesNotContain(".sb-reading.study .sb-note-mark {\n              user-select: none;", css, StringComparison.Ordinal);
+        Assert.Equal("bcd gh", StudyInteractionGuards.SnapshotSelectedText(string.Empty, ranges));
+        Assert.Equal("live", StudyInteractionGuards.SnapshotSelectedText(" live ", ranges));
+        Assert.Equal(string.Empty, StudyInteractionGuards.SnapshotSelectedText(string.Empty,
+            Array.Empty<(Element Element, int Start, int End)>()));
+    }
+
+    [Fact]
+    public void Selection_actions_use_the_snapshot_after_the_bubble_press_clears_live_selection()
+    {
+        var liveElement = MountedText("live");
+        var snapshotElement = MountedText("snapshot");
+        var live = new[] { (Element: liveElement, Start: 0, End: 4) };
+        var snapshot = new[] { (Element: snapshotElement, Start: 0, End: 8) };
+
+        var liveResult = StudyInteractionGuards.EffectiveSelectionRanges(true, live, snapshot).ToList();
+        Assert.Single(liveResult);
+        Assert.Same(liveElement, liveResult[0].Element);
+
+        var snapshotResult = StudyInteractionGuards.EffectiveSelectionRanges(false, live, snapshot).ToList();
+        Assert.Single(snapshotResult);
+        Assert.Same(snapshotElement, snapshotResult[0].Element);
+        Assert.Equal((0, 8), (snapshotResult[0].Start, snapshotResult[0].End));
+    }
+
+    [Fact]
+    public void Inline_reference_and_note_index_guards_reject_out_of_range_values()
+    {
+        Assert.True(StudyInteractionGuards.CanOpenInlineRef(new InlineRef("GEN", 1, 1)));
+        Assert.False(StudyInteractionGuards.CanOpenInlineRef(new InlineRef("GEN", 0, 1)));
+        Assert.False(StudyInteractionGuards.CanOpenInlineRef(new InlineRef("GEN", 1, 0)));
+        Assert.False(StudyInteractionGuards.CanOpenInlineRef(new InlineRef("GEN", -1, -1)));
+
+        Assert.True(StudyInteractionGuards.IsValidNoteIndex(0, 1));
+        Assert.True(StudyInteractionGuards.IsValidNoteIndex(1, 2));
+        Assert.False(StudyInteractionGuards.IsValidNoteIndex(-1, 2));
+        Assert.False(StudyInteractionGuards.IsValidNoteIndex(2, 2));
+    }
+
+    private static Element MountedText(string text)
+    {
+        var node = new Div();
+        node.Children.Add(new AwAUI.UI.Text(text));
+        var root = new UIRoot();
+        root.Mount(node);
+        return Walk(root.RootElement)
+            .Where(e => e.TextContent == text)
+            .OrderByDescending(Depth)
+            .First();
+    }
+
+    private static int Depth(Element element)
+    {
+        int depth = 0;
+        for (var current = element.Parent; current is not null; current = current.Parent)
+        {
+            depth++;
+        }
+        return depth;
+    }
+
+    private static bool HasClass(Element element, string name) =>
+        element.ClassName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(name, StringComparer.Ordinal);
+
+    private static IEnumerable<Element> Walk(Element element)
+    {
+        yield return element;
+        foreach (var child in element.Children)
+        {
+            foreach (var nested in Walk(child))
+            {
+                yield return nested;
+            }
+        }
     }
 
     private static IEnumerable<ElementNode> Walk(Node node)
@@ -89,19 +232,5 @@ public class InlineFlowTests
                 }
             }
         }
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-        throw new DirectoryNotFoundException("repository root not found above " + AppContext.BaseDirectory);
     }
 }
