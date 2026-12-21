@@ -4964,24 +4964,33 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
     `ReaderSession.OpenChapterIn` switches the flow to it and opens the chapter, storing the
     position. A translation that has been removed therefore still opens its chapter in what the
     reader has now instead of leaving a broken route.
-  - **Short book names.** `BookShort.Of(module, code, profile)` (new
-    `dotnet/src/StudyBible.UI.AwAUI/BookShort.cs`) is the oracle's `bookShort`: the canonical
-    abbreviation of the name profile ("Быт 1–3", "Пс 22", "Gen 1–3"), the module title only as the
-    fallback for a code outside the canon. The plan rows and the history rows use it;
-    `ReaderShell.BookAbbr` keeps its own order (module title first) for the book tiles and the Home
-    cards, and the difference on Home is filed as open question 114.
+  - **Short book names.** `BookShort.Of(code, profile)` (new
+    `dotnet/src/StudyBible.UI.AwAUI/BookShort.cs`) is the oracle's `bookShort(code)` called with no
+    fallback argument, which is how the plan and the history screens call it: the 66 canon books in
+    the interface language — Russian canon short names ("Быт 1–3", "Пс 22") and the oracle's own
+    English table kShortNameEn ("Ge 1–3", "Mt", "Jn", "1Jn") — and the code itself for anything
+    outside that canon, including the twelve deuterocanonical builtin codes (TOB, JDT, WIS, SIR,
+    LJE, BAR, 1MA, 2MA, 3MA, 1ES, 2ES, MAN) that the catalog does carry abbreviations for; the
+    translation title never enters these rows, so the history row keeps the entry's own translation
+    for its module, not the current one. `ReaderShell.BookAbbr` keeps its own order (module title
+    first) for the book tiles and the Home cards, and the difference on Home is filed as open
+    question 114.
   - **"All history" tap target.** The action beside the Home "Recently read" label is a 40 px pill
     with padding instead of the bare accent glyphs (the oracle uses a `TextButton`), measured in the
     live frame: pill x 963..1075, y 426..466 against glyphs x 976..1059, y 442..455.
   - **Pinned tests.** `PlanProgress.UpcomingDays`/`DayNumberShown`, `PlanLibrary.StartDateText` and
     `PlanLibrary.PlanStartAfter` (the rollback `ReaderSession.SetPlanStart` delegates to: a strict
     date is taken, anything else keeps the stored one), a future planStart in the canonical document,
-    `BookShort.Of` against `ReaderShell.BookAbbr`, and `AppServices.TranslationModuleId`/
-    `HistoryEntryModule` over a real catalog with two translations and a layer module.
+    `BookShort.Of` (canon names in both profiles, the twelve off-canon codes kept as codes) and a
+    comparison of both profiles against the oracle tables parsed out of
+    `apps/studybible-flutter/lib/data.dart` — 66/66 for kCatalog and 66/66 for kShortNameEn — plus
+    `ReaderShell.BookAbbr` unchanged, and `AppServices.TranslationModuleId`/`HistoryEntryModule`
+    over a real catalog with two translations and a layer module.
   - **Numbering and evidence.** The earlier entry said "N dн." (mixed Latin d and Cyrillic н) — now
     "N дн.". The first-round proof copy `userdata-final.db` was taken without the `-wal` sidecar and
-    therefore held only the seeded rows; the honest pack is `shots-r1/` (13 unique frames;
-    three duplicate frames were dropped to `.empryo/tmp/trash/oq94-tails-r1/` with a manifest),
+    therefore held only the seeded rows; the honest pack is `shots-r1/` (12 frames with 12
+    distinct md5 hashes; the four byte-identical captures of an unchanged screen — r1-04, r1-10,
+    r1-12 and r1-14 — were dropped to `.empryo/tmp/trash/oq94-tails-r1/` with a manifest),
     `journal-r1.txt` and `userdata-r1.db` — the database after `PRAGMA wal_checkpoint(TRUNCATE)`
     with the three read records, `ui_settings` and the eight history rows.
 - **Checks after the r1 fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings,
@@ -4999,3 +5008,42 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   the current `ru_rlob` without a crash; "Mark day as read" still wrote the three `*`/`hl`/`read`
   records (GEN 1–3). Proof: `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/shots-r1/`,
   `journal-r1.txt`, `userdata-r1.db`.
+
+- **What changed after the M1 review r2 (Muse Ember 1.1, four minor), commit follows the r2 pass.**
+  - **N1 English short names.** `BookShort.Of` took the catalog `abbr_en` (Gen, Exod, 1Kgs, Matt,
+    Mark, Luke, John, 1John) while the oracle's kShortNameEn gives Ge, Ex, 1Ki, Mt, Mk, Lk, Jn,
+    1Jn: 11 of the 66 canon books differed, the Synodal profile differed on none. The oracle's
+    English table is now inside `BookShort.cs` one for one (66 entries), the Russian names stay
+    the canon abbreviations of the profile (kCatalog short names). The comparison runs in the
+    suite (`ReadingPlanHomeTests.Short_book_names_match_the_oracle_tables_for_all_66_canon_books`,
+    tables parsed out of `apps/studybible-flutter/lib/data.dart`) and as a stand-alone pass:
+    66/66 for kCatalog, 66/66 for kShortNameEn, output in
+    `.empryo/tmp/oq94-tails/short-names-oracle.txt`.
+  - **N2 off-canon codes.** The oracle calls `bookShort(code)` with no fallback argument in the
+    plan and the history screens, so a code outside the 66-book canon comes back as the code
+    itself. `BookShort.Of(code, profile)` now does exactly that: the twelve deuterocanonical
+    builtin codes (TOB, JDT, WIS, SIR, LJE, BAR, 1MA, 2MA, 3MA, 1ES, 2ES, MAN) keep their codes
+    even though the catalog carries abbreviations for them, and the translation title no longer
+    takes part at all — the earlier wording about a module-title fallback is gone, together with
+    the module parameter. The history row therefore no longer looks up the current module for
+    its label; it keeps the entry's own translation for both the label and the chapter it opens.
+  - **N3 comment.** `PlanProgress.UpcomingDays` described itself as empty below `todayIndex -1`
+    while the code lists `[0, 1]` at `-2` and `[0]` at `-3` (indices inside `today+1..today+3`,
+    clamped at 0). The behaviour is the intended one and the tests pin it; only the comment was
+    wrong and now states the rule exactly.
+  - **N4 evidence count.** `shots-r1/` held 13 files with 12 distinct md5 hashes: r1-12 (a future
+    start applied on the running plan) is byte-identical to r1-08, as the two reopens were. r1-12
+    was dropped to `.empryo/tmp/trash/oq94-tails-r1/` with a manifest line, so `shots-r1/` is 12
+    files with 12 distinct hashes, and `journal-r1.txt` and this entry say so. The sidecar files
+    that `sqlite3` created while the database was inspected were moved to the same trash with
+    their own manifest line; `userdata-r1.db` was checkpointed first and still holds the three read
+    records, `ui_settings` and the eight history rows.
+- **Checks after the r2 fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings,
+  0 errors; `dotnet test dotnet/StudyBible.slnx -c Release`: 531 passed, 0 failed (530 before the
+  r2 fixes, dev baseline 511; +1 method — the short-name comparison); `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 `IL2xxx`/`IL3xxx`, binary 26 698 256 B
+  (26 694 160 B before the English table). Live run of that binary under Xvfb :79, `--software`,
+  same data directory: Settings → English wrote `"uiLang":"en"`, Home, `/history` (8 rows) and
+  `/plan` (active chronological plan with the today card and the start-date card) drew in English
+  with an empty log. Proof: `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/shots-r2/` (5 frames,
+  5 distinct hashes), `journal-r2.txt` and `short-names-oracle.txt`.
