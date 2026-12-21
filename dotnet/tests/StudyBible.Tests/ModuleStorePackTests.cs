@@ -32,6 +32,27 @@ public class ModuleStorePackTests
         return bytes;
     }
 
+    private static byte[] Varint(params ulong[] values)
+    {
+        var bytes = new List<byte>();
+        foreach (var value in values)
+        {
+            var v = value;
+            do
+            {
+                var b = (byte)(v & 0x7f);
+                v >>= 7;
+                if (v != 0)
+                {
+                    b |= 0x80;
+                }
+                bytes.Add(b);
+            }
+            while (v != 0);
+        }
+        return bytes.ToArray();
+    }
+
     [Fact]
     public void Decodes_tokens_golden_bytes_from_rust_encoder()
     {
@@ -128,6 +149,65 @@ public class ModuleStorePackTests
             1, 1, 0xFF, // pool: one invalid-UTF-8 string
             0          // zero entries — decoding must already have failed
         }));
+    }
+
+    [Fact]
+    public void Pack_rejects_varint_over_64_bits()
+    {
+        // Ten-byte varint whose tenth byte carries a value above 1.
+        var blob = new byte[] { 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02 };
+        var e = Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(blob));
+        Assert.Equal("pack: varint over 64 bits", e.Message);
+    }
+
+    [Fact]
+    public void Pack_rejects_string_pool_over_one_million_entries()
+    {
+        var e = Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(Varint(1_000_001)));
+        Assert.Equal("pack: string pool oversized", e.Message);
+    }
+
+    [Fact]
+    public void Pack_pool_strings_are_normalized_to_nfc()
+    {
+        var nfd = Encoding.UTF8.GetBytes("e\u0301");
+        var blob = new List<byte>();
+        blob.AddRange(Varint(1, (ulong)nfd.Length));
+        blob.AddRange(nfd);
+        blob.AddRange(Varint(1));
+        blob.Add(0x00); // flags: no range end
+        blob.AddRange(Varint(0, 1, 1, 0, 0)); // target pool[0] 1:1 seg 0, votes 0
+        var entry = Assert.Single(PackReader.DecodeXrefs(blob.ToArray()));
+        Assert.Equal("\u00e9", entry.ToBook);
+    }
+
+    [Fact]
+    public void Span_pack_error_taxonomy_is_exact()
+    {
+        Assert.Equal("pack: truncated blob",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(Array.Empty<byte>())).Message);
+        Assert.Equal("pack: varint over 64 bits",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(
+                new byte[] { 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02 })).Message);
+        Assert.Equal("pack: string pool oversized",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(Varint(1_000_001))).Message);
+        // One pool string of declared length 5 with no bytes behind it.
+        Assert.Equal("pack: string beyond blob end",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(new byte[] { 1, 5 })).Message);
+        Assert.Equal("pack: string is not UTF-8",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(new byte[] { 1, 1, 0xFF })).Message);
+        // Empty pool, 100_001 spans — past the entry-count cap.
+        Assert.Equal("pack: entry count oversized",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(Varint(0, 100_001))).Message);
+        // One pool string, one span whose style points at pool[9].
+        var bad = new List<byte>();
+        bad.AddRange(Varint(1, 1));
+        bad.Add((byte)'a');
+        bad.AddRange(Varint(1));
+        bad.Add(0x00); // flags: no verse, no slice, no text
+        bad.AddRange(Varint(0, 9));
+        Assert.Equal("pack: pool index 9",
+            Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(bad.ToArray())).Message);
     }
 
     [Fact]
