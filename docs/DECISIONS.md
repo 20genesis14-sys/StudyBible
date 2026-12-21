@@ -5217,3 +5217,50 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   the zero-result state renders its notice only after a run (the fresh screen shows none); the reference card renders for
   «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
 
+## Stage 4 — Strong's dictionary (M4 part 1, 2026-12-22)
+
+Data and service layer of the Strong dictionary milestone, no UI screens (the card, the
+«all occurrences» surface and the reading-screen entry points are part 2, after the M6/M5/M11
+merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Flutter side,
+`query_lex_and_entity`/`find_lex_module`/`search_strong_window` on the Rust side.
+
+- **Three dictionary sources, exactly the oracle's.** (a) The classic English base
+  (Open Scriptures strongs, public domain / CC-BY-SA) is app-bundled: the same file the oracle
+  ships at `apps/studybible-flutter/assets/data/strongs.json` is linked into StudyBible.Core as
+  an embedded resource — linked, never copied, the single-source pattern of the voice assets.
+  (b) The Russian overlay stays user data at `{data}/dictionaries/strongs_ru.json` and merges
+  with the oracle's field-level law: ru replaces lemma/xlit/pron/expl/kjv only where it carries
+  them; defs bullets, derivation and pos always stay English. (c) The extended step lexicon is
+  the installed module pair `strongs-step`/`strongs-step-ru` (tables lex/lex_def/lex_base/
+  lex_lxx/morph); the LXX equivalents are the additive `lex_lxx` rows of Hebrew bases
+  ((src & 6) DESC, n DESC), each resolved through the same exact → pad4 → lex_base chain.
+- **One lexicon module per language, never mixed.** The oracle `find_lex_module` picks
+  strongs-step-ru first for a non-English UI and strongs-step first otherwise, each falling back
+  to the other only when its own module is absent — entries of two languages never combine in
+  one answer (`StrongDictionaryService.LexiconFor`).
+- **Lookup chains are the oracle's.** Classic card: exact key, then one trailing ASCII
+  uppercase letter stripped (`StrongDictionaryLookup.FindCardArticle` — the strip of a padded
+  dStrong base like «H0029» does not reach the unpadded classical key «H29», replicated as-is,
+  OQ 124). Step lexicon: exact key → pad4 → first lex_base key of the classical base, per code
+  of a whitespace list; defs are LEX_DEF_QUERY (own key, plus the base's rows of the four full
+  sources); a missing table (old dictionaries without lex_lxx) is an empty list, never an error.
+- **Memory law.** The classic parse is lazy and one-time (~14.3k entries, the only bounded
+  cache); step lookups are per-query SQL against the leased module reader, no result caching —
+  the service owns the readers and serializes access because one ModuleReader is one SQLite
+  connection. Unreadable lexicon/layer files are skipped like the oracle skips them.
+- **«All occurrences» is the existing reverse-Strong scan.** M2 already ported
+  `search_strong_window` with the uW/suffix fallback chain into `StrongLayerReader`; M4 adds
+  the occurrence-shaped facade (`StrongOccurrences`: module id + book/chapter/verse/words/
+  snippet, pages of 500 under the 30000 cap) and the cross-module merge of the milestone
+  (`StrongOccurrencesService.InAllModules`) — modules in catalog order, occurrences inside a
+  module never reordered, the scan stops once the window plus one lookahead row is filled.
+  The oracle itself searches one module only; the cross-module enumeration is additive (OQ 125).
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed (606 of dev + 17 new).
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx,
+  binary 30 654 432 B with the embedded dictionary verified inside (resource name + Greek
+  content). Golden parity pins in `StrongDictTests`/`StrongOccurrencesTests` are captured
+  from the oracle tables by the python probe — engbsb G3056: 313 verses, first MAT 5:32 word
+  index 11; H430: 2224 verses, first GEN 1:1; step lexicon G3056: 14 defs; H430 → H0430G,
+  12 LXX rows, top G2316 θεός n=1988. Dumps in `.empryo/tmp/strongs/` (copied to the main
+  checkout).

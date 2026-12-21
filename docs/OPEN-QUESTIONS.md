@@ -144,6 +144,14 @@ expectation is not what the app costs).
 | 113 | Notes search covers only the module's own footnote/cross-reference spans (`f`/`n`/`x` kinds, M2); the Rust oracle additionally scans the external xref layer with eng→target-versification conversion. The .NET side already has both ingredients (`XrefReader`, `Versification.Convert`); what is missing is the wiring of that pass into `SearchNotes` and the oracle-faithful merge ordering | Stage 4 tail |
 | 115 | The Strong article screen and the «all occurrences» originals mode of the oracle are not ported: (a) the oracle's omnibox Strong card opens a dictionary article (`showStrongCard`); the .NET card is informational and the reverse-Strong result list serves as the lookup surface (DECISIONS, M2 recorded deviations); (b) `initialOrigField`/`initialOrigValue` (search_screen.dart:31-50, opened from the reading screen's word card, ADR 0032) searches the thin step-orig-idx originals index by strong/lemma/morph — the .NET side has neither that index reader nor the word-card entry point, so the whole mode waits on the originals-index infrastructure | With the originals-index / Strong-article milestone |
 
+## .NET migration — questions opened in Stage 4 M4 Strong's dictionary part 1 (2026-12-22)
+
+| # | Question | When to resolve |
+|---|---|---|
+| 124 | The oracle classic-card lookup strips ONE trailing ASCII uppercase letter from a dStrong code («H0029G» → «H0029»), but the classical dictionary keys are unpadded («H29») — so the strip of a padded base never reaches the classical article and the card shows «Нет статьи» where the base article exists. Replicated exactly in `StrongDictionaryLookup.FindCardArticle`; whether this is an oracle bug worth deviating from (pad-strip-then-unpad chain) is the owner's call | With the part 2 card UI — the deviation is one line once decided |
+| 125 | The cross-module «all occurrences» enumeration (`StrongOccurrencesService.InAllModules`) is additive over the oracle, which searches inside one translation only: modules in catalog order, per-module canonical order kept, the merged page is a flat window without per-module grouping or counts. Whether the part 2 surface wants grouping (per-module sections, totals, or the oracle's single-module scope exactly) is a product decision | Part 2 UI design |
+| 126 | The step lexicon is picked as ONE module per UI language (find_lex_module): a Russian UI never sees an English-only entry even when strongs-step-ru lacks it — no per-entry language fallback. Today both modules carry the same 22 772 lex keys so the case is theoretical, but a future partial overlay would silently hide base entries | If the lexicon modules ever diverge in coverage |
+
 ## Existing questions and recorded resolutions
 
 Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`
