@@ -4931,9 +4931,12 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   (0.528–1.358) against **5.137 ms** (4.365–11.057). The **first paint of the next chapter**
   (PSA 120 after PSA 119) through the screen's cache lays out **94** of its 125 word forms and
   hits the cache **61** times — the next chapter is not free, the forms it never showed are still
-  laid out; its single first-paint samples (2.429 ms median against 8.892 ms, run 5 inverted) are
+  laid out; its single first-paint samples (2.472 ms median against 8.892 ms, run 5 inverted) are
   too noisy to claim a factor, so the factor claim rests on the same screen with fresh painters on
-  both sides: **0.193 ms median** (0.163–0.456) against **1.358 ms** (1.117–4.453). A retune to the
+  both sides: **0.193 ms median** (0.163–0.456) against **1.431 ms** (1.117–4.453). Per run that
+  best-of-5 cold/warm ratio is 6.85–9.77 on the switched screen and 7.43–8.27 on the 30 verses.
+  Both medians and every range are recomputed from `raw/inprocess-r3.txt` by `tools/recount.py`
+  (output in `raw/inprocess-r3-stats.txt`). A retune to the
   328 px line lays 15 verses out in 0.44 ms median (0.41–0.77) with the word misses unchanged
   (208 → 208). **Not proven**: any effect on the scroll CPU of the
   stand. With the fixed stand and a randomised paired A/B (8 pairs per scene, random order inside
