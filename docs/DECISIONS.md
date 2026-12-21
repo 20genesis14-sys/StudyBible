@@ -4879,3 +4879,62 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `dotnet publish …Android.csproj -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`
   produces `dev.studybible.reader-Signed.apk` (24 621 718 B).
 
+## Stage 4 — OQ 94 tails
+
+- **What.** The three leftover tails of OQ 94 close with Flutter v1.1.2 as the oracle
+  (`lib/screens/plan_screen.dart`, `lib/screens/history_screen.dart`, `lib/plans.dart`):
+  - **Reading plan screen** — new `dotnet/src/StudyBible.AppHost/ReadingPlanScreen.cs` on route
+    `/plan` (`StudyBibleRoutes.PlanPath`, name `plan`, up-table to `/home`), reached from the
+    Home "Today in the plan" card (which now always opens that screen, as the Flutter card pushes
+    `PlanScreen`) and from a new "Open plan" pill of the Settings "Reading plan" card. Without an
+    active plan it shows the picker (one card per plan with "N dн. · M гл." and "Start"); with one
+    it shows the oracle's active view: percentage, plan title, "Day N of M · R/T ch.", "Plan
+    completed 🎉", the streak line ("Streak: N days 🔥"), the progress bar, the week strip of seven
+    day dots, today's passages with their done marks and "Mark day as read", the next three days as
+    muted rows, "The plan starts tomorrow." for a future start, the "Stop plan" × and "Change plan".
+  - **Day marks** — the mark is the record the Flutter app itself writes: highlight of the
+    pseudo-module `*` with text `read` at verse 0 (`apps/studybible-flutter/rust/src/api/userdata.rs`
+    `progress_mark_read`). `AppServices.ReadChapters`/`MarkChapterRead`/`MarkChaptersRead` read and
+    write it, so both apps keep one progress store; `PlanProgress` in
+    `StudyBible.UI.AwAUI/ReadingPlans.cs` carries the oracle's pure rules (`ReadingDone`, `DayDone`,
+    `ReadChapters`, `Streak`, `OpenChapter`), `ReadingPlan.TotalChapters` joins them.
+    `ReaderSession.MarkDayRead` marks a whole day and bumps the settings revision so the plan and
+    Home rebuild. The .NET reading screen still does not mark a chapter read on open — that file
+    belongs to the reading lane, so the plan screen is the only writer today.
+  - **Full history screen** — new `dotnet/src/StudyBible.AppHost/ReadingHistoryScreen.cs` on route
+    `/history`, opened by the "All history" action beside the Home "Recently read" label. It lists
+    every chapter entry of userdata.db (`AppServices.ReadingHistory()`, newest first) with the
+    book abbreviation, chapter and verse, "translation · dd.MM.yyyy HH:mm" and a tap that opens the
+    chapter and stores the position; the empty state is the oracle's line "History is empty — open
+    any chapter". The oracle screen has no clear action, so none was invented; its `hist:dict` and
+    `hist:search` rows lead to the lexicon and search screens this shell does not have yet, so the
+    list holds chapter entries only.
+  - **Start a plan from an arbitrary date** — `ReaderSession.SetActivePlan(planId, startDate)`
+    takes a strict yyyy-mm-dd date (`PlanLibrary.StartDateFor`: a valid date is kept, anything else
+    starts the plan today), `ReaderSession.SetPlanStart(date)` moves the start of a running plan and
+    keeps the stored date when the value is not a calendar date
+    (`PlanLibrary.IsValidPlanStartDate`). Both write the canonical `ui_settings` key `planStart`
+    through `ReaderSession.Save`. The plan screen carries the field and the "Today" button twice:
+    in the picker (the date the new plan starts on) and on the active plan (the date of the running
+    plan). The Flutter plan screen has neither, so the field is a .NET addition on top of the
+    oracle's stored key, not a new format.
+- **Why.** The .NET reader had the Home cards but nowhere to go from them: the plan card only
+  jumped to the first passage of the day and the history card was six chips with no list. Progress
+  marks reuse the Flutter store instead of a second table, so a userdata.db moved between the two
+  apps keeps its plan progress. Invalid dates roll back the way `ReaderSettings.Normalized` treats
+  a broken stored value, so `ui_settings` can never hold a date the day counter cannot parse.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 523 passed, 0 failed (dev baseline 511; +12 in
+  `ReadingPlanHomeTests` for `PlanProgress`, the read records, `StartDateFor`, the canonical
+  planStart rollback and the full history list); `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 `IL2xxx`/`IL3xxx`, binary
+  26 694 144 B. Live run of that binary under Xvfb :77 1280×800×24, window 1120×760, `--software`,
+  own data directory with `russyn.sb` and a seeded userdata.db: Home card → `/plan`; typed
+  `2026-12-01`, "Start" wrote `"activePlan":"chronological","planStart":"2026-12-01"`; "Mark day as
+  read" wrote three `*`/`hl`/`read` records (EXO 11–13) and the streak line appeared; `2026-02-30`
+  in the running plan's field left planStart untouched; `2026-11-21` moved it (day 31 of 366);
+  "Change plan" emptied both keys and returned the picker; "Today" + Start stored today's local
+  date, and a typed `2026-02-30` in the picker also fell back to today; Settings → "Open plan"
+  landed on the plan screen without touching the settings; Home → "All history" listed all ten
+  seeded entries and a row tap stored `russyn/ACT/9:1`. Proof: 17 screenshots, `journal.txt` and
+  `userdata-final.db` in `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/`.
