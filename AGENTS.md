@@ -92,6 +92,21 @@ The .NET SDK is installed (`dotnet --version` → 11.0.100) — do not probe
 for interpreters or fall back to Perl. Bash stays for plain shell checks.
 Keep such scripts in the lane's `.empryo/tmp`.
 
+## Files and proofs
+
+- Edit source files only with the editor tools (`edit_file`, `ast_edit`,
+  or `code_script` `$.edit`/`$.write`); after every edit, read or grep
+  the file to confirm the change actually landed. Never patch files with
+  `python`/`sed`/heredoc in the shell: `str.replace` on a non-matching
+  string is a silent no-op that looks like success — it cost us a whole
+  diagnostic round (AwAUI grid, 21 Dec).
+- Put screenshots and other proof in the lane's `.empryo/tmp/<name>/`
+  and give ABSOLUTE paths in the report (e.g.
+  `/home/ged300/StudyBible/.empryo/tmp/<name>/shot.png`); when working
+  in a worktree, copy important proof into the main checkout's
+  `.empryo/tmp/<name>/` too (paths inside a worktree are unreadable from
+  the main tab). `mito.lyso.keep=["proofs"]` is on, so moved proofs stay.
+
 ## WSL builds — permanent rule
 
 All Linux-side work (F-Droid builds/verifies, `flutter build linux`,
