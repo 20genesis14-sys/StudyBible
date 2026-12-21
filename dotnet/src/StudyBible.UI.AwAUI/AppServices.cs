@@ -412,15 +412,22 @@ public sealed class AppServices : IDisposable
     // match are deleted first, then the fresh entry goes in with the current timestamp.
     private void PushHistory(string module, string book, string text, string context, Func<UserEntry, bool> same)
     {
-        var entries = _userData.Entries(UserKind.History);
-        foreach (var entry in entries)
+        // Composite read-modify-write: UserData methods serialize on the instance monitor
+        // (MethodImpl Synchronized — the search debounce timer touches history off the UI
+        // thread), so locking the instance itself keeps the dedupe-then-insert atomic
+        // against concurrent touches on the same monitor.
+        lock (_userData)
         {
-            if (same(entry))
+            var entries = _userData.Entries(UserKind.History);
+            foreach (var entry in entries)
             {
-                _userData.Remove(entry.Id);
+                if (same(entry))
+                {
+                    _userData.Remove(entry.Id);
+                }
             }
+            _userData.Add(UserKind.History, module, BookCode.Create(book), 0, 0, text, context);
         }
-        _userData.Add(UserKind.History, module, BookCode.Create(book), 0, 0, text, context);
     }
 
     /// <summary>

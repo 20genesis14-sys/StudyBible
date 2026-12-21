@@ -63,6 +63,7 @@ internal sealed class SearchScreen : Component
     private int _expandedVersion;
     private Timer? _strongAuto;
     private Router? _router;
+    private volatile bool _disposed;
 
     // Hit-tile node cache (F15): the tiles are the expensive part of Build (several nodes per
     // hit, up to 500 rows), while the hits themselves change only when a run lands. Tiles are
@@ -72,6 +73,7 @@ internal sealed class SearchScreen : Component
     protected override void OnMount()
     {
         base.OnMount();
+        _disposed = false;
 #if DEBUG
         // Debug-only evidence hook (never compiled into Release): prefill the omnibox and run
         // the search once, so headless screenshot runs can capture the populated states.
@@ -86,6 +88,7 @@ internal sealed class SearchScreen : Component
 
     protected override void OnUnmount()
     {
+        _disposed = true;
         _strongAuto?.Dispose();
         _strongAuto = null;
     }
@@ -337,6 +340,12 @@ internal sealed class SearchScreen : Component
         {
             _strongAuto = new Timer(_ =>
             {
+                // The callback fires on a threadpool thread and can run already queued after
+                // the component unmounted — the oracle's mounted guard (search_screen.dart:503).
+                if (_disposed)
+                {
+                    return;
+                }
                 if (SearchUiService.DirectStrong(_query.Value) is not null && _router is { } router)
                 {
                     RunSearch(router, fromSubmit: false);
@@ -494,7 +503,8 @@ internal sealed class SearchScreen : Component
 
     private void OpenHit(Router router, SearchUiHit hit)
     {
-        ReaderSession.Services?.TouchSearchHistory(_query.Value);
+        // Oracle _openHit (search_screen.dart:676-687) is pure navigation into openVerse —
+        // the hit tap does NOT touch the history; only _run and _openRef do.
         ReaderSession.OpenChapter(hit.Book, hit.Chapter, hit.Verse);
         _ = router.GoAsync(StudyBibleRoutes.Reading(AppSettings.Translation.Value, hit.Book, hit.Chapter));
     }
@@ -505,6 +515,22 @@ internal sealed class SearchScreen : Component
     // scan, anything else the lexical engine. Runs on a background thread; the completion
     // applies under the gate so a superseded run can never overwrite a newer result.
     private void RunSearch(Router router, bool fromSubmit)
+    {
+        // The debounce auto-search invokes this on a threadpool thread: an exception here
+        // (a history write failure, a catalog race) must degrade into the error notice
+        // instead of escaping unhandled off the UI thread.
+        try
+        {
+            RunSearchCore(router, fromSubmit);
+        }
+        catch (Exception ex)
+        {
+            _busy.Value = false;
+            _error.Value = Localization.Tr("Поиск не удался: ", "Search failed: ") + ex.Message;
+        }
+    }
+
+    private void RunSearchCore(Router router, bool fromSubmit)
     {
         var q = _query.Value.Trim();
         if (q.Length == 0)

@@ -355,6 +355,51 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         Assert.True(servicesAt > failureAt, "Services is read before the Failure check");
     }
 
+[Fact]
+    public void Hit_tap_does_not_touch_the_history()
+    {
+        // F-new-1 (M2 r2): the oracle's _openHit (search_screen.dart:676-687) is pure navigation
+        // into openVerse — only _run and _openRef touch the history. The pin cuts the OpenHit
+        // method out of the source and forbids the touch inside it.
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        var start = text.IndexOf("private void OpenHit(", StringComparison.Ordinal);
+        var end = text.IndexOf("private void RunSearch(", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "OpenHit method not found");
+        var body = text.Substring(start, end - start);
+        Assert.DoesNotContain("TouchSearchHistory", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Debounce_timer_guards_the_unmounted_component()
+    {
+        // F-new-2b: the timer callback fires on a threadpool thread and can run already queued
+        // after OnUnmount — the oracle's mounted guard (search_screen.dart:503).
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        var unmountAt = text.IndexOf("void OnUnmount()", StringComparison.Ordinal);
+        Assert.True(unmountAt >= 0, "OnUnmount not found");
+        var unmountBody = text.Substring(unmountAt, Math.Min(400, text.Length - unmountAt));
+        Assert.Contains("_disposed = true", unmountBody, StringComparison.Ordinal);
+        var timerAt = text.IndexOf("new Timer(", StringComparison.Ordinal);
+        Assert.True(timerAt >= 0, "debounce timer not found");
+        var timerBody = text.Substring(timerAt, Math.Min(900, text.Length - timerAt));
+        Assert.Contains("if (_disposed)", timerBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Run_search_never_throws_off_the_timer_thread()
+    {
+        // F-new-2c: the debounce auto-search invokes RunSearch on a threadpool thread, so the
+        // synchronous prefix (history touches included) is wrapped — an exception degrades
+        // into the error notice instead of escaping unhandled.
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        var wrapperAt = text.IndexOf("private void RunSearch(", StringComparison.Ordinal);
+        Assert.True(wrapperAt >= 0, "RunSearch not found");
+        var wrapper = text.Substring(wrapperAt, Math.Min(900, text.Length - wrapperAt));
+        Assert.Contains("try", wrapper, StringComparison.Ordinal);
+        Assert.Contains("catch (Exception", wrapper, StringComparison.Ordinal);
+        Assert.Contains("RunSearchCore(router, fromSubmit)", wrapper, StringComparison.Ordinal);
+    }
+
     private static string FindRepoFile(string relative)
     {
         var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);

@@ -4902,7 +4902,11 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   screen opens; that screen is deferred here (OPEN-QUESTIONS 115), so the touch lands when the
   Strong reverse search runs. Both write formats themselves are byte-compatible with the oracle
   (`hist:search` module "search"/book SRH/query in context; `hist:dict` module "lexicon"/book
-  LEX/"{strong}|{word}" in context, dedupe by query / strong number).
+  LEX/"{strong}|{word}" in context, dedupe by query / strong number). The touches land exactly
+  where the oracle lands them — in `_run` and `_openRef` only: the hit tap is pure navigation
+  (oracle `_openHit` search_screen.dart:676-687 → `openVerse`), so clicking a result never moves
+  the query in the history. Live proof in `.empryo/tmp/search-ui/drive-report-r3.txt`: the
+  `hist:search` row keeps the identical id and `updated` across a hit click that navigates.
 - **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
   words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
   set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`
@@ -4921,6 +4925,16 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   «свет» hit). Pixel diffs and screenshots per step in `.empryo/tmp/search-ui/` (drive-report.txt
   has the numbers). The engine/service level is pinned by the unit tests; the screen composition
   laws (rail order, failure-before-services) are pinned structurally in `SearchScreenTests`.
+- **Userdata thread-safety.** The Strong auto-search debounce fires on a threadpool timer, so its
+  history touches race the UI thread on the single userdata `SqliteConnection`. AwAUI 0.3.4 has no
+  UI-thread dispatcher to marshal onto, so instead every `UserData` instance method is
+  `[MethodImpl(Synchronized)]` — they serialize on the instance monitor, and composite
+  read-modify-write sequences (`AppServices.PushHistory` dedupe-then-insert) lock the instance
+  itself for atomicity on the same monitor. The timer callback additionally carries the oracle's
+  mounted guard (a disposed flag set in `OnUnmount`), and `RunSearch` wraps its synchronous prefix
+  so a failure degrades into the error notice instead of escaping unhandled off the UI thread.
+  Pinned by `UserDataExtraTests.Concurrent_reads_and_writes_from_many_threads_do_not_throw` and the
+  structural pins of `SearchScreenTests`.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors. Xvfb runs
   of the published binary with russyn.sb: query «свет» → 106 engine hits rendered with highlight;
   empty-query and zero-result states render their notices; the reference card renders for

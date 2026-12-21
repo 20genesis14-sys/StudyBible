@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Buffers;
 using System.Text.Json;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.Data.Sqlite;
 using StudyBible.Core;
@@ -25,6 +26,11 @@ public sealed class UserData : IDisposable
 {
     public const string SchemaVersion = "4";
 
+    // SqliteConnection is not thread-safe and the shell touches userdata both on the UI
+    // thread and from the search debounce timer thread (Stage 4 M2): every instance method
+    // below is [MethodImpl(Synchronized)], so they all serialize on this instance's monitor.
+    // Composite callers (AppServices.PushHistory) lock on the UserData instance itself to
+    // make a read-modify-write sequence atomic against the same monitor.
     private readonly SqliteConnection _connection;
     /// <summary>Unique id of this database (device); lives in meta.</summary>
     private readonly string _device;
@@ -199,25 +205,31 @@ public sealed class UserData : IDisposable
         }
     }
 
+[MethodImpl(MethodImplOptions.Synchronized)]
     public void Dispose() => _connection.Dispose();
 
     /// <summary>Read a value from the meta table (settings, last_position and others).</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public string? MetaGet(string key) =>
         ScalarString(_connection, "SELECT value FROM meta WHERE key=@p0", key);
 
     /// <summary>Write a value to the meta table.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public void MetaSet(string key, string value) =>
         Execute(_connection, "INSERT OR REPLACE INTO meta VALUES(@p0, @p1)", key, value);
 
     /// <summary>Remove a key from the meta table.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public void MetaRemove(string key) =>
         Execute(_connection, "DELETE FROM meta WHERE key=@p0", key);
 
     /// <summary>Add a record; returns its id. No module provenance is written — see <see cref="AddEx"/>.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public string Add(UserKind kind, string module, BookCode book, ushort chapter, ushort verse, string text, string context) =>
         AddEx(kind, module, book, chapter, verse, text, context, new UserBind());
 
     /// <summary><see cref="Add"/> + module metadata: versification, module identity and the org canon range.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public string AddEx(UserKind kind, string module, BookCode book, ushort chapter, ushort verse,
         string text, string context, UserBind bind) =>
         AddFrag(kind, module, book, chapter, verse, text, context, "", bind, null);
@@ -227,6 +239,7 @@ public sealed class UserData : IDisposable
     /// frag is {exact,pre,post} as JSON (empty = whole verse); created is the shared time
     /// of one action's record group (multi-verse highlight), null = now.
     /// </summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public string AddFrag(UserKind kind, string module, BookCode book, ushort chapter, ushort verse,
         string text, string context, string frag, UserBind bind, long? created)
     {
@@ -257,6 +270,7 @@ public sealed class UserData : IDisposable
     /// Live records of a kind; module filters by module. With module null the service
     /// pseudo-modules (*, settings) are excluded.
     /// </summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public List<UserEntry> Entries(UserKind kind, string? module = null)
     {
         var sql = "SELECT " + EntryColumns + " FROM entries WHERE kind=@p0 AND deleted=0";
@@ -279,6 +293,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>All live user records (hl, note, mark, tag) of one chapter.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public List<UserEntry> EntriesForChapter(string module, BookCode book, ushort chapter)
     {
         var list = new List<UserEntry>();
@@ -292,6 +307,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>Tombstone: the record is marked deleted and stays in the database for merging.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public bool Remove(string id)
     {
         var t = Now();
@@ -302,6 +318,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>Update the record text (note, caption, colour) — updated becomes current.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public bool Update(string id, string text)
     {
         using var cmd = Command(
@@ -311,6 +328,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>All records including tombstones — for export and merge.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public List<UserEntry> All()
     {
         var list = new List<UserEntry>();
@@ -321,6 +339,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>Export to zip: one file userdata.json (stored uncompressed — the files are small anyway).</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public int ExportZip(string path)
     {
         var entries = All();
@@ -392,6 +411,7 @@ public sealed class UserData : IDisposable
     /// Import a zip: merge newest-updated-wins; tombstones apply. Every entry is validated
     /// before the write transaction starts, so a malformed archive never partially applies.
     /// </summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public ImportStats ImportZip(string path)
     {
         string payload;
@@ -435,6 +455,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>Import the JSON payload of a userdata archive.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     internal ImportStats ImportJson(string payload)
     {
         JsonDocument doc;
@@ -607,6 +628,7 @@ public sealed class UserData : IDisposable
     private enum MergeOutcome { Added, Updated, Skipped }
 
     /// <summary>Merge one record: the freshest updated wins.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     private MergeOutcome Merge(UserEntry e)
     {
         long? existing = null;
@@ -649,6 +671,7 @@ public sealed class UserData : IDisposable
     /// Export live records to Markdown (export only — spec/06). Grouping: module → record kind;
     /// orphans/deleted are not exported. The service pseudo-module * is skipped.
     /// </summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public int ExportMarkdown(string path)
     {
         var entries = All()
@@ -748,6 +771,7 @@ public sealed class UserData : IDisposable
     /// module changed — look for context in the anchor verse, then in ±2 verses (found — move,
     /// not found — orphan). Records without context get a fragment of the current verse.
     /// </summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public RelinkStats Relink(Func<string, IRelinkModule?> resolve)
     {
         var stats = new RelinkStats();
@@ -866,6 +890,7 @@ public sealed class UserData : IDisposable
     }
 
     /// <summary>Ids of orphan records from the last Relink run.</summary>
+[MethodImpl(MethodImplOptions.Synchronized)]
     public List<string> OrphanIds()
     {
         var s = MetaGet("orphans");
@@ -888,6 +913,7 @@ public sealed class UserData : IDisposable
     /// Live records of modules OTHER than module whose canonical org range contains at least
     /// one of orgKeys. installed(meta.id) filters out records of uninstalled modules.
     /// </summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public List<UserEntry> EntriesForeign(string module, IReadOnlyList<VerseKey> orgKeys, Func<string, bool> installed)
     {
         var output = new List<UserEntry>();
