@@ -4572,7 +4572,7 @@ binaries of the main checkout; measurements were taken on the shared 20-vCPU x86
 | DoD item (Stage 3) | Result | Fact / number | Artifact |
 |---|---|---|---|
 | The .NET app opens, draws and navigates a real chapter on linux-x64 desktop | PASS | `StudyBible.AppHost` published linux-x64 NativeAOT (binary 27 299 088 B) under Xvfb 1280×800×24, window 1120×760, `--software`: Home → Books → Chapters → Reading (russyn PSA 118), Study mode and verse panel, Interlinear Hebrew (`oshb` PSA 118) with its word card and Greek (`ugnt` JHN 1), Library, Settings, dark theme, narrow 360×792 | `.empryo/tmp/m8/shots/linux-*.png` |
-| The same on PKJ110 (Android) | **WAITS FOR THE PHONE** | `adb devices` lists no device at Exit, so install, launch, device screenshots, device budgets, the Android picker dialog (OQ 106) and the interlinear device measurement (OQ 110) were not run; the host itself builds and publishes (next row) | OQ 106, OQ 110; `.empryo/tmp/m8/status.txt` |
+| The same on PKJ110 (Android) | PASS after the start fix below | Signed APK of the fix commit `839626a` (24 457 878 B) installed on PKJ110 (`b2656e6b`, 1440×3168, density 640 → 360×792 CSS): Home, Books, Chapters, Reading (`russyn` PSA 118), Study mode and verse panel, Interlinear Hebrew (`oshb` PSA 119 with word card) and Greek (`ugnt` JHN 1 with word card), Library, Settings, and the system document-picker dialog of the import button; cold start median **161 ms** (`am start -W` TotalTime; 5 cold launches 150 / 160 / 161 / 162 / 174 ms, WaitTime 152–176), memory with one translation (`russyn` only) PSS median **126 217 kB (123.3 MiB)** (runs 126 217 / 127 754 / 109 811 kB; RSS 248 762 / 250 314 / 231 728 kB), interlinear scroll frame intervals median 8.30 ms (**120.5 fps**), p95 9.20–9.77 ms, max 33.5 ms, plain-reading baseline identical; chapter open on the phone only bounded at ≲0.5 s by the `screencap` round trip (method below) | `.empryo/tmp/m8/shots-device/` (13 frames), `.empryo/tmp/m8/device/` |
 | Publish linux-x64 + android-arm64 NativeAOT, 0 IL warnings | PASS | build slnx 0 warnings / 0 errors; Headless linux-x64 21 055 136 B (dir 75 MB), linux-bionic-arm64 20 730 672 B (dir 78 MB); AppHost linux-x64 27 299 088 B (dir 88 MB), linux-bionic-arm64 27 046 896 B (dir 91 MB, both native swaps reported); Android host build 0 warnings / 0 errors, publish `-r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0` 0 IL warnings → signed APK 23 360 150 B (22.3 MiB) with `libStudyBible.AppHost.Android.so` 23 589 984 B, `libe_sqlite3.so` 1 771 632 B, `libonnxruntime.so` 36 307 784 B, `libonnxruntime4j_jni.so` 122 192 B; no `IL2xxx`/`IL3xxx` line in any of the six publish logs. The APK grew from the M1b 21 570 198 B because the shell now compiles the real M3–M7 screens | `.empryo/tmp/m8/sizes.txt`, `pub-*.log`, `android-*.log` |
 | Chapter open ≤ 50 ms | PASS | 40 clicks over 4 fresh sessions: overall median **12.38 ms**, min 7.35, max 39.52, p95 33.99 (linear interpolation; nearest-rank 33.76), 40/40 within 50 ms; session medians 9.65 / 12.57 / 12.63 / 12.70 ms. M4 protocol repeated: Xvfb 1280×800×24, window 1120×760, published `--software` binary, PSA 118 of `russyn` opened from the Chapters grid (the session first reaches Reading via the Home Continue card, then each measured open is Up arrow → Chapters → tile click), pixel probe of the first verse line (baseline 23 dark pixels → 371), 1 warm-up click discarded per session, probe cost 0.23–0.54 ms | `.empryo/tmp/m8/open-run.log` |
 | Search ≤ 200 ms | MEASURED AT THE BACKEND; no search UI in Stage 3 (Stage 4 parity) | `ISearchEngine` = `FtsSearchEngine` on real modules (Release console bench over the Data/Core projects, `Stopwatch`, limit 100, five warm runs after the first call). Scan path (no embedded FTS): `russyn.sb` 8 069 120 B, 31 249 verses — warm medians 62.7 / 119.2 / 119.4 / 118.6 ms for `свет*`, `любовь`, `"был свет"`, `Бог небо`, and 115.9 ms for `свет`, whose first call was 229.3 ms and whose five warm samples were 109.9 / 112.5 / 115.9 / 267.0 / 320.3 ms — two of the five over 200 ms (all russyn warm samples span 61.6–320.3 ms; warm medians 62.7–119.4 ms); `engbsb.sb` 8 757 248 B — warm medians 36.8–91.1 ms (samples 35.8–153.3), first 38.9–120.3 ms. Embedded-FTS path: `ugnt.sb` 39 989 248 B — warm 0.7–1.2 ms, first 3.3–46.1 ms; `oshb.sb` 75 644 928 B — warm 1.0–3.7 ms, first 19.6–58.6 ms. Conclusion: the FTS path is two orders under the budget; the scan path's warm medians of a full translation stay inside 200 ms on linux-x64, but the scan path has a tail over the budget — the first call of «свет» at 229.3 ms and two of its five warm samples at 267.0 and 320.3 ms — the same deviation OQ 73 records on PKJ110 | `.empryo/tmp/m8/search-*.txt`, bench in `.empryo/tmp/m8/search-bench/` |
@@ -4620,6 +4620,7 @@ binaries of the main checkout; measurements were taken on the shared 20-vCPU x86
   plus the selected word). A Greek word-card click missed the word box in this pass (0 changed
   pixels) and its frame was moved to `.empryo/tmp/m8/trash/`; the Greek card itself was proven
   in the M6 review (`gr-card.png`).
+- **PKJ110 device pass** (2026-12-21, serial `b2656e6b`, PKJ110, 1440×3168 px at density 640 = 360×792 CSS, `adb` over USB; the owner authorized installing the new APK on the connected phone). The APK of fix commit `839626a` was pushed and installed with `pm install -r` (Success), the app force-stopped and started with `am start -W`; taps are `input tap` at screen px derived from the captured frames (bottom navigation bar at y = 3089 px, items x = 123 / 362 / 601 / 840 / 1078 / 1317; content offset +160 px below the status bar / top inset; narrow header pills at y = 271 px, Interlinear pill on its own row at (1144, 462)), frames are full-screen `adb exec-out screencap -p` PNGs in `.empryo/tmp/m8/shots-device/`: `device-home.png`, `device-books.png`, `device-chapters.png`, `device-reading.png`, `device-study-mode.png`, `device-study-panel.png`, `device-interlinear-hebrew.png`, `device-interlinear-hebrew-wordcard.png`, `device-interlinear-greek.png`, `device-interlinear-greek-wordcard.png`, `device-settings.png`, `device-library.png`, `device-picker.png`. Active items were checked by blue-box detection per frame (bottom-bar item 0/1/2/3/5/4 light up on Home / Books / Chapters / Reading / Settings / Library; header Reading pill 828–1070×216–326, Study pill 1104–1402, Interlinear pill 918–1371×388–539; Study panel changes 564 466 sampled pixels; both word cards show the bottom sheet at (52, ~1976/2157)–(1387, 2955), the Hebrew one 1 088 167 changed content pixels and the Greek one 1 329 099). Data on the phone: `russyn.sb` was already in `/sdcard/Android/data/dev.studybible.reader/files/modules`; for the interlinear frames `oshb.sb` and `ugnt.sb` were pushed, the position seeded through `userdata.db` (pulled, `ui_settings` edited, pushed back: `russyn` PSA 118 for the walk, PSA 119 with `oshb`, JHN 1 with `ugnt` in `modules/` and `oshb.sb` moved out for the Greek pass), then both originals moved to `/data/local/tmp/m8/` so the phone is left with one translation as found. **Cold start**: `am force-stop` + `am start -W -n dev.studybible.reader/…MainActivity`, 5 cold launches, TotalTime = activity displayed. **Memory**: 3 fresh processes, only `russyn.sb` in `modules/`, Home → Continue card opens PSA 118, `dumpsys meminfo dev.studybible.reader` 4 s later; full dumps kept (`device/meminfo-run{1,2,3}.txt`). **Chapter open on the phone**: from the Chapters grid a tile tap and a `screencap` poll of the content rect; every poll's first capture already showed the Reading frame — the whole transition sits inside the ~250 ms `screencap` round trip and the ~70 ms `input tap` call (5 trials: tap command 65–82 ms, first capture with the Reading frame at 471–512 ms), so the phone number is an upper bound of about half a second and cannot resolve the 50 ms budget; the linux-x64 pixel-probe number above remains the budget proof and no smaller phone figure is claimed. **Interlinear first paint (OQ 110)**: toggling the pill off then timed on, first `screencap` showing the active Interlinear pill — Greek trials 387 / 422 / 454 / 392 ms (warm-up discarded, median 422 ms), Hebrew 457 / 416 / 386 / 472 ms (median 416 ms), with the same `screencap` bound (~250 ms per capture, the first capture after the tap already shows the drawn interlinear); the sub-frame first paint stays unmeasured and no ms-level figure is claimed. **Interlinear scroll (OQ 110)**: `screenrecord --time-limit 4 --size 720x1584` while sending 5 finger swipes up the feed, frames pulled and their `ffprobe` PTS deltas read — Greek interlinear 349 active intervals, median 8.30 ms (120.5 fps), p95 9.70 ms, p99 20.66 ms, max 33.50 ms, 4 intervals > 16.7 ms (one of them 33.50 ms), none > 50 ms; Hebrew interlinear 184 intervals, median 8.30 ms, p95 9.20 ms, p99 15.55 ms, max 33.20 ms, 2 > 16.7 ms, none > 33.4 ms; plain-reading baseline on the same screen 339 intervals, median 8.30 ms, p95 9.71 ms, p99 16.50 ms, max 32.90 ms. `dumpsys gfxinfo … framestats` was tried first and is unusable for this app — HWUI reports `Total frames rendered: 1` because AwAUI presents through its own GLES surface, so the scroll cadence comes from `screenrecord` frame PTS and the phone display updates at ~120 Hz. **Picker (OQ 106)**: on the Library screen the import button (`158,42,32` box 132–966×647–806) opens `com.android.documentsui/.picker.PickActivity` (`Intent { act=android.intent.action.OPEN_DOCUMENT cat=[OPENABLE] typ=application/octet-stream flg=0x43 }`, launched from `dev.studybible.reader`), the system picker dialog is captured in `device-picker.png`, and `input keyevent 4` returns to the Library screen; importing a file through the dialog and whether `.sb/.sbz` entries are visible under `application/octet-stream` were not tested. **Interlinear word card**: opened on the phone for both languages by tapping a painted original word (Hebrew at (1361, 1580), Greek at (71, 711)) — bottom sheet surface present in both cards. Journals: `device/chapter-open.txt`, `device/first-paint-hebrew.txt`, `device/first-paint-greek.txt`, `device/scroll-*.txt`, `device/meminfo-run*.txt`, `device/package.txt`, `dev-cold.txt`; screen recordings `device/sr-*.mp4`.
 - **Headless PNGs** — published `StudyBible.Headless render` on the real modules:
   `headless-russyn-psa118.png` (177 verses, 800×9007, self-check ALL-PASS),
   `headless-engbsb-gen1.png` (31 verses, 800×2308, ALL-PASS). An `oshb` render
@@ -4627,24 +4628,51 @@ binaries of the main checkout; measurements were taken on the shared 20-vCPU x86
   zero/notdef) because the Headless host registers only Literata/GentiumBookPlus and no Hebrew
   face; the AppHost registers NotoSerifHebrew and draws Hebrew in the interlinear frames above.
   The failed frame was discarded; this is a limit of the M6 pilot host, not of the reader app.
-- **Kept artifacts**: `.empryo/tmp/m8/{status.txt,sizes.txt,build.log,test.log,open-run.log,cold-start.txt,memory.txt,memory-main.txt,search-russyn.txt,search-engbsb.txt,search-ugnt.txt,search-oshb.txt,pub-*.log,android-*.log}`,
-  `shots/`, `tools/`, `search-bench/`, `data/`; failed or superseded frames and the stale
-  probe output live in `.empryo/tmp/m8/trash/`.
+- **Kept artifacts**: `.empryo/tmp/m8/{status.txt,sizes.txt,build.log,test.log,open-run.log,cold-start.txt,memory.txt,memory-main.txt,search-russyn.txt,search-engbsb.txt,search-ugnt.txt,search-oshb.txt,pub-*.log,android-*.log,android-fix-*.log,branch-build.log,branch-test.log,dev-cold.txt}`,
+  `shots/`, `shots-device/`, `device/`, `tools/`, `search-bench/`, `data/`; failed or superseded
+  frames, the pre-fix crash dumps and the stale probe output live in `.empryo/tmp/m8/trash/`
+  and `.empryo/tmp/m8/device/`.
 
 ### Defects, deferrals and open questions at the Exit
 
-- **Product defects found in the Exit pass: none.** The width-720 Hebrew/Greek layout, word
-  card, Study panel, Settings, Library and dark/narrow frames all behaved as the milestones
-  recorded; the only measurement surprises were on the scan-search path (above) and two
-  harness bugs of this pass (the stale-root cold-start probe, and a word-card click that missed
-  the Greek word box) — both fixed or discarded in the harness, neither is app behaviour.
-- **The phone half of the Exit waits for PKJ110.** `adb devices` was empty at the start and
-  the end of the pass. Not done, therefore: install the fresh APK on the device, launch and
-  screenshot the device screens (Home, Books, Chapters, Reading, Study, interlinear Hebrew/Greek,
-  Settings, Library), device cold start and chapter-open, `dumpsys meminfo` TOTAL PSS with one
-  translation, the Android file-picker dialog check (OQ 106) and the interlinear scroll /
-  first-paint measurement (OQ 110). The APK, the bionic Linux publishes (six SDK-gap
-  properties, both swaps) and the Android host build are ready for that pass.
+- **Product defect found and fixed at the Exit: the Android host force-closed on launch.** The
+  APK built from `dev` at the start of the physical pass installed (`pm install -r` → Success)
+  and started, then the process died within ~0.2 s: `System.InvalidOperationException:
+  ReaderSession.Start() has not run` at `StudyBible.AppHost.ReaderSession.get_State()` ←
+  `StudyBible.AppHost.HomeScreen.Build()` (FATAL EXCEPTION pid 31937; `am_crash` and
+  `wm_finish_activity … force-crash` in the events buffer). Evidence:
+  `.empryo/tmp/m8/device/crash-app.txt`, `crash-events.txt`, `crash-buffer.txt`. Cause: only the
+  desktop entry point called `ReaderSession.Start(forceDark)` (`StudyBible.AppHost/Program.cs:39`),
+  and the Android project compiles the shell sources with `Program.cs` excluded
+  (`StudyBible.AppHost.Android.csproj`), so `MainActivity` attached the application with no
+  session; the shell screens read `ReaderSession.State` since M3, and the Android host had last
+  been run on a device at M1b while the screens were stubs, so the M1b device evidence no
+  longer covered the app. Lead decision D-3 (2026-12-21): fix in this branch, since the crash
+  blocks the Exit criterion "opens, draws and navigates a real chapter on PKJ110". Fix commit
+  `839626a` (17 lines, `MainActivity.cs` only): `OnAttachPlatform` calls `StartReaderSession()`
+  after `PrepareDataDirectory()` — `ReaderSession.Start(forceDark: false)` once per process
+  behind a static flag, so a relaunch in the same process reuses the session as on desktop, and
+  `STUDYBIBLE_DATA` is already set when it runs. Android host build 0 warnings / 0 errors,
+  publish `-r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0` 0 IL
+  warnings → signed APK 24 457 878 B (23.3 MiB; 1.1 MB larger than the pre-fix APK because the
+  linker now keeps ReaderSession and the AppServices graph). On the phone after the fix: the
+  app starts, Home draws and every screen listed above is reachable by touch; the fix is
+  Android-only, so no linux publish was re-run — `dotnet build dotnet/StudyBible.slnx -c Release`
+  on the branch is 0/0 and the branch `dotnet test` is 393 passed + 1 known env failure
+  (`UserDataFlutterOracle`, rust oracle zip not present in the worktree) = 394. Process notes:
+  the only measurement surprises of the desktop pass were on the scan-search path (above) and
+  two harness bugs of this pass (the stale-root cold-start probe and a word-card click that
+  missed the word box) — both fixed or discarded in the harness, neither is app behaviour.
+- **The phone pass was done once the device was attached (2026-12-21).** `adb devices` gave
+  `b2656e6b` (PKJ110); the APK was installed, the screens and measurements listed in the DoD
+  table and the method section above were taken, and the phone was left with the app installed
+  and only `russyn.sb` in its modules folder as found. Limits, stated plainly: chapter open on
+  the phone is an upper bound (≲0.5 s, `screencap` round trip), not a resolved millisecond
+  number; the interlinear first paint is likewise bounded by one `screencap` (~422 ms Greek,
+  ~416 ms Hebrew to the first capture showing the drawn interlinear) and the sub-frame paint
+  time is not claimed; the import of a file through the Android picker dialog and the
+  visibility of `.sb`/`.sbz` entries in it were not tested (the dialog opening, the intent
+  `typ=application/octet-stream` and Back returning to Library are proven).
 - **Open questions at the end of Stage 3** — the Exit status table is in
   [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) ("Stage 3 Exit — what stays open"); it covers the .NET
   migration questions 73–110 except the closed 88, 90, 102, 104 and 107, plus 87 (the bionic
@@ -4653,9 +4681,13 @@ binaries of the main checkout; measurements were taken on the shared 20-vCPU x86
   resolutions" stay as recorded there and none of them was closed by the Exit. The items the Exit
   named stay open and none was closed by the Exit pass: 96 (`readingFont`), 97 (`compareModule`),
   103 (per-verse token read + feed LRU), 105 (no word-level translation link), 106 (Android
-  picker dialog, waits for the phone), 108 (unpack-time 400 MiB budget), 109 (interlinear switch
-  not persisted), 110 (PKJ110 interlinear + first paint, waits for the phone). OQ 73 (scan
-  search over the budget on PKJ110) gains the linux-x64 backend numbers above and stays open.
-- **Build/APK note for the next pass**: the signed APK is now 23 360 150 B (22.3 MiB), not the
-  21.6 MB recorded at M1b — the reader shell of M3–M7 is inside it. The ONNX runtime weight
-  (36.3 MB) of OQ 91 is unchanged.
+  picker dialog opened on the phone at the Exit; the import through it and the `.sb`/`.sbz`
+  visibility under `application/octet-stream` are not tested), 108 (unpack-time 400 MiB budget),
+  109 (interlinear switch not persisted), 110 (PKJ110 interlinear scroll and first paint measured
+    at the Exit — 120.5 fps median frame cadence with the interlinear on, `screencap` bound on the
+  first paint; the sub-frame first paint stays unmeasured). OQ 73 (scan search over the budget
+  on PKJ110) gains the linux-x64 backend numbers above and stays open.
+- **Build/APK note for the next pass**: the signed APK was 23 360 150 B (22.3 MiB) before the
+  start fix and is 24 457 878 B (23.3 MiB) after commit `839626a`, not the 21.6 MB recorded at
+  M1b — the reader shell of M3–M7 plus the started `ReaderSession` is inside it. The ONNX
+  runtime weight (36.3 MB) of OQ 91 is unchanged.

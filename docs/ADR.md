@@ -599,13 +599,22 @@ reconstructed here.
   Android document picker on the phone) and stages the chosen file through
   `StorageFile.OpenReadAsync` into `inbox/`, validates it, moves replaced files to
   `trash/` and rescans the catalog. No inbox-folder fallback UI, no second import path.
-  Desktop is proven live; the Android dialog is open (OQ 106).
+  Desktop is proven live; on PKJ110 the dialog opens at the Stage 3 Exit pass (the import button
+  launches the system document picker and Back returns), the import through it stays open
+  (OQ 106).
 - **Budgets and the Exit boundary.** Stage 3 Exit is proven on linux-x64 with the DoD numbers
   in DECISIONS: chapter open median 12.38 ms (budget 50 ms), cold start median 50.7 ms (budget
   1 s), memory 51.4 MiB PSS / 61.7 MiB RSS with one translation (budget 150 MB), and the
   search backend measured at `ISearchEngine` (embedded-FTS 0.7–3.7 ms warm; scan path
   62.7–119.4 ms warm on a full translation with a first call of 229.3 ms, so the scan path
-  stays a known over-budget tail, OQ 73). The PKJ110 half of the Exit — device screenshots,
-  device budgets, the Android picker dialog and the interlinear device measurement — was not
-  run because no device was attached; it is recorded as waiting for the phone in the ROADMAP
-  Exit line and OQ 106/110, not claimed.
+  stays a known over-budget tail, OQ 73). The PKJ110 half of the Exit was run in the attached
+  pass of 2026-12-21: the APK built from `dev` force-closed on launch because the Android host
+  never called `ReaderSession.Start` (only the desktop `Program.Main` did), so `MainActivity`
+  now starts the session once per process before the lifetime attaches (commit `839626a`,
+  Android host only; APK 24 457 878 B, 0 IL warnings). With that APK on PKJ110 the screens draw
+  and navigate by touch (Home, Books, Chapters, Reading, Study panel, interlinear Hebrew and
+  Greek with word cards, Library, Settings), cold start is 161 ms median, PSS with one
+  translation is 123.3 MiB median, the interlinear scroll presents at 120.5 fps median frame
+  cadence, and the picker dialog opens. Stated as bounds, not claims: chapter open on the phone
+  is only bounded at ≲0.5 s by the `screencap` round trip and the interlinear first paint by one
+  `screencap` (~420 ms) — the linux-x64 pixel probe remains the 50 ms budget proof.

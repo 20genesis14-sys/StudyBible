@@ -235,7 +235,7 @@ the desktop solution never needs the android workload.
 dotnet build   dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release -p:MinimumSupportedJavaVersion=17.0
 dotnet publish dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release \
   -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0
-# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (22.3 MiB / 23 360 150 B at the Stage 3 Exit, 2026-12-21)
+# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (23.3 MiB / 24 457 878 B after the Stage 3 Exit start fix 839626a)
 ```
 
 Install and start on PKJ110 (unlock the screen first — `pm install` hangs behind a
@@ -261,9 +261,13 @@ adb -s b2656e6b push /home/ged300/StudyBible-data/modules/russyn.sb /sdcard/Andr
 
 Measured on PKJ110 (2026-12-20, M1b shell): cold start 319 ms to the first frame, PSS
 120 188 KB (117 MiB) with one translation present, 0 publish IL warnings. The
-Stage 3 Exit pass (2026-12-21) built the same host (0 IL warnings, signed APK
-23 360 150 B) but found no device attached, so the PKJ110 half of the Exit is
-still waiting for the phone (OQ 106, OQ 110).
+Stage 3 Exit pass (2026-12-21) installed the host on PKJ110: the first APK
+(23 360 150 B) force-closed at launch because `MainActivity` never called
+`ReaderSession.Start`; fixed in commit `839626a` (one call per process after
+`PrepareDataDirectory`), rebuilt APK 24 457 878 B (23.3 MiB), 0 IL warnings,
+and the device pass was taken (screens `.empryo/tmp/m8/shots-device/`, cold
+start 161 ms median, PSS 123.3 MiB with one translation; see DECISIONS
+"Migration Stage 3 — Exit").
 
 # 2. Building and testing the Linux version (Flutter + Rust, 2026-10-08)
 
