@@ -5219,3 +5219,14 @@ usize parse (fallback 256, no OverflowException), pinned by `CorruptSemanticDimF
 N3 — the interface comment and the lane ROADMAP were aligned with the clamp/oracle behavior and
 the 121–123 numbering. Post-fix runs: build 0/0, tests 579/579, NativeAOT publish clean.
 
+**Review round 2 (2026-12-22, GLM — FAIL with 1 minor, fixed in the same branch):**
+`SifWeight`, `VecTermBlob` and `VecTmplBlob` now catch `SqliteException` and degrade to null
+exactly like the oracle — a semantic-vec module missing `sif_w` defaults every term weight to 200
+(`query_row(...).ok()`, semantic.rs:368-372), missing `vec_term`/`vec_tmpl` turns the dense
+channel off while A/FTS/T/X keep ranking (`prepare(...).ok()?`, semantic.rs:958-960, 971-973).
+Pinned by `MissingSifTableDefaultsWeightsTo200`, `MissingVecTermTableDisablesDenseChannelButSearchContinues`
+and `MissingVecTmplTableDoesNotThrow` on the synthetic module with real DROP TABLE, plus a live probe
+on the unpacked 95 MB combat semantic-vec with `sif_w` dropped: no throw, top hit MAT 6 for
+"anxiety over tomorrow" (probe test file kept in .empryo/tmp/trash, module copy in
+.empryo/tmp/topic-search/probe-live). Post-fix runs: build 0/0, tests 582/582, publish clean.
+

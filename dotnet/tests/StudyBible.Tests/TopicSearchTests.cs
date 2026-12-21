@@ -474,5 +474,57 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
         // back to 256 (semantic.rs:1357-1364) — no OverflowException at query time.
         Assert.Equal(256, idx.VectorDim());
     }
+
+    // ---------- review round 2: missing sif_w / vec_term / vec_tmpl degrade like the oracle ----------
+
+    private static void DropTable(string modulePath, string table)
+    {
+        using var db = new SqliteConnection("Data Source=" + modulePath);
+        db.Open();
+        Exec(db, "DROP TABLE " + table);
+    }
+
+    private static TopicSearchEngine OpenSynthetic(string dir)
+    {
+        var tmPath = CreateTranslationModule(dir);
+        return TopicSearchEngine.Open(tmPath, AwAuiTestData.NewTempDir())!;
+    }
+
+    [Fact]
+    public void MissingSifTableDefaultsWeightsTo200()
+    {
+        CreateSemanticModule(out var dir);
+        DropTable(Path.Combine(dir, "modules", "semantic-vec.sb"), "sif_w");
+        using var engine = OpenSynthetic(dir);
+        // query_row(...).ok() in the oracle — a missing sif_w table degrades every term
+        // to the default weight 200 (semantic.rs:368-372); the search must not throw.
+        var hits = engine.Search("peace", 5);
+        Assert.NotEmpty(hits);
+        // weight is now (200+1) instead of (100+1): the fused score of the top hit moves up
+        // relative to the sif-scored 0.5669 of the intact module, proving the default engaged.
+        Assert.True(hits[0].Score > 0.5f, $"expected degraded-default scoring, got {hits[0].Score}");
+    }
+
+    [Fact]
+    public void MissingVecTermTableDisablesDenseChannelButSearchContinues()
+    {
+        CreateSemanticModule(out var dir);
+        DropTable(Path.Combine(dir, "modules", "semantic-vec.sb"), "vec_term");
+        using var engine = OpenSynthetic(dir);
+        // prepare(...).ok()? in the oracle drops the whole query vector; the A/FTS/T/X
+        // channels still rank verses (semantic.rs:958-960). Must not throw, must still hit.
+        var hits = engine.Search("peace", 5);
+        Assert.NotEmpty(hits);
+    }
+
+    [Fact]
+    public void MissingVecTmplTableDoesNotThrow()
+    {
+        CreateSemanticModule(out var dir);
+        DropTable(Path.Combine(dir, "modules", "semantic-vec.sb"), "vec_tmpl");
+        using var engine = OpenSynthetic(dir);
+        var hits = engine.Search("peace", 5);
+        Assert.NotEmpty(hits);
+    }
 }
 

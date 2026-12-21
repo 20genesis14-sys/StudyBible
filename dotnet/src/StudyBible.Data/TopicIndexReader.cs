@@ -114,8 +114,21 @@ public sealed class TopicIndexReader : IDisposable
         return command.ExecuteScalar() as byte[];
     }
 
-    /// <summary>SIF weight of one term vid; null when absent — the caller defaults to 200 (semantic.rs:368-372).</summary>
-    public long? SifWeight(long vid) => ScalarLong("SELECT w FROM sif_w WHERE term_vid=?1", vid);
+    /// <summary>
+    /// SIF weight of one term vid; null when absent or when the table itself is missing —
+    /// the caller defaults to 200 exactly like the oracle's query_row(...).ok() (semantic.rs:368-372).
+    /// </summary>
+    public long? SifWeight(long vid)
+    {
+        try
+        {
+            return ScalarLong("SELECT w FROM sif_w WHERE term_vid=?1", vid);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>vids of one exact norm (semantic.rs:803-804).</summary>
     public List<long> TermNormVids(string norm) => Vids("SELECT vid FROM term_norm WHERE norm=?1", norm);
@@ -149,11 +162,38 @@ public sealed class TopicIndexReader : IDisposable
         return vids;
     }
 
-    /// <summary>int8 vector blob of a term (semantic.rs:959).</summary>
-    public byte[]? VecTermBlob(long vid) => Blob("SELECT blob FROM vec_term WHERE vid=?1", vid);
+    /// <summary>
+    /// int8 vector blob of a term; null also when the table is missing — the oracle's
+    /// prepare(...).ok()? then drops the whole query vector and the ranking continues
+    /// on the A/FTS/T/X channels (semantic.rs:958-960).
+    /// </summary>
+    public byte[]? VecTermBlob(long vid)
+    {
+        try
+        {
+            return Blob("SELECT blob FROM vec_term WHERE vid=?1", vid);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return null;
+        }
+    }
 
-    /// <summary>int8 vector blob of a question template (semantic.rs:972).</summary>
-    public byte[]? VecTmplBlob(long vid) => Blob("SELECT blob FROM vec_tmpl WHERE vid=?1", vid);
+    /// <summary>
+    /// int8 vector blob of a question template; null also when the table is missing,
+    /// like the oracle's prepare(...).ok()? (semantic.rs:971-973).
+    /// </summary>
+    public byte[]? VecTmplBlob(long vid)
+    {
+        try
+        {
+            return Blob("SELECT blob FROM vec_tmpl WHERE vid=?1", vid);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Verse row of one vid: book_id, chapter, verse, vector blob (semantic.rs:1448).</summary>
     public (long BookId, long Chapter, long Verse, byte[] Blob)? VecVerse(long vid)
