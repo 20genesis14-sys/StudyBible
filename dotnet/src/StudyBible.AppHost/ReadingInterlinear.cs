@@ -344,8 +344,11 @@ internal sealed class ReadingInterlinearSource : IDisposable
     /// <summary>Message of the chapter read that failed; null while the feed is readable.</summary>
     public string? Fault { get; private set; }
 
-    /// <summary>Chapter reads the feed paid for: one for the life of an opened feed.</summary>
-    public int ChapterReads => _feed.ChapterReads;
+    /// <summary>Verse listing reads the feed paid for: one for the life of an opened feed.</summary>
+    public int VerseListReads => _feed.VerseListReads;
+
+    /// <summary>Window reads of tokens and alignment the feed paid for (docs/OPEN-QUESTIONS.md 103).</summary>
+    public int VerseReads => _feed.VerseReads;
 
     /// <summary>Grows when the layout is retuned (width, font scale or palette): rows re-realize.</summary>
     public int Generation => _generation;

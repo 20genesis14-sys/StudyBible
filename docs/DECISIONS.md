@@ -4743,3 +4743,58 @@ projects; none of them has been reproduced on our stand yet.
   `/home/ged300/StudyBible-archive/review-ab/README.md`; M8 r4 is PASS by all three.
 - **Scripts**: `dotnet run app.cs` (C# file-based apps) for helper scripts — the rule is in
   `AGENTS.md` (commit `4bb068b`).
+
+## Interlinear data layer — OQ 101, 103, 105 (2026-12-21)
+
+The three data-layer questions the Stage 3 Exit left open on the interlinear, closed by the Data
+lane (branch `mito/lane-4`, the commit that added this section). Numbers are the best of five runs on linux-x64,
+`studyBible-data/modules`, harness in `.empryo/tmp/oq103`.
+
+- **Per-verse (window) token and alignment reads (OQ 103).**
+  `ModuleReader.ReadTokens`/`ReadAlignment` take an inclusive verse range
+  (`verseFrom`/`verseTo`, both null = the whole chapter, so the Rust parity read is untouched),
+  and `ModuleReader.ReadTokenVerses` returns the chapter's verse numbers alone (the listing:
+  0.04–0.12 ms, no blob decoded). `InterlinearFeed` reads the listing once and then the window
+  of 16 verses that holds the verse a screen asked for (`InterlinearFeed.VerseWindow`), one
+  token read and one alignment read per window; `ChapterReads` became `VerseListReads` (0/1)
+  and `VerseReads` (windows), and `ReadingInterlinearSource` exposes both.
+  Psalm 119 of oshb: 2128 rows and 4.02 ms for the whole chapter before; the feed now opens,
+  lists and builds the 15 verses of a screen from 186 rows (8.7 %) in 1.22 ms with one window.
+  ugnt John 1: 1654 rows / 3.55 ms before, 444 rows (26.8 %, the chapter is 51 verses) / 1.57 ms
+  after. Psalm 23 (6 verses) is one window in both worlds (114 rows, 0.71 → 0.79 ms, the listing
+  is the difference). Worst case, a screen that scrolls all 176 verses through the feed:
+  5.38 ms with 11 windows against 4.02 ms for the one chapter read — 1.34× slower, 0.03 ms per
+  verse, and still no chapter-sized payload held. **No feed LRU**: a chapter switch costs
+  1.22–1.57 ms including the module open, so a cache of chapter feeds would hold a payload and
+  an open handle per chapter to save about a millisecond on the way back.
+- **Hebrew Strong stays in the lemma, the rule lives in Data (OQ 101).** The modules ship tokens
+  as their source states them: `oshb.sb` 305 523 tokens with 0 strong, 0 morph, 0 gloss;
+  `ugnt.sb` 137 990 with strong and morph; `int_en.sb` 137 725 with a gloss on every token and
+  0 strong. Populating `strong` at build time would rewrite the shipped artifacts and change
+  the token parity oracle byte for byte, so the rule moved from the UI into the boundary:
+  `ModuleToken.EffectiveStrong` (stored strong column first, otherwise
+  `ModuleToken.StrongNumberOf(lemma)`: the number behind the last `/`, trailing `+` cut,
+  prefix-only lemmas such as `l` give nothing) — 1046 of the 1064 words of Psalm 119 resolve,
+  the 18 left are `l`/`b`; `ugnt` keeps its `G17220` form. The number stays bare (no `H`
+  prefix); whoever shows a Strong's card adds the testament prefix.
+- **A word-level translation link exists in the `*-strongs` layers (OQ 105).** The interlinear
+  pairing is honest as it stands — the `alignment` table of a token module maps a token to a
+  span of that module's own reading flow (oshb PSA 119:1 token 0 → block 0 span 1), not to a
+  translation word — but the claim "no word-level translation link in the modules" is out of
+  date. Six shipped layers (`eng-kjv2006-strongs`, `engbsb-strongs`, `ru_rlob-strongs`,
+  `ru_rob-strongs`, `rusb-strongs`, `russyn-strongs`, all `kind=layer`, `tokenizer=w1`,
+  `target_id` naming the translation) carry `links(book_id, chapter, verse, word, ref, strong,
+  conf, flags, source)` (ADR 0025): `word` is the w1 word ordinal of the translation verse
+  (`TextTools.Words`), `ref` the original word — `Gen.1.1#01` … `#07` for the seven tokens
+  of oshb GEN 1:1 — and `strong` the dStrong key, so translation word ↔ original token is
+  answered for those six translations (636 links in russyn-strongs GEN 1, 745 in engbsb-strongs,
+  10 words of GEN 1:1 against 7 originals, so many-to-one). `.NET` already reads it:
+  `StrongLayerReader.ReadLinks`/`Fits`. What is missing is the integration, not the data: the
+  M6 feed pairs originals with the displayed translation, which may be a module without a layer
+  (engasv, englsv, engwebp), and needs `Fits` (target_id + target_hash + w1) plus the `ref`
+  → token seq mapping. Stage 4 work.
+- **Tests**: `ModuleReaderTests.Token_and_alignment_reads_take_a_verse_range_and_the_listing_is_cheap`
+  (synthetic module: listing, ranges, EffectiveStrong), `InterlinearFeedTests.The_feed_reads_the_windows_of_the_verses_a_screen_shows_and_never_the_chapter`
+  (real oshb: one window for 15 visible verses, one more for the far end, words word for word
+  against the module read), and the existing interlinear tests moved from `ChapterReads` to
+  `VerseListReads`/`VerseReads`. `dotnet build` 0 warnings, `dotnet test` 452 passed.

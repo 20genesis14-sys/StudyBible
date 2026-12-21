@@ -146,7 +146,9 @@ public class ReadingInterlinearTests
         Assert.NotNull(source);
         Assert.Equal(1, feeds.Opens);
         Assert.StartsWith("Blessed", source!.Translation(1), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(1, source.ChapterReads);
+        Assert.Equal(1, source.VerseListReads);
+        // the screen read the verse it laid out, not the chapter: one window of 16 verses
+        Assert.Equal(1, source.VerseReads);
     }
 
     [Fact]
@@ -182,7 +184,7 @@ public class ReadingInterlinearTests
         Assert.Equal(2, feeds.Opens);
         string line120 = second!.Translation(1);
         Assert.NotEqual(line119, line120);
-        Assert.Equal(1, second.ChapterReads);
+        Assert.Equal(1, second.VerseListReads);
 
         // and the laid out verse carries that line, not the previous one
         var layout = second.Layout(1);
@@ -217,13 +219,15 @@ public class ReadingInterlinearTests
         Assert.Equal(2, feeds.Opens);
         Assert.NotEqual(first!.Translation(1), second!.Translation(1));
 
-        // the same key again is the same feed: knobs retune it, the chapter is not read twice
-        int reads = second.ChapterReads;
+        // the same key again is the same feed: knobs retune it, nothing is read a second time
+        int listings = second.VerseListReads;
+        int reads = second.VerseReads;
         var again = feeds.Sync(asv, moduleId, "engasv", "PSA", 119, LoadChapter(asv, "PSA", 119), keyAsv,
             Options(NarrowWidth), style, null);
         Assert.Same(second, again);
         Assert.Equal(2, feeds.Opens);
-        Assert.Equal(reads, again!.ChapterReads);
+        Assert.Equal(listings, again!.VerseListReads);
+        Assert.Equal(reads, again.VerseReads);
         _output.WriteLine("engbsb: " + first.Translation(1));
         _output.WriteLine("engasv: " + again.Translation(1));
     }

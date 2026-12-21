@@ -42,11 +42,13 @@ public class InterlinearFeedTests
         using var feed = InterlinearFeed.Open(module, "PSA", 119);
         Assert.Equal("oshb", feed.ModuleId);
         Assert.True(feed.RightToLeft, "oshb meta.direction is rtl");
-        Assert.Equal(0, feed.ChapterReads);
+        Assert.Equal(0, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
         Assert.Equal(0, feed.VerseBuilds);
 
         var verses = feed.Verses;
-        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
         Assert.Equal(176, verses.Count);
         Assert.Equal(0, feed.VerseBuilds);
 
@@ -192,6 +194,52 @@ public class InterlinearFeedTests
     }
 
     [Fact]
+    public void The_feed_reads_the_windows_of_the_verses_a_screen_shows_and_never_the_chapter()
+    {
+        // OQ 103: a screen shows about 15 verses of a chapter. The feed pays for the verse
+        // listing plus one token read and one alignment read for the window of 16 verses that
+        // holds them, so the rows and blobs of the rest of the psalm are never read
+        using var module = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        var verses = feed.Verses;
+        Assert.Equal(176, verses.Count);
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
+
+        for (int i = 0; i < 15; i++)
+        {
+            Assert.NotNull(feed.Verse(verses[i]));
+        }
+        Assert.Equal(15, feed.VerseBuilds);
+        Assert.Equal(1, feed.VerseReads);
+
+        // word for word against the module read of the same verses, Strong included
+        var expected = module.ReadTokens("PSA", 119, verses[0], verses[14]);
+        int words = 0;
+        foreach (var group in expected.GroupBy(t => t.Verse))
+        {
+            var verse = feed.Verse(group.Key)!;
+            var moduleWords = group.OrderBy(t => t.Seq).ToList();
+            Assert.Equal(moduleWords.Count, verse.Words.Count);
+            for (int i = 0; i < moduleWords.Count; i++)
+            {
+                Assert.Equal(moduleWords[i].Seq, verse.Words[i].Sequence);
+                Assert.Equal(moduleWords[i].Surface, verse.Words[i].Surface);
+                Assert.Equal(moduleWords[i].EffectiveStrong, verse.Words[i].Strong);
+                words++;
+            }
+        }
+        Assert.Equal(expected.Count, words);
+
+        // scrolling to the end of the psalm costs one more window, never the chapter
+        Assert.NotNull(feed.Verse(verses[170]));
+        Assert.Equal(2, feed.VerseReads);
+        Assert.NotNull(feed.Verse(verses[171]));
+        Assert.Equal(2, feed.VerseReads);
+        _output.WriteLine("oshb PSA 119: 15 visible verses = " + expected.Count + " tokens, 1 window of 16 verses; the chapter is 1064 tokens");
+    }
+
+    [Fact]
     public void Verses_and_words_do_not_hand_out_the_feed_cache()
     {
         using var module = OpenModule("oshb.sb");
@@ -222,7 +270,8 @@ public class InterlinearFeedTests
         Assert.NotEqual(typeof(NullReferenceException), second.GetType());
         Assert.Equal(first.GetType(), second.GetType());
         Assert.ThrowsAny<Exception>(() => { var _ = feed.Verses; });
-        Assert.Equal(0, feed.ChapterReads);
+        Assert.Equal(0, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
         Assert.Equal(0, feed.VerseBuilds);
         feed.Dispose();
     }
@@ -367,12 +416,14 @@ PRAGMA application_id=" + 0x53424D31);
         var again = feed.Verse(1);
         Assert.Same(first, again);
         Assert.Equal(1, feed.VerseBuilds);
-        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(1, feed.VerseReads);
 
         var second = feed.Verse(2);
         Assert.NotSame(first, second);
         Assert.Equal(2, feed.VerseBuilds);
-        Assert.Equal(1, feed.ChapterReads);
+        // verse 2 of the same window: no second read
+        Assert.Equal(1, feed.VerseReads);
 
         Assert.Null(feed.Verse(9999));
         Assert.Equal(2, feed.VerseBuilds);
@@ -393,8 +444,9 @@ PRAGMA application_id=" + 0x53424D31);
         Assert.True(verse.Words.Count > 5, "words=" + verse.Words.Count);
         _output.WriteLine("PSA 119:1 en: " + verse.Translation);
 
-        // the feed reads one chapter and the first verse only: nothing else is grouped yet
-        Assert.Equal(1, feed.ChapterReads);
+        // the feed read the listing and one window of verses: nothing else is grouped yet
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(1, feed.VerseReads);
         Assert.Equal(1, feed.VerseBuilds);
     }
 
