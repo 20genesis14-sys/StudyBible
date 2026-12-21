@@ -43,7 +43,8 @@ public sealed class ModuleReader : IModuleReader
         bool hasTokenPack,
         bool hasAlignPack,
         bool hasTokens,
-        bool hasAlignment)
+        bool hasAlignment,
+        bool hasChapters)
     {
         _connection = connection;
         Meta = meta;
@@ -55,6 +56,7 @@ public sealed class ModuleReader : IModuleReader
         HasAlignPack = hasAlignPack;
         HasTokens = hasTokens;
         HasAlignment = hasAlignment;
+        HasChapterListing = hasChapters;
     }
 
     public ModuleMeta Meta { get; }
@@ -81,10 +83,19 @@ public sealed class ModuleReader : IModuleReader
     public bool HasAlignment { get; }
 
     /// <summary>
+    /// The module carries block rows, so <see cref="Chapters"/> reports the chapters it really
+    /// contains. False for modules with no reading flow (dictionaries, bare layers): callers
+    /// then fall back to the versification.
+    /// </summary>
+    public bool HasChapterListing { get; }
+
+    /// <summary>
     /// Open a .sb or stream-unpack a .sbz through the bounded disk cache. An invalid
     /// cached entry is rebuilt once from the source, mirroring Rust open_via_disk_cache.
+    /// <paramref name="cacheBudgetBytes"/> is the disk budget of the cache directory applied
+    /// on this open (null keeps <see cref="ModuleCache.DefaultBudgetBytes"/>).
     /// </summary>
-    public static ModuleReader Open(string path, string? cacheDirectory = null)
+    public static ModuleReader Open(string path, string? cacheDirectory = null, long? cacheBudgetBytes = null)
     {
         EnsureProvider();
         var cache = cacheDirectory ?? ModuleCache.DefaultDirectoryFor(path);
@@ -94,7 +105,7 @@ public sealed class ModuleReader : IModuleReader
             var reusedExisting = false;
             try
             {
-                physical = ModuleCache.EnsureUnpacked(path, cache, out reusedExisting);
+                physical = ModuleCache.EnsureUnpacked(path, cache, cacheBudgetBytes ?? ModuleCache.DefaultBudgetBytes, out reusedExisting);
                 var builder = new SqliteConnectionStringBuilder
                 {
                     DataSource = physical,
@@ -252,7 +263,8 @@ public sealed class ModuleReader : IModuleReader
         var hasAlignment = TableExists(connection, "alignment") || hasAlignPack;
         var hasFts = Convert.ToInt64(Scalar(connection,
             "SELECT count(*) FROM sqlite_schema WHERE name='fts' AND sql LIKE '%VIRTUAL TABLE%'") ?? 0L) > 0;
-        return new ModuleReader(connection, meta, bookIds, books, hasSpanPack, hasFts, hasTokenPack, hasAlignPack, hasTokens, hasAlignment);
+        var hasChapters = Scalar(connection, "SELECT 1 FROM blocks LIMIT 1") is not (null or DBNull);
+        return new ModuleReader(connection, meta, bookIds, books, hasSpanPack, hasFts, hasTokenPack, hasAlignPack, hasTokens, hasAlignment, hasChapters);
     }
 
     private static ModuleMeta MetaFrom(IReadOnlyDictionary<string, string> raw)
@@ -416,6 +428,28 @@ public sealed class ModuleReader : IModuleReader
         while (reader.Read())
         {
             result[Text(reader, 0)] = Text(reader, 1);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Chapters the module really contains for a book, ascending (the blocks rows Rust
+    /// compute_content_hash walks). Empty for a book the module does not carry and for a book
+    /// whose chapters have no blocks — the same criterion <see cref="ReadChapter"/> uses.
+    /// </summary>
+    public IReadOnlyList<ushort> Chapters(string bookCode)
+    {
+        var result = new List<ushort>();
+        if (!BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        using var command = Command(_connection,
+            "SELECT DISTINCT chapter FROM blocks WHERE book_id=?1 ORDER BY chapter", bid);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(U16(reader.GetValue(0), "blocks.chapter"));
         }
         return result;
     }

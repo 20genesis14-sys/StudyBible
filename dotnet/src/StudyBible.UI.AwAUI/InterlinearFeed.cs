@@ -101,9 +101,9 @@ public sealed class InterlinearFeed : IDisposable
     }
 
     /// <summary>Feed that opens (and on dispose closes) the module file itself.</summary>
-    public static InterlinearFeed Open(string modulePath, string bookCode, ushort chapter, Chapter? translation = null, string? cacheDirectory = null)
+    public static InterlinearFeed Open(string modulePath, string bookCode, ushort chapter, Chapter? translation = null, string? cacheDirectory = null, long? cacheBudgetBytes = null)
     {
-        var module = ModuleReader.Open(modulePath, cacheDirectory);
+        var module = ModuleReader.Open(modulePath, cacheDirectory, cacheBudgetBytes);
         return new InterlinearFeed(module, module, bookCode, chapter, translation);
     }
 

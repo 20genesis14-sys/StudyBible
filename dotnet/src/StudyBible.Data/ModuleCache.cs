@@ -64,7 +64,8 @@ public static class ModuleCache
     internal static string EnsureUnpacked(string source, string cacheDirectory, out bool reusedExisting)
         => EnsureUnpacked(source, cacheDirectory, DefaultBudgetBytes, out reusedExisting);
 
-    private static string EnsureUnpacked(string source, string cacheDirectory, long budgetBytes, out bool reusedExisting)
+    /// <inheritdoc cref="EnsureUnpacked(string, string)"/>
+    internal static string EnsureUnpacked(string source, string cacheDirectory, long budgetBytes, out bool reusedExisting)
     {
         reusedExisting = false;
         using (var probe = File.OpenRead(source))

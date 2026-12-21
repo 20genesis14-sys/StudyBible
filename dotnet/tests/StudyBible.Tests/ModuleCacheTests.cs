@@ -209,6 +209,34 @@ public class ModuleCacheTests
         Assert.True(File.GetLastWriteTimeUtc(second) > oldTime);
     }
 
+    [Fact]
+    public void Open_trims_the_cache_directory_to_the_budget_it_is_given()
+    {
+        using var scratch = Scratch();
+        var cache = Path.Combine(scratch.Path, "cache");
+        Directory.CreateDirectory(cache);
+        var source = CreateZstdSbzFromModule(scratch.Path, "budgeted-open");
+        var other = WriteSizedFile(cache, "other-0123456789abcdef.sb", 4096, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        // A budget of one byte fits nothing but the entry the open pins.
+        using var module = ModuleReader.Open(source, cache, 1L);
+        Assert.Equal("oracle-test", module.Meta.Id);
+        Assert.False(File.Exists(other));
+        Assert.True(File.Exists(ModuleCache.CachedPath(source, cache)));
+    }
+
+    [Fact]
+    public void Ensure_unpacked_applies_an_explicit_budget()
+    {
+        using var scratch = Scratch();
+        var cache = Path.Combine(scratch.Path, "cache");
+        Directory.CreateDirectory(cache);
+        var source = CreateZstdSbzFromModule(scratch.Path, "budgeted-unpack");
+        var other = WriteSizedFile(cache, "other-0123456789abcdef.sb", 4096, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var cached = ModuleCache.EnsureUnpacked(source, cache, 1L);
+        Assert.True(File.Exists(cached));
+        Assert.False(File.Exists(other));
+    }
+
     private static void AssertBadFormatAndCacheClean(string source, string scratch)
     {
         var cache = Path.Combine(scratch, "cache");
@@ -230,6 +258,18 @@ public class ModuleCacheTests
         {
             compressed = compressor.Wrap(image).ToArray();
         }
+        return WriteSbzBytes(dir, stem + ".sbz", 0, compressed);
+    }
+
+    private static string CreateZstdSbzFromModule(string dir, string stem)
+    {
+        var module = OracleModules.CreateSearchCorpusModule(withFts: false);
+        byte[] compressed;
+        using (var compressor = new Compressor(19))
+        {
+            compressed = compressor.Wrap(File.ReadAllBytes(module)).ToArray();
+        }
+        File.Delete(module);
         return WriteSbzBytes(dir, stem + ".sbz", 0, compressed);
     }
 

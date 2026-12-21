@@ -248,6 +248,50 @@ public class ModuleReaderTests
     }
 
     [Fact]
+    public void Chapters_lists_the_chapters_the_module_carries_and_nothing_else()
+    {
+        var path = CreateModule(db =>
+        {
+            Exec(db, "INSERT INTO books VALUES(2,'EXO',2,'Исход')");
+            Exec(db, "INSERT INTO verses VALUES(1,1,1,'a'),(1,3,1,'c'),(2,1,1,'x')");
+            Exec(db, "INSERT INTO blocks VALUES(1,1,0,'p'),(1,3,0,'p')");
+        });
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            Assert.True(module.HasChapterListing);
+            Assert.Equal(new ushort[] { 1, 3 }, module.Chapters("GEN"));
+            // EXO is a book of the module but carries no blocks: no chapters, and ReadChapter
+            // rejects them too, so the listing and the reading flow agree.
+            Assert.Empty(module.Chapters("EXO"));
+            Assert.Null(module.ReadChapter("EXO", 1));
+            Assert.Null(module.ReadChapter("GEN", 2));
+            Assert.Empty(module.Chapters("XXX"));
+            Assert.Empty(module.Chapters(string.Empty));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_module_without_blocks_reports_no_chapter_listing()
+    {
+        var path = CreateModule(db => Exec(db, "INSERT INTO verses VALUES(1,1,1,'a')"));
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            Assert.False(module.HasChapterListing);
+            Assert.Empty(module.Chapters("GEN"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Pack_decoder_rejects_non_utf8_pool_string()
     {
         var blob = new byte[] { 1, 1, 0xff, 0 };

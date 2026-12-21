@@ -59,27 +59,43 @@ public class SettingsModuleTests
     }
 
     [Fact]
-    public void Saving_the_cache_budget_evicts_the_unpacked_cache_down_to_it()
+    public void Cache_budget_is_applied_on_save_and_on_module_open()
     {
-        var dataDir = NewDataDir();
+        AwAuiTestData.RequireDataDirectory();
+        var dataDir = NewDataDir("russyn.sbz");
         var userDataPath = Path.Combine(dataDir, "userdata.db");
-        using var services = AppServices.Create(dataDir, userDataPath);
-        Directory.CreateDirectory(services.CacheDirectory);
-        string cached = Path.Combine(services.CacheDirectory, "big-0123456789abcdef.sb");
-        using (var stream = File.Create(cached))
+        string cacheDirectory;
+        using (var services = AppServices.Create(dataDir, userDataPath))
         {
-            stream.SetLength(150L << 20);
+            cacheDirectory = services.CacheDirectory;
+            Directory.CreateDirectory(cacheDirectory);
+            string cached = Path.Combine(cacheDirectory, "big-0123456789abcdef.sb");
+            WriteSizedFile(cached, 150L << 20);
+            services.SaveSettings(services.Settings with { ModuleCacheMb = 100 });
+            Assert.False(File.Exists(cached));
+            Assert.Equal(100L << 20, services.Settings.ModuleCacheBytes);
         }
 
-        services.SaveSettings(services.Settings with { ModuleCacheMb = 100 });
-        Assert.False(File.Exists(cached));
-        Assert.Equal(100L << 20, services.Settings.ModuleCacheBytes);
-
+        // Another writer fills the cache again after the save: the next start opens the
+        // modules, and those opens alone trim the cache to the stored budget.
+        string stray = WriteSizedFile(Path.Combine(cacheDirectory, "stray-0123456789abcdef.sb"), 150L << 20);
         using (var restarted = AppServices.Create(dataDir, userDataPath))
         {
             Assert.Equal(100L << 20, restarted.Settings.ModuleCacheBytes);
+            Assert.False(File.Exists(stray));
+            Assert.True(CacheBytes(cacheDirectory) <= 100L << 20, CacheBytes(cacheDirectory).ToString());
         }
     }
+
+    private static string WriteSizedFile(string path, long length)
+    {
+        using var stream = File.Create(path);
+        stream.SetLength(length);
+        return path;
+    }
+
+    private static long CacheBytes(string dir) =>
+        Directory.EnumerateFiles(dir).Sum(path => new FileInfo(path).Length);
 
     [Fact]
     public void Font_scale_steps_and_clamps_stay_inside_the_range()

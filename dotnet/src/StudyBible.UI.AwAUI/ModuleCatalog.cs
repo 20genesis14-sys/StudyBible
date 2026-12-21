@@ -42,7 +42,11 @@ public static class AppPaths
     public static string UserDataPath(string dataDirectory) => Path.Combine(dataDirectory, UserDataFile);
 }
 
-/// <summary>One book of a module as Home/Books shows it; <see cref="ChapterCount"/> is the versification's, 0 when unknown.</summary>
+/// <summary>
+/// One book of a module as Home/Books shows it; <see cref="ChapterCount"/> is the number of
+/// chapters the module really carries for the book, or the versification's when it carries none
+/// (0 when the versification is unknown too).
+/// </summary>
 public sealed record CatalogBook(string Code, string Title, int Order, int ChapterCount);
 
 /// <summary>
@@ -64,7 +68,7 @@ public sealed record CatalogModule(
 {
     public int BookCount => Books.Count;
 
-    /// <summary>Chapters over all books of the module (0 where the versification is unknown).</summary>
+    /// <summary>Chapters over all books of the module (0 where the module and the versification know none).</summary>
     public int ChapterCount => Books.Sum(b => b.ChapterCount);
 }
 
@@ -94,8 +98,11 @@ public sealed class ModuleCatalog
     public CatalogModule? Find(string? id) =>
         string.IsNullOrEmpty(id) ? null : Modules.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.Ordinal));
 
-    /// <summary>Scan a modules directory. A missing directory yields an empty catalog, not an error.</summary>
-    public static ModuleCatalog Scan(string modulesDirectory, string? cacheDirectory = null)
+    /// <summary>
+    /// Scan a modules directory. A missing directory yields an empty catalog, not an error.
+    /// <paramref name="cacheBudgetBytes"/> is the disk budget each open applies to the unpacked cache.
+    /// </summary>
+    public static ModuleCatalog Scan(string modulesDirectory, string? cacheDirectory = null, long? cacheBudgetBytes = null)
     {
         var root = Path.GetFullPath(modulesDirectory);
         if (!Directory.Exists(root))
@@ -120,7 +127,7 @@ public sealed class ModuleCatalog
         {
             try
             {
-                using var reader = ModuleReader.Open(path, cacheDirectory);
+                using var reader = ModuleReader.Open(path, cacheDirectory, cacheBudgetBytes);
                 var meta = reader.Meta;
                 if (string.IsNullOrEmpty(meta.Id))
                 {
@@ -135,10 +142,12 @@ public sealed class ModuleCatalog
                 var books = new List<CatalogBook>(reader.Books.Count);
                 foreach (var book in reader.Books)
                 {
-                    var chapters = versification is not null && BookCode.TryCreate(book.Code, out var code)
-                        && versification.ChapterCount(code) is { } count
-                        ? count
-                        : 0;
+                    var chapters = reader.HasChapterListing
+                        ? reader.Chapters(book.Code).Count
+                        : versification is not null && BookCode.TryCreate(book.Code, out var code)
+                            && versification.ChapterCount(code) is { } count
+                            ? count
+                            : 0;
                     books.Add(new CatalogBook(book.Code, book.Title, (int)book.Order, chapters));
                 }
                 modules.Add(new CatalogModule(meta.Id, meta.Title, meta.Language, meta.Direction,
