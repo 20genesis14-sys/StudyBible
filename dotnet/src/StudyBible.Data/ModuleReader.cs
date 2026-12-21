@@ -12,7 +12,49 @@ namespace StudyBible.Data;
 public sealed record ModuleBook(string Code, long BookId, long Order, string Title);
 
 /// <summary>One token-level word of a verse (tokens table / token_pack, ADR 0016).</summary>
-public sealed record ModuleToken(ushort Verse, ushort Seq, string Surface, string Lemma, string Strong, string Morph, string Gloss);
+public sealed record ModuleToken(ushort Verse, ushort Seq, string Surface, string Lemma, string Strong, string Morph, string Gloss)
+{
+    /// <summary>
+    /// Strong code of the word as a reader reports it: the stored strong column when the
+    /// module fills it (ugnt carries G17220, int_en carries none), otherwise the number the
+    /// lemma carries. Modules ship tokens as their source states them, so the Hebrew modules
+    /// (oshb) keep the Strong number inside the lemma and leave strong empty; the number is
+    /// bare (no H prefix) — docs/OPEN-QUESTIONS.md 101, docs/DECISIONS.md.
+    /// </summary>
+    public string EffectiveStrong => Strong.Length > 0 ? Strong : StrongNumberOf(Lemma);
+
+    /// <summary>
+    /// The Strong number at the end of a lemma: "1980" → "1980", "d/1980" → "1980", "1177+" →
+    /// "1177", "c/6214+" → "6214". The Hebrew lemma carries a morphology prefix chain before
+    /// the last slash and a trailing "+" on 800 oshb tokens; neither is part of the number. A
+    /// lemma with no number at the end (the prefix-only "l", "b") gives an empty string.
+    /// </summary>
+    public static string StrongNumberOf(string lemma)
+    {
+        if (lemma.Length == 0)
+        {
+            return string.Empty;
+        }
+        int slash = lemma.LastIndexOf('/');
+        string tail = slash >= 0 ? lemma.Substring(slash + 1) : lemma;
+        if (tail.Length > 0 && tail[^1] == '+')
+        {
+            tail = tail.Substring(0, tail.Length - 1);
+        }
+        if (tail.Length == 0)
+        {
+            return string.Empty;
+        }
+        foreach (char c in tail)
+        {
+            if (!char.IsAsciiDigit(c))
+            {
+                return string.Empty;
+            }
+        }
+        return tail;
+    }
+}
 
 /// <summary>One token→reading-flow-span map entry (alignment table / align_pack, ADR 0016).</summary>
 public sealed record ModuleAlignEntry(ushort Verse, ushort TokenSeq, ushort Block, ushort Span);
@@ -298,18 +340,23 @@ public sealed class ModuleReader : IModuleReader
     /// Token-level words of one chapter in verse/seq order (Rust Module::tokens).
     /// Packed token_pack rows win over the tokens table when the pack carries rows;
     /// empty for modules without either. Corrupt blobs surface as BadFormat.
+    /// <paramref name="verseFrom"/>/<paramref name="verseTo"/> narrow the read to an
+    /// inclusive verse range (a missing bound is the other one, so one verse is
+    /// <c>(v, null)</c>); both null reads the whole chapter.
     /// </summary>
-    public IReadOnlyList<ModuleToken> ReadTokens(string bookCode, ushort chapter)
+    public IReadOnlyList<ModuleToken> ReadTokens(string bookCode, ushort chapter, ushort? verseFrom = null, ushort? verseTo = null)
     {
         var result = new List<ModuleToken>();
         if (!HasTokens || !BookIds.TryGetValue(bookCode, out var bid))
         {
             return result;
         }
+        string range = VerseRange(verseFrom, verseTo);
+        object?[] args = VerseRangeArgs(bid, chapter, verseFrom, verseTo);
         if (HasTokenPack)
         {
             using var command = Command(_connection,
-                "SELECT verse, blob FROM token_pack WHERE book_id=?1 AND chapter=?2 ORDER BY verse", bid, chapter);
+                "SELECT verse, blob FROM token_pack WHERE book_id=?1 AND chapter=?2" + range + " ORDER BY verse", args);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -332,8 +379,8 @@ public sealed class ModuleReader : IModuleReader
             return result;
         }
         using (var command = Command(_connection,
-            "SELECT verse, seq, CAST(surface AS BLOB), CAST(lemma AS BLOB), CAST(strong AS BLOB), CAST(morph AS BLOB), CAST(gloss AS BLOB) FROM tokens WHERE book_id=?1 AND chapter=?2 ORDER BY verse, seq",
-            bid, chapter))
+            "SELECT verse, seq, CAST(surface AS BLOB), CAST(lemma AS BLOB), CAST(strong AS BLOB), CAST(morph AS BLOB), CAST(gloss AS BLOB) FROM tokens WHERE book_id=?1 AND chapter=?2" + range + " ORDER BY verse, seq",
+            args))
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
@@ -351,18 +398,22 @@ public sealed class ModuleReader : IModuleReader
     /// Token→span map of one chapter in verse/token_seq order (Rust Module::alignment).
     /// Packed align_pack rows win over the alignment table when the pack carries rows;
     /// empty for modules without either. Corrupt blobs surface as BadFormat.
+    /// <paramref name="verseFrom"/>/<paramref name="verseTo"/> narrow the read to an
+    /// inclusive verse range, like <see cref="ReadTokens"/>.
     /// </summary>
-    public IReadOnlyList<ModuleAlignEntry> ReadAlignment(string bookCode, ushort chapter)
+    public IReadOnlyList<ModuleAlignEntry> ReadAlignment(string bookCode, ushort chapter, ushort? verseFrom = null, ushort? verseTo = null)
     {
         var result = new List<ModuleAlignEntry>();
         if (!HasAlignment || !BookIds.TryGetValue(bookCode, out var bid))
         {
             return result;
         }
+        string range = VerseRange(verseFrom, verseTo);
+        object?[] args = VerseRangeArgs(bid, chapter, verseFrom, verseTo);
         if (HasAlignPack)
         {
             using var command = Command(_connection,
-                "SELECT verse, blob FROM align_pack WHERE book_id=?1 AND chapter=?2 ORDER BY verse", bid, chapter);
+                "SELECT verse, blob FROM align_pack WHERE book_id=?1 AND chapter=?2" + range + " ORDER BY verse", args);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -385,8 +436,8 @@ public sealed class ModuleReader : IModuleReader
             return result;
         }
         using (var command = Command(_connection,
-            "SELECT verse, token_seq, block, span FROM alignment WHERE book_id=?1 AND chapter=?2 ORDER BY verse, token_seq",
-            bid, chapter))
+            "SELECT verse, token_seq, block, span FROM alignment WHERE book_id=?1 AND chapter=?2" + range + " ORDER BY verse, token_seq",
+            args))
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
@@ -399,6 +450,46 @@ public sealed class ModuleReader : IModuleReader
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// Verse numbers the chapter carries token rows for, ascending: the cheap listing the
+    /// interlinear feed reads before any verse, so a screen never decodes a whole chapter to
+    /// learn which verses it has. Empty for modules without tokens or for an absent book.
+    /// </summary>
+    public IReadOnlyList<ushort> ReadTokenVerses(string bookCode, ushort chapter)
+    {
+        var result = new List<ushort>();
+        if (!HasTokens || !BookIds.TryGetValue(bookCode, out var bid))
+        {
+            return result;
+        }
+        string sql = HasTokenPack
+            ? "SELECT DISTINCT verse FROM token_pack WHERE book_id=?1 AND chapter=?2 ORDER BY verse"
+            : "SELECT DISTINCT verse FROM tokens WHERE book_id=?1 AND chapter=?2 ORDER BY verse";
+        using var command = Command(_connection, sql, bid, chapter);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(U16(reader.GetValue(0), "verse"));
+        }
+        return result;
+    }
+
+    /// <summary>SQL fragment of an inclusive verse range: empty when the read is the whole chapter.</summary>
+    private static string VerseRange(ushort? verseFrom, ushort? verseTo) =>
+        verseFrom is null && verseTo is null ? string.Empty : " AND verse BETWEEN ?3 AND ?4";
+
+    /// <summary>Query arguments of a token/alignment read: book, chapter and, when the read is filtered, the range.</summary>
+    private static object?[] VerseRangeArgs(long bookId, ushort chapter, ushort? verseFrom, ushort? verseTo)
+    {
+        if (verseFrom is null && verseTo is null)
+        {
+            return new object?[] { bookId, chapter };
+        }
+        ushort from = verseFrom ?? verseTo!.Value;
+        ushort to = verseTo ?? verseFrom!.Value;
+        return new object?[] { bookId, chapter, from, to };
     }
 
     /// <summary>Stored text of one book header marker, or null.</summary>

@@ -298,6 +298,64 @@ public class ModuleReaderTests
         Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(blob));
     }
 
+    [Fact]
+    public void Token_and_alignment_reads_take_a_verse_range_and_the_listing_is_cheap()
+    {
+        var path = CreateModule(db =>
+        {
+            Exec(db, @"
+CREATE TABLE tokens(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, verse INTEGER NOT NULL, seq INTEGER NOT NULL, surface TEXT NOT NULL DEFAULT '', lemma TEXT NOT NULL DEFAULT '', strong TEXT NOT NULL DEFAULT '', morph TEXT NOT NULL DEFAULT '', gloss TEXT NOT NULL DEFAULT '', PRIMARY KEY(book_id, chapter, verse, seq));
+CREATE TABLE alignment(book_id INTEGER NOT NULL, chapter INTEGER NOT NULL, verse INTEGER NOT NULL, token_seq INTEGER NOT NULL, block INTEGER NOT NULL, span INTEGER NOT NULL, PRIMARY KEY(book_id, chapter, verse, token_seq));
+INSERT INTO tokens VALUES(1,1,1,0,'א','d/1980','','',''),(1,1,1,1,'ב','1177+','','',''),(1,1,3,0,'ג','b','','',''),(1,1,7,0,'ד','3068','H3068','Ncmsa','');
+INSERT INTO alignment VALUES(1,1,1,0,0,1),(1,1,1,1,0,2),(1,1,3,0,0,3),(1,1,7,0,0,4);
+INSERT INTO tokens VALUES(1,2,1,0,'ה','l','','','');
+");
+        });
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            Assert.True(module.HasTokens);
+            Assert.True(module.HasAlignment);
+
+            // the listing is the verse numbers alone, ascending: 1, 3 and 7 of chapter 1
+            Assert.Equal(new ushort[] { 1, 3, 7 }, module.ReadTokenVerses("GEN", 1));
+            Assert.Equal(new ushort[] { 1 }, module.ReadTokenVerses("GEN", 2));
+            Assert.Empty(module.ReadTokenVerses("GEN", 3));
+            Assert.Empty(module.ReadTokenVerses("MRK", 1));
+
+            // a verse range reads exactly those verses, in the order of the whole-chapter read
+            var whole = module.ReadTokens("GEN", 1);
+            Assert.Equal(4, whole.Count);
+            var one = module.ReadTokens("GEN", 1, 1, null);
+            Assert.Equal(new[] { 1, 1 }, one.Select(t => (int)t.Verse));
+            Assert.Equal(whole.Take(2), one);
+            var window = module.ReadTokens("GEN", 1, 1, 3);
+            Assert.Equal(whole.Take(3), window);
+            Assert.Equal(whole.Skip(3), module.ReadTokens("GEN", 1, 4, 7));
+            Assert.Empty(module.ReadTokens("GEN", 1, 4, 6));
+            Assert.Empty(module.ReadAlignment("GEN", 1, 4, 6));
+
+            // the alignment filter follows the same rule as the token filter
+            var wholeAlignment = module.ReadAlignment("GEN", 1);
+            Assert.Equal(wholeAlignment.Take(3), module.ReadAlignment("GEN", 1, 1, 3));
+            Assert.Equal(wholeAlignment.Skip(2).Take(1), module.ReadAlignment("GEN", 1, 3, null));
+
+            // the Strong code a reader reports: the stored strong column wins, otherwise the
+            // number at the end of the lemma behind its morphology prefix chain
+            Assert.Equal("1980", whole[0].EffectiveStrong);
+            Assert.Equal("1177", whole[1].EffectiveStrong);
+            Assert.Equal(string.Empty, whole[2].EffectiveStrong);
+            Assert.Equal("H3068", whole[3].EffectiveStrong);
+            Assert.Equal("3068", whole[3].Lemma, StringComparer.Ordinal);
+            Assert.Equal(string.Empty, ModuleToken.StrongNumberOf("l"));
+            Assert.Equal(string.Empty, ModuleToken.StrongNumberOf(string.Empty));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private sealed record PackedTestSpan(ushort Seq, ushort? Verse, uint? Start, uint? Len, string Style, string Attrs, string Text);
 
     private static string CreateModule(Action<SqliteConnection> fill, string required = "pack", long applicationId = 0x53424D31)

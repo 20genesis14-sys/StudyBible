@@ -311,7 +311,9 @@ public class InterlinearLayoutTests
         Assert.Equal(visible.Length, laid.Count);
         Assert.Equal(visible, laid.Select(x => x.Verse).ToArray());
         Assert.Equal(visible.Length, feed.VerseBuilds);
-        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(1, feed.VerseListReads);
+        // 10 visible verses of a 176 verse chapter: one window of 16, never the whole chapter
+        Assert.Equal(1, feed.VerseReads);
         Assert.Contains(feed.Verses, v => v > 100);
         Assert.Equal(visible.Length, feed.VerseBuilds);
     }

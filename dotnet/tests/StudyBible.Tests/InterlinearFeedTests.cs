@@ -42,11 +42,13 @@ public class InterlinearFeedTests
         using var feed = InterlinearFeed.Open(module, "PSA", 119);
         Assert.Equal("oshb", feed.ModuleId);
         Assert.True(feed.RightToLeft, "oshb meta.direction is rtl");
-        Assert.Equal(0, feed.ChapterReads);
+        Assert.Equal(0, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
         Assert.Equal(0, feed.VerseBuilds);
 
         var verses = feed.Verses;
-        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
         Assert.Equal(176, verses.Count);
         Assert.Equal(0, feed.VerseBuilds);
 
@@ -192,6 +194,178 @@ public class InterlinearFeedTests
     }
 
     [Fact]
+    public void The_feed_reads_the_windows_of_the_verses_a_screen_shows_and_never_the_chapter()
+    {
+        // OQ 103: a screen shows about 15 verses of a chapter. The feed pays for the verse
+        // listing plus one token read and one alignment read for the window of 16 verses that
+        // holds them, so the rows and blobs of the rest of the psalm are never read
+        using var module = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        var verses = feed.Verses;
+        Assert.Equal(176, verses.Count);
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
+
+        for (int i = 0; i < 15; i++)
+        {
+            Assert.NotNull(feed.Verse(verses[i]));
+        }
+        Assert.Equal(15, feed.VerseBuilds);
+        Assert.Equal(1, feed.VerseReads);
+
+        // word for word against the module read of the same verses, Strong included
+        var expected = module.ReadTokens("PSA", 119, verses[0], verses[14]);
+        int words = 0;
+        foreach (var group in expected.GroupBy(t => t.Verse))
+        {
+            var verse = feed.Verse(group.Key)!;
+            var moduleWords = group.OrderBy(t => t.Seq).ToList();
+            Assert.Equal(moduleWords.Count, verse.Words.Count);
+            for (int i = 0; i < moduleWords.Count; i++)
+            {
+                Assert.Equal(moduleWords[i].Seq, verse.Words[i].Sequence);
+                Assert.Equal(moduleWords[i].Surface, verse.Words[i].Surface);
+                Assert.Equal(moduleWords[i].EffectiveStrong, verse.Words[i].Strong);
+                words++;
+            }
+        }
+        Assert.Equal(expected.Count, words);
+
+        // scrolling to the end of the psalm costs one more window, never the chapter
+        Assert.NotNull(feed.Verse(verses[170]));
+        Assert.Equal(2, feed.VerseReads);
+        Assert.NotNull(feed.Verse(verses[171]));
+        Assert.Equal(2, feed.VerseReads);
+        _output.WriteLine("oshb PSA 119: 15 visible verses = " + expected.Count + " tokens, 1 window of 16 verses; the chapter is 1064 tokens");
+    }
+
+    [Fact]
+    public void A_verse_probed_after_its_neighbour_shares_the_window_and_keeps_one_copy_of_its_rows()
+    {
+        // the review repro: 10 -> 9 -> 11. The window of verse 10 (10..25) already holds verse
+        // 11, and the window of verse 9 (9..24) covers 10..24 again; overlapping refills must
+        // not group a verse twice
+        using var module = OpenModule("oshb.sb");
+        var expectedWords = module.ReadTokens("PSA", 119);
+        var expectedAlignment = module.ReadAlignment("PSA", 119);
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+
+        Assert.NotNull(feed.Verse(10));
+        Assert.NotNull(feed.Verse(9));
+        var eleventh = feed.Verse(11)!;
+        Assert.Equal(2, feed.VerseReads);
+
+        foreach (ushort number in new ushort[] { 9, 10, 11 })
+        {
+            var moduleWords = expectedWords.Where(t => t.Verse == number).OrderBy(t => t.Seq).ToList();
+            var words = feed.Verse(number)!.Words;
+            Assert.Equal(moduleWords.Count, words.Count);
+            Assert.Equal(moduleWords.Select(t => t.Seq), words.Select(w => w.Sequence));
+            Assert.Equal(moduleWords.Select(t => t.Surface), words.Select(w => w.Surface));
+
+            var moduleRows = expectedAlignment.Where(a => a.Verse == number).OrderBy(a => a.TokenSeq).ToList();
+            var rows = feed.Verse(number)!.Alignment;
+            Assert.Equal(moduleRows.Count, rows.Count);
+            Assert.Equal(moduleRows.Select(a => a.TokenSeq), rows.Select(a => a.TokenSeq));
+            Assert.Equal(moduleRows.Select(a => a.Span), rows.Select(a => a.Span));
+        }
+        Assert.Equal(expectedWords.Count(t => t.Verse == 11), eleventh.Words.Count);
+        _output.WriteLine("oshb PSA 119: probe 10 -> 9 -> 11 = " + eleventh.Words.Count + " words of verse 11");
+    }
+
+    [Fact]
+    public void Window_seams_and_the_short_last_window_of_the_chapter_read_every_verse_once()
+    {
+        // 1, 16, 17, 31, 32 cross the 16 verse seams, 175 and 176 are the short last window
+        using var module = OpenModule("oshb.sb");
+        var expectedWords = module.ReadTokens("PSA", 119);
+        var expectedAlignment = module.ReadAlignment("PSA", 119);
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        ushort[] probes = { 16, 17, 1, 32, 31, 175, 176, 176, 17 };
+        foreach (ushort number in probes)
+        {
+            Assert.NotNull(feed.Verse(number));
+        }
+        // four windows: 16..31, 1..16 (verse 16 of the seam is already read), 32..47 and the
+        // short 175..190 tail; the probes inside an already read window cost nothing
+        Assert.Equal(4, feed.VerseReads);
+
+        foreach (ushort number in probes)
+        {
+            var moduleWords = expectedWords.Where(t => t.Verse == number).OrderBy(t => t.Seq).ToList();
+            var words = feed.Verse(number)!.Words;
+            Assert.Equal(moduleWords.Select(t => t.Seq), words.Select(w => w.Sequence));
+            Assert.Equal(moduleWords.Select(t => t.Surface), words.Select(w => w.Surface));
+            Assert.Equal(expectedAlignment.Count(a => a.Verse == number), feed.Verse(number)!.Alignment.Count);
+        }
+
+        // the whole chapter through the feed: every token of the module, none twice
+        var seen = new HashSet<(ushort Verse, ushort Seq)>();
+        int wordsBuilt = 0;
+        int alignmentBuilt = 0;
+        foreach (ushort number in feed.Verses)
+        {
+            var verse = feed.Verse(number)!;
+            alignmentBuilt += verse.Alignment.Count;
+            foreach (var word in verse.Words)
+            {
+                Assert.True(seen.Add((number, word.Sequence)), "duplicate token " + number + ":" + word.Sequence);
+                wordsBuilt++;
+            }
+        }
+        Assert.Equal(expectedWords.Count, wordsBuilt);
+        Assert.Equal(expectedWords.Count, seen.Count);
+        Assert.Equal(expectedAlignment.Count, alignmentBuilt);
+        _output.WriteLine("oshb PSA 119: chapter through the feed = " + wordsBuilt + " tokens, " + feed.VerseReads + " windows");
+    }
+
+    [Fact]
+    public void An_alignment_only_verse_read_after_a_verse_with_tokens_does_not_throw()
+    {
+        // the synthetic module carries tokens for verse 1 and alignment rows for verses 1 and
+        // 2; reading verse 2 after verse 1 must not look for token rows it does not have
+        string path = SyntheticModule();
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            var translation = new Chapter
+            {
+                Number = 1,
+                Blocks =
+                {
+                    new Block
+                    {
+                        Marker = "p",
+                        Spans =
+                        {
+                            new Span.Verse(1), new Span.Text("Первый", string.Empty, string.Empty),
+                            new Span.Verse(2), new Span.Text("Второй", string.Empty, string.Empty),
+                        },
+                    },
+                },
+            };
+            using var feed = InterlinearFeed.Open(module, "GEN", 1, translation);
+            var first = feed.Verse(1)!;
+            Assert.Single(first.Words);
+            Assert.Single(first.Alignment);
+
+            // verse 2 sits inside the window verse 1 read and has no tokens of its own
+            var second = feed.Verse(2)!;
+            Assert.Empty(second.Words);
+            Assert.Equal(2, second.Alignment.Count);
+            Assert.Equal("Второй", second.Translation.Trim());
+            Assert.Equal(1, feed.VerseReads);
+
+            // a verse with no rows of either kind and no translation is still absent
+            Assert.Null(feed.Verse(3));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Verses_and_words_do_not_hand_out_the_feed_cache()
     {
         using var module = OpenModule("oshb.sb");
@@ -222,7 +396,8 @@ public class InterlinearFeedTests
         Assert.NotEqual(typeof(NullReferenceException), second.GetType());
         Assert.Equal(first.GetType(), second.GetType());
         Assert.ThrowsAny<Exception>(() => { var _ = feed.Verses; });
-        Assert.Equal(0, feed.ChapterReads);
+        Assert.Equal(0, feed.VerseListReads);
+        Assert.Equal(0, feed.VerseReads);
         Assert.Equal(0, feed.VerseBuilds);
         feed.Dispose();
     }
@@ -367,12 +542,14 @@ PRAGMA application_id=" + 0x53424D31);
         var again = feed.Verse(1);
         Assert.Same(first, again);
         Assert.Equal(1, feed.VerseBuilds);
-        Assert.Equal(1, feed.ChapterReads);
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(1, feed.VerseReads);
 
         var second = feed.Verse(2);
         Assert.NotSame(first, second);
         Assert.Equal(2, feed.VerseBuilds);
-        Assert.Equal(1, feed.ChapterReads);
+        // verse 2 of the same window: no second read
+        Assert.Equal(1, feed.VerseReads);
 
         Assert.Null(feed.Verse(9999));
         Assert.Equal(2, feed.VerseBuilds);
@@ -393,8 +570,9 @@ PRAGMA application_id=" + 0x53424D31);
         Assert.True(verse.Words.Count > 5, "words=" + verse.Words.Count);
         _output.WriteLine("PSA 119:1 en: " + verse.Translation);
 
-        // the feed reads one chapter and the first verse only: nothing else is grouped yet
-        Assert.Equal(1, feed.ChapterReads);
+        // the feed read the listing and one window of verses: nothing else is grouped yet
+        Assert.Equal(1, feed.VerseListReads);
+        Assert.Equal(1, feed.VerseReads);
         Assert.Equal(1, feed.VerseBuilds);
     }
 
