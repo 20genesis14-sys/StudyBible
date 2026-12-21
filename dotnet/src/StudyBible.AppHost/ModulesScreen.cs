@@ -166,8 +166,8 @@ internal sealed class ModulesScreen : Component
         _notice.Value = Localization.Tr("Выбор файла…", "Choosing a file…");
         try
         {
-            StorageProvider? provider = Root?.StorageProvider;
-            if (provider is null)
+            StorageProvider provider = Platform.Files;
+            if (!provider.IsSupported)
             {
                 Fail(Localization.Tr("Выбор файла недоступен на этой платформе.",
                     "Choosing a file is not available on this platform."));
@@ -183,12 +183,24 @@ internal sealed class ModulesScreen : Component
             moduleType.Patterns.Add("*.sbz");
             moduleType.MimeTypes.Add("application/octet-stream");
             options.FileTypes.Add(moduleType);
-            StorageFile? file = await provider.OpenFileAsync(options);
-            if (file is null)
+            PickerResult<IReadOnlyList<StorageFile>> picked = await provider.PickFilesAsync(options);
+            if (picked.Status == PickerStatus.Unsupported)
+            {
+                Fail(Localization.Tr("Выбор файла недоступен на этой платформе.",
+                    "Choosing a file is not available on this platform."));
+                return;
+            }
+            if (picked.Status == PickerStatus.Failed)
+            {
+                Fail(Localization.Tr("Импорт не выполнен: ", "Import failed: ") + picked.Error?.Message);
+                return;
+            }
+            if (picked.Status != PickerStatus.Ok || picked.Value is not { Count: > 0 } pickedFiles)
             {
                 _notice.Value = string.Empty;
                 return;
             }
+            StorageFile file = pickedFiles[0];
             var result = await ReaderSession.ImportModuleAsync(file.Name, () => file.OpenReadAsync());
             _noticeError.Value = !result.Ok;
             _notice.Value = result.Ok

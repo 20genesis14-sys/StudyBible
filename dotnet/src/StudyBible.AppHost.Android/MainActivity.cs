@@ -128,8 +128,8 @@ public sealed class MainActivity : AwAUIAndroidActivity
         if (string.IsNullOrEmpty(data)) return;
 
         Directory.CreateDirectory(data);
-        Directory.CreateDirectory(Path.Combine(data, AppPaths.ModulesFolder));
-        System.Environment.SetEnvironmentVariable(AppPaths.DataEnvVar, data);
+        Directory.CreateDirectory(Path.Combine(data, StudyBible.UI.AwAUI.AppPaths.ModulesFolder));
+        System.Environment.SetEnvironmentVariable(StudyBible.UI.AwAUI.AppPaths.DataEnvVar, data);
     }
 
     // Idempotent: the same session is disposed twice on a relaunch — once by

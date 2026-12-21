@@ -4843,3 +4843,34 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   (bbox (306,87)-(610,166)); Escape removed the bubble and left 5 414 px of highlight
   (306,138)-(499,166); a second Escape changed 1 905 px (the highlight going away) and the
   pointer-down path still clears the selection.
+## AwAUI 0.2.26 → 0.3.4 (2026-12-21)
+
+- **What.** Every `AwAUI*` package reference (`StudyBible.AppHost`, `StudyBible.AppHost.Android`,
+  `StudyBible.Headless`, `StudyBible.UI.AwAUI`) moved to 0.3.4. 0.3.4 is not on nuget.org yet, so
+  the packages come from the local feed `.empryo/tmp/awaui-nuget-0.3.4` (27 nupkg built from tag
+  v0.3.4), registered as `local-awaui-0.3.4` in the user-level `NuGet.Config`
+  (`dotnet nuget add source … --name local-awaui-0.3.4`); no `NuGet.config` is committed in the
+  repository because the feed is a local path. Point the references back at nuget.org once 0.3.4 is
+  published there.
+- **API changes carried.** `AwAppBuilder`: `UsePlatformDetect`/`UseDefaultTextEngine` dropped
+  (`Program.cs`); file picker is now `Platform.Files` + `PickFilesAsync(FilePickerOptions)`
+  returning `PickerResult<IReadOnlyList<StorageFile>>` with `PickerStatus` and
+  `StorageProvider.IsSupported` instead of `Root.StorageProvider.OpenFileAsync`
+  (`ModulesScreen.cs`: a cancelled pick still leaves the page untouched, `Unsupported`/`Failed`
+  reach the notice line); `AppPaths` in `MainActivity.cs` is qualified as
+  `StudyBible.UI.AwAUI.AppPaths` because AwAUI 0.3.4 also ships an `AppPaths` type (CS0104).
+- **Why.** Measured against 0.3.1 on the published linux-x64 NativeAOT binary (report:
+  `.empryo/tmp/awaui030/REPORT034.md` in the measurements worktree `mito-awaui-0-3-4-1c70522228`,
+  fixture of 5 modules, same harness as the 0.3.1 pass): GLES scroll CPU halved — 1.50 s → 0.77 s
+  over 100 wheel steps at the same ~60 fps; the cold shader/pipeline cache penalty nearly halved
+  for GLES (Xvfb paint 765 → 394 ms cold, real Iris Xe 1035 → 652 ms), Vulkan gained a cold/warm
+  cache too; GLES navigation and chapter open improved a few ms (nav click → first present
+  46–48 → 38–42 ms). Software rendering is unchanged within noise (cold start 54.5 → 56.4 ms,
+  PSS 50.5 → 49.7 MiB), so the desktop default stays `--software` and GLES remains opt-in.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 511 passed, 0 failed (dev baseline 510);
+  `dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` (NativeAOT) publishes a
+  26 583 088 B binary that starts and stays up under Xvfb with `--software`;
+  `dotnet publish …Android.csproj -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`
+  produces `dev.studybible.reader-Signed.apk` (24 621 718 B).
+

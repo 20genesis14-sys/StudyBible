@@ -39,10 +39,8 @@ internal static class Program
         ReaderSession.Start(forceDark);
 
         return AwAppBuilder.Create()
-            .UsePlatformDetect()
             .UseGpuRenderer(preferGpu)
             .ConfigureFonts(RegisterFonts)
-            .UseDefaultTextEngine()
             .ConfigureHost(host => host.UseFluentTheme())
             .UseStyleSheet(ShellStyles.Css, "StudyBible.AppHost.ShellStyles.css")
             .RunApplication(new StudyBibleApplication(), args);

@@ -9,9 +9,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AwAUI" Version="0.2.26" />
-    <PackageReference Include="AwAUI.Desktop.Linux" Version="0.2.26" />
-    <PackageReference Include="AwAUI.Router" Version="0.2.26" />
+    <PackageReference Include="AwAUI" Version="0.3.4" />
+    <PackageReference Include="AwAUI.Desktop.Linux" Version="0.3.4" />
+    <PackageReference Include="AwAUI.Router" Version="0.3.4" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\StudyBible.UI.AwAUI\StudyBible.UI.AwAUI.csproj" />
