@@ -376,6 +376,74 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>
+    /// Pseudo-module of the read-progress records (oracle: apps/studybible-flutter/rust
+    /// src/api/userdata.rs PROGRESS_MODULE): the records live in userdata.db next to real
+    /// bookmarks and carry the chapter mark the Flutter app writes.
+    /// </summary>
+    public const string ProgressModule = "*";
+
+    /// <summary>Text of a "chapter read" record of the progress pseudo-module.</summary>
+    public const string ReadTag = "read";
+
+    /// <summary>
+    /// Chapters marked read in userdata.db (OQ 94 tails; oracle: progress_load): the "read"
+    /// highlight records of the pseudo-module "*" as "BOOK:chapter" keys. A verse-0 record is a
+    /// whole chapter; the last-verse records of the same module are not chapter marks.
+    /// </summary>
+    public IReadOnlySet<string> ReadChapters()
+    {
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in _userData.Entries(UserKind.Highlight, ProgressModule))
+        {
+            if (entry.Verse == 0 && entry.Book.Length > 0
+                && string.Equals(entry.Text, ReadTag, StringComparison.Ordinal))
+            {
+                read.Add(PlanProgress.ChapterKey(entry.Book, entry.Chapter));
+            }
+        }
+        return read;
+    }
+
+    /// <summary>
+    /// Mark one chapter read (oracle: progress_mark_read); a second mark of the same chapter
+    /// writes nothing. Returns true when a record was added.
+    /// </summary>
+    public bool MarkChapterRead(string book, int chapter)
+    {
+        if (book.Length == 0 || chapter < 1 || chapter > ushort.MaxValue
+            || !BookCode.TryCreate(book, out var code))
+        {
+            return false;
+        }
+        if (ReadChapters().Contains(PlanProgress.ChapterKey(book, chapter)))
+        {
+            return false;
+        }
+        _userData.Add(UserKind.Highlight, ProgressModule, code, (ushort)chapter, 0, ReadTag, string.Empty);
+        return true;
+    }
+
+    /// <summary>Mark every chapter of a plan day read; returns how many records were new.</summary>
+    public int MarkChaptersRead(IReadOnlyList<PlanReading> day)
+    {
+        int marked = 0;
+        foreach (var reading in day)
+        {
+            for (int chapter = reading.From; chapter <= reading.To; chapter++)
+            {
+                if (MarkChapterRead(reading.Book, chapter))
+                {
+                    marked++;
+                }
+            }
+        }
+        return marked;
+    }
+
+    /// <summary>Every chapter-history entry of userdata.db, newest first (the full history screen).</summary>
+    public IReadOnlyList<UserEntry> ReadingHistory() => ReadingHistory(int.MaxValue);
+
+    /// <summary>
     /// Most recent chapter-history entries of userdata.db (OQ 94): kind hist with the chapter
     /// payload the Flutter app writes (text "hist"), newest first. The SQL ordering of
     /// UserData.Entries is positional, so the recency sort happens here.

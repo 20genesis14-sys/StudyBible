@@ -172,8 +172,11 @@ internal sealed class SettingsScreen : Component
 
         page.Children.Add(Card(Localization.Tr("План чтения", "Reading plan"),
             PlanPicker(services, ru),
-            Muted(Localization.Tr("Выбор плана начинает отсчёт с сегодняшнего дня; «Нет» сбрасывает план.",
-                "Picking a plan starts the count today; None clears the plan."))));
+            Row(Option(Localization.Tr("Открыть план", "Open plan"), false,
+                () => { _ = router.GoAsync(StudyBibleRoutes.PlanPath); })),
+            Muted(Localization.Tr(
+                "Выбор плана начинает отсчёт с сегодняшнего дня, дата старта и отметки дней — на экране плана; «Нет» сбрасывает план.",
+                "Picking a plan starts the count today; the start date and the day marks live on the plan screen; None clears the plan."))));
 
         page.Children.Add(Card(Localization.Tr("Кэш модулей", "Module cache"),
             Row(

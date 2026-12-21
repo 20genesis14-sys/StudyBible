@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using StudyBible.Core;
@@ -265,5 +266,205 @@ public class ReadingPlanHomeTests
         Assert.Null(services.VerseTextOfActiveModule("1CO", 14, 20));
         // The schedule itself is embedded, so it is available even without modules.
         Assert.NotNull(services.DailyVerseFor(new DateOnly(2026, 1, 1)));
+    }
+
+    // ---------- plan progress and day marks (OQ 94 tails) ----------
+
+    private static ReadingPlan ThirtyDayPlan() => new(
+        "test", "Тест", "Test",
+        new IReadOnlyList<PlanReading>[]
+        {
+            new[] { new PlanReading("GEN", 1, 2) },
+            new[] { new PlanReading("GEN", 3, 3), new PlanReading("PSA", 23, 23) },
+            new[] { new PlanReading("JHN", 3, 4) },
+        });
+
+    private static IReadOnlySet<string> ReadSet(params string[] keys) =>
+        new HashSet<string>(keys, StringComparer.Ordinal);
+
+    [Fact]
+    public void TotalChapters_of_a_plan_sum_every_passage()
+    {
+        Assert.Equal(6, ThirtyDayPlan().TotalChapters);
+        var chrono = PlanLibrary.Plans.First(p => p.Id == "chronological");
+        // The chronological plan covers the whole Bible: 1189 chapters of the 66 books.
+        Assert.Equal(1189, chrono.TotalChapters);
+    }
+
+    [Fact]
+    public void Day_is_done_only_when_every_chapter_of_every_passage_is_read()
+    {
+        var plan = ThirtyDayPlan();
+        Assert.False(PlanProgress.DayDone(ReadSet(), plan.Days[0]));
+        Assert.False(PlanProgress.DayDone(ReadSet("GEN:1"), plan.Days[0]));
+        Assert.True(PlanProgress.DayDone(ReadSet("GEN:1", "GEN:2"), plan.Days[0]));
+        // A day of two passages needs both, not one.
+        Assert.False(PlanProgress.DayDone(ReadSet("GEN:3"), plan.Days[1]));
+        Assert.True(PlanProgress.DayDone(ReadSet("GEN:3", "PSA:23"), plan.Days[1]));
+    }
+
+    [Fact]
+    public void Read_chapters_of_a_plan_count_only_chapters_inside_it()
+    {
+        var plan = ThirtyDayPlan();
+        var read = ReadSet("GEN:1", "GEN:2", "GEN:3", "PSA:23", "EXO:1");
+        Assert.Equal(4, PlanProgress.ReadChapters(read, plan));
+        Assert.Equal(0, PlanProgress.ReadChapters(ReadSet(), plan));
+    }
+
+    [Fact]
+    public void Streak_counts_consecutive_closed_days_ending_today()
+    {
+        var plan = ThirtyDayPlan();
+        // Day 2 (index 2) today, days 0 and 1 closed: two days of streak, today still open.
+        var yesterday = ReadSet("GEN:1", "GEN:2", "GEN:3", "PSA:23");
+        Assert.Equal(2, PlanProgress.Streak(yesterday, plan, 2));
+        // Closing today as well makes it three.
+        var withToday = ReadSet("GEN:1", "GEN:2", "GEN:3", "PSA:23", "JHN:3", "JHN:4");
+        Assert.Equal(3, PlanProgress.Streak(withToday, plan, 2));
+        // Today closed while yesterday is open: only today counts.
+        Assert.Equal(1, PlanProgress.Streak(ReadSet("GEN:1", "GEN:2", "JHN:3", "JHN:4"), plan, 2));
+        // Yesterday open and today open: no streak at all.
+        Assert.Equal(0, PlanProgress.Streak(ReadSet("GEN:1", "GEN:2"), plan, 2));
+        // Today past the end of the plan clamps to the last day, as the oracle does.
+        Assert.Equal(3, PlanProgress.Streak(withToday, plan, 99));
+    }
+
+    [Fact]
+    public void Passage_opens_on_its_first_unread_chapter()
+    {
+        var reading = new PlanReading("GEN", 1, 3);
+        Assert.Equal(1, PlanProgress.OpenChapter(ReadSet(), reading));
+        Assert.Equal(2, PlanProgress.OpenChapter(ReadSet("GEN:1"), reading));
+        Assert.Equal(3, PlanProgress.OpenChapter(ReadSet("GEN:1", "GEN:2"), reading));
+        Assert.Equal(3, PlanProgress.OpenChapter(ReadSet("GEN:1", "GEN:2", "GEN:3"), reading));
+    }
+
+    [Fact]
+    public void Start_date_takes_a_strict_date_and_falls_back_to_today()
+    {
+        var today = new DateOnly(2026, 3, 15);
+        Assert.Equal("2026-03-02", PlanLibrary.StartDateFor("2026-03-02", today));
+        Assert.Equal("2026-03-15", PlanLibrary.StartDateFor(null, today));
+        Assert.Equal("2026-03-15", PlanLibrary.StartDateFor("", today));
+        Assert.Equal("2026-03-15", PlanLibrary.StartDateFor("2026-13-45", today));
+        Assert.Equal("2026-03-15", PlanLibrary.StartDateFor("2026-02-30", today));
+        Assert.Equal("2026-03-15", PlanLibrary.StartDateFor("15.03.2026", today));
+    }
+
+    [Fact]
+    public void Plan_start_date_written_to_ui_settings_is_canonical_and_validated()
+    {
+        var path = NewUserDataPath();
+        using var userData = UserData.Open(path);
+        var store = new ReaderSettingsStore(userData);
+        store.Update(s => s with { ActivePlan = "chronological", PlanStart = "2026-03-02" });
+        Assert.Contains("\"planStart\":\"2026-03-02\"", userData.MetaGet(ReaderSettings.MetaKey)!);
+        Assert.Equal("2026-03-02", store.Load().PlanStart);
+        // A broken date rolls back to empty, as ReaderSettings.Normalized says.
+        store.Update(s => s with { PlanStart = "2026-02-30" });
+        Assert.Contains("\"planStart\":\"\"", userData.MetaGet(ReaderSettings.MetaKey)!);
+        Assert.Equal(string.Empty, store.Load().PlanStart);
+        // The active plan itself survives the rollback of its start date.
+        Assert.Equal("chronological", store.Load().ActivePlan);
+    }
+
+    [Fact]
+    public void Marking_a_chapter_read_writes_the_flutter_progress_record_once()
+    {
+        var path = NewUserDataPath();
+        using (var services = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path))
+        {
+            Assert.Empty(services.ReadChapters());
+            Assert.True(services.MarkChapterRead("GEN", 1));
+            Assert.False(services.MarkChapterRead("GEN", 1));
+            Assert.Contains("GEN:1", services.ReadChapters());
+            // Broken coordinates write nothing.
+            Assert.False(services.MarkChapterRead("GEN", 0));
+            Assert.False(services.MarkChapterRead(string.Empty, 1));
+            Assert.False(services.MarkChapterRead("ZZ", 1));
+        }
+        // The record is the one the Flutter app reads: kind hl, module "*", text "read", verse 0.
+        using (var userData = UserData.Open(path))
+        {
+            var records = userData.Entries(UserKind.Highlight, AppServices.ProgressModule);
+            Assert.Single(records);
+            Assert.Equal("read", records[0].Text);
+            Assert.Equal("GEN", records[0].Book);
+            Assert.Equal((ushort)1, records[0].Chapter);
+            Assert.Equal((ushort)0, records[0].Verse);
+        }
+        // A fresh AppServices over the same database sees the mark.
+        using (var restarted = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path))
+        {
+            Assert.Contains("GEN:1", restarted.ReadChapters());
+        }
+    }
+
+    [Fact]
+    public void Read_chapters_read_the_records_the_flutter_app_writes()
+    {
+        var path = NewUserDataPath();
+        using (var userData = UserData.Open(path))
+        {
+            // rust: progress_mark_read writes hl/"read" at verse 0; progress_set_verse writes
+            // hl/"lv" at the verse — only the first marks a chapter.
+            userData.Add(UserKind.Highlight, AppServices.ProgressModule, BookCode.Create("GEN"), 1, 0, "read", "");
+            userData.Add(UserKind.Highlight, AppServices.ProgressModule, BookCode.Create("EXO"), 20, 0, "read", "");
+            userData.Add(UserKind.Highlight, AppServices.ProgressModule, BookCode.Create("GEN"), 2, 5, "lv", "");
+            // A real highlight of a translation is not a read mark.
+            userData.Add(UserKind.Highlight, "russyn", BookCode.Create("PSA"), 23, 1, "yellow", "");
+        }
+        using var services = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path);
+        var read = services.ReadChapters();
+        Assert.Equal(2, read.Count);
+        Assert.Contains("GEN:1", read);
+        Assert.Contains("EXO:20", read);
+        Assert.DoesNotContain("GEN:2", read);
+        Assert.DoesNotContain("PSA:23", read);
+    }
+
+    [Fact]
+    public void Marking_a_plan_day_read_marks_every_chapter_of_the_day()
+    {
+        var path = NewUserDataPath();
+        using var services = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path);
+        var plan = ThirtyDayPlan();
+        Assert.Equal(2, services.MarkChaptersRead(plan.Days[0]));
+        Assert.True(PlanProgress.DayDone(services.ReadChapters(), plan.Days[0]));
+        Assert.False(PlanProgress.DayDone(services.ReadChapters(), plan.Days[1]));
+        // A second run writes no duplicates.
+        Assert.Equal(0, services.MarkChaptersRead(plan.Days[0]));
+        Assert.Equal(1, services.MarkChaptersRead(new[] { new PlanReading("GEN", 2, 3) }));
+    }
+
+    // ---------- the full history screen ----------
+
+    [Fact]
+    public void Full_history_lists_every_chapter_entry_newest_first()
+    {
+        var path = NewUserDataPath();
+        using (var userData = UserData.Open(path))
+        {
+            for (ushort chapter = 1; chapter <= 9; chapter++)
+            {
+                AddHist(userData, "GEN", chapter, "hist", chapter * 1000);
+            }
+        }
+        using var services = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path);
+        var all = services.ReadingHistory();
+        Assert.Equal(9, all.Count);
+        Assert.Equal((ushort)9, all[0].Chapter);
+        Assert.Equal((ushort)1, all[8].Chapter);
+        // The Home chip strip still shows the last six only.
+        Assert.Equal(6, services.ReadingHistory(6).Count);
+    }
+
+    [Fact]
+    public void Full_history_of_an_empty_database_is_empty()
+    {
+        var path = NewUserDataPath();
+        using var services = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path);
+        Assert.Empty(services.ReadingHistory());
     }
 }

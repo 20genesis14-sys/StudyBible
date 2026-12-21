@@ -14,7 +14,25 @@ public sealed record PlanReading(string Book, int From, int To)
 }
 
 /// <summary>Reading plan: <see cref="Days"/> are the consecutive days of the schedule.</summary>
-public sealed record ReadingPlan(string Id, string Title, string TitleEn, IReadOnlyList<IReadOnlyList<PlanReading>> Days);
+public sealed record ReadingPlan(string Id, string Title, string TitleEn, IReadOnlyList<IReadOnlyList<PlanReading>> Days)
+{
+    /// <summary>Chapters of the whole plan (oracle: plans.dart ReadingPlan.totalChapters).</summary>
+    public int TotalChapters
+    {
+        get
+        {
+            int total = 0;
+            foreach (var day in Days)
+            {
+                foreach (var reading in day)
+                {
+                    total += reading.Chapters;
+                }
+            }
+            return total;
+        }
+    }
+}
 
 /// <summary>Verse-of-the-day schedule entry: only the reference; the text comes from the active translation.</summary>
 public sealed record DailyVerse(string Book, int Chapter, int Verse, string Ref);
@@ -158,6 +176,16 @@ public static class PlanLibrary
         }
     }
 
+    /// <summary>
+    /// Start date a plan is created with: the requested strict yyyy-mm-dd date when it is a
+    /// real calendar date, today's local date otherwise (the .NET plan screen lets the reader
+    /// pick the day; the Flutter plan screen always starts today).
+    /// </summary>
+    public static string StartDateFor(string? requested, DateOnly today) =>
+        IsValidPlanStartDate(requested)
+            ? requested!.Trim()
+            : today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
     private static string? ReadResource(string logicalName)
     {
         try
@@ -175,4 +203,106 @@ public static class PlanLibrary
             return null;
         }
     }
+
+    /// <summary>Plan start date of a date as the canonical yyyy-mm-dd string.</summary>
+    public static string DateText(DateOnly date) =>
+        date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 }
+
+/// <summary>
+/// Day marks and progress of a reading plan (OQ 94 tails; oracle: plan_screen.dart `_dayDone`,
+/// `_planReadChapters`, `_streak`). A chapter is read when the userdata.db holds the
+/// highlight record the Flutter app writes for it (module "*", text "read", verse 0), so the
+/// plan progress of both apps reads the same store. Chapter keys are "BOOK:chapter".
+/// </summary>
+public static class PlanProgress
+    {
+    /// <summary>Key of one chapter in the read set: "GEN:1".</summary>
+    public static string ChapterKey(string book, int chapter) =>
+        book + ":" + chapter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Every chapter of the passage is marked read.</summary>
+    public static bool ReadingDone(IReadOnlySet<string> read, PlanReading reading)
+    {
+        for (int chapter = reading.From; chapter <= reading.To; chapter++)
+        {
+            if (!read.Contains(ChapterKey(reading.Book, chapter)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The day is done when every passage of it is read (oracle: _dayDone).</summary>
+    public static bool DayDone(IReadOnlySet<string> read, IReadOnlyList<PlanReading> day)
+    {
+        foreach (var reading in day)
+        {
+            if (!ReadingDone(read, reading))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Chapters of the plan already marked read (oracle: _planReadChapters).</summary>
+    public static int ReadChapters(IReadOnlySet<string> read, ReadingPlan plan)
+    {
+        int count = 0;
+        foreach (var day in plan.Days)
+        {
+            foreach (var reading in day)
+            {
+                for (int chapter = reading.From; chapter <= reading.To; chapter++)
+                {
+                    if (read.Contains(ChapterKey(reading.Book, chapter)))
+                    {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Consecutive closed days ending today, or yesterday when today is still open
+    /// (oracle: _streak). A day index outside the plan clamps to the last day.
+    /// </summary>
+    public static int Streak(IReadOnlySet<string> read, ReadingPlan plan, int todayIndex)
+    {
+        if (plan.Days.Count == 0)
+        {
+            return 0;
+        }
+        int index = todayIndex >= plan.Days.Count ? plan.Days.Count - 1 : todayIndex;
+        if (index >= 0 && !DayDone(read, plan.Days[index]))
+        {
+            index--;
+        }
+        int streak = 0;
+        while (index >= 0 && DayDone(read, plan.Days[index]))
+        {
+            streak++;
+            index--;
+        }
+        return streak;
+    }
+
+    /// <summary>Chapter a passage opens on: the first unread one, else its last (oracle: _openReading).</summary>
+    public static int OpenChapter(IReadOnlySet<string> read, PlanReading reading)
+    {
+        int chapter = reading.From;
+        for (int c = reading.From; c <= reading.To; c++)
+        {
+            if (!read.Contains(ChapterKey(reading.Book, c)))
+            {
+                return c;
+            }
+            chapter = c;
+        }
+        return chapter;
+    }
+    }

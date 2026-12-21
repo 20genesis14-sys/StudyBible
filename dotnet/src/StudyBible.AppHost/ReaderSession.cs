@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -246,14 +247,52 @@ internal static class ReaderSession
     /// the day index of the Home card is the calendar distance from this date, and picking
     /// another plan or the same one again restarts the count, as the Flutter plan screen does.
     /// </summary>
-    public static void SetActivePlan(string planId)
+    public static void SetActivePlan(string planId) => SetActivePlan(planId, null);
+
+    /// <summary>
+    /// Pick the active reading plan starting on <paramref name="startDate"/> (OQ 94 tails): a
+    /// strict yyyy-mm-dd date starts the count on that day, an empty or broken date starts it
+    /// today, as the Flutter plan screen does. Empty id clears the plan and its start date.
+    /// </summary>
+    public static void SetActivePlan(string planId, string? startDate)
     {
         string id = planId ?? string.Empty;
         string start = id.Length == 0
             ? string.Empty
-            : DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            : PlanLibrary.StartDateFor(startDate?.Trim(), DateOnly.FromDateTime(DateTime.Now));
         Save(s => s with { ActivePlan = id, PlanStart = start });
     }
+
+    /// <summary>
+    /// Move the start date of the active plan (OQ 94 tails). The canonical planStart key takes
+    /// only a strict yyyy-mm-dd calendar date (PlanLibrary.IsValidPlanStartDate); a broken date
+    /// rolls back to the stored one, the way ReaderSettings.Normalized never lets the document
+    /// hold an invalid value.
+    /// </summary>
+    public static void SetPlanStart(string? date)
+    {
+        string trimmed = date?.Trim() ?? string.Empty;
+        if (!PlanLibrary.IsValidPlanStartDate(trimmed))
+        {
+            TouchUi();
+            return;
+        }
+        Save(s => s with { PlanStart = trimmed });
+    }
+
+    /// <summary>
+    /// Mark a plan day read (OQ 94 tails, oracle: "Отметить день прочитанным"): every chapter of
+    /// the day's passages becomes a read record of userdata.db. The settings revision bumps so
+    /// screens holding the plan rebuild with the new marks.
+    /// </summary>
+    public static void MarkDayRead(IReadOnlyList<PlanReading> day)
+    {
+        Services.MarkChaptersRead(day);
+        TouchUi();
+    }
+
+    /// <summary>Bump the settings revision so every subscribed screen rebuilds on a screen-local change.</summary>
+    public static void TouchUi() => AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
 
     /// <summary>Original-text module of the interlinear; empty runs the automatic probe (OQ 102).</summary>
     public static void SetInterlinearModule(string moduleId) =>
