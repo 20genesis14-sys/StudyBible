@@ -5247,7 +5247,11 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
 - **Memory law.** The classic parse is lazy and one-time (~14.3k entries, the only bounded
   cache); step lookups are per-query SQL against the leased module reader, no result caching —
   the service owns the readers and serializes access because one ModuleReader is one SQLite
-  connection. Unreadable lexicon/layer files are skipped like the oracle skips them.
+  connection. A lexicon file that exists but fails to open is neither fatal nor forgotten:
+  like the oracle's open_cached, it keeps answering empty on every call — a broken
+  strongs-step-ru never falls back to the English lexicon, so the two languages are never
+  mixed into one answer; a layer/module that cannot open inside the cross-module scan is
+  skipped for that query.
 - **«All occurrences» is the existing reverse-Strong scan.** M2 already ported
   `search_strong_window` with the uW/suffix fallback chain into `StrongLayerReader`; M4 adds
   the occurrence-shaped facade (`StrongOccurrences`: module id + book/chapter/verse/words/
@@ -5256,7 +5260,7 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   module never reordered, the scan stops once the window plus one lookahead row is filled.
   The oracle itself searches one module only; the cross-module enumeration is additive (OQ 125).
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
-  `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed (606 of dev + 17 new).
+  `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed at the first cut (606 of dev + 17 new); 625 after review round 1; 627 after review round 2 — see the review-round bullet below.
   `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx,
   binary 30 654 432 B with the embedded dictionary verified inside (resource name + Greek
   content). Golden parity pins in `StrongDictTests`/`StrongOccurrencesTests` are captured
@@ -5264,3 +5268,16 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   index 11; H430: 2224 verses, first GEN 1:1; step lexicon G3056: 14 defs; H430 → H0430G,
   12 LXX rows, top G2316 θεός n=1988. Dumps in `.empryo/tmp/strongs/` (copied to the main
   checkout).
+- **Review round 1 (Muse Ember 1.1) — one minor, fixed in the same branch.** N1: a corrupt or
+  truncated `dictionaries/strongs_ru.json` crashed the classic dictionary on the first lookup
+  (unchecked `File.ReadAllText`, unchecked `ParseJson`). The oracle (lexicon_ru_io) catches
+  every overlay read/parse error and stays English; the fix wraps both steps the same way,
+  drops the whole overlay on any failure (never a partial merge) and makes `HasRussian`
+  report the actually applied overlay. Two tests pin truncated/invalid/wrong-shape/empty
+  overlay strings and missing/corrupt/empty files on disk. Review round 2 (deepseek-v4.1-flash)
+  sharpened the edge: a valid but empty overlay `{}` parses fine yet merges nothing, so
+  `HasRussian` follows lexicon.dart exactly (`ru != null && ru.isNotEmpty`); and a broken
+  strongs-step-ru file must stay broken forever — the service now remembers the failed open
+  instead of nulling the path, so every non-English call answers empty like the oracle instead
+  of leaking English entries from the second call on. After the fixes: 627 passed, 0 failed
+  (623 of the first run + 2 N1 + 2 r2 tests), publish byte-identical at 30 654 432 B.

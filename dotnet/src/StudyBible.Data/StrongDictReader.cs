@@ -147,8 +147,10 @@ public sealed class ClassicStrongLexicon : IStrongDictionary
                 ruOverlay = null;
             }
         }
-        if (ruOverlay is not null)
+        if (ruOverlay is not null && ruOverlay.Count > 0)
         {
+            // lexicon.dart: lexiconHasRussian = ru != null && ru.isNotEmpty — a valid but
+            // EMPTY overlay («{}») merges nothing and must not flip the attribution either.
             _russianApplied = true;
             // Overlay merge of lexicon.dart: the Russian article replaces lemma/xlit/pron/expl/kjv
             // only where it carries them; defs bullets, derivation and pos always stay English.

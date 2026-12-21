@@ -35,6 +35,8 @@ public sealed class StrongDictionaryService : IDisposable
     private StrongStepLexicon? _step;
     private ModuleReader? _stepRuReader;
     private StrongStepLexicon? _stepRu;
+    private bool _stepTried;
+    private bool _stepRuTried;
     private bool _disposed;
 
     /// <summary>
@@ -140,8 +142,9 @@ public sealed class StrongDictionaryService : IDisposable
 
     private StrongStepLexicon? EnLexicon()
     {
-        if (_step is null && _stepPath is not null && File.Exists(_stepPath))
+        if (_step is null && !_stepTried && _stepPath is not null && File.Exists(_stepPath))
         {
+            _stepTried = true;
             try
             {
                 _stepReader = ModuleReader.Open(_stepPath, _cacheDirectory, _cacheBudget);
@@ -149,8 +152,9 @@ public sealed class StrongDictionaryService : IDisposable
             }
             catch (Exception)
             {
-                // Unreadable lexicon files are skipped like the oracle skips unreadable aux modules.
-                _stepPath = null;
+                // A file that exists but fails to open stays broken: the oracle's open_cached
+                // fails on every call then, so the answer is empty — never the other language.
+                _stepTried = true;
             }
         }
         return _step;
@@ -158,10 +162,11 @@ public sealed class StrongDictionaryService : IDisposable
 
     private StrongStepLexicon? RuLexicon()
     {
-        // An unreadable lexicon module must not take the service down — the oracle skips
-        // aux modules it cannot open and the card simply shows no extended entries.
-        if (_stepRu is null && _stepRuPath is not null && File.Exists(_stepRuPath))
+        // An unreadable lexicon module must not take the service down — but it is not
+        // forgotten either: like the oracle, the broken file keeps answering empty.
+        if (_stepRu is null && !_stepRuTried && _stepRuPath is not null && File.Exists(_stepRuPath))
         {
+            _stepRuTried = true;
             try
             {
                 _stepRuReader = ModuleReader.Open(_stepRuPath, _cacheDirectory, _cacheBudget);
@@ -169,7 +174,9 @@ public sealed class StrongDictionaryService : IDisposable
             }
             catch (Exception)
             {
-                _stepRuPath = null;
+                // Same rule as EnLexicon: a broken file never falls back to the English
+                // lexicon — find_lex_module picks the existing file and open fails forever.
+                _stepRuTried = true;
             }
         }
         return _stepRu;

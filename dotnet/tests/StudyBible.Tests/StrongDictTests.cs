@@ -63,6 +63,17 @@ public class StrongDictTests
     }
 
     [Fact]
+    public void Classic_empty_object_overlay_is_not_russian_like_lexicon_dart()
+    {
+        // lexicon.dart: lexiconHasRussian = ru != null && ru.isNotEmpty — a valid empty «{}»
+        // parses fine but merges nothing, so the attribution stays English.
+        var lex = new ClassicStrongLexicon(EnJson, "{}");
+        Assert.False(lex.HasRussian);
+        Assert.Equal("something said", lex.Find("G3056")!.Expl);
+        Assert.Null(lex.Find("H1"));
+    }
+
+    [Fact]
     public void Classic_corrupt_overlay_json_stays_english_like_the_oracle()
     {
         // lexicon_ru_io catches every overlay read/parse error and keeps the English dictionary.
@@ -280,5 +291,36 @@ public class StrongDictTests
         Assert.Empty(service.Morph("N-NSM", "en"));
         // The classic embedded dictionary still answers.
         Assert.NotNull(service.FindCardArticle("G3056"));
+    }
+
+    [Fact]
+    public void Service_broken_ru_module_stays_empty_never_falls_back_to_english()
+    {
+        // find_lex_module picks the existing strongs-step-ru file for a non-English UI and
+        // open_cached fails on it forever: the answer is empty on every call, never the
+        // English lexicon — the two languages are never mixed into one answer.
+        var step = AwAuiTestData.Require(StepModule("strongs-step"), "strongs-step module");
+        var dir = Path.Combine(Path.GetTempPath(), "sb-strongs-r2-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var broken = Path.Combine(dir, "strongs-step-ru.sbz");
+            File.WriteAllText(broken, "this is not a module archive, just garbage bytes");
+            using var service = new StrongDictionaryService(null, step, broken);
+            // First call: open fails inside. Second call: the broken file must NOT be
+            // forgotten — before the fix the path was nulled and English entries leaked in.
+            Assert.Empty(service.LexEntries("G3056", "ru"));
+            Assert.Empty(service.LexEntries("G3056", "ru"));
+            Assert.Empty(service.LexEntries("H430", "ru"));
+            // English UI still reads the intact English module — the pick is per language.
+            Assert.Equal("word", service.LexEntries("G3056", "en")[0].Gloss);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
     }
 }
