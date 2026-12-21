@@ -55,7 +55,7 @@ internal sealed class AndroidTtsPlatform : ITtsPlatform
         // Android 13+ needs POST_NOTIFICATIONS for the media notification to show. The shell
         // never blocks the reading on it: the request goes through the activity and a denied
         // or missing permission leaves the reading working, only the notification stays off
-        // (docs/OPEN-QUESTIONS.md 112).
+        // (docs/OPEN-QUESTIONS.md 117).
         Post(() =>
         {
             if (!OperatingSystem.IsAndroidVersionAtLeast(33))

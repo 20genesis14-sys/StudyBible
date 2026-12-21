@@ -4914,7 +4914,7 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
     `AwAuiSettingsTests.cs` now reads `…,"planStart":"","voiceEngine":"auto","voiceRate":1}`,
     and unknown top-level keys still survive a save. The oracle keys `neuralVoices`,
     `voiceWords`, `voiceAccent`, `systemEngine` and `systemVoice` are not stored
-    (docs/OPEN-QUESTIONS.md 111–115).
+    (docs/OPEN-QUESTIONS.md 116–120).
   - Android (`StudyBible.AppHost.Android`): `AndroidTtsVoice` (system TextToSpeech:
     `IsLanguageAvailable` gate, 0.45 × rate, utterance completion from the progress listener,
     0.6–1.6 rate clamped once more), `TtsMediaService` (foreground service of type
@@ -4956,7 +4956,7 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   (`ru.oneme.app` in the work profile) even with our receiver set, so our session callback
   path is covered by tests plus the same dispatch the notification buttons use; and the
   media notification shows with POST_NOTIFICATIONS denied, so the app does not request it
-  (OPEN-QUESTIONS 112). A first build asked for the permission through
+  (OPEN-QUESTIONS 117). A first build asked for the permission through
   `Activity.RequestPermissions`; the system dialog blocked the start, so the request was
   dropped.
 
