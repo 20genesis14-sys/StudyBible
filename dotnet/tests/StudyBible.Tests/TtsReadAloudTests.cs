@@ -23,17 +23,24 @@ public class TtsReadAloudTests
 
         public bool Ready { get; set; } = true;
 
+        /// <summary>When set, PrepareAsync waits for it: the test can act while a start prepares.</summary>
+        public TaskCompletionSource<bool>? PrepareGate { get; set; }
+
         public List<string> Spoken { get; } = new();
 
         public string Language { get; private set; } = string.Empty;
 
         public int Rate { get; private set; } = -1;
 
-        public Task<bool> PrepareAsync(string language, double rate)
+        public async Task<bool> PrepareAsync(string language, double rate)
         {
             Language = language;
             Rate = (int)Math.Round(rate * 100);
-            return Task.FromResult(Ready);
+            if (PrepareGate is not null)
+            {
+                await PrepareGate.Task.ConfigureAwait(false);
+            }
+            return Ready;
         }
 
         public Task<bool> SpeakAsync(string text, CancellationToken cancellation)
@@ -164,6 +171,36 @@ public class TtsReadAloudTests
             platform.Voice.Finish();
             await Until(() => !tts.View.Value.Active);
             Assert.True(platform.Cleared >= 1);
+        }
+        finally
+        {
+            TtsHost.Platform = saved;
+        }
+    }
+
+    [Fact]
+    public async Task Switching_the_chapter_while_the_voice_prepares_never_speaks_the_old_chapter()
+    {
+        var platform = new FakePlatform();
+        platform.Voice.PrepareGate = new TaskCompletionSource<bool>();
+        ITtsPlatform saved = TtsHost.Platform;
+        TtsHost.Platform = platform;
+        try
+        {
+            using var tts = new TtsReadAloud();
+            tts.SetChapter("GEN", 1, "russyn", "Бытие 1", "ru", Sample());
+            tts.Toggle();
+            await Until(() => platform.Voice.Rate == 100);
+
+            // The reader moves to another chapter before the engine came up (GEN → EXO).
+            tts.SetChapter("EXO", 1, "russyn", "Исход 1", "ru", Sample());
+            platform.Voice.PrepareGate.TrySetResult(true);
+            await Task.Delay(120);
+
+            Assert.Empty(platform.Voice.Spoken);
+            Assert.False(tts.View.Value.Active);
+            Assert.False(tts.View.Value.HasNotice);
+            Assert.Empty(platform.Media);
         }
         finally
         {

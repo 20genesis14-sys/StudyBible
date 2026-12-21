@@ -23,6 +23,9 @@ public class TtsQueueTests
 
         public bool Ready { get; set; } = true;
 
+        /// <summary>When set, PrepareAsync waits for it: lets a test act while a start is preparing.</summary>
+        public TaskCompletionSource<bool>? PrepareGate { get; set; }
+
         public bool AutoFinish { get; set; }
 
         public Queue<bool>? Outcomes { get; set; }
@@ -37,11 +40,15 @@ public class TtsQueueTests
 
         public bool Disposed { get; private set; }
 
-        public Task<bool> PrepareAsync(string language, double rate)
+        public async Task<bool> PrepareAsync(string language, double rate)
         {
             PreparedLanguage = language;
             PreparedRate = (int)Math.Round(rate * 100);
-            return Task.FromResult(Ready);
+            if (PrepareGate is not null)
+            {
+                await PrepareGate.Task.ConfigureAwait(false);
+            }
+            return Ready;
         }
 
         public Task<bool> SpeakAsync(string text, CancellationToken cancellation)
@@ -280,21 +287,66 @@ public class TtsQueueTests
     }
 
     [Fact]
-    public async Task Slide_moves_to_the_slider_index_and_clamps()
+    public async Task Slide_clamps_to_the_ends_and_speaks_the_clamped_verse()
     {
+        // lib/reader/tts_service.dart slide: i = i.clamp(0, len - 1), then speak.
         var voice = new FakeVoice();
         using var queue = new TtsQueue();
         _ = queue.StartAsync(voice, "ru-RU", 1.0, Lines(1, 2, 3));
         await Until(() => voice.Spoken.Count == 1);
 
         queue.Slide(99);
-        await Task.Delay(40);
-        Assert.Single(voice.Spoken);
-
-        queue.Slide(2);
         await Until(() => voice.Spoken.Count == 2);
         Assert.Equal("text 3", voice.Spoken[1]);
+        Assert.Equal(2, queue.Index);
         Assert.Equal((ushort)3, queue.Verse);
+
+        queue.Slide(-5);
+        await Until(() => voice.Spoken.Count == 3);
+        Assert.Equal("text 1", voice.Spoken[2]);
+        Assert.Equal(0, queue.Index);
+        Assert.Equal((ushort)1, queue.Verse);
+
+        queue.Slide(1);
+        await Until(() => voice.Spoken.Count == 4);
+        Assert.Equal("text 2", voice.Spoken[3]);
+        Assert.Equal((ushort)2, queue.Verse);
+    }
+
+    [Fact]
+    public async Task A_start_still_preparing_is_dropped_by_a_cancel_and_releases_its_voice()
+    {
+        var voice = new FakeVoice { PrepareGate = new TaskCompletionSource<bool>() };
+        using var queue = new TtsQueue();
+        var run = queue.StartAsync(voice, "ru-RU", 1.0, Lines(1, 2));
+        await Until(() => voice.PreparedRate == 100);
+
+        queue.CancelPending();
+        voice.PrepareGate.TrySetResult(true);
+        await run;
+
+        Assert.Empty(voice.Spoken);
+        Assert.False(queue.Playing);
+        Assert.Null(queue.Verse);
+        Assert.True(voice.Disposed);
+    }
+
+    [Fact]
+    public async Task A_failed_prepare_disposes_the_previous_voice()
+    {
+        var first = new FakeVoice();
+        using var queue = new TtsQueue();
+        _ = queue.StartAsync(first, "ru-RU", 1.0, Lines(1));
+        await Until(() => first.Spoken.Count == 1);
+        Assert.False(first.Disposed);
+
+        var second = new FakeVoice { Ready = false };
+        await queue.StartAsync(second, "ru-RU", 1.0, Lines(1, 2));
+
+        Assert.True(first.Disposed);
+        Assert.True(first.Stops >= 1);
+        Assert.Equal(TtsNotice.NoEngine, queue.Notice);
+        Assert.False(queue.Playing);
     }
 
     [Fact]

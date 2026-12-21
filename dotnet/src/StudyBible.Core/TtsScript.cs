@@ -23,12 +23,15 @@ public static class TtsScript
     public const string NeuralBackendId = "neural";
 
     /// <summary>
-    /// BCP 47 language tag of the speech engine for a module language, as the Flutter reader
-    /// picks it (lib/reader/reader_controller.dart _ttsLang): ancient languages are not read,
-    /// the tag falls back to ru-RU.
+    /// BCP 47 language tag of the speech engine for a module language, the full table of the
+    /// Flutter reader (lib/reader/reader_controller.dart _ttsLang): Hebrew and Aramaic modules
+    /// read with a Hebrew voice, Greek originals with a Greek voice, English with en-US and
+    /// everything else (Russian and unknown codes) with ru-RU.
     /// </summary>
     public static string LanguageTag(string? moduleLanguage) => moduleLanguage switch
     {
+        "he" or "hbo" or "arc" => "he-IL",
+        "grc" or "el" => "el-GR",
         "en" => "en-US",
         _ => "ru-RU",
     };

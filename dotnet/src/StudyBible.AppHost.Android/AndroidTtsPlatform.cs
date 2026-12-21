@@ -52,10 +52,10 @@ internal sealed class AndroidTtsPlatform : ITtsPlatform
 
     public void EnsurePermission()
     {
-        // Android 13+ needs POST_NOTIFICATIONS for the media notification to show. The shell
-        // never blocks the reading on it: the request goes through the activity and a denied
-        // or missing permission leaves the reading working, only the notification stays off
-        // (docs/OPEN-QUESTIONS.md 117).
+        // The shell never blocks the reading on the notification permission and opens no
+        // request dialog: the foreground-service media notification shows with
+        // POST_NOTIFICATIONS denied (PKJ110, 2026-12-22), so this only records the current
+        // state in the log. How to ask the user stays open (docs/OPEN-QUESTIONS.md 117).
         Post(() =>
         {
             if (!OperatingSystem.IsAndroidVersionAtLeast(33))

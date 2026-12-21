@@ -20,6 +20,9 @@ internal sealed class AndroidTtsVoice : ITtsVoice
 {
     private const string Tag = "StudyBibleTts";
 
+    /// <summary>A phrase longer than this without a progress callback counts as failed.</summary>
+    private const int UtteranceTimeoutMs = 60000;
+
     private readonly Context _context;
     private readonly TaskCompletionSource<bool> _init = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TextToSpeech? _engine;
@@ -102,13 +105,42 @@ internal sealed class AndroidTtsVoice : ITtsVoice
         _utteranceId = id;
         try
         {
-            engine.Speak(text, QueueMode.Flush, null, id);
+            // The engine rejects the phrase right at the call (ERROR / STOPPED), the same way
+            // the Flutter SystemVoiceBackend turns r == 0 into an immediate reject.
+            OperationResult result = engine.Speak(text, QueueMode.Flush, null, id);
+            if (result != OperationResult.Success)
+            {
+                global::Android.Util.Log.Warn(Tag, "speak rejected " + result);
+                done.TrySetResult(false);
+                return done.Task;
+            }
+        }
+        catch (Exception e)
+        {
+            global::Android.Util.Log.Error(Tag, "speak failed: " + e.Message);
+            done.TrySetResult(false);
+            return done.Task;
+        }
+        _ = WatchUtteranceAsync(done, id);
+        return done.Task;
+    }
+
+    /// <summary>An engine that never reports the end of a phrase (nor an error) must not stall
+    /// the queue in Playing: a phrase that outlives the watchdog counts as rejected.</summary>
+    private static async Task WatchUtteranceAsync(TaskCompletionSource<bool> done, string id)
+    {
+        try
+        {
+            await Task.Delay(UtteranceTimeoutMs).ConfigureAwait(false);
         }
         catch (Exception)
         {
-            done.TrySetResult(false);
+            return;
         }
-        return done.Task;
+        if (done.TrySetResult(false))
+        {
+            global::Android.Util.Log.Warn(Tag, "utterance " + id + " timed out after " + UtteranceTimeoutMs + " ms");
+        }
     }
 
     public void Stop()

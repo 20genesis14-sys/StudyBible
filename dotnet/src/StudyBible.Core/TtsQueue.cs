@@ -184,6 +184,13 @@ public sealed class TtsQueue : IDisposable
         {
             return;
         }
+        // The start itself is a generation: a chapter switch or a stop that lands while the
+        // voice is still preparing cancels it, and its voice is released unsaid.
+        int epoch;
+        lock (_gate)
+        {
+            epoch = ++_epoch;
+        }
         bool ready;
         try
         {
@@ -193,28 +200,42 @@ public sealed class TtsQueue : IDisposable
         {
             ready = false;
         }
+        ITtsVoice? previous = null;
+        bool stale;
         lock (_gate)
         {
-            if (!ready)
+            stale = _epoch != epoch;
+            if (!stale)
             {
-                _voice?.Stop();
+                previous = _voice;
                 _voice = voice;
-                _playing = false;
-                _paused = false;
-                _verse = null;
-                _notice = TtsNotice.NoEngine;
                 BackendId = backendId;
-            }
-            else
-            {
-                _voice?.Dispose();
-                _voice = voice;
-                _lines = lines;
-                _index = 0;
-                BackendId = backendId;
-                _notice = TtsNotice.None;
+                if (!ready)
+                {
+                    _playing = false;
+                    _paused = false;
+                    _verse = null;
+                    _notice = TtsNotice.NoEngine;
+                }
+                else
+                {
+                    _lines = lines;
+                    _index = 0;
+                    _notice = TtsNotice.None;
+                }
             }
         }
+        if (stale)
+        {
+            voice.Dispose();
+            return;
+        }
+        // A failed prepare still replaces the voice: the previous engine is released either way.
+        if (!ready)
+        {
+            previous?.Stop();
+        }
+        previous?.Dispose();
         Changed?.Invoke();
         if (!ready)
         {
@@ -372,14 +393,26 @@ public sealed class TtsQueue : IDisposable
         Move(target);
     }
 
-    /// <summary>Jump to queue index <paramref name="index"/> (the progress slider).</summary>
+    /// <summary>Jump to queue index <paramref name="index"/> (the progress slider): an index
+    /// outside the queue clamps to the first or last verse, as the Flutter reader does
+    /// (lib/reader/tts_service.dart slide).</summary>
     public void Slide(int index)
     {
         if (!Playing)
         {
             return;
         }
-        Move(index);
+        Move(Math.Clamp(index, 0, Math.Max(0, Lines.Count - 1)));
+    }
+
+    /// <summary>Drop a start that is still preparing (a chapter switch): its voice never
+    /// speaks and is released when the prepare returns.</summary>
+    public void CancelPending()
+    {
+        lock (_gate)
+        {
+            _epoch++;
+        }
     }
 
     private void Move(int target)

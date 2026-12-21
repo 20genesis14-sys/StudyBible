@@ -124,14 +124,49 @@ public class TtsScriptTests
     [Fact]
     public void Language_tags_follow_the_oracle_table()
     {
+        // The full switch of lib/reader/reader_controller.dart _ttsLang.
+        Assert.Equal("he-IL", TtsScript.LanguageTag("he"));
+        Assert.Equal("he-IL", TtsScript.LanguageTag("hbo"));
+        Assert.Equal("he-IL", TtsScript.LanguageTag("arc"));
+        Assert.Equal("el-GR", TtsScript.LanguageTag("grc"));
+        Assert.Equal("el-GR", TtsScript.LanguageTag("el"));
         Assert.Equal("en-US", TtsScript.LanguageTag("en"));
         Assert.Equal("ru-RU", TtsScript.LanguageTag("ru"));
-        // Ancient languages are not read: the tag falls back to the Russian voice.
-        Assert.Equal("ru-RU", TtsScript.LanguageTag("hbo"));
-        Assert.Equal("ru-RU", TtsScript.LanguageTag("grc"));
+        Assert.Equal("ru-RU", TtsScript.LanguageTag("de"));
         Assert.Equal("ru-RU", TtsScript.LanguageTag(null));
+        // Only the Russian text gets the dictionary stresses; the Hebrew and Greek
+        // originals are read with their own voices, not with the Russian one.
         Assert.True(TtsScript.IsAccented("ru"));
         Assert.False(TtsScript.IsAccented("en"));
+        Assert.False(TtsScript.IsAccented("hbo"));
+        Assert.False(TtsScript.IsAccented("grc"));
+    }
+
+    [Fact]
+    public void Hebrew_chapter_is_read_without_the_russian_dictionary()
+    {
+        var ch = new Chapter
+        {
+            Number = 1,
+            Blocks =
+            {
+                new Block
+                {
+                    Marker = "p",
+                    Spans =
+                    {
+                        new Span.Verse(1),
+                        new Span.Text("בְּרֵאשִׁית בָּרָא", string.Empty, string.Empty),
+                    },
+                },
+            },
+        };
+
+        var lines = TtsScript.FromChapter(ch, "hbo", DictAccentor.Builtin, PronounceDict.Base);
+
+        Assert.Single(lines);
+        Assert.Equal("בְּרֵאשִׁית בָּרָא", lines[0].Text);
+        Assert.Equal("he-IL", TtsScript.LanguageTag("hbo"));
     }
 
     [Fact]

@@ -77,9 +77,15 @@ public sealed class TtsReadAloud : IDisposable
         _title = title ?? string.Empty;
         _language = moduleLanguage ?? string.Empty;
         _chapterData = chapterData;
-        if (moved && (_queue.Playing || _queue.Paused))
+        if (moved)
         {
-            _queue.Stop();
+            // A reading of the old chapter stops, and a start still preparing is dropped:
+            // the queue of the previous chapter must never begin to speak.
+            _queue.CancelPending();
+            if (_queue.Playing || _queue.Paused)
+            {
+                _queue.Stop();
+            }
         }
     }
 
