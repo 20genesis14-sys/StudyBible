@@ -494,15 +494,20 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
     public void MissingSifTableDefaultsWeightsTo200()
     {
         CreateSemanticModule(out var dir);
-        DropTable(Path.Combine(dir, "modules", "semantic-vec.sb"), "sif_w");
+        var semPath = Path.Combine(dir, "modules", "semantic-vec.sb");
+        DropTable(semPath, "sif_w");
+        // Weight pin: the default (200+1) must actually engage — the intact module scores
+        // 101.0 for "peace" (pinned in MatchTermsExactWeightAndSif). A fused-score assertion
+        // cannot prove this for a single-token query: the channel normalizations (a/a_max,
+        // t/t_max, x/x_max, L2 of qv) cancel the uniform weight scale exactly, so the intact
+        // and the degraded module produce identical top scores (measured 0.9900 both).
+        using var idx = new TopicIndexReader(ModuleReader.Open(semPath), owns: true);
+        var term = Assert.Single(TopicRanker.MatchTerms(idx, "peace").Terms);
+        Assert.Equal(201.0f, term.Weight, 4);
+        // The search itself must not throw and still ranks through the other channels.
         using var engine = OpenSynthetic(dir);
-        // query_row(...).ok() in the oracle — a missing sif_w table degrades every term
-        // to the default weight 200 (semantic.rs:368-372); the search must not throw.
         var hits = engine.Search("peace", 5);
         Assert.NotEmpty(hits);
-        // weight is now (200+1) instead of (100+1): the fused score of the top hit moves up
-        // relative to the sif-scored 0.5669 of the intact module, proving the default engaged.
-        Assert.True(hits[0].Score > 0.5f, $"expected degraded-default scoring, got {hits[0].Score}");
     }
 
     [Fact]

@@ -5230,3 +5230,11 @@ on the unpacked 95 MB combat semantic-vec with `sif_w` dropped: no throw, top hi
 "anxiety over tomorrow" (probe test file kept in .empryo/tmp/trash, module copy in
 .empryo/tmp/topic-search/probe-live). Post-fix runs: build 0/0, tests 582/582, publish clean.
 
+**Review round 3 (2026-12-22, GLM — FAIL with 1 minor test-quality finding, fixed in the same branch):**
+the fused-score assertion of `MissingSifTableDefaultsWeightsTo200` could not prove the 200 default
+engages — for a single-token query the channel normalizations cancel the uniform weight scale exactly
+(measured: intact and dropped module both score 0.9900 for "peace"). The test now pins the weight
+directly: `MatchTerms(idx, "peace")` on the dropped-table module must yield 201.0 (the intact 101.0
+is pinned in `MatchTermsExactWeightAndSif`); mutation-proven (`?? 200` → `?? 100` fails the pin,
+reverted). Only the test file changed — production code identical to round 2.
+
