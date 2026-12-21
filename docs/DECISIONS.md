@@ -5217,3 +5217,152 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   the zero-result state renders its notice only after a run (the fresh screen shows none); the reference card renders for
   «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
 
+## Stage 4 — TTS (2026-12-22)
+
+- **What.** The read-aloud milestone of Stage 4 (branch `mito/tts`, base `19f410f`) ports
+  the Flutter reader's TTS queue, the system synthesizer voice and the media session:
+  - Core, pure types: `TtsScript` (the verse queue of a chapter built like the Flutter
+    `_plainVerses`: plain verse text without headings, notes or the superscription, with the
+    `PronounceDict` substitutions and the `DictAccentor` stress marks of a Russian chapter,
+    `LanguageTag` = the full oracle `_ttsLang` switch: `he`/`hbo`/`arc` → `he-IL`,
+    `grc`/`el` → `el-GR`, `en` → `en-US`, everything else → `ru-RU`; `EngineRate` =
+    `0.45 × rate` in 0.1–1.0), `ITtsVoice` (the speech port: prepare, speak one phrase,
+    stop), `TtsQueue` (`StartAsync/Pause/Resume/Seek/Slide/Stop`, `CancelPending`, and the
+    media state — a port of `ReaderTtsService` without platform code: one generation per
+    start, a start is a generation itself so a cancel or chapter switch during `Prepare` makes
+    its voice never speak and disposes it, `Slide` clamps an index outside the queue to the
+    first or last verse and speaks it as the oracle does, a paused step only moves the
+    position, a rejected verse is retried once after 250 ms, and a failed prepare stops and
+    disposes the previous voice instead of leaking an engine).
+  - Shell (UI.AwAUI): `ITtsPlatform`/`TtsHost` (the voice factory, the media session port
+    and the stored preferences; a platform without an engine returns `UnavailableTtsVoice`)
+    and `TtsReadAloud` (the queue of the open chapter, the player state `TtsView`, the media
+    state mirrored to the platform; a chapter switch stops a running reading and cancels a
+    start whose voice is still preparing, so the old chapter never begins to speak).
+  - App host: `TtsPlayerChrome.cs` — the mini player as an absolute node of the reading
+    screen (start pill «Читать вслух»; previous / pause-resume / next / stop; «стих N ·
+    сист.»; the missing-engine and rejected-verse notices with Retry and Dismiss — the
+    oracle `_ttsPlayer`/`_ttsBackendTag` and the engine error strings). `ReadingScreen.cs`
+    holds the hook only: the `_tts` field, `_tts.Dispose()` in `OnUnmount`,
+    `_tts.SetChapter(...)` in `Build` and one `screen.Children.Add(TtsPlayerChrome.Build(_tts))`
+    as the last child so the bar paints above the feed. `ShellStyles.cs` gained the
+    `.sb-tts-*` classes at the end of the stylesheet. `ReaderSession.cs` wires
+    `TtsHost.Accentor/Dictionary/Preferences` at start and adds `SetTtsEngine/SetTtsRate`.
+  - Settings: an additive «Чтение вслух» card in `SettingsScreen.cs` (engine auto/system,
+    speed 0.6–1.6) writing through `ReaderSession`; the two oracle keys `voiceEngine` and
+    `voiceRate` were **added at the end of the canonical `ui_settings` document**
+    (`ReaderSettings.cs`: oracle names, oracle defaults `auto`/`1.0`, oracle range
+    [0.6, 1.6], `normalize` rolls an unknown engine back to `auto` — including the cut
+    `neural` the Flutter screen also shows as `auto` — and a bad rate to `1.0`). The
+    change is additive: every earlier key keeps its order and default, the pin in
+    `AwAuiSettingsTests.cs` now reads `…,"planStart":"","voiceEngine":"auto","voiceRate":1}`,
+    and unknown top-level keys still survive a save. The oracle keys `neuralVoices`,
+    `voiceWords`, `voiceAccent`, `systemEngine` and `systemVoice` are not stored
+    (docs/OPEN-QUESTIONS.md 116–120).
+  - Android (`StudyBible.AppHost.Android`): `AndroidTtsVoice` (system TextToSpeech:
+    `IsLanguageAvailable` gate, 0.45 × rate, 0.6–1.6 rate clamped once more; the result of
+    the `Speak` call is checked — anything other than `OperationResult.Success` ends the
+    phrase at once, as the Flutter `SystemVoiceBackend` turns `r == 0` into a reject — and an
+    utterance watchdog `TtsScript.UtteranceTimeoutMs(chars, rate)` gives a phrase three times
+    the time it needs to sound — chars / (22.2 × EngineRate(rate)), never under 60 s and
+    never over 10 min — without a single progress callback: the 391-character Est. 8:9 verse
+    gets 117 s at rate 1.0 and 195 s at 0.6. When the watchdog fires the phrase counts as
+    rejected: the queue retries it once after 250 ms (the Flush of the retry cuts a phrase
+    that is still sounding), and a second failure ends the run with the rejected-verse notice)
+    `TtsMediaService` (foreground service of type
+    mediaPlayback, MediaSession with metadata + playback state, notification on the Flutter
+    channel id `dev.studybible.tts` with previous / pause-play / next / stop actions,
+    media-button receiver, `onTaskRemoved` stops the reading), `AndroidTtsPlatform`
+    (ITtsPlatform: the voice, the media state, the button dispatch) and the manifest
+    permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
+    `POST_NOTIFICATIONS` plus the `TTS_SERVICE` <queries> intent. `MainActivity` sets
+    `TtsHost.Platform = new AndroidTtsPlatform(this)` once per attach. `EnsurePermission`
+    opens no dialog: it only checks and logs the notification permission (see the PKJ110
+    findings below and OPEN-QUESTIONS 117). iOS/macOS untouched.
+- **Why.** The oracle screens (`ReaderTtsService`, `tts_media_io.dart`, `_ttsPlayer`,
+  `_playerBand`) are the contract; matching their key names and ranges keeps a shared
+  `userdata.db` readable. The desktop host keeps a no-engine platform, so the reader
+  shows the honest "Speech synthesis unavailable…" notice instead of a dead button.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 560 passed, 0 failed (dev baseline 511
+  plus the 49 new TTS tests: `TtsQueueTests` 19, `TtsScriptTests` 9, `TtsReadAloudTests` 6,
+  `TtsAndroidPinsTests` 4, `AwAuiSettingsTests` 11). `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 26 649 440 B binary, 0 IL2xxx/
+  IL3xxx (log in `.empryo/tmp/tts/linux-publish.log`, ends with the binary size and date);
+  under Xvfb `--software` it opens the reading screen, the «Читать вслух» pill shows the
+  missing-engine notice, the process stays up, and the settings page persists
+  `"voiceEngine":"auto","voiceRate":1` at the end of `ui_settings` (desktop shots
+  `.empryo/tmp/tts/desktop/01-reading-pill.png`, `02-no-engine-notice.png`,
+  `04-settings-tts.png`; the pill→notice pixel diff is the bar box (406,686)–(926,748)).
+- **PKJ110 (adb), 2026-12-22, session r2, APK 24 695 446 B** (`dotnet publish …Android.csproj
+  -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`, exit
+  code 0, 0 warnings/errors/IL, log `.empryo/tmp/tts/pkj110/android-publish.log` with the
+  exit code and the APK size appended; installed with `pm install -r`, `install.txt` =
+  `Success`). One run with a continuous logcat capture, so no line is evicted; every cited
+  string is in `.empryo/tmp/tts/pkj110/session-logcat-tts.txt` (34 lines, extracted from
+  `session-logcat-full.txt`, 15 559 lines):
+  - start: `I/StudyBibleTts: notification permission Denied`, `prepare ru-RU rate 1 ->
+      CountryAvailable`, `speak 150 chars`, `service create`, `addSession … StudyBibleTts/2160`,
+      `onSessionActiveStateChanged … active=true`;
+  - the foreground service while playing: `01-services.txt` — `isForeground=true
+      foregroundId=4201 types=0x00000002`;
+  - verse advance: `utterance sb-1 done=True` → `speak 76 chars` → metadata
+      `Письмо филиппийцам 4, стих 2, StudyBible` (`02-media-session-advanced.txt`);
+  - the bar buttons, one dumpsys file each: `03-media-session-paused.txt` =
+      `state=PAUSED(2) … position=2000, actions=567` + `utterance sb-3 done=False`;
+      `04-media-session-resumed.txt` = `state=PLAYING(3) … position=2000` (the same verse
+      again — the system voice cannot pause mid-phrase); `05-media-session-next.txt` =
+      `position=3000 … стих 4`; `06-media-session-prev.txt` = `position=2000 … стих 3`;
+      `07-media-session-stopped.txt` holds no `StudyBibleTts` session and
+      `07-services-stopped.txt` no service record (both `grep -c` = 0), with `service clear`
+    and `removeSession` in the logcat;
+  - the notification while playing (`01-notification-playing.txt`): `pkg=dev.studybible.reader
+    user=UserHandle{0} id=4201`, `flags=ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE|NO_DISMISS`,
+    `channel=dev.studybible.tts`, `actions=4`, `android.title=String (Письмо филиппийцам 4)`,
+    `android.text=String (стих 1)`, channel record `mId='dev.studybible.tts', mName=Чтение
+    вслух`;
+  - frames: `shot-01-playing.png` → `shot-02-advanced.png` (label стих 1→2) →
+    `shot-03-paused.png` (icon) → `shot-04-resumed.png` → `shot-05-next.png` →
+    `shot-06-prev.png` → `shot-07-stopped.png` (bar back to the start pill, 179 446 changed
+    px against shot-06) → `shot-08-shade.png` (notification shade); all eight have distinct
+    md5 and pairwise pixel diffs.
+  - the merged manifest: `merged-AndroidManifest.xml` (`<service … foregroundServiceType=
+    "mediaPlayback">`, the three permissions, the `TTS_SERVICE` queries).
+  Two device findings: the system routes media keys to another app's session
+  (`ru.oneme.app` in the work profile) even with our receiver set, so our session callback
+  path is covered by tests plus the same dispatch the notification buttons use; and the
+  media notification shows with POST_NOTIFICATIONS denied, so the app does not request it
+  (OPEN-QUESTIONS 117 — `EnsurePermission` only checks and logs). A first build asked for
+  the permission through `Activity.RequestPermissions`; the system dialog blocked the start,
+  so the request was dropped.
+  - **Review r1 (Muse Ember 1.1) fixes, r2 (same day).** F1: the r1 evidence set is in
+  `.empryo/tmp/trash/tts-r1/` with `MANIFEST.md` (empty `media-session.txt`, truncated
+  publish log, duplicate frames); r2 re-shot everything above in one logged session (duplicates of the desktop retry and dismiss frames — identical to the pill and notice frames — were moved to `.empryo/tmp/trash/tts-r1/`). F2:
+  `LanguageTag` now carries the whole oracle switch (Hebrew/Greek modules no longer get the
+  Russian voice), test `Language_tags_follow_the_oracle_table` plus a Hebrew chapter test.
+  F3: `Slide` clamps and speaks, test
+  `Slide_clamps_to_the_ends_and_speaks_the_clamped_verse`. F4: a start is a generation and
+  `CancelPending` drops it, test `A_start_still_preparing_is_dropped_by_a_cancel_and_releases_its_voice`
+  and `Switching_the_chapter_while_the_voice_prepares_never_speaks_the_old_chapter`. F5:
+  `Speak` result checked, 60 s utterance watchdog, pinned by `TtsAndroidPinsTests`. F6:
+  `AndroidTtsPlatform` comment matches the code and OPEN-QUESTIONS 117. F7: a failed
+  prepare disposes the previous voice, test `A_failed_prepare_disposes_the_previous_voice`.
+  Review r2 N1: a start's own epoch (taken before `PrepareAsync`) is the guard of the speech
+  it begins — `SpeakFromAsync` bumps the epoch only when it opens a new generation, and the
+  start goes through `RunAsync(start, epoch)`, which re-checks that epoch under the lock
+  before it raises the playing state or speaks. A cancel that lands while the previous
+  voice is being disposed therefore still wins; pinned by
+  `A_cancel_that_lands_while_the_previous_voice_is_disposed_wins` and
+  `A_chapter_switch_while_the_previous_voice_is_disposed_never_speaks_the_old_chapter`.
+  No lock is held across an await or across a voice call.
+- **Review r4 (Devin SWE-2.1 Medium) fixes, r4b (same day).** F1: the flat 60 s utterance
+  watchdog cut the longest verses read slowly (Est. 8:9, 391 chars, sounds 65 s at rate 0.6), so
+  the limit is now `TtsScript.UtteranceTimeoutMs(chars, rate)` — three times the expected
+  phrase, floor 60 s, ceiling 10 min — with a test of the numbers and a pin in
+  `TtsAndroidPinsTests`; what a timeout does (one retry after 250 ms, then the rejected-verse
+  notice) is described above. F2: `TtsReadAloud.VerseRequested` was a public event with no
+  subscriber and a doc-comment promising a scroll the screen does not do — the event, its
+  forward from `TtsQueue.VerseChanged` and the comment are gone (the missing scroll stays
+  OPEN-QUESTIONS 119). The trash of the r1 evidence is `.empryo/tmp/trash/tts-r1/` in both
+  checkouts, with the same files and `MANIFEST.md`.
+

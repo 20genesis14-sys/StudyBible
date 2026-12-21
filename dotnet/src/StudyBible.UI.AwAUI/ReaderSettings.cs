@@ -110,6 +110,14 @@ public sealed record ReaderSettings
     public string ActivePlan { get; init; } = string.Empty;
     /// <summary>Start date of the active plan, strict yyyy-mm-dd; empty — the plan has not started.</summary>
     public string PlanStart { get; init; } = string.Empty;
+    /// <summary>Read-aloud engine of the Flutter reader (state.dart voiceEngine): "auto" or
+    /// "system" — every other stored value rolls back to "auto".</summary>
+    public string VoiceEngine { get; init; } = VoiceEngineAuto;
+    /// <summary>Read-aloud speed multiplier 0.6–1.6 (state.dart voiceRate).</summary>
+    public double VoiceRate { get; init; } = TtsVoiceDefaults.Rate;
+
+    public const string VoiceEngineAuto = "auto";
+    public const string VoiceEngineSystem = "system";
 
     public static ReaderSettings Default { get; } = new();
 
@@ -156,6 +164,20 @@ public sealed record ReaderSettings
     public static int ClampModuleCacheMb(int megabytes) =>
         Math.Clamp(megabytes, MinModuleCacheMb, MaxModuleCacheMb);
 
+    /// <summary>The known read-aloud engine matching <paramref name="engine"/>, else "auto"
+    /// (the Flutter reader shows a stored "neural" as "auto": sherpa_onnx is cut).</summary>
+    public static string NormalizeVoiceEngine(string? engine) =>
+        string.Equals(engine?.Trim(), VoiceEngineSystem, StringComparison.OrdinalIgnoreCase)
+            ? VoiceEngineSystem
+            : VoiceEngineAuto;
+
+    /// <summary>Hold a requested read-aloud rate inside [MinRate, MaxRate]; a non-finite value
+    /// yields the default, rounded to two decimals like the stored value.</summary>
+    public static double ClampVoiceRate(double rate) =>
+        double.IsFinite(rate)
+            ? Math.Round(Math.Clamp(rate, TtsVoiceDefaults.MinRate, TtsVoiceDefaults.MaxRate), 2)
+            : TtsVoiceDefaults.Rate;
+
     /// <summary>Replace every out-of-range or broken field with its default (never throws).</summary>
     public ReaderSettings Normalized()
     {
@@ -185,6 +207,8 @@ public sealed record ReaderSettings
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Ru,
             ActivePlan = ActivePlan?.Trim() ?? string.Empty,
             PlanStart = PlanLibrary.IsValidPlanStartDate(PlanStart?.Trim()) ? PlanStart!.Trim() : string.Empty,
+            VoiceEngine = NormalizeVoiceEngine(VoiceEngine),
+            VoiceRate = ClampVoiceRate(VoiceRate),
         };
     }
 }
@@ -204,7 +228,7 @@ public sealed class ReaderSettingsStore
         "version", "theme", "fontScale", "readingFont", "readerMode", "layers",
         "xrefModule", "interlinearModule", "interlinear", "compareModule", "studyPaneRatio",
         "moduleCacheMb", "position", "uiLang",
-        "activePlan", "planStart",
+        "activePlan", "planStart", "voiceEngine", "voiceRate",
     };
 
     private readonly UserData _userData;
@@ -286,6 +310,8 @@ public sealed class ReaderSettingsStore
                 }, UiLanguage.Ru),
                 ActivePlan = ParseString(root, "activePlan", string.Empty),
                 PlanStart = ParseString(root, "planStart", string.Empty),
+                VoiceEngine = ParseString(root, "voiceEngine", ReaderSettings.VoiceEngineAuto),
+                VoiceRate = ParseDouble(root, "voiceRate", TtsVoiceDefaults.Rate),
             }.Normalized();
         }
     }
@@ -325,6 +351,8 @@ public sealed class ReaderSettingsStore
             writer.WriteString("uiLang", settings.Language.ToString().ToLowerInvariant());
             writer.WriteString("activePlan", settings.ActivePlan);
             writer.WriteString("planStart", settings.PlanStart);
+            writer.WriteString("voiceEngine", settings.VoiceEngine);
+            writer.WriteNumber("voiceRate", settings.VoiceRate);
             if (extras is not null)
             {
                 foreach (var (name, raw) in extras)
