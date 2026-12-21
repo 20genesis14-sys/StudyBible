@@ -50,6 +50,13 @@ internal static class ReaderSession
         }
         _state = new ReaderShellState(_services);
         _forceDark = forceDark;
+        // Read-aloud (Stage 4 M5): the shell plays through the platform voice, with the
+        // pronunciation dictionary and the dictionary stresses of a Russian chapter.
+        TtsHost.Accentor = static () => DictAccentor.Builtin;
+        TtsHost.Dictionary = static () => PronounceDict.Base;
+        TtsHost.Preferences = static () => _services is null
+            ? (ReaderSettings.VoiceEngineAuto, TtsVoiceDefaults.Rate)
+            : (_services.Settings.VoiceEngine, _services.Settings.VoiceRate);
         var settings = _services.Settings;
         if (!firstRun)
         {
@@ -262,6 +269,14 @@ internal static class ReaderSession
     /// <summary>Disk budget of the unpacked-module cache in MiB (clamped to the settings range).</summary>
     public static void SetModuleCacheMb(int megabytes) =>
         Save(s => s with { ModuleCacheMb = ReaderSettings.ClampModuleCacheMb(megabytes) });
+
+    /// <summary>Read-aloud engine of the stored settings ("auto" | "system", oracle voiceEngine).</summary>
+    public static void SetTtsEngine(string engine) =>
+        Save(s => s with { VoiceEngine = ReaderSettings.NormalizeVoiceEngine(engine) });
+
+    /// <summary>Read-aloud speed multiplier, clamped to the oracle range 0.6–1.6 (voiceRate).</summary>
+    public static void SetTtsRate(double rate) =>
+        Save(s => s with { VoiceRate = ReaderSettings.ClampVoiceRate(rate) });
 
     public static void ToggleLanguage() => SetLanguage(AppSettings.Language.Value == "ru" ? "en" : "ru");
 

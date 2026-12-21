@@ -14,6 +14,7 @@ namespace StudyBible.AppHost;
 internal sealed class SettingsScreen : Component
 {
     private const double FontStep = 0.1;
+    private const double TtsRateStep = 0.1;
     private const int CacheStepMb = 100;
     private const string PillBase =
         "min-height:40px;padding:8px 14px;display:flex;align-items:center;justify-content:center;"
@@ -188,6 +189,30 @@ internal sealed class SettingsScreen : Component
                     () => ReaderSession.SetModuleCacheMb(ReaderSettings.ClampModuleCacheMb(cacheMb + CacheStepMb)))),
             Muted(Localization.Tr("Распакованные .sbz лежат в .sbcache; лишнее вытесняется до этого предела.",
                 "Unpacked .sbz files live in .sbcache and are evicted down to this budget."))));
+
+        // Read aloud (Stage 4 M5): the two settings the Flutter reader stores — the engine
+        // (voiceEngine) and the speed multiplier (voiceRate) — in the canonical ui_settings
+        // document under the oracle key names and ranges.
+        string engine = services.Settings.VoiceEngine;
+        double rate = services.Settings.VoiceRate;
+        page.Children.Add(Card(Localization.Tr("Чтение вслух", "Read aloud"),
+            Row(
+                Option(Localization.Tr("Авто", "Auto"), engine == ReaderSettings.VoiceEngineAuto,
+                    () => ReaderSession.SetTtsEngine(ReaderSettings.VoiceEngineAuto)),
+                Option(Localization.Tr("Системный", "System"), engine == ReaderSettings.VoiceEngineSystem,
+                    () => ReaderSession.SetTtsEngine(ReaderSettings.VoiceEngineSystem))),
+            Row(
+                StepButton("−", Localization.Tr("Медленнее", "Slower"),
+                    () => ReaderSession.SetTtsRate(ReaderSettings.ClampVoiceRate(rate - TtsRateStep))),
+                new Text("×" + rate.ToString("0.00", CultureInfo.InvariantCulture))
+                {
+                    Class = "sb-row-title",
+                    Style = "flex:0 0 auto;min-width:72px;text-align:center;font-size:15px;",
+                },
+                StepButton("+", Localization.Tr("Быстрее", "Faster"),
+                    () => ReaderSession.SetTtsRate(ReaderSettings.ClampVoiceRate(rate + TtsRateStep)))),
+            Muted(Localization.Tr("Скорость от 0,6 до 1,6. Нейроголос и выбор системного голоса устройства пока не перенесены.",
+                "Speed 0.6 to 1.6. The neural voice and the device voice picker are not ported yet."))));
 
         return page;
     }

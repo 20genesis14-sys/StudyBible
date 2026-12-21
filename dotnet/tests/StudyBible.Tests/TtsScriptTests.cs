@@ -1,0 +1,147 @@
+using System.Linq;
+using StudyBible.Core;
+using Xunit;
+
+namespace StudyBible.Tests;
+
+/// <summary>
+/// Chapter read-aloud script (Stage 4 M5): the queue of verses the reader speaks, matching
+/// the Flutter oracle (lib/reader/chapter_renderer.dart _plainVerses, lib/reader/reader_controller.dart
+/// _ttsLang) — plain verse text without headings, notes or the superscription, with the
+/// pronunciation dictionary and the dictionary stresses applied to a Russian chapter only.
+/// </summary>
+public class TtsScriptTests
+{
+    private static Chapter Sample() => new()
+    {
+        Number = 1,
+        Blocks =
+        {
+            new Block { Marker = "d", Spans = { new Span.Text("Надписание", string.Empty, string.Empty) } },
+            new Block { Marker = "s1", Spans = { new Span.Text("Заголовок раздела", string.Empty, string.Empty) } },
+            new Block
+            {
+                Marker = "p",
+                Spans =
+                {
+                    new Span.Verse(1),
+                    new Span.Text("В начале сотворил Бог", string.Empty, string.Empty),
+                    new Span.Note('f', "а", "сноска не читается", string.Empty),
+                    new Span.Text(" небо и землю.", string.Empty, string.Empty),
+                    new Span.Verse(2),
+                    new Span.Note('x', "б", "ссылка", string.Empty),
+                    new Span.Verse(3),
+                    new Span.Text("И сказал Бог: да будет свет.", string.Empty, string.Empty),
+                },
+            },
+        },
+    };
+
+    [Fact]
+    public void Queue_keeps_plain_verse_text_without_headings_notes_and_superscription()
+    {
+        var lines = TtsScript.FromChapter(Sample(), "en");
+
+        Assert.Equal(new ushort[] { 1, 3 }, lines.Select(l => l.Verse));
+        Assert.Equal("В начале сотворил Бог небо и землю.", lines[0].Text);
+        Assert.Equal("И сказал Бог: да будет свет.", lines[1].Text);
+    }
+
+    [Fact]
+    public void Russian_chapter_gets_the_dictionary_pronunciation_and_stresses()
+    {
+        var ch = new Chapter
+        {
+            Number = 1,
+            Blocks =
+            {
+                new Block
+                {
+                    Marker = "p",
+                    Spans =
+                    {
+                        new Span.Verse(1),
+                        new Span.Text("Иисус и Давид", string.Empty, string.Empty),
+                    },
+                },
+            },
+        };
+
+        var lines = TtsScript.FromChapter(ch, "ru", DictAccentor.Builtin, PronounceDict.Base);
+
+        // Both names come from the pronunciation dictionary with their stress mark, and the
+        // accentor leaves a word that already carries one alone.
+        Assert.Single(lines);
+        Assert.Equal("Иису́с и Дави́д", lines[0].Text);
+    }
+
+    [Fact]
+    public void Russian_chapter_words_from_the_stress_lexicon_are_accented()
+    {
+        var lines = TtsScript.FromChapter(Sample(), "ru", DictAccentor.Builtin, PronounceDict.Base);
+
+        Assert.Equal(2, lines.Count);
+        Assert.Contains(AccentMark.Char, lines[0].Text);
+        Assert.DoesNotContain("Надписание", string.Join(" ", lines.Select(l => l.Text)));
+        Assert.DoesNotContain("Заголовок", string.Join(" ", lines.Select(l => l.Text)));
+    }
+
+    [Fact]
+    public void Accents_can_be_switched_off_for_a_russian_chapter()
+    {
+        var lines = TtsScript.FromChapter(Sample(), "ru", DictAccentor.Builtin, PronounceDict.Base, accent: false);
+
+        Assert.DoesNotContain(AccentMark.Char, lines[0].Text);
+        Assert.Equal("В начале сотворил Бог небо и землю.", lines[0].Text);
+    }
+
+    [Fact]
+    public void English_chapter_is_read_without_accents()
+    {
+        var ch = new Chapter
+        {
+            Number = 1,
+            Blocks =
+            {
+                new Block
+                {
+                    Marker = "p",
+                    Spans =
+                    {
+                        new Span.Verse(1),
+                        new Span.Text("In the beginning God created the heaven and the earth.", string.Empty, string.Empty),
+                    },
+                },
+            },
+        };
+
+        var lines = TtsScript.FromChapter(ch, "en", DictAccentor.Builtin, PronounceDict.Base);
+
+        Assert.Single(lines);
+        Assert.Equal("In the beginning God created the heaven and the earth.", lines[0].Text);
+    }
+
+    [Fact]
+    public void Language_tags_follow_the_oracle_table()
+    {
+        Assert.Equal("en-US", TtsScript.LanguageTag("en"));
+        Assert.Equal("ru-RU", TtsScript.LanguageTag("ru"));
+        // Ancient languages are not read: the tag falls back to the Russian voice.
+        Assert.Equal("ru-RU", TtsScript.LanguageTag("hbo"));
+        Assert.Equal("ru-RU", TtsScript.LanguageTag("grc"));
+        Assert.Equal("ru-RU", TtsScript.LanguageTag(null));
+        Assert.True(TtsScript.IsAccented("ru"));
+        Assert.False(TtsScript.IsAccented("en"));
+    }
+
+    [Fact]
+    public void Engine_rate_is_the_stored_multiplier_over_045_and_stays_in_range()
+    {
+        Assert.Equal(0.45, TtsScript.EngineRate(1.0), 3);
+        Assert.Equal(0.27, TtsScript.EngineRate(0.6), 3);
+        Assert.Equal(0.72, TtsScript.EngineRate(1.6), 3);
+        // A stored value outside the reader range is clamped before the multiplier.
+        Assert.Equal(0.72, TtsScript.EngineRate(9.0), 3);
+        Assert.Equal(0.45, TtsScript.EngineRate(double.NaN), 3);
+    }
+}

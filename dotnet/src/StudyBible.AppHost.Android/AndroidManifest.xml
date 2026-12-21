@@ -2,6 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="dev.studybible.reader">
   <uses-feature android:glEsVersion="0x00030000" android:required="false" />
+  <!-- Read aloud (Stage 4 M5): the foreground media session service keeps the chapter
+       reading alive with the screen off, and the notification needs the Android 13+
+       notification permission. The TTS engine of the device is looked up through its
+       service action, without which Android 11+ hides the engines from the app. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
   <application android:allowBackup="false"
                android:hardwareAccelerated="true"
                android:label="StudyBible"
