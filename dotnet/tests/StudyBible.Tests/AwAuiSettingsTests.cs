@@ -240,7 +240,7 @@ public class AwAuiSettingsTests
             "\"xrefModule\":\"\",\"interlinearModule\":\"\",\"interlinear\":false," +
             "\"compareModule\":\"\",\"moduleCacheMb\":400," +
             "\"position\":{\"module\":\"\",\"book\":\"GEN\",\"chapter\":1,\"verse\":1}," +
-            "\"uiLang\":\"ru\"}",
+            "\"uiLang\":\"ru\",\"activePlan\":\"\",\"planStart\":\"\"}",
             ReaderSettingsStore.Serialize(ReaderSettings.Default));
     }
 

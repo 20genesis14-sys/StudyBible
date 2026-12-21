@@ -170,6 +170,11 @@ internal sealed class SettingsScreen : Component
                 compare, string.Empty, Localization.Tr("Авто", "Auto"), ReaderSession.SetParallelModule),
             Muted(DescribeParallel(services, compare))));
 
+        page.Children.Add(Card(Localization.Tr("План чтения", "Reading plan"),
+            PlanPicker(services, ru),
+            Muted(Localization.Tr("Выбор плана начинает отсчёт с сегодняшнего дня; «Нет» сбрасывает план.",
+                "Picking a plan starts the count today; None clears the plan."))));
+
         page.Children.Add(Card(Localization.Tr("Кэш модулей", "Module cache"),
             Row(
                 StepButton("−", Localization.Tr("Меньше", "Smaller"),
@@ -185,6 +190,30 @@ internal sealed class SettingsScreen : Component
                 "Unpacked .sbz files live in .sbcache and are evicted down to this budget."))));
 
         return page;
+    }
+
+
+    // Picker of the reading plans embedded in plans.json: the "none" entry first, then one
+    // pill per plan with the title of the interface language.
+    private static Node PlanPicker(AppServices services, bool ru)
+    {
+        string active = services.Settings.ActivePlan;
+        var row = new Div
+        {
+            Class = "row",
+            Style = "flex-wrap:wrap;flex-direction:row;align-items:center;",
+            Children =
+            {
+                Option(Localization.Tr("Нет", "None"), active.Length == 0, () => ReaderSession.SetActivePlan(string.Empty)),
+            },
+        };
+        foreach (var plan in services.ReadingPlans)
+        {
+            string id = plan.Id;
+            string title = ru || plan.TitleEn.Length == 0 ? plan.Title : plan.TitleEn;
+            row.Children.Add(Option(title, string.Equals(active, id, StringComparison.Ordinal), () => ReaderSession.SetActivePlan(id)));
+        }
+        return row;
     }
 
     private static string CacheLabel(int megabytes) =>

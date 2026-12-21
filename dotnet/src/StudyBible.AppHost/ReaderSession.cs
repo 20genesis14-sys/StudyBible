@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -234,6 +235,20 @@ internal static class ReaderSession
 
     /// <summary>Cross-reference module id; empty picks the shared consensus module.</summary>
     public static void SetXrefModule(string moduleId) => Save(s => s with { XrefModule = moduleId ?? string.Empty });
+
+    /// <summary>
+    /// Pick the active reading plan (OQ 94); empty clears it. Picking a plan starts it today —
+    /// the day index of the Home card is the calendar distance from this date, and picking
+    /// another plan or the same one again restarts the count, as the Flutter plan screen does.
+    /// </summary>
+    public static void SetActivePlan(string planId)
+    {
+        string id = planId ?? string.Empty;
+        string start = id.Length == 0
+            ? string.Empty
+            : DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Save(s => s with { ActivePlan = id, PlanStart = start });
+    }
 
     /// <summary>Original-text module of the interlinear; empty runs the automatic probe (OQ 102).</summary>
     public static void SetInterlinearModule(string moduleId) =>
