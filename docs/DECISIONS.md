@@ -4559,3 +4559,97 @@ the "Migration Stage 3 — M6: reading-screen integration" section wherever it c
   the integration, 393 before this round); `--filter ReadingInterlinear` twice: 16/16 both times;
   `dotnet publish -r linux-x64 -c Release` 0 IL warnings; `-r linux-bionic-arm64` with the six
   SDK-gap properties 0 IL warnings and both native swaps. No open question changed in this round.
+
+## Migration Stage 3 — Exit (2026-12-21)
+
+Final pass of the reader MVP on `dev` at `f1b0b9d` (worktree `mito/m8-exit-publish`, nothing
+pushed, no product code touched). All runs are Release and go through the published NativeAOT
+binaries of the main checkout; measurements were taken on the shared 20-vCPU x86_64 box
+(`loadavg` 0.8–5.4 observed during the runs).
+
+### Definition of Done — result table
+
+| DoD item (Stage 3) | Result | Fact / number | Artifact |
+|---|---|---|---|
+| The .NET app opens, draws and navigates a real chapter on linux-x64 desktop | PASS | `StudyBible.AppHost` published linux-x64 NativeAOT (binary 27 299 088 B) under Xvfb 1280×800×24, window 1120×760, `--software`: Home → Books → Chapters → Reading (russyn PSA 118), Study mode and verse panel, Interlinear Hebrew (`oshb` PSA 118) with its word card and Greek (`ugnt` JHN 1), Library, Settings, dark theme, narrow 360×792 | `.empryo/tmp/m8/shots/linux-*.png` |
+| The same on PKJ110 (Android) | **WAITS FOR THE PHONE** | `adb devices` lists no device at Exit, so install, launch, device screenshots, device budgets, the Android picker dialog (OQ 106) and the interlinear device measurement (OQ 110) were not run; the host itself builds and publishes (next row) | OQ 106, OQ 110; `.empryo/tmp/m8/status.txt` |
+| Publish linux-x64 + android-arm64 NativeAOT, 0 IL warnings | PASS | build slnx 0 warnings / 0 errors; Headless linux-x64 21 055 136 B (dir 75 MB), linux-bionic-arm64 20 730 672 B (dir 78 MB); AppHost linux-x64 27 299 088 B (dir 88 MB), linux-bionic-arm64 27 046 896 B (dir 91 MB, both native swaps reported); Android host build 0 warnings / 0 errors, publish `-r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0` 0 IL warnings → signed APK 23 360 150 B (22.3 MiB) with `libStudyBible.AppHost.Android.so` 23 589 984 B, `libe_sqlite3.so` 1 771 632 B, `libonnxruntime.so` 36 307 784 B, `libonnxruntime4j_jni.so` 122 192 B; no `IL2xxx`/`IL3xxx` line in any of the six publish logs. The APK grew from the M1b 21 570 198 B because the shell now compiles the real M3–M7 screens | `.empryo/tmp/m8/sizes.txt`, `pub-*.log`, `android-*.log` |
+| Chapter open ≤ 50 ms | PASS | 40 clicks over 4 fresh sessions: overall median **12.38 ms**, min 7.35, max 39.52, p95 33.99, 40/40 within 50 ms; session medians 9.65 / 12.57 / 12.63 / 12.70 ms. M4 protocol repeated: Xvfb 1280×800×24, window 1120×760, published `--software` binary, PSA 118 of `russyn` opened from the Chapters grid, pixel probe of the first verse line (baseline 23 dark pixels → 371), 1 warm-up click discarded per session, probe cost 0.23–0.54 ms | `.empryo/tmp/m8/open-run.log` |
+| Search ≤ 200 ms | MEASURED AT THE BACKEND; no search UI in Stage 3 (Stage 4 parity) | `ISearchEngine` = `FtsSearchEngine` on real modules (Release console bench over the Data/Core projects, `Stopwatch`, limit 100, five warm runs after the first call). Scan path (no embedded FTS): `russyn.sb` 8 069 120 B, 31 249 verses — warm medians 62.7 / 119.2 / 119.4 / 118.6 ms for `свет*`, `любовь`, `"был свет"`, `Бог небо`, and 115.9 ms for `свет` whose first call was 229.3 ms and one warm sample 320.3 ms; `engbsb.sb` 8 757 248 B — warm 36.8–91.1 ms, first 38.9–120.3 ms. Embedded-FTS path: `ugnt.sb` 39 989 248 B — warm 0.7–1.2 ms, first 3.3–46.1 ms; `oshb.sb` 75 644 928 B — warm 1.0–3.7 ms, first 19.6–58.6 ms. Conclusion: the FTS path is two orders under the budget; a warm scan of a full translation stays inside 200 ms on linux-x64, but the scan path has a tail over the budget (first call 229.3 ms, one sample 320.3 ms), the same deviation OQ 73 records on PKJ110 | `.empryo/tmp/m8/search-*.txt`, bench in `.empryo/tmp/m8/search-bench/` |
+| Cold start ≤ 1 s | PASS | median **50.7 ms** (n = 9 measured, min 49.9, max 73.9, warm-up 49.6 discarded); method: spawn → first painted Home frame, 10 runs each with a fresh Xvfb `:92` and a fresh process, published linux-x64 `--software` binary with the 5-module data set (catalog scan included), probe waits for ≥ 200 ink pixels and ≥ 20 000 light pixels inside the Home content rect of the mapped window; window maps at 28–30 ms | `.empryo/tmp/m8/cold-start.txt` |
+| Memory ≤ 150 MB with one translation | PASS | PSS median **52 607 kB (51.4 MiB)** (52 252–53 474), VmRSS 63 164 kB (61.7 MiB), peak VmHWM 63 164 kB (61.7 MiB), Private_Dirty 31 012 kB, Anonymous 30 980 kB; 3 fresh runs with only `russyn.sb` in the modules folder, Home → Continue opens PSA 118, read from `/proc/<pid>/status` and `smaps_rollup` 4 s after the open; context with five modules (russyn, engbsb, oshb, ugnt, xrefs): PSS 55 612 kB, RSS 65 820 kB. The 85 MB AwAUI base + 28 MB data-only expectation is not what the app actually costs | `.empryo/tmp/m8/memory.txt`, `memory-main.txt` |
+| `dotnet test` green | PASS | `dotnet test dotnet/StudyBible.slnx -c Release` on the main checkout (`dev` `f1b0b9d`, clean tree): **394 passed, 0 failed, 0 skipped**, 6 s; the `UserDataFlutterOracle` fixture is present on this machine | `.empryo/tmp/m8/test.log` |
+| Every milestone reviewed PASS | PASS | M1, M1b, M2, M3, M4, M5, M6, M6 reading-screen integration (rounds 1–2), M7 (rounds 1–2): review records in DECISIONS and ROADMAP; no milestone review is open | DECISIONS §Stage 3 |
+| Core docs reflect the work | DONE in this pass | this section, HISTORY.md Exit bullet, OPEN-QUESTIONS.md Exit statuses and summary table, ADR 0050, ROADMAP Stage 3 Exit line | this commit |
+| `dev` green, nothing pushed | PASS | main checkout clean at `f1b0b9d`, `dev` ahead 140 / behind 5 of `origin/dev`, no push, no merge into `dev` from this worktree | `git status` |
+
+### How the Exit artifacts were produced
+
+- **Data folders** are seeded copies under `.empryo/tmp/m8/data/` with symlinked modules from
+  `/home/ged300/StudyBible-data/modules`: `main` (russyn, engbsb, oshb, ugnt, openbible-xrefs;
+  `uiLang` ru, position russyn PSA 118:1), `hebrew` (russyn + oshb), `greek` (russyn + ugnt,
+  position JHN 1:1), `one` (russyn only). Every `userdata.db` is a copy of the M4 seeded
+  `userdata.db` with its `ui_settings` rewritten.
+- **Chapter open** — `.empryo/tmp/m8/tools/run-open.sh` + `measure_open.py`: four sessions,
+  each with its own Xvfb `:91` and app process, position reset in `ui_settings` before each
+  session, Home Continue click at (400, 120) to open PSA 118, then 10 measured grid-tile clicks
+  after one warm-up (Up arrow → Chapters, 8 wheel steps, tile at (878, 566)).
+- **Cold start** — `tools/cold_start.py`: fresh Xvfb `:92` per run, window-content probe on
+  the root's children instead of the root (the X root keeps stale pixels of a killed window, which
+  made a root-region probe read 6–41 ms on the first attempt — that probe was discarded, not
+  reported). The reported number is spawn → Home painted; the first X window is mapped at
+  28–30 ms.
+- **Memory** — `tools/memory.py` on the shared Xvfb `:92`, one app process per run,
+  `--software`, Home → Continue card click at (400, 120), sample 4 s later.
+- **Search** — `.empryo/tmp/m8/search-bench/` is a throwaway `net11.0` console project
+  (ProjectReference to `StudyBible.Data` and `StudyBible.Core`, Release) that opens each
+  module with `ModuleReader.Open`, wraps it in `FtsSearchEngine` and times `Search(query, 100)`;
+  not committed, recipe is the folder itself. The search UI does not exist in Stage 3, so the
+  number is the backend budget, not a screen budget.
+- **Xvfb screenshots** — the published `--software` binary on Xvfb `:93` 1280×800×24
+  (1120×760 window; narrow runs resize the window with `xdotool windowsize` to 360×792 and
+  navigate after the resize, as in M6), synthetic XTest clicks through
+  `tools/shots.py` + `tools/run-shots.sh`; frames are cropped to the window. Active items and
+  pills were checked by colour boxes after each capture (Reading pill blue 829–897 in the 3-pill
+  header, Study pill blue 1027–1110 in the 2-pill header, Interlinear pill blue 998–1110,
+  narrow pills 207–267 / 230–342×57–94, bottom-bar active items 2–59 / 181–238 / 241–297 /
+  300–357). Word card proven by frame diff: Hebrew +94 490 changed pixels with the card surface
+  (251, 246, 234) 22 121 sampled pixels and the changed box 406×267–925×747 (card at the bottom
+  plus the selected word). A Greek word-card click missed the word box in this pass (0 changed
+  pixels) and its frame was moved to `.empryo/tmp/m8/trash/`; the Greek card itself was proven
+  in the M6 review (`gr-card.png`).
+- **Headless PNGs** — published `StudyBible.Headless render` on the real modules:
+  `headless-russyn-psa118.png` (177 verses, 800×9007, self-check ALL-PASS),
+  `headless-engbsb-gen1.png` (31 verses, 800×2308, ALL-PASS). An `oshb` render
+  (`render oshb PSA 23`) fails the headless host's own glyph self-check (57 of 72 letter words
+  zero/notdef) because the Headless host registers only Literata/GentiumBookPlus and no Hebrew
+  face; the AppHost registers NotoSerifHebrew and draws Hebrew in the interlinear frames above.
+  The failed frame was discarded; this is a limit of the M6 pilot host, not of the reader app.
+- **Kept artifacts**: `.empryo/tmp/m8/{status.txt,sizes.txt,build.log,test.log,open-run.log,cold-start.txt,memory.txt,memory-main.txt,search-russyn.txt,search-engbsb.txt,search-ugnt.txt,search-oshb.txt,pub-*.log,android-*.log}`,
+  `shots/`, `tools/`, `search-bench/`, `data/`; failed or superseded frames and the stale
+  probe output live in `.empryo/tmp/m8/trash/`.
+
+### Defects, deferrals and open questions at the Exit
+
+- **Product defects found in the Exit pass: none.** The width-720 Hebrew/Greek layout, word
+  card, Study panel, Settings, Library and dark/narrow frames all behaved as the milestones
+  recorded; the only measurement surprises were on the scan-search path (above) and two
+  harness bugs of this pass (the stale-root cold-start probe, and a word-card click that missed
+  the Greek word box) — both fixed or discarded in the harness, neither is app behaviour.
+- **The phone half of the Exit waits for PKJ110.** `adb devices` was empty at the start and
+  the end of the pass. Not done, therefore: install the fresh APK on the device, launch and
+  screenshot the device screens (Home, Books, Chapters, Reading, Study, interlinear Hebrew/Greek,
+  Settings, Library), device cold start and chapter-open, `dumpsys meminfo` TOTAL PSS with one
+  translation, the Android file-picker dialog check (OQ 106) and the interlinear scroll /
+  first-paint measurement (OQ 110). The APK, the bionic Linux publishes (six SDK-gap
+  properties, both swaps) and the Android host build are ready for that pass.
+- **Open questions at the end of Stage 3** — the full status table is in
+  [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) ("Stage 3 Exit — what stays open"); the items the Exit
+  named stay open and none was closed by the Exit pass: 96 (`readingFont`), 97 (`compareModule`),
+  103 (per-verse token read + feed LRU), 105 (no word-level translation link), 106 (Android
+  picker dialog, waits for the phone), 108 (unpack-time 400 MiB budget), 109 (interlinear switch
+  not persisted), 110 (PKJ110 interlinear + first paint, waits for the phone). OQ 73 (scan
+  search over the budget on PKJ110) gains the linux-x64 backend numbers above and stays open.
+- **Build/APK note for the next pass**: the signed APK is now 23 360 150 B (22.3 MiB), not the
+  21.6 MB recorded at M1b — the reader shell of M3–M7 is inside it. The ONNX runtime weight
+  (36.3 MB) of OQ 91 is unchanged.

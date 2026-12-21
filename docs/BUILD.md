@@ -235,7 +235,7 @@ the desktop solution never needs the android workload.
 dotnet build   dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release -p:MinimumSupportedJavaVersion=17.0
 dotnet publish dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release \
   -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0
-# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (21.6 MB)
+# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (22.3 MiB / 23 360 150 B at the Stage 3 Exit, 2026-12-21)
 ```
 
 Install and start on PKJ110 (unlock the screen first — `pm install` hangs behind a
@@ -259,8 +259,11 @@ host exports it as `STUDYBIBLE_DATA`, so modules go into `.../files/modules`:
 adb -s b2656e6b push /home/ged300/StudyBible-data/modules/russyn.sb /sdcard/Android/data/dev.studybible.reader/files/modules/
 ```
 
-Measured on PKJ110 (2026-12-20): cold start 319 ms to the first frame, PSS
-120 188 KB (117 MiB) with one translation present, 0 publish IL warnings.
+Measured on PKJ110 (2026-12-20, M1b shell): cold start 319 ms to the first frame, PSS
+120 188 KB (117 MiB) with one translation present, 0 publish IL warnings. The
+Stage 3 Exit pass (2026-12-21) built the same host (0 IL warnings, signed APK
+23 360 150 B) but found no device attached, so the PKJ110 half of the Exit is
+still waiting for the phone (OQ 106, OQ 110).
 
 # 2. Building and testing the Linux version (Flutter + Rust, 2026-10-08)
 

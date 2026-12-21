@@ -565,3 +565,47 @@ reconstructed here.
 - The Android host is a separate composition of the same shell: `AwAUI.Android`
   targets `net10.0-android36.0` only, so it cannot be referenced from the
   `net11.0` desktop project (open question 88).
+
+<a id="adr-0050"></a>
+### ADR 0050 — Reader MVP on AwAUI: Stage 3 outcome and the decisions it settled
+
+- **Date:** 2026-12-21 · **Status:** accepted — Stage 3 Exit record (details and numbers in
+  [DECISIONS.md](DECISIONS.md), "Migration Stage 3 — Exit")
+- The reader application stays the AwAUI windowed host of ADR 0049 (one shell, two hosts:
+  `StudyBible.AppHost` on `AwAUI.Desktop.Linux`, `StudyBible.AppHost.Android` on
+  `AwAUI.Android` compiling the same shell sources) and the Stage 3 screens are now real:
+  Home, Books, Chapters, Reading (virtualized verse feed, chapter swipe, Reading/Study), the
+  Study panel, the interlinear, Library with module import, Settings. The engine-facing data
+  layer of ADR 0046/0047/0048 is used unchanged; no Stage 3 milestone changed Core, Data or App.
+- **Interlinear inside the AwAUI text stack.** The reading flow is `Text` nodes, but the
+  interlinear verse is a `DrawingSurface` per row: the composer's layout
+  (`TierComposer` / `InterlinearLayout`, shaped through the one `ITextShaper` with the
+  embedded Literata, Noto Serif Hebrew and Gentium Book Plus faces) is painted by
+  `InterlinearPainters`, kept across rebuilds, and tap hit-testing goes through
+  `InterlinearPainter.TapFromRoot` from `DrawingSurface.OnClick` (AwAUI 0.2.26 raises
+  `OnTap` for touch only). The alternative — text nodes per word column — was rejected because
+  AwAUI 0.2.26 lays block children one per line and has no word-cell layout. A word card,
+  selection highlight, pan swipe over the drawn rows and a fault fallback to plain verse text
+  are part of the same decision.
+- **One settings document, one write path.** Reader settings remain the canonical
+  `ui_settings` JSON in `userdata.db` meta (`ReaderSettings`), written only through
+  `ReaderSession.Save`; `AppSettings` cells and `SettingsRevision` mirror it for live
+  repaint. Stage 3 kept the schema minimal: it added `interlinearModule` only. The reading
+  font (`readingFont`, OQ 96) and the parallel-module pick (`compareModule`, OQ 97) and a
+  persisted interlinear switch (OQ 109) are deliberately left out and recorded as open, not
+  half-shipped.
+- **Module import through the platform picker.** The Library screen uses
+  `UIRoot.StorageProvider.OpenFileAsync` (AwAUI's own picker: zenity/kdialog on X11, the
+  Android document picker on the phone) and stages the chosen file through
+  `StorageFile.OpenReadAsync` into `inbox/`, validates it, moves replaced files to
+  `trash/` and rescans the catalog. No inbox-folder fallback UI, no second import path.
+  Desktop is proven live; the Android dialog is open (OQ 106).
+- **Budgets and the Exit boundary.** Stage 3 Exit is proven on linux-x64 with the DoD numbers
+  in DECISIONS: chapter open median 12.38 ms (budget 50 ms), cold start median 50.7 ms (budget
+  1 s), memory 51.4 MiB PSS / 61.7 MiB RSS with one translation (budget 150 MB), and the
+  search backend measured at `ISearchEngine` (embedded-FTS 0.7–3.7 ms warm; scan path
+  62.7–119.4 ms warm on a full translation with a first call of 229.3 ms, so the scan path
+  stays a known over-budget tail, OQ 73). The PKJ110 half of the Exit — device screenshots,
+  device budgets, the Android picker dialog and the interlinear device measurement — was not
+  run because no device was attached; it is recorded as waiting for the phone in the ROADMAP
+  Exit line and OQ 106/110, not claimed.
