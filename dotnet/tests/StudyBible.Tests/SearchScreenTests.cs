@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using StudyBible.Core;
 using StudyBible.Data;
@@ -181,9 +183,11 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         Assert.NotEmpty(SearchUiService.Search(module, "\"будет свет\"", false, 100));
         Assert.NotEmpty(SearchUiService.Search(module, "свет*", false, 100));
         Assert.NotEmpty(SearchUiService.Search(module, "св?т", false, 100));
-        // FTS5 boolean syntax is literal text, not operators: nothing matches this as a query.
-        Assert.Empty(SearchUiService.Search(module, "свет OR тьма", false, 100)
-            .Where(h => h.Snippet.Contains("[or]")).ToList());
+        // FTS5 boolean syntax is not operators: «OR»/«NOT» parse as plain word lexemes
+        // (pinned in Boolean_syntax_is_literal_word_lexemes), so the ANDed query matches
+          // only verses that contain the literal word «or»/«not» — the corpus has none.
+          Assert.Empty(SearchUiService.Search(module, "свет OR тьма", false, 100));
+          Assert.Empty(SearchUiService.Search(module, "свет NOT тьма", false, 100));
     }
 
     [Fact]
@@ -199,4 +203,171 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         Assert.True(ot + nt <= hits.Count);
         Assert.True(ot > 0);
     }
+
+    [Fact]
+    public void Boolean_syntax_is_literal_word_lexemes()
+    {
+        // OR/NOT are plain word lexemes of the ANDed query — never operators; the FTS5 MATCH
+        // string quotes every lexeme, so the engine level cannot reinterpret them either.
+        var orTerms = SearchQuery.Parse("свет OR тьма");
+        Assert.Equal(
+            new[] { SearchTermKind.Word, SearchTermKind.Word, SearchTermKind.Word },
+            orTerms.Select(t => t.Kind).ToArray());
+        Assert.Equal(new[] { "свет", "or", "тьма" }, orTerms.Select(t => t.Value).ToArray());
+        var notTerms = SearchQuery.Parse("свет NOT тьма");
+        Assert.Equal(new[] { "свет", "not", "тьма" }, notTerms.Select(t => t.Value).ToArray());
+        var fts = SearchQuery.FtsQuery(orTerms);
+        Assert.DoesNotContain(" OR ", fts);
+        Assert.Contains("\"or\"", fts);
+    }
+
+    [Fact]
+    public void Parentheses_and_minus_stay_inside_the_literal_lexeme()
+    {
+        // «(свет)» is one literal word lexeme — parentheses are not grouping syntax. On the
+        // FTS5 path the quoted string is tokenized by unicode61 down to «свет»; on the scan
+        // path it never matches. Both implementations share this exactly (OQ 112).
+        var paren = SearchQuery.Parse("(свет)");
+        var one = Assert.Single(paren);
+        Assert.Equal(SearchTermKind.Word, one.Kind);
+        Assert.Equal("(свет)", one.Value);
+        var minus = SearchQuery.Parse("-свет");
+        var m = Assert.Single(minus);
+        Assert.Equal(SearchTermKind.Word, m.Kind);
+        Assert.Equal("-свет", m.Value);
+    }
+
+    [Fact]
+    public void Empty_notice_follows_the_scoped_hits_and_the_reference_card()
+    {
+        // The oracle reads the scoped list: a chip that empties the visible page re-explains
+        // itself, a non-empty scope silences the notice, a visible reference card needs none.
+        Assert.Equal(SearchUiService.EmptyNotice.None, SearchUiService.EmptyNoticeOf(5, false, false));
+        Assert.Equal(SearchUiService.EmptyNotice.None, SearchUiService.EmptyNoticeOf(0, false, true));
+        Assert.Equal(SearchUiService.EmptyNotice.Plain, SearchUiService.EmptyNoticeOf(0, false, false));
+        Assert.Equal(SearchUiService.EmptyNotice.Strong, SearchUiService.EmptyNoticeOf(0, true, false));
+        Assert.Equal(SearchUiService.EmptyNotice.None, SearchUiService.EmptyNoticeOf(3, true, false));
+    }
+
+    [Fact]
+    public void Books_view_groups_in_canon_order_and_sorts_within_a_book()
+    {
+        var hits = new List<SearchUiHit>
+        {
+            new("JHN", 3, 16, "s"),
+            new("GEN", 1, 3, "s"),
+            new("JHN", 1, 1, "s"),
+            new("MAT", 5, 3, "s"),
+            new("ZZZ", 1, 1, "s"),
+        };
+        var groups = SearchUiService.GroupByBooks(hits);
+        Assert.Equal(new[] { "GEN", "MAT", "JHN", "ZZZ" }, groups.Select(g => g.Book).ToArray());
+        var john = groups.Single(g => g.Book == "JHN").Hits;
+        Assert.Equal(new ushort[] { 1, 3 }, john.Select(h => h.Chapter).ToArray());
+        Assert.Equal(new ushort[] { 1, 16 }, john.Select(h => h.Verse).ToArray());
+    }
+
+    [Fact]
+    public void Snippet_runs_keep_edge_case_brackets_literal()
+    {
+        // Empty «[]» stays visible as plain text (it cannot be an engine match marker);
+        // an unclosed «[» renders the remainder verbatim, unhighlighted.
+        var empty = SearchUiService.SnippetRuns("а [] б");
+        Assert.Equal(("а ", false), empty[0]);
+        Assert.Equal(("[]", false), empty[1]);
+        var open = SearchUiService.SnippetRuns("а [незакрытый");
+        Assert.All(open, run => Assert.False(run.Matched));
+        Assert.Equal("а [незакрытый", string.Concat(open.Select(r => r.Text)));
+    }
+
+    [Fact]
+    public void Strong_suffix_accepts_ascii_letters_only()
+    {
+        // Oracle lexicon.dart:130 — the suffix class is [A-Za-z]: «G3056ж» is not a number.
+        Assert.Null(SearchUiService.NormalizeStrong("G3056ж"));
+        Assert.Null(SearchUiService.NormalizeStrong("G3056ё"));
+        Assert.NotNull(SearchUiService.NormalizeStrong("G3056a"));
+    }
+
+    [Fact]
+    public void Real_module_svet_hit_count_is_pinned()
+    {
+        // The 106 of the M2 evidence run, pinned against the fixture module: 106 lexical hits
+        // for «свет» in russyn at the screen fetch limit.
+        var path = AwAuiTestData.Require(AwAuiTestData.ModuleFile("russyn.sb"), "russyn.sb");
+        using var module = ModuleReader.Open(path);
+        var hits = SearchUiService.Search(module, "свет", false, SearchUiService.FetchLimit);
+        Assert.Equal(106, hits.Count);
+    }
+
+    [Fact]
+    public void Rail_sections_are_unique_and_in_shell_order()
+    {
+        // The composition the shell builds the rail from (F1 regression: a duplicated «Search»
+        // item shipped in the first M2 revision).
+        Assert.Equal(
+            new[] { "home", "books", "chapters", "reading", "search", "library", "settings" },
+            ReaderShell.RailSections.ToArray());
+        Assert.Equal(ReaderShell.RailSections.Count, ReaderShell.RailSections.Distinct().Count());
+    }
+
+    [Fact]
+    public void Strongs_layer_resolves_for_engbsb_and_not_for_russyn()
+    {
+        // Oracle find_strongs_layer: the readable «{id}-strongs.sbz» beside the module applies
+        // when target_id + target_hash + tokenizer fit (engbsb pair of the fixture); no file
+        // beside the module means no layer, silently — the module's own markup is the fallback.
+        var dir = AwAuiTestData.NewTempDir();
+        var modulesDir = System.IO.Path.Combine(dir, "modules");
+        AwAuiTestData.LinkModule(modulesDir, "engbsb.sb");
+        AwAuiTestData.LinkModule(modulesDir, "engbsb-strongs.sbz");
+        var modulePath = System.IO.Path.Combine(modulesDir, "engbsb.sb");
+        using var module = ModuleReader.Open(modulePath);
+        using var resolved = SearchUiService.ResolveStrongsLayer(module, modulePath);
+        Assert.NotNull(resolved.Layer);
+        Assert.False(resolved.Mismatch);
+        var hits = SearchUiService.SearchStrong(module, "G3056", 0, SearchUiService.StrongPage, resolved.Layer);
+        Assert.NotEmpty(hits);
+
+        var plainDir = AwAuiTestData.NewTempDir();
+        var plainModules = System.IO.Path.Combine(plainDir, "modules");
+        AwAuiTestData.LinkModule(plainModules, "russyn.sb");
+        var plainPath = System.IO.Path.Combine(plainModules, "russyn.sb");
+        using var plain = ModuleReader.Open(plainPath);
+        using var none = SearchUiService.ResolveStrongsLayer(plain, plainPath);
+        Assert.Null(none.Layer);
+        Assert.False(none.Mismatch);
+    }
+
+    [Fact]
+    public void Search_screen_checks_failure_before_touching_services()
+    {
+        // Structural pin of the failure path (F2): ReaderSession.Services throws when Start
+        // failed, so Build must branch on ReaderSession.Failure before the first Services read.
+        // (AwAUI components cannot be instantiated outside the UI runtime — this is the
+        // mechanical form the project uses for laws, like ArchitectureTests.)
+        var file = FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs");
+        var text = System.IO.File.ReadAllText(file);
+        // «= ReaderSession.Services» — an actual read, not the explanatory comment above the check.
+        var failureAt = text.IndexOf("ReaderSession.Failure is", StringComparison.Ordinal);
+        var servicesAt = text.IndexOf("= ReaderSession.Services", StringComparison.Ordinal);
+        Assert.True(failureAt >= 0, "SearchScreen never checks ReaderSession.Failure");
+        Assert.True(servicesAt > failureAt, "Services is read before the Failure check");
+    }
+
+    private static string FindRepoFile(string relative)
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = System.IO.Path.Combine(dir.FullName, relative);
+            if (System.IO.File.Exists(candidate))
+            {
+                return candidate;
+            }
+            dir = dir.Parent;
+        }
+        throw new System.IO.FileNotFoundException("repo file not found: " + relative);
+    }
+
 }
