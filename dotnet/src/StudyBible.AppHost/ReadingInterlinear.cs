@@ -67,9 +67,14 @@ internal static class ReadingInterlinear
     /// names, with the verse text of the reading translation; null with an empty fault when
     /// there is no such module, and null with the message when opening the module failed.
     /// </summary>
+    /// <param name="words">
+    /// Word layout cache of the mounted screen: the screen's feed hands the same one to every
+    /// chapter it opens, so a word form laid out in one chapter is not laid out again in the
+    /// next. Null gives the source a cache of its own.
+    /// </param>
     public static ReadingInterlinearSource? Open(AppServices services, string book, int chapter,
         Chapter? translation, InterlinearLayoutOptions options, InterlinearStyle style, out string fault,
-        Action? onFault)
+        Action? onFault, InterlinearWordLayouts? words = null)
     {
         fault = string.Empty;
         if (services.InterlinearModuleId is null)
@@ -82,7 +87,7 @@ internal static class ReadingInterlinear
             var feed = services.OpenInterlinear(new ChapterRef(book, chapter), translation);
             return feed is null
                 ? null
-                : new ReadingInterlinearSource(feed, services.Shaper, options, style, onFault);
+                : new ReadingInterlinearSource(feed, services.Shaper, options, style, onFault, words);
         }
         catch (Exception e) when (IsDataFault(e))
         {
@@ -253,6 +258,13 @@ internal sealed class ReadingInterlinearFeeds : IDisposable
     private string _key = string.Empty;
     private string _fault = string.Empty;
 
+    /// <summary>
+    /// Word layouts of the mounted screen, shared by every chapter its feed opens: the screen
+    /// keeps one feed for its life and a chapter switch opens a new source, so the cache has to
+    /// live here — inside a source it would start empty on the way into the next chapter.
+    /// </summary>
+    public InterlinearWordLayouts Words { get; } = new();
+
     /// <summary>Open feed of the current chapter, null while there is none.</summary>
     public ReadingInterlinearSource? Source => _source;
 
@@ -298,7 +310,7 @@ internal sealed class ReadingInterlinearFeeds : IDisposable
         }
         Opens++;
         _source = ReadingInterlinear.Open(services, book, chapter, chapterData, options, style,
-            out string fault, onFault);
+            out string fault, onFault, Words);
         _fault = fault;
         return _source;
     }
@@ -323,7 +335,7 @@ internal sealed class ReadingInterlinearSource : IDisposable
     private readonly InterlinearFeed _feed;
     private readonly ITextShaper _shaper;
     private readonly Dictionary<ushort, InterlinearVerseLayout> _layouts = new();
-    private readonly InterlinearPainters _painters = new();
+    private readonly InterlinearPainters _painters;
     private readonly Action? _onFault;
     private InterlinearLayoutOptions _options;
     private InterlinearStyle _style;
@@ -332,17 +344,25 @@ internal sealed class ReadingInterlinearSource : IDisposable
     private bool _disposed;
 
     public ReadingInterlinearSource(InterlinearFeed feed, ITextShaper shaper,
-        InterlinearLayoutOptions options, InterlinearStyle style, Action? onFault = null)
+        InterlinearLayoutOptions options, InterlinearStyle style, Action? onFault = null,
+        InterlinearWordLayouts? words = null)
     {
         _feed = feed;
         _shaper = shaper;
         _options = options;
         _style = style;
         _onFault = onFault;
+        _painters = new InterlinearPainters(words);
     }
 
     /// <summary>Message of the chapter read that failed; null while the feed is readable.</summary>
     public string? Fault { get; private set; }
+
+    /// <summary>
+    /// Word layout cache of the painters: the screen's cache when the feed was opened with one
+    /// (see <see cref="ReadingInterlinearFeeds.Words"/>), so the next chapter starts warm.
+    /// </summary>
+    public InterlinearWordLayouts Words => _painters.Words;
 
     /// <summary>Verse listing reads the feed paid for: one for the life of an opened feed.</summary>
     public int VerseListReads => _feed.VerseListReads;

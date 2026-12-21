@@ -5047,3 +5047,99 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `/plan` (active chronological plan with the today card and the start-date card) drew in English
   with an empty log. Proof: `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/shots-r2/` (5 frames,
   5 distinct hashes), `journal-r2.txt` and `short-names-oracle.txt`.
+
+## Stage 4 perf — (a) glyph-run cache (2026-12-21, corrected 2026-12-21 r2)
+
+First step of the Stage 4 perf backlog (`.empryo/tmp/perf-stage4/`, branch `mito/lane-6`, base
+`19f410f`, commit 8236d29 plus its revision r2): the measurement stand, and the word-level
+glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hidden panels and
+(d) C# 15/NativeAOT hot paths are untouched and keep this stand.
+
+- **The stand** (`tools/measure4.py`, `tools/run-stand.sh`, `tools/ab2.py`, `tools/ab-cold.py`,
+  seeded scenes from `tools/seed-data.sh`): the published linux-x64 NativeAOT
+  `StudyBible.AppHost` under Xvfb 1280x800x24, window 1120x760, `--software`, synthetic XTest
+  input, a private X display and a **fresh copy of the seeded scene folder per run** (the app
+  writes the reading position back into `userdata.db`; without the copy a scene walks down the
+  chapter and the next run measures something else). Five scenes: reading russyn PSA 118,
+  reading engbsb GEN 1, interlinear oshb PSA 118 (Hebrew), interlinear ugnt JHN 1 (Greek), long
+  text run (russyn PSA 118, 300 wheel steps). The scene folders are templates that the three
+  drivers re-seed at start; nothing but the per-run copy is written, so a scene always starts at
+  verse 1. Metrics: cold start, PSS 4 s after the open, and
+  per scroll the frame intervals plus the CPU seconds of the process. Method and baseline:
+  `.empryo/tmp/perf-stage4/baseline.md`; A/B numbers and the traps: `after.md`; raw logs in
+  `raw/`. **Two traps for the next steps**: Xvfb caps cadence at 60 Hz, so a scroll step can only
+  lose frames, never beat the display (compare CPU seconds, cold start, PSS); and the software
+  rasterizer dominates a scroll frame, so the stand cannot see the layout work the cache removes
+  (see the numbers below).
+- **What AwAUI 0.3.4 already has** (tag `v0.3.4`, clone in `.empryo/tmp/perf-stage4/awaui-src`):
+  `TextEngine.ShapeCache` memoises word shaping; `RenderPipeline.BuildShared` shares whole
+  paragraph layouts by (text, `ParagraphStyle`) for plain paragraphs up to
+  `MaxSharedParagraphLength = 256` chars, 512 entries in two generations; `TextLayout.Paint`
+  caches its `PaintData` (glyph runs) after the first paint and reuses runs from the previous
+  paint (`TryReuseGlyphRun`, `Extras.PrevPaintRuns`), and `TextLayout.WithPrefixStyles` /
+  `TextLayout.Incremental` reuse the analysis prefix (`SourceSpan.CommonPrefixLength`). Our
+  reading scenes stay inside the 256-char cap (longest verse 215 chars of engbsb GEN 1, 92 of
+  russyn PSA 118), so the plain reading feed needed nothing from us and got nothing but the
+  library. There is no public, bounded, content-keyed layout cache for callers that paint through
+  `DrawingContext` themselves — which is what the drawn interlinear does.
+- **What changed** (`InterlinearWordLayouts`, `InterlinearVerseView`, `ReadingInterlinear`): the
+  interlinear painters share one `TextLayout` per word **content** — text, family, size, colour,
+  direction, weight — instead of one per word box per verse. `InterlinearWordLayouts` holds two
+  generations of 2048 entries keyed by that content; `ReadingInterlinearFeeds.Words` owns it for
+  the mounted screen and hands it to every `ReadingInterlinearSource` its feed opens, so it
+  survives a retune **and** a chapter switch (a new chapter opens a new source; a cache inside a
+  source started empty — that was r1 and the review was right about it). `InterlinearPainters`
+  takes the cache, `InterlinearPainter` asks it, and the old private `BuildLayout` moved into the
+  cache as the single place a word becomes a `TextLayout`. Nothing of geometry, pairing, the
+  composer or the text changed.
+- **What is proven, and what is not.** Proven, in process, through the real feed sources
+  (`InterlinearWordLayoutsTests`, `ReadingInterlinearTests`, 5 repeats, counters identical in
+  every run, raw `raw/inprocess-r3.txt`): a repaint of 30 verses of oshb PSA 119 through **fresh
+  painters on both sides** (only the word cache differs) lays out **0** word forms with 575 hits,
+  against 366 word forms (209 hits) with an empty cache; paint best of 5 **0.691 ms median**
+  (0.528–1.358) against **5.137 ms** (4.365–11.057). The **first paint of the next chapter**
+  (PSA 120 after PSA 119) through the screen's cache lays out **94** of its 125 word forms and
+  hits the cache **61** times — the next chapter is not free, the forms it never showed are still
+  laid out; its single first-paint samples (2.472 ms median against 8.892 ms, run 5 inverted) are
+  too noisy to claim a factor, so the factor claim rests on the same screen with fresh painters on
+  both sides: **0.193 ms median** (0.163–0.456) against **1.431 ms** (1.117–4.453). Per run that
+  best-of-5 cold/warm ratio is 6.85–9.77 on the switched screen and 7.43–8.27 on the 30 verses.
+  Both medians and every range are recomputed from `raw/inprocess-r3.txt` by `tools/recount.py`
+  (output in `raw/inprocess-r3-stats.txt`), and `tools/check-evidence.py` is the gate over these
+  documents: it checks that every path this section, `after.md` and `baseline.md` name exists,
+  that the quoted medians are the recomputed ones and that no withdrawn number is quoted as a
+  result, and exits non-zero on any failure (run in `raw/check-evidence-r7.txt`). A retune to the
+  328 px line lays 15 verses out in 0.44 ms median (0.41–0.77) with the word misses unchanged
+  (208 → 208). **Not proven**: any effect on the scroll CPU of the
+  stand. With the fixed stand and a randomised paired A/B (8 pairs per scene, random order inside
+  each pair, loadavg recorded, all 24 pairs clean): oshb PSA 118 0.23 s before (0.22–0.24)
+  against 0.23 s after (0.22–0.26), after lower in 3 of 8 pairs; ugnt JHN 1 0.21 s (0.19–0.23)
+  against 0.23 s (0.18–0.26), 3 of 8; the unchanged plain-reading control 0.26 s (0.23–0.29)
+  against 0.26 s (0.23–0.28), 5 of 8. Frame intervals 16.6–16.8 ms median in both binaries (60
+  Hz ceiling), PSS 53.7 against 53.6 MiB, cold start in a randomised A/B 88.0 ms before (62.5–
+  112.3) against 67.0 ms after (55.4–90.4), n = 5, after lower in 4 of 5 pairs. **The r1 numbers
+  −31 % / −32 % are withdrawn**: they came from a moving scene (no per-run data copy), a fixed
+  before-first order and foreign load. The r2 review (Muse Ember 1.1, findings N1–N3) corrected
+  the proof of this section: the chapter-switch "0 misses" was read before the warm paint (the
+  real figure is 94 of 125), the warm-repaint test reused its painters instead of isolating the
+  cache, and the quoted times came from a raw file that a later capture had overwritten; all three
+  are fixed in r4 and `after.md` maps every number to the raw file it comes from.
+- **No drawing change, to the limit of what the test proves.** Five verses of oshb PSA 119 record
+  368 commands and 5520 bytes either way, and the drawn signature is equal in every field the
+  display list holds for a glyph run: op, origin, paint colour/brush/blend, face, size, flags,
+  variation, bounds, glyph ids and glyph positions. What is deliberately **not** equal: the
+  glyph-run resource index of a command, and with it the display list content hash (it hashes
+  resource identity) — a word form drawn twice is one run in the cache and two runs of identical
+  shape without it. `InterlinearRenderTests` and `ShapeGoldenTests` pass unchanged.
+- **Upstream request to AwAUI** (not blocking us): (1) a public, bounded, content-keyed
+  `TextLayout` cache in `AwAUI.Text` for callers that record their own `DrawingContext`
+  (`TextEngine.CreateLayout` results are already immutable and paint-cached, so the cache is about
+  130 lines — ours lives in `StudyBible.UI.AwAUI/InterlinearWordLayouts.cs`); (2) make the
+  `MaxSharedParagraphLength = 256` cap of `RenderPipeline.BuildShared` configurable or expose
+  paragraph sharing for longer runs — a long verse or a commentary line will cross it, and today a
+  paragraph over 256 chars is re-laid out per element with no sharing.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 517 passed, 0 failed (dev baseline 511 plus 6
+  new tests: 5 in `InterlinearWordLayoutsTests`, 1 in `ReadingInterlinearTests`); `dotnet publish
+  dotnet/src/StudyBible.AppHost -c Release -r linux-x64` publishes a 26 599 744 B binary with no
+  `IL2xxx` / `IL3xxx` line.
