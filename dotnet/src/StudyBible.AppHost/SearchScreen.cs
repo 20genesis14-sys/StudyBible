@@ -48,6 +48,7 @@ internal sealed class SearchScreen : Component
     private readonly State<bool> _strongMore = new(false);
     private readonly State<int> _view = new(ViewList);
     private readonly State<int> _runRevision = new(0);
+    private readonly State<bool> _searched = new(false);
 
     // Transient notice slots of one search run — the empty-result notice itself is computed in
     // Build against the scoped hits (oracle _emptyNotice reads _hits, not _allHits), so a scope
@@ -60,7 +61,6 @@ internal sealed class SearchScreen : Component
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private int _runSeq;
     private int _strongOffset;
-    private int _expandedVersion;
     private Timer? _strongAuto;
     private Router? _router;
     private volatile bool _disposed;
@@ -69,6 +69,12 @@ internal sealed class SearchScreen : Component
     // hit, up to 500 rows), while the hits themselves change only when a run lands. Tiles are
     // rebuilt only for hits the cache has not seen; the list wrapper is cheap.
     private readonly Dictionary<SearchUiHit, Node> _tileCache = new();
+
+    // The cache is a UI-thread structure: it is written by TileOf inside Build and pruned inside
+    // Build, so no lock exists and none is needed — a background completion never touches it
+    // (the F15 regression: pruning there raced the per-keystroke Build enumeration).
+    private List<SearchUiHit>? _cacheHits;
+    private string _cacheContext = string.Empty;
 
     protected override void OnMount()
     {
@@ -142,6 +148,22 @@ internal sealed class SearchScreen : Component
         bool truncated = strongResults ? strongMore : scoped.Count >= SearchUiService.SearchLimit;
         var directRef = QueryRefParser.Parse(query);
         var directStrong = SearchUiService.DirectStrong(query);
+
+        // Tile-cache housekeeping on the UI thread: prune against the hit list that replaced
+        // the previous one, and drop everything when the tile content inputs (translation /
+        // name profile) change — a cached tile bakes the abbreviation of its build time.
+        string cacheContext = translation + "|" + AppSettings.Language.Value;
+        if (!string.Equals(cacheContext, _cacheContext, StringComparison.Ordinal))
+        {
+            _cacheContext = cacheContext;
+            _cacheHits = allHits;
+            _tileCache.Clear();
+        }
+        else if (!ReferenceEquals(allHits, _cacheHits))
+        {
+            _cacheHits = allHits;
+            PruneTileCache(allHits);
+        }
 
         var page = new Div { Class = "sb-page" };
         page.Children.Add(ScreenChrome.Header(
@@ -300,7 +322,7 @@ internal sealed class SearchScreen : Component
         {
             page.Children.Add(new Text(runNotice) { Class = "sb-muted" });
         }
-        else if (!busy)
+        else if (!busy && _searched.Value)
         {
             var emptyKind = SearchUiService.EmptyNoticeOf(scoped.Count, directStrong is not null, directRef is not null);
             if (emptyKind != SearchUiService.EmptyNotice.None)
@@ -388,8 +410,11 @@ internal sealed class SearchScreen : Component
         foreach (var (book, bookHits) in SearchUiService.GroupByBooks(hits))
         {
             bool open = _expanded.Contains(book);
-            var title = module?.Books.FirstOrDefault(b => b.Code == book)?.Title
-                ?? ReaderShell.BookAbbr(module, book, ReaderSession.Profile);
+            var title = module?.Books.FirstOrDefault(b => b.Code == book)?.Title;
+            if (string.IsNullOrEmpty(title))
+            {
+                title = ReaderShell.BookAbbr(module, book, ReaderSession.Profile);
+            }
             var bookCode = book;
             var header = new Div
             {
@@ -429,7 +454,6 @@ internal sealed class SearchScreen : Component
         {
             _expanded.Add(book);
         }
-        _expandedVersion++;
         _runRevision.Value++;
     }
 
@@ -547,12 +571,21 @@ internal sealed class SearchScreen : Component
         var module = services?.Catalog.Find(translation);
         if (module is null)
         {
+            // Oracle _run (search_screen.dart:214-225): the no-.sb path clears the hits too —
+            // a stale list of the previous translation must not sit under the notice.
+            Interlocked.Increment(ref _runSeq);
+            _hits.Value = new List<SearchUiHit>();
+            _strongResults.Value = false;
+            _strongMore.Value = false;
+            _strongOffset = 0;
             _error.Value = string.Empty;
             _runNotice.Value = Localization.Tr(
                 "Для этого модуля нет .sb — поиск недоступен.",
                 "No .sb for this module — search unavailable.");
             return;
         }
+        // Oracle _run sets its state on every run — the empty notice exists only after one.
+        _searched.Value = true;
         var strong = SearchUiService.DirectStrong(q);
         var notes = _notes.Value && strong is null;
         // Oracle _run (search_screen.dart:209): every run touches the query into history; a
@@ -604,7 +637,6 @@ internal sealed class SearchScreen : Component
                     _strongMore.Value = isStrong && hits.Count == SearchUiService.StrongPage;
                     _layerMismatch.Value = mismatch;
                     _busy.Value = false;
-                    PruneTileCache(hits);
                 }
             }
             catch (Exception ex)

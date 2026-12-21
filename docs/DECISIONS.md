@@ -4935,8 +4935,20 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   so a failure degrades into the error notice instead of escaping unhandled off the UI thread.
   Pinned by `UserDataExtraTests.Concurrent_reads_and_writes_from_many_threads_do_not_throw` and the
   structural pins of `SearchScreenTests`.
+- **Screen-owned structures stay on the UI thread.** The hit-tile cache is written by `TileOf`
+  inside `Build`, so it is pruned inside `Build` too (against the hit list that replaced the
+  previous one) and dropped wholesale when the tile inputs — translation or name profile — change;
+  a cached tile bakes the abbreviation of its build time. The background completion never names
+  the cache: the F15 lazy-build had briefly pruned it there, which raced the per-keystroke
+  enumeration of the same `Dictionary` (M2 r3 finding 1).
+- **Notice lifecycle of the oracle.** `_notice` is null until `_run` computes it
+  (search_screen.dart:109/:268), so the empty notice is gated on a completed run — a freshly
+  opened screen renders nothing of the kind, and a run that found nothing does
+  (`.empryo/tmp/search-ui/g0-fresh-search.png` vs `g1-empty-result.png` pixel proof). The no-.sb
+  path clears the hits with the notice (oracle search_screen.dart:214-225), so a stale list of
+  the previous translation never sits under it.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors. Xvfb runs
   of the published binary with russyn.sb: query «свет» → 106 engine hits rendered with highlight;
-  empty-query and zero-result states render their notices; the reference card renders for
+  the zero-result state renders its notice only after a run (the fresh screen shows none); the reference card renders for
   «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
 

@@ -355,7 +355,7 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         Assert.True(servicesAt > failureAt, "Services is read before the Failure check");
     }
 
-[Fact]
+    [Fact]
     public void Hit_tap_does_not_touch_the_history()
     {
         // F-new-1 (M2 r2): the oracle's _openHit (search_screen.dart:676-687) is pure navigation
@@ -400,6 +400,75 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         Assert.Contains("RunSearchCore(router, fromSubmit)", wrapper, StringComparison.Ordinal);
     }
 
+
+    [Fact]
+    public void Tile_cache_is_touched_only_on_the_ui_thread()
+    {
+        // M2 r3 finding 1 (the F15 regression): pruning the tile cache inside the background
+        // completion raced the per-keystroke Build enumeration of the same Dictionary. The cache
+        // is UI-thread-only now: written by TileOf inside Build, pruned inside Build, and the
+        // background completion never names it.
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        var occurrences = text.Split(new[] { "PruneTileCache" }, StringSplitOptions.None).Length - 1;
+        Assert.Equal(2, occurrences); // the declaration plus exactly one call
+        var buildAt = text.IndexOf("protected override Node Build()", StringComparison.Ordinal);
+        var hitListAt = text.IndexOf("// Hit list: flat like the oracle", StringComparison.Ordinal);
+        var callAt = text.IndexOf("PruneTileCache(allHits)", StringComparison.Ordinal);
+        Assert.True(callAt > buildAt && callAt < hitListAt, "the prune call must live inside Build");
+        var taskAt = text.IndexOf("_ = Task.Run(", StringComparison.Ordinal);
+        var runEnd = text.IndexOf("// Next page of the reverse Strong search", StringComparison.Ordinal);
+        var background = text.Substring(taskAt, runEnd - taskAt);
+        Assert.DoesNotContain("TileCache", background, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fresh_screen_shows_no_empty_notice_before_the_first_run()
+    {
+        // M2 r3 finding 2: the oracle's _notice is null until _run computes it (search_screen.dart:109,
+        // :268) — a freshly opened screen renders no «Nothing found.». The pin: the empty notice in
+        // Build is gated on the _searched flag, and the flag is set inside the run.
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        Assert.Contains("else if (!busy && _searched.Value)", text, StringComparison.Ordinal);
+        var runAt = text.IndexOf("private void RunSearchCore(", StringComparison.Ordinal);
+        Assert.True(runAt >= 0, "RunSearchCore not found");
+        var runBody = text.Substring(runAt, Math.Min(1600, text.Length - runAt));
+        Assert.Contains("_searched.Value = true", runBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Missing_sb_path_resets_the_results()
+    {
+        // M2 r3 finding 3: oracle _run (search_screen.dart:214-225) clears _allHits on the no-.sb
+        // path — a stale list of the previous translation must not sit under the notice.
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        var runAt = text.IndexOf("private void RunSearchCore(", StringComparison.Ordinal);
+        var nullAt = text.IndexOf("if (module is null)", runAt, StringComparison.Ordinal);
+        Assert.True(nullAt > runAt, "module-null branch not found in RunSearchCore");
+        var branch = text.Substring(nullAt, Math.Min(900, text.Length - nullAt));
+        Assert.Contains("_hits.Value = new List<SearchUiHit>()", branch, StringComparison.Ordinal);
+        Assert.Contains("_strongResults.Value = false", branch, StringComparison.Ordinal);
+        Assert.Contains("_strongMore.Value = false", branch, StringComparison.Ordinal);
+        Assert.Contains("_strongOffset = 0", branch, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Books_view_falls_back_on_an_empty_title()
+    {
+        // M2 r3 finding 5: ?? does not catch an empty-string Title; the oracle's bookFull and
+        // ReaderShell.BooksOf both fall back on empty, so the accordion header must too.
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        var viewAt = text.IndexOf("private Node BooksView(", StringComparison.Ordinal);
+        Assert.True(viewAt >= 0, "BooksView not found");
+        var body = text.Substring(viewAt, Math.Min(1400, text.Length - viewAt));
+        Assert.Contains("string.IsNullOrEmpty(title)", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_dead_expanded_version_field_remains()
+    {
+        var text = System.IO.File.ReadAllText(FindRepoFile("dotnet/src/StudyBible.AppHost/SearchScreen.cs"));
+        Assert.DoesNotContain("_expandedVersion", text, StringComparison.Ordinal);
+    }
     private static string FindRepoFile(string relative)
     {
         var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
