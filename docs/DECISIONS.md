@@ -5207,5 +5207,5 @@ pinned as a ≥0.25 regression tripwire (quality gate itself stays with OQ 68).
 **Left for part 2:** UI (S6) after the M2 lane merges; strict top-K oracle parity against a
 Rust-generated golden dump (probes + gate B) — current parity is behavioral (empty/nonempty,
 probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
-on Android read-only module dirs (OQ 117).
+on Android read-only module dirs (OQ 122).
 
