@@ -105,8 +105,11 @@ public class StudyNotesTests
     public void Marker_glyphs_follow_the_flutter_reader()
     {
         Assert.Equal("°", StudyNoteMarkers.Of(new StudyNote('x', string.Empty, string.Empty), 0));
-        Assert.Equal("а", StudyNoteMarkers.Of(new StudyNote('f', string.Empty, string.Empty), 0));
-        Assert.Equal("б", StudyNoteMarkers.Of(new StudyNote('f', "+", string.Empty), 1));
+        // Automatic letters are the latin alphabet of the oracle (_fnLetters, no i/l/o).
+        Assert.Equal("a", StudyNoteMarkers.Of(new StudyNote('f', string.Empty, string.Empty), 0));
+        Assert.Equal("b", StudyNoteMarkers.Of(new StudyNote('f', "+", string.Empty), 1));
+        Assert.Equal("c", StudyNoteMarkers.Of(new StudyNote('f', "*", string.Empty), 2));
+        // A real caller of the module always wins over the automatic letter.
         Assert.Equal("в", StudyNoteMarkers.Of(new StudyNote('f', "в", string.Empty), 0));
     }
 

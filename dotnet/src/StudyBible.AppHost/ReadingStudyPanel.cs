@@ -211,12 +211,22 @@ internal static class ReadingStudyPanel
             flow.Children.Add(new Text(text));
             return flow;
         }
+        // Unrecognized pieces keep their own plain boxes: a reference the scanner does not
+        // know (an abbreviation missing from InlineRefs) still shows as text instead of
+        // vanishing from the card.
+        int cursor = 0;
         foreach (var match in refs)
         {
+            if (match.Start > cursor)
+            {
+                AddPlain(flow, text.Substring(cursor, match.Start - cursor));
+            }
             string label = text.Substring(match.Start, match.End - match.Start);
-            if (match.End < text.Length && text[match.End] == ';')
+            int end = match.End;
+            if (end < text.Length && text[end] == ';')
             {
                 label += ";";
+                end++;
             }
             var reference = match.Ref;
             var labelNode = new Span(label)
@@ -239,8 +249,28 @@ internal static class ReadingStudyPanel
                     openRef?.Invoke(reference);
                 },
             });
+            cursor = end;
+        }
+        if (cursor < text.Length)
+        {
+            AddPlain(flow, text.Substring(cursor));
         }
         return flow;
+    }
+
+    // One unrecognized piece of the cross-reference row as a plain box of the same flex row.
+    private static void AddPlain(Div flow, string piece)
+    {
+        var trimmed = piece.Trim();
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+        flow.Children.Add(new Div
+        {
+            Class = "sb-xref-plain",
+            Children = new NodeList { new Span(trimmed) },
+        });
     }
 
     /// <summary>Parallels tab: the module picker, the parallel verse text and the cross references.</summary>

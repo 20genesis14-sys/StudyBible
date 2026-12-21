@@ -25,14 +25,15 @@ public sealed record StudyNote(char Kind, string Caller, string Content)
     public string Text => TextTools.CollapseSpaces(Content.Replace('\n', ' '));
 }
 
-/// <summary>Notes attached to one verse, in module order.</summary>
 /// <summary>One inline piece of a study verse: plain text or the zero-width position of one note marker.</summary>
 public sealed record StudyVerseInlinePart(bool IsNote, string Text, int NoteIndex);
 
-/// <summary>Display marker of a note span, following the Flutter reader: x-notes use °, footnotes use their caller or letters.</summary>
+/// <summary>Display marker of a note span, following the Flutter reader: x-notes use °, footnotes use their caller or the automatic latin letters.</summary>
 public static class StudyNoteMarkers
 {
-    private static readonly char[] Letters = "абвгдежзиклмнопрстуфхцчшэюя".ToCharArray();
+    // Automatic letters of the Flutter oracle (reader/chapter_renderer.dart `_fnLetters`):
+    // latin without i, l, o — they read as digits or word letters.
+    private static readonly char[] Letters = "abcdefghjkmnpqrstuvwxyz".ToCharArray();
 
     public static string Of(StudyNote note, int index)
     {
@@ -49,6 +50,7 @@ public static class StudyNoteMarkers
     }
 }
 
+/// <summary>Notes attached to one verse, in module order.</summary>
 public sealed record StudyVerseNotes(ushort Verse, IReadOnlyList<StudyNote> Notes)
 {
     public static StudyVerseNotes Empty(ushort verse) => new(verse, Array.Empty<StudyNote>());

@@ -182,6 +182,48 @@ public class InlineFlowTests
         Assert.False(StudyInteractionGuards.IsValidNoteIndex(2, 2));
     }
 
+    [Fact]
+    public void Synodal_esther_and_noncanonical_abbreviations_parse_to_their_catalog_codes()
+    {
+        // The synodal profile prints Esther as Есф (data/profiles/books.tsv abbr_syn) — the form
+        // the Parallels card shows after localization.
+        var est = InlineRefs.FindRefs("Есф 4:14; Притч 21:1");
+        Assert.Equal(2, est.Count);
+        Assert.Equal(new InlineRef("EST", 4, 14), est[0].Ref);
+        Assert.Equal(new InlineRef("PRO", 21, 1), est[1].Ref);
+
+        Assert.Equal(new InlineRef("TOB", 1, 1), InlineRefs.FindRefs("Тов 1:1").Single().Ref);
+        Assert.Equal(new InlineRef("JDT", 2, 3), InlineRefs.FindRefs("Иудф 2:3").Single().Ref);
+        Assert.Equal(new InlineRef("WIS", 2, 3), InlineRefs.FindRefs("Прем 2:3").Single().Ref);
+        Assert.Equal(new InlineRef("SIR", 2, 3), InlineRefs.FindRefs("Сир 2:3").Single().Ref);
+        Assert.Equal(new InlineRef("BAR", 1, 15), InlineRefs.FindRefs("Вар 1:15").Single().Ref);
+        Assert.Equal(new InlineRef("1MA", 3, 4), InlineRefs.FindRefs("1Мак 3:4").Single().Ref);
+        Assert.Equal(new InlineRef("TOB", 1, 1), InlineRefs.FindRefs("Tob 1:1").Single().Ref);
+        Assert.Equal(new InlineRef("SIR", 2, 3), InlineRefs.FindRefs("Sir 2:3").Single().Ref);
+    }
+
+    [Fact]
+    public void A_reference_the_scanner_misses_still_shows_as_plain_text_in_the_parallels_row()
+    {
+        var opened = new List<InlineRef>();
+        var node = ReadingStudyPanel.ParallelsTab(
+            new[] { "other" }, new[] { "Other" }, 0, _ => { },
+            "parallel", "ru", "Xxzz 9:9; Пс 22:2", false, opened.Add);
+
+        var root = new UIRoot();
+        root.Mount(node);
+        var plain = Walk(root.RootElement).Where(e => HasClass(e, "sb-xref-plain")).ToList();
+        var labels = Walk(root.RootElement).Where(e => HasClass(e, "sb-xref-ref-text")).ToList();
+
+        // The known reference is still a clickable label; the unknown one survives as text.
+        Assert.Single(labels);
+        Assert.NotEmpty(plain);
+        Assert.Contains(plain, e => e.TextContent.Contains("Xxzz 9:9", StringComparison.Ordinal));
+
+        root.Input.DispatchClick(labels[0]);
+        Assert.Equal(new[] { new InlineRef("PSA", 22, 2) }, opened);
+    }
+
     private static Element MountedText(string text)
     {
         var node = new Div();

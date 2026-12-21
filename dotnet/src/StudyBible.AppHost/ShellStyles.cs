@@ -534,9 +534,9 @@ internal static class ShellStyles
         }
         /* Study mode (Stage 3 M5): the header gains the Reading / Study switch, the body splits
            into the feed and the verse panel, and the verse text becomes selectable on desktop.
-           The margins, verse numbers and the heading keep user-select: none, so a
-            drag there still starts the chapter swipe instead of a selection. Footnote markers stay
-            inside the selectable inline flow: AwAUI 0.3.4 needs that flow intact for touch handles. */
+           The margins, verse numbers and the heading keep user-select: none, so a drag there
+             still starts the chapter swipe instead of a selection. Footnote markers stay inside
+             the selectable inline flow: AwAUI 0.3.4 needs that flow intact for touch handles. */
         .sb-mode-switch {
             display: flex;
             flex-direction: row;

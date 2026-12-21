@@ -4956,3 +4956,36 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
 - **Checks after the fix.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
   `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
   `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 620 608 B binary.
+
+## Stage 4 — M6 review r4 fixes: refs never dropped, latin marker letters (2026-12-22)
+
+Review round 4 (opencode-go/deepseek-v4.1-flash, verdict file
+`.empryo/tmp/review-stage4/M6-r4-deepseek-v4-1-flash.md`) closed N1, F1 and F2 and returned six minors; all six are
+fixed in this revision.
+
+- **Finding 1 — Parallels dropped refs the parser misses.** `InlineRefs.RuBooks` now maps the synodal "есф" to EST,
+  the missing deuterocanonical codes (TOB, JDT, WIS, SIR, BAR, MA1–MA3, ES1–ES2, MAN) are covered for both locales,
+  and `XrefFlow` renders every unparsed residue of the xref line as plain text instead of discarding it, so a
+  reference string can degrade but never disappear (r1 behaviour for the unparsed part). Tests pin the synodal EST
+  round-trip through `LocalizeRefs`+`FindRefs` and the plain-text fallback. Live proof: `live-r4.txt` proof A —
+  NEH 1:1 renders five xref labels (Dan 8:2, Zech 7:1, Есф 1:2, Ezra 4:9, Neh 5:14), five underline clusters on the
+  accent row; before the fix the Esther label was silently missing.
+- **Finding 2 — auto-letter footnote markers were cyrillic.** `StudyNotes.Letters` now uses the oracle alphabet
+  `abcdefghjkmnpqrstuvwxyz` (no i/l/o) exactly as `reader/chapter_renderer.dart` does for a note without an
+  explicit caller or with the `+`/`*` placeholders; caller rules re-checked against the oracle — explicit callers
+  pass through unchanged in both. Test renamed and re-pinned to a/b/c. Live proof: `live-r4.txt` proof B — engbsb
+  GEN 17:5 (three `+`-caller footnotes) shows superscripts whose third glyph is an open latin "c", which the
+  cyrillic third letter "в" cannot produce.
+- **Finding 3 — orphaned XML doc** on `StudyVerseInlinePart` moved back onto `StudyVerseNotes`; the inline-part
+  record keeps exactly one summary.
+- **Finding 4 — dead `_downPointerType` field** removed from `ReadingScreen.cs`; the gate reads
+  `e.PointerType` directly.
+- **Finding 5 — CSS formatting** of the new study blocks in `ShellStyles.cs` aligned to the file's two-space
+  convention; no rule changed.
+- **Finding 6 — evidence hygiene.** `app-linux-r2.log` in the main checkout copy now carries the same trace line as
+  the worktree original, the empty `app-linux.log` is no longer cited, and `strings-proof-r3.txt` documents the
+  method honestly: the Release check is `strings -el` for UTF-16 literals, because plain `strings` finds zero even
+  in the Debug DLL.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 524 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B binary.

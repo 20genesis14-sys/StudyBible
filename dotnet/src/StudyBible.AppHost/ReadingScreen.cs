@@ -109,7 +109,6 @@ internal sealed class ReadingScreen : Component
     private double _downX;
     private double _downY;
     private bool _pressDown;
-    private PointerType _downPointerType = PointerType.Mouse;
     private bool _pressMoved;
     private bool _tapDragged;
     private int _loadSeq;
@@ -1372,7 +1371,6 @@ internal sealed class ReadingScreen : Component
         }
         _downX = e.Position.X;
         _downY = e.Position.Y;
-        _downPointerType = e.PointerType;
         _pressDown = true;
         _pressMoved = false;
         _tapDragged = false;
