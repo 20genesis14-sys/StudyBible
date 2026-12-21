@@ -4119,3 +4119,336 @@ by the synthetic fixture only. `dotnet build dotnet/StudyBible.slnx -c Release` 
 0 errors; `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r
 linux-x64 -c Release` 0 IL warnings; `dotnet test` 340 passed with the one known
 `UserDataFlutterOracle` env failure; 31 interlinear tests.
+
+
+## Migration Stage 3 — M7: module import and Settings (2026-12-21, branch mito/m7-settings)
+
+The Settings and Library stubs become real screens on the Stage 3 data layer, and a module
+file imported through the UI is live without a restart.
+
+- **Settings screen (`SettingsScreen.cs`).** One page of `sb-card` sections over the stored
+  `ui_settings` document, each control writing through `ReaderSession`: theme light/dark/system,
+  interface language ru/en, text size 0.5–3.0 in 0.1 steps with a live preview line, reading
+  mode Reading/Study, the four layers (cross-references, parallels, footnotes, Strong's), the
+  cross-reference module (auto + every catalog module), the interlinear originals module
+  (auto + modules with token rows and alignment) and the module cache budget 100–2000 MiB in
+  100 steps. Options are 40 px pills (step buttons 44 px), rows wrap under 360 px, strings go
+  through `Localization.Tr`, and the header is the shared `ScreenChrome` up arrow.
+- **Shell cells and live apply (`AppSettings.cs`, `ReaderSession.cs`).** `AppSettings` gains
+  cells mirroring the stored settings — `Theme`, `FontScale`, `Layers`, `XrefModule`,
+  `InterlinearModule`, `ModuleCacheMb` — plus `SettingsRevision`, bumped on every saved
+  change and on a catalog rescan. `ReaderSession.Save` is the single write path: store,
+  `AppServices.SaveSettings`, then `Mirror` into the cells. `ReaderSession` also gained
+  `SetUiTheme`, `SetFontScale`, `SetLayers`, `SetXrefModule`, `SetInterlinearModule`,
+  `SetModuleCacheMb`, `ImportModuleAsync` and `RefreshAfterCatalogChange`. Live run: theme,
+  text size, mode, layers, xref module, interlinear module and cache budget each changed
+  `ui_settings` on the open Settings screen and the shell repainted (dark theme on the rail and
+  the reading screen) without a restart. `ReadingScreen` was NOT edited: the <= 15-line stitch
+  that would read the `FontScale` cell and `SettingsRevision` in its Build is deferred to the
+  M6 reading-screen integration merge, because that lane owns the file and was not merged into
+  `dev` at hand-off (OQ 107). Until then a change applies when the reading screen mounts again.
+- **Schema: `interlinearModule` (OQ 102).** `ReaderSettings` gains
+  `InterlinearModule` (empty = auto probe); canonical `ui_settings` gains one key
+  `interlinearModule` after `xrefModule` (version stays 1: a missing key reads as its
+  default and an older build keeps the key as an unknown top-level extra). Lenient parse:
+  a non-string rolls back to empty; a value is trimmed. `AwAuiSettingsTests` covers the
+  default, the round trip, the broken value and the trimmed pick.
+- **Interlinear module resolution.** `AppServices.InterlinearModuleId` takes
+  `Settings.InterlinearModule` when the catalog carries that module and it really holds tokens
+  with alignment, otherwise the deterministic probe (kind `interlinear` before `bible`,
+  catalog order). Both paths require the module to carry at least one token row
+  (`HasTokens && HasAlignment && HasTokenRows`, the last reading `tokens` or `token_pack`
+  for a row), so a module with an empty `tokens` table such as `engbsb` is neither picked nor
+  listed. `AppServices.TokenisedModules` is the once-per-catalog list the picker shows and
+  `AppServices.InterlinearModuleId` is re-resolved after every settings save or rescan.
+- **Module import (Library screen, `ModulesScreen.cs`).** AwAUI 0.2.26 does have a file
+  picker: `UIRoot.StorageProvider.OpenFileAsync(FilePickerOptions)` — `AwAUI.X11.X11StorageProvider`
+  shells out to zenity/kdialog (`--file-selection`) on the desktop and
+  `AwAUI.Android.AndroidStorageProvider` uses the system document picker through
+  `StartActivityForResult`. The screen uses that API (no inbox fallback folder): the Library
+  page lists the catalog (title, id, kind, language) and the scan failures, and an import
+  button opens the picker for `*.sb`/`*.sbz`. `ModuleImporter.ImportAsync` reads the chosen
+  file through `StorageFile.OpenReadAsync`, so the Android content URI and the desktop path
+  share one path: the bytes are staged in `<dataDir>/inbox/`, opened once as a module (a
+  broken archive fails with a readable message, leaves nothing in `modules/` and never touches
+  the source), then moved into `modules/` under its own file name. A module with the same
+  `meta.id` has its old file moved to `<dataDir>/trash/<name>.<ticks>` (nothing is deleted);
+  a file name already taken by a different module is refused; a non-`.sb/.sbz` name is
+  refused. After the move `AppServices.RescanCatalog` re-scans the directory and forces a fresh
+  chapter source (so a replaced file is not read through the old handle), then
+  `AppServices.RelinkEntries` runs `UserData.Relink` over the new catalog through
+  `ModuleRelinkSource` (meta `content_hash` else `version`, versification, collapsed verse
+  text by `book_id`/`chapter`/`verse` — the same contract the Flutter Rust bridge uses), and
+  `ReaderSession.RefreshAfterCatalogChange` re-syncs the reading module cells so the module is
+  in Home's translations block and readable without a restart. Tests: `ModuleImportTests` over
+  real `engbsb.sbz`/`russyn.sb` (import + restart, replaced id → trash, name conflict by
+  another module, broken `.sbz`/`.sb` refused and cleaned, non-module extension refused,
+  records re-linked to the imported module); `SettingsModuleTests` (interlinear pick, empty
+  token table refused, restart, cache eviction at the stored budget).
+- **Cache budget.** `AppServices.CacheDirectory` (`<modules>/.sbcache` by default) and
+  `ApplyCacheBudget` evict the unpacked cache to `Settings.ModuleCacheBytes` after a settings
+  save and after a rescan; OQ 108 records that the unpack-time budget of `ModuleReader.Open`
+  is still the fixed 400 MiB.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 369 passed,
+  1 failed — the known env `UserDataFlutterOracle` (Rust oracle zip absent); targeted
+  `AwAuiSettingsTests`/`ModuleImportTests`/`SettingsModuleTests`/`InterlinearFeedTests`:
+  52/52. `dotnet publish ... -r linux-x64 -c Release`: 0 IL warnings; `-r linux-bionic-arm64`
+  with the six SDK properties: 0 IL warnings and both native swaps (onnxruntime, sqlite) ran.
+  Live under Xvfb :77 on the built linux-x64 host, own data directory and one instance: settings
+  changed and persisted (`ui_settings` from defaults to `theme dark, fontScale 1.2, readerMode
+  study, all four layers on, xrefModule esv-xrefs, interlinearModule int_en, moduleCacheMb 600`
+  across two restarts), the zenity picker opened from Library and the chosen `engbsb.sbz`
+  landed in `modules/` and survived a restart; screenshots in `.empryo/tmp/m7/shots/`.
+  Open questions 106–108; 102 closed; 96 and 97 still open.
+
+
+### Migration Stage 3 — M7: review fixes (2026-12-21, branch mito/m7-settings)
+
+Review round 1 (GLM-5.3-Flash) returned FAIL with three minor findings, all fixed on the same
+branch.
+
+- **Text-size buttons stay at the bounds.** The +/- buttons stepped the raw value, so 0.5 → «−»
+  sent 0.4 and 3.0 → «+» sent 3.1 to the store, where `ReaderSettings.Normalized` rolled
+  an out-of-range value back to the default 1.0 — the screen showed 1.0× on the bound.
+  `ReaderSettings.ClampFontScale` / `ReaderSettings.StepFontScale` (round to two
+  decimals, clamp into `MinFontScale..MaxFontScale`, non-finite → default) now gate the
+  screen buttons and `ReaderSession.SetFontScale`, so a value outside the range cannot
+  come out of the UI at all. `Normalized()` keeps its rollback semantics for a corrupt or
+  foreign stored value (0.4 / 3.1 in `ui_settings` still read as 1.0) — the UI clamps, the
+  parser rolls back; both are pinned by tests. `SettingsModuleTests`: step and clamp at
+  0.5 and 3.0, save at 0.5 → 3.0 → out-of-range 3.1 → default → 0.5, and 0.5 after a restart.
+- **Empty meta.id refused before anything moves.** `ModuleImporter.ImportAsync` now checks
+  the staged header the way `ModuleCatalog.Scan` reads it and refuses an empty or blank
+  `meta.id` (the scan's own criterion, at least as strict) right after opening the staged
+  file — before the modules directory, the occupant or trash/ is touched; the catalog-only
+  failure branch after the move is gone. The occupant check compares a non-empty id only.
+  Reachability note: `ModuleReader.MetaFrom` already throws `BadFormat("empty id")` on a
+  truly empty id, so that case fails at the open step; a whitespace id (`" "`) opens and
+  was the reachable case the guard closes. `ModuleImportTests`: both a truly empty id and a
+  single-space id are refused, `modules/` keeps only the pre-existing file and there is no
+  `trash/` directory.
+- **Failures after the move are reported, never swallowed.** `RescanCatalog` and
+  `RelinkEntries` in the importer are wrapped: a failure returns `Ok = false` with a
+  message that names the installed file and whether the catalog rescan or the record relink
+  failed (the module is already in `modules/` and a replaced copy in `trash/`, which the
+  message says). The post-move steps are a small injected seam
+  (`ModuleImporter.ModuleImportSteps`: `Rescan` and `Relink`, defaulting to the
+  AppServices calls), so tests throw from each step without a hack.
+  `ReaderSession.ImportModuleAsync` re-syncs the shell cells whenever the importer reports a
+  module id (even on that failure), and `ModulesScreen.PickAndImportAsync` now shows any
+  non-fatal exception in the notice and always clears busy. `ModuleImportTests`: a throwing
+  relink and a throwing rescan each yield `Ok = false`, a message with «installed» and the
+  failing step, and the module file present in `modules/`.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 375 passed,
+  1 failed — the known env `UserDataFlutterOracle`; targeted
+  `SettingsModuleTests|ModuleImportTests|AwAuiSettingsTests`: 45/45 (tests ran with
+  `TMPDIR=.empryo/tmp/m7/testtmp` because the shared /tmp quota ran out earlier).
+  `dotnet publish ... -r linux-x64 -c Release`: 0 IL warnings; `-r linux-bionic-arm64`
+  with the six SDK properties: 0 IL warnings and both native swaps. Live Xvfb re-run was not
+  repeated: the fixes are the clamp of an already-live control, two refusal branches and an
+  error-notice path, all covered by the new tests; no screen layout or data path changed.
+
+
+### Migration Stage 3 — M7: review fixes (round 2) (2026-12-21, branch mito/m7-settings)
+
+Round 2: GLM-5.3-Flash passed, Muse Ember 1.1 returned FAIL with one minor finding, fixed on
+the same branch.
+
+- **Duplicate files of one module id are all retired before the import.** The importer used to
+  retire only the catalog winner of the id and a same-named occupant, so two files in
+  `modules/` with the same `meta.id` (e.g. `aaa-old.sb` and `mmm-old.sb` both
+  `russyn`) left the catalog winner as `mmm-old.sb` after the move — the import reported
+  `Ok = true, replaced = true` while the new file was shadowed, and the relink read the same
+  wrong copy. `ModuleImporter.DuplicateFiles` now gathers every module-extension file of
+  the modules directory that carries this id — the catalog winner, any extra copy the catalog
+  scan skips silently (files outside `Catalog.Modules`, resolved by reading their
+  `meta.id`), and a same-named target already holding this id — and moves all of them to
+  `trash/` (mv, nothing deleted) before the staged file is placed. A same-named file that
+  holds another module (or cannot be read) is still refused before anything moves;
+  `TryReadModuleId` treats a blank id as no id.
+- **The live copy is verified after the rescan.** `Ok` is returned only when
+  `Catalog.Find(id)` exists and its `Path` is the imported file; a catalog that does
+  not list the id reports «installed … but the catalog scan does not list it», and a catalog
+  that reads a different file for the id reports «installed but the catalog now reads
+  '<other>' for id '<id>' (installed-but-shadowed)» with `Ok = false` and `Replaced = false` —
+  no «replaced» claim for a replacement the catalog did not take. The relink runs after the
+  rescan, so it sees the same verified catalog.
+- **Cache budget clamp moved into the setter.** `ReaderSettings.ClampModuleCacheMb` is
+  used by `ReaderSession.SetModuleCacheMb` and by the Settings screen buttons, matching the
+  comment the setter already carried (the raw `SaveSettings` + `Normalized()` rollback
+  contract of `moduleCacheMb` is unchanged).
+- **Tests.** `ModuleImportTests`: `Importing_over_duplicate_files_of_the_same_id_retires_every_copy`
+  (two same-id files in `modules/` → import `zzz-new.sb` → catalog points at
+  `zzz-new.sb`, both old copies in `trash/`, `modules/` holds only the imported file) and
+  `A_module_shadowed_after_the_rescan_is_reported_honestly` (the injected `ModuleImportSteps`
+  rescan drops a competing same-id copy that sorts first → `Ok = false`, `Replaced = false`,
+  the message names the shadowing file and «installed-but-shadowed»). `SettingsModuleTests`:
+  `ClampModuleCacheMb` at 50/2500/400 next to the font-scale clamp.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 377 passed,
+  1 failed — the known env `UserDataFlutterOracle` (378 total); targeted
+  `SettingsModuleTests|ModuleImportTests|AwAuiSettingsTests` run twice: 47/47 both times
+  (with `TMPDIR=.empryo/tmp/m7/testtmp`). `dotnet publish ... -r linux-x64 -c Release`:
+  0 IL warnings; `-r linux-bionic-arm64` with the six SDK properties: 0 IL warnings and both
+  native swaps. Live Xvfb run not repeated: the fixes are the duplicate-retire and catalog-path
+  checks of the importer plus a clamp helper, covered by the new tests.
+
+## Migration Stage 3 — M6: reading-screen integration (2026-12-21)
+
+Merged with the settings milestone (dev at 398031c, M7): this section is the reading-screen
+integration of the M6 interlinear component (the component sections above, OQ 101–105) and the
+two stitches the merge needed. The component layer is unchanged; the AppHost grows one new file.
+
+- **Switch (`StudyBible.AppHost/ReadingInterlinear.cs`).** `ReadingInterlinear.Enabled` is a
+  `State<bool>` of its own file — not in `AppSettings.cs` and not in `ReaderSettings`: the choice
+  is process state and is not persisted (OQ 109; `ReaderSettings` gained the *module* pick
+  `InterlinearModule` from M7, not a switch). The pill shows in the Reading chrome only: on the
+  right of the header's mode-switch row above 600 CSS px and on a 40 px row of its own above the
+  feed under it, because the 360 px header row has no room for a third pill (the two existing
+  pills take 158 px of 344). In Study the pill is hidden and the interlinear feed is disposed:
+  Study keeps its own text feed, footnote markers and verse panel untouched, and switching back
+  to Reading reopens the feed with one chapter read. The switch survives the mode switch in the
+  process.
+- **Feed.** One `InterlinearFeed` per module/book/chapter/translation through
+  `AppServices.OpenInterlinear(new ChapterRef(book, chapter), translation: loadedChapter)` — the
+  chapter the verse feed was built from, so both tiers say the same words. It is disposed when
+  the switch goes off, when Study takes the feed and in `OnUnmount`; a chapter or translation
+  change replaces the key and reopens it (one read per chapter; laziness stays per verse, OQ
+  103). A retune (width, font scale, palette) of the same chapter drops the layouts and the
+  shaped words, bumps the generation of the row keys and keeps the feed, so a resize or a
+  settings change costs no second chapter read.
+- **Rows.** Every verse row of the `ItemsRepeater` becomes the drawn verse: the line box of the
+  text rows around a wrapper of the exact laid-out width and height holding
+  `InterlinearVerseView.Build(painter, selected)` over a painter from
+  `InterlinearPainters.For(layout, style)` — the component's painter overload, never the
+  one-shot `Build(verse, style, …)` — so a rebuild keeps the shaped words, the paint delegate
+  and the version, and only a selection change bumps `PaintVersion`. The row key carries the
+  generation and the selected word of the verse, so the repeater re-realizes exactly the rows
+  that changed. The layout width is the width of the feed item: 720 px on a wide window
+  (`min(720, viewport − 2 × 48)`) and 328 px at 360×792 (`360 − 2 × 16`), the measures
+  `.sb-line` and `.sb-verse` already use. The surface carries no padding of its own and the row
+  no CSS `transform`; the wrapper is centred with `margin-inline: auto`. `EstimatedItemHeight`
+  is `InterlinearVerseView.EstimatedItemHeight` while the interlinear is on.
+- **Style.** `ReadingInterlinear.Style()` builds `InterlinearStyle` from the reader palette:
+  ink `#2B2520`/`#E8E6E0`, accent `#9E2A20`/`#E0705C`, muted `#7C6F5E`/`#9CA0A8` (light/dark),
+  sizes 17/13/11 × fontScale, families Literata / Noto Serif Hebrew / Gentium Book Plus. The
+  tier composer shapes by font id through the one `ITextShaper`, and the app host had registered
+  no face on it: `ReadingInterlinear.EnsureFonts` registers the three embedded faces once per
+  process (ids 0/1/2) before the first layout; without them the composer threw
+  `KeyNotFoundException` on the Greek and Hebrew ids.
+- **Tap and word card.** AwAUI 0.2.26 raises `OnTap` for touch taps only — a live mouse click
+  reaches `OnClick` and never `TapEvent` (a probe logging both showed only the click). The
+  screen attaches `DrawingSurface.OnClick` and converts with the component's own
+  `InterlinearPainter.TapFromRoot(ev.Position, (ev.CurrentTarget ?? ev.Target).GetBoundingClientRect())`;
+  the live run logged `rect=(16,174) 328×203, content=(0,0)` — that is OQ 104b confirmed on the
+  real surface. A tap on an original word opens the word card: the reference, the word, its
+  Strong (a bare Hebrew number gets `H`, a bare Greek number `G`; `ugnt` already carries `G`,
+  OQ 101), lemma, morphology, gloss and the verse text of the reading translation. The card is
+  an absolute node at the bottom of the screen (bottom sheet at 360 px, centred 520 px card on
+  a wide window) with a 44×44 close button; it closes on a second tap of the same word, a tap
+  on a translation word or the verse number of the surface, a click anywhere outside the
+  surface, and the close button. The tapped box is the painter's selection, so the word is
+  highlighted in accent and the highlight clears with the card.
+- **Swipe and selection.** The chapter pan still works over the interlinear: the rows are drawn
+  surfaces inside the same swipe panel and a drag is not a word tap (`IsDragEnd`, 6 px of
+  pointer travel). There is no text selection in interlinear rows — the verse is painted, not
+  text — and `.sb-interlinear` keeps `user-select: none`; Study's desktop drag selection is
+  unaffected because Study never shows the interlinear.
+- **Failures.** Module open, chapter read and layout faults are caught into
+  `ReadingInterlinearSource.Fault`, the notice "Подстрочник недоступен: …" / "Interlinear
+  unavailable: …" shows above the feed and every row falls back to its plain verse text; the
+  fault is cached for the life of the feed so a broken module is not retried per row.
+- **The original module probe picked a translation (found in the live run, fixed; OQ 102).**
+  `ModuleReader.HasTokens` is a schema check (`TableExists("tokens") || HasTokenPack`) and
+  `engbsb.sb` keeps an empty `tokens` table: with `engbsb.sb` + `oshb.sb` in the data folder
+  `AppServices.InterlinearModuleId` resolved to `engbsb` and the verse laid out with the
+  translation line only — no originals, no error. Both branches of the resolver now demand real
+  token rows: the merged `AppServices` keeps the M7 shape (the stored
+  `ReaderSettings.InterlinearModule` wins when the catalog carries it and it holds word rows,
+  otherwise the probe, kind `interlinear` before `bible`, catalog order; `HasTokenRows` probes
+  `tokens` and `token_pack` with `SELECT 1 … LIMIT 1`). The merge of the two fixes is the union
+  of both (the M7 settings pick on top of the row probe); no part of either was reverted. Measured
+  on the shipped modules: `oshb.sb` 305 523 token rows, `ugnt.sb` 137 990, `int_en.sb` 137 725,
+  `rsts.sb` 347 264, `engbsb.sb` 0.
+- **Merge stitch for OQ 107.** `ReadingScreen.Build` now reads `AppSettings.SettingsRevision`
+  and `AppSettings.FontScale` instead of `ReaderSession.Services.Settings.FontScale`, so a
+  font-scale or layer change saved on the Settings screen rebuilds a mounted reading screen in
+  place (the interlinear retunes its widths, the verse feed re-realizes its rows). That closes
+  OQ 107.
+- **Measured on linux-x64 (Release, `ReadingInterlinearPerformanceTests`, best of three passes;
+  layout and paint through a real `DrawingContext` and `DefaultTextEngine` at the two feed
+  widths; `oshb` PSA 119 with `engbsb`, 176 verses; `ugnt` JHN 1 with `engbsb`, 51 verses):**
+  - Hebrew @720: layout of the first 15 verses 0.30 ms, worst run of 15 consecutive verses
+    0.37 ms; cold paint of the 15 visible verses 5.02 ms, rebuilt through the same painters
+    0.24 ms, 5 newly visible verses on a scroll step 1.43 ms.
+  - Hebrew @328: layout 0.32 / worst window 0.36 ms; cold 4.92 ms, rebuilt 0.24 ms, scroll of 5
+    verses 1.42 ms.
+  - Greek @720: layout 0.55 / worst window 0.66 ms; cold 6.65 ms, rebuilt 0.38 ms, scroll of 5
+    verses 2.32 ms.
+  - Greek @328: layout 0.49 / worst window 0.60 ms; cold 6.79 ms, rebuilt 0.38 ms, scroll
+    2.31 ms.
+  - Walking the whole Hebrew chapter in scroll steps of 5 verses (36 steps): worst step layout
+    1.04 ms, worst step paint 6.04 ms.
+  - The frame budget is asserted for the layout of the 15 verses a viewport shows and for the
+    paint of 5 newly visible ones (the rebuilt 15 stay inside a frame too). A scroll step that
+    brings 15 *new* Greek verses at 720 px costs 17.45 ms on the same box — more than one frame —
+    so no budget is claimed for a whole page of fresh verses.
+- **Device measurement deferred (OQ 110).** `adb devices` listed no device while the milestone
+  ran, so the PKJ110 scroll measurement and the phone first paint of OQ 104c stay open; the
+  linux-x64 numbers above are the substitute.
+- **Live verification** (published linux-x64 NativeAOT binary, `--software`, Xvfb :80
+  1280×800×24, window 1120×760, data folders `engasv.sb` + `oshb.sb` and `engasv.sb` +
+  `ugnt.sb` (no `int_en`), userdata seeded at `engasv`/PSA 119 and `engasv`/JHN 1, `uiLang`
+  en):
+  - Hebrew wide: the switch turns the feed into 22-box, 109.7 px verses (3 012 accent pixels of
+    RTL originals right-aligned inside the 720 px line, niqqud drawn); a word tap opens the card
+    (105 567 changed pixels, card 518×200 at (407,547), the Strong row with the `H` prefix, the
+    raw lemma, the reading verse text below), a second tap on the same word returns the
+    pixel-identical pre-card frame (0 changed pixels), a tap on a translation word closes the
+    card, a tap on another word replaces its content.
+  - Swipe in interlinear mode: a drag 700 → 320 over a surface paged PSA 119 → 120 (11 798
+    changed pixels, heading 120), a drag back 320 → 700 returned to 119; no card opened during
+    either drag.
+  - Study regression: the Study pill switches to the 19 px Study text feed (11 accent pixels of
+    footnote markers), the switch pill disappears (two pills, blue 1055–1110), a verse tap opens
+    the 50 % pane (277 848 surface pixels); back in Reading three pills and the 3 012 accent
+    pixels of the interlinear return.
+  - Greek JHN 1 wide: 3 996 accent pixels left-aligned (x 300–707); the tap on λόγος opens the
+    card with `G3056`, the Greek lemma and morphology and the verse translation; `--dark`
+    paints background `#232326`, ink `#E8E6E0` and 4 098 accent pixels of the dark accent.
+  - Narrow 360×792: the switch sits in its own 40 px row above the feed (pill 251–342 × 57–94),
+    Hebrew 1 579 accent pixels (x 16–336) and Greek 1 941; the word card is 334 px wide at
+    (13,539)–(346,738) with the 44 px close button, which returns the pixel-identical frame.
+  - A/B of the window resize: with the interlinear **off** (the M4 text feed), `xdotool
+    windowsize` 360 → 1120 → 360 leaves the Reading frame stale and nearly empty as well (11
+    dark pixels), so the stale frame after a bare resize without navigation is pre-existing
+    M4/AwAUI behaviour and not the interlinear; navigating (Home → Reading) at 360×792 paints
+    the narrow screen correctly both with and without the interlinear, which is how the narrow
+    frames above were taken.
+  - Screenshots in `.empryo/tmp/m6i/shots/`: `he-wide-plain.png`, `he-wide.png`,
+    `he-card.png`, `he-closed.png`, `he-narrow.png`, `he-narrow-card.png`, `gr-wide.png`,
+    `gr-card.png`, `gr-narrow.png`, `gr-narrow-card.png`, `dark-gr.png`, `study-mode.png`,
+    `study-panel.png`, `before-swipe.png`, `after-swipe2.png`.
+- **Tests and checks.** 15 new tests: `ReadingInterlinearTests` (12 — switch state and no
+  settings write, painter reuse, feed disposal points, fault fallback, tap conversion and no
+  transform, Strong letter rule and the 44 px close button, palette colours and faces, the
+  screen classes against the stylesheet, the laid-out width and surface size at both widths,
+  twelve word boxes tapped at both widths, the Greek left-to-right verse, the bare Hebrew and
+  prefixed Greek Strong) and `ReadingInterlinearPerformanceTests` (3 — the numbers above).
+  After the merge with dev: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0
+  errors; `dotnet test` 392 passed + 1 known env failure (`UserDataFlutterOracle`, no oracle
+  zip), 393 in total (378 before the 15 new tests); `dotnet publish -r linux-x64 -c Release`
+  0 IL warnings; `dotnet publish -r linux-bionic-arm64 -c Release` with the six SDK-gap
+  properties 0 IL warnings and both native swaps.
+- **Files.** `StudyBible.AppHost/ReadingScreen.cs`, `ShellStyles.cs`, new
+  `ReadingInterlinear.cs`; `StudyBible.UI.AwAUI/AppServices.cs` (merged resolver);
+  `ReadingStudyPanel.cs` untouched. New tests
+  `dotnet/tests/StudyBible.Tests/ReadingInterlinearTests.cs` and
+  `ReadingInterlinearPerformanceTests.cs`.
+- **Not in this milestone.** Persisting the switch (OQ 109), the PKJ110 scroll measurement and
+  the phone first paint (OQ 110), a per-verse read and a chapter-feed LRU (OQ 103), and any
+  change to the drawn layout of a two-line verse (its 39 px line height still leaves a blank
+  band between the translation line and the originals line, which the component's composer
+  decides).

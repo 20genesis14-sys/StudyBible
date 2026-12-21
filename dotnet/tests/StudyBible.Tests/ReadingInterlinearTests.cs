@@ -81,12 +81,16 @@ public class ReadingInterlinearTests
         Assert.Contains("public static State<bool> Enabled { get; } = new(false);", layer, StringComparison.Ordinal);
         Assert.Contains("ReadingInterlinear.Enabled.Value", screen, StringComparison.Ordinal);
         Assert.Contains("\"Подстрочник\", \"Interlinear\"", screen, StringComparison.Ordinal);
-        // not persisted: the reader settings document has no interlinear switch and the
-        // interlinear layer never writes settings (docs/OPEN-QUESTIONS.md 106)
-        Assert.DoesNotContain("interlinear", settings, StringComparison.OrdinalIgnoreCase);
+        // not persisted: the reader settings carry the original module pick (M7, OQ 102) but
+        // no switch, and the interlinear layer never writes settings (OQ 109)
+        Assert.Contains("InterlinearModule", settings, StringComparison.Ordinal);
+        foreach (string field in new[] { "InterlinearSwitch", "InterlinearEnabled", "InterlinearVisible", "ShowInterlinear" })
+        {
+            Assert.DoesNotContain(field, settings, StringComparison.Ordinal);
+        }
         Assert.DoesNotContain("SaveSettings", layer, StringComparison.Ordinal);
         Assert.DoesNotContain("SettingsStore", layer, StringComparison.Ordinal);
-        Assert.DoesNotContain("SaveSettings", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("AppSettings.FontScale", layer, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -172,8 +172,12 @@ internal sealed class ReadingScreen : Component
         bool narrow = viewportWidth > 0 && viewportWidth < AppSettings.NarrowWindowWidth;
         bool study = StudyMode;
         double bodyHeight = BodyHeight(viewportHeight, narrow);
+        // The shell cells (AppSettings) mirror the stored settings and bump SettingsRevision on
+        // every saved change, so a font scale or layer change on the Settings screen rebuilds a
+        // mounted reading screen in place (docs/OPEN-QUESTIONS.md 107).
+        _ = AppSettings.SettingsRevision.Value;
         double fontScale = ReaderSession.Failure is null
-            ? Math.Clamp(ReaderSession.Services.Settings.FontScale, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale)
+            ? Math.Clamp(AppSettings.FontScale.Value, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale)
             : ReaderSettings.DefaultFontScale;
         string bookName = book;
         if (ReaderSession.Failure is null)

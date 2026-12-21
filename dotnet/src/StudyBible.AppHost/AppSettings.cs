@@ -21,13 +21,40 @@ internal static class AppSettings
     public const double NarrowWindowWidth = 600;
 
     public static State<string> Language { get; } = new(DetectLanguage());
+    /// <summary>Effective dark appearance of the shell (light, or the stored dark theme).</summary>
     public static State<bool> IsDark { get; } = new(false);
+    /// <summary>Stored colour theme: System follows the launch default of the shell.</summary>
+    public static State<StudyBible.UI.AwAUI.UiTheme> Theme { get; } =
+        new(StudyBible.UI.AwAUI.UiTheme.System);
     /// <summary>Reading pane mode: the reading flow or the Study layout with the verse panel.</summary>
     public static State<StudyBible.UI.AwAUI.ReaderMode> ReaderMode { get; } =
         new(StudyBible.UI.AwAUI.ReaderMode.Reading);
 
     /// <summary>Parallel translation picked in the Study panel; empty until the user picks one.</summary>
     public static State<string> ParallelModule { get; } = new(string.Empty);
+
+    /// <summary>Reading text size factor (0.5–3.0); mirrors the stored reader settings.</summary>
+    public static State<double> FontScale { get; } = new(StudyBible.UI.AwAUI.ReaderSettings.DefaultFontScale);
+
+    /// <summary>Enabled reading-pane layers; mirrors the stored reader settings.</summary>
+    public static State<StudyBible.UI.AwAUI.ReaderLayerSet> Layers { get; } =
+        new(StudyBible.UI.AwAUI.ReaderLayerSet.Default);
+
+    /// <summary>Cross-reference module id; empty picks the shared consensus module.</summary>
+    public static State<string> XrefModule { get; } = new(string.Empty);
+
+    /// <summary>Original-text module id of the interlinear; empty runs the automatic probe (OQ 102).</summary>
+    public static State<string> InterlinearModule { get; } = new(string.Empty);
+
+    /// <summary>Disk budget of the unpacked-module cache in MiB (100–2000).</summary>
+    public static State<int> ModuleCacheMb { get; } =
+        new(StudyBible.UI.AwAUI.ReaderSettings.DefaultModuleCacheMb);
+
+    /// <summary>
+    /// Revision bumped on every stored-settings change and on a catalog rescan: screens that
+    /// do not read a specific cell (the reading screen's font scale) read this one to rebuild.
+    /// </summary>
+    public static State<int> SettingsRevision { get; } = new(0);
 
     public static State<string> Translation { get; } = new(TranslationDefault);
     public static State<string> Book { get; } = new(BookDefault);
