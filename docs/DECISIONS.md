@@ -4964,7 +4964,9 @@ Review round 4 (opencode-go/deepseek-v4.1-flash, verdict file
 fixed in this revision.
 
 - **Finding 1 — Parallels dropped refs the parser misses.** `InlineRefs.RuBooks` now maps the synodal "есф" to EST,
-  the missing deuterocanonical codes (TOB, JDT, WIS, SIR, BAR, MA1–MA3, ES1–ES2, MAN) are covered for both locales,
+  the missing deuterocanonical codes (TOB, JDT, WIS, SIR, BAR, 1MA–3MA, 1ES–2ES) are covered for both locales
+  (corrected in the r5 revision: this note also claimed MAN/LJE coverage — those entries could never match the
+  scanner pattern and were removed; see the r5 section),
   and `XrefFlow` renders every unparsed residue of the xref line as plain text instead of discarding it, so a
   reference string can degrade but never disappear (r1 behaviour for the unparsed part). Tests pin the synodal EST
   round-trip through `LocalizeRefs`+`FindRefs` and the plain-text fallback. Live proof: `live-r4.txt` proof A —
@@ -4989,3 +4991,32 @@ fixed in this revision.
 - **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
   `dotnet test dotnet/StudyBible.slnx -c Release`: 524 passed, 0 failed.
   `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B binary.
+
+## Stage 4 — M6 review r5 fixes: honest ref coverage, CSS indent for real (2026-12-22)
+
+Review round 5 (opencode-go/deepseek-v4.1-flash, verdict file
+`.empryo/tmp/review-stage4/M6-r5-deepseek-v4-1-flash.md`) confirmed r4 findings 1/2/3/4/6 closed and returned
+three minors; all three are fixed in this revision.
+
+- **Finding 1 — the r4 CSS indentation fix was claimed but never landed** (only the comment reflowed). The two
+  cited blocks are now aligned to the file convention (selector 8, declaration 12, brace 8) and the comment
+  continuation lines to 8/11 — whitespace only, no rule or value changed. Proof: `css-indent-r5.txt` — the awk
+  before/after dump of lines 530-545/660-680/840-870 plus a full-file scan showing zero residual 6/10/14/18-space
+  indents.
+- **Finding 2 — MAN/LJE entries could never match.** Resolution option (b), because option (a) is impossible:
+  the oracle `refs.dart` pattern is character-identical (`[A-ZА-ЯЁ][a-zа-яё.]*` — one capital followed by
+  lowercase), so widening the .NET pattern to CamelCase would break oracle parity. Removed the unreachable entries
+  (молман, epistle of jeremiah, prayer of manasseh, wisdom of solomon, epjer, prman). What is honestly covered:
+  «Мол ман» with a space parses to MAN; every other realistic form of MAN/LJE is CamelCase (МолМан, PrMan, EpJer,
+  ПослИер in `data/profiles/books.tsv`) and does not parse — the text still renders as plain in the Parallels row,
+  so nothing is lost. Known deviation, pre-M6 and oracle-shared: «EpJer 6:1»/«ПослИер 6:1» parse the tail as
+  JER. Pinned by `CamelCase_abbreviations_are_outside_the_scanner_and_the_tail_deviation_is_pinned`.
+- **Finding 3 — date typo in the live proof.** `live-r4.txt` now says 2026-12-22 (both copies); the same scan
+  found no other 2025-12 occurrences in evidence or docs. The unreproducible «1182 red px» figure in the same file
+  is restated with the exact methodology (418 px at tolerance 0, 1369 by the wide reddish mask) — the substantive
+  content (five labels, five underline clusters on exact x) was reproduced by the reviewer to the pixel.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 525 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B
+  binary. No visual change (CSS edit is whitespace-only, removed parser entries were unreachable), so the r4
+  frames stand unretaken.

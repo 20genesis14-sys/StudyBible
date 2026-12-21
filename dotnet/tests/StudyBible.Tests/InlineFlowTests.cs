@@ -203,6 +203,23 @@ public class InlineFlowTests
     }
 
     [Fact]
+    public void CamelCase_abbreviations_are_outside_the_scanner_and_the_tail_deviation_is_pinned()
+    {
+        // «Мол ман» with a space is the one Prayer-of-Manasseh form the scanner takes.
+        Assert.Equal(new InlineRef("MAN", 1, 1), InlineRefs.FindRefs("Мол ман 1:1").Single().Ref);
+
+        // CamelCase abbreviations (МолМан, PrMan, EpJer in data/profiles/books.tsv) do not parse:
+        // the oracle-compatible pattern takes one capital letter followed by lowercase only.
+        // The unparsed text still renders as plain text in the Parallels row — nothing is lost.
+        Assert.Empty(InlineRefs.FindRefs("PrMan 1:1"));
+        Assert.Empty(InlineRefs.FindRefs("МолМан 1:1"));
+
+        // Known deviation, pre-M6 and oracle-shared: «EpJer 6:1» parses the tail as Jeremiah.
+        var tail = InlineRefs.FindRefs("EpJer 6:1");
+        Assert.Equal(new InlineRef("JER", 6, 1), tail.Single().Ref);
+    }
+
+    [Fact]
     public void A_reference_the_scanner_misses_still_shows_as_plain_text_in_the_parallels_row()
     {
         var opened = new List<InlineRef>();

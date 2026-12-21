@@ -535,8 +535,8 @@ internal static class ShellStyles
         /* Study mode (Stage 3 M5): the header gains the Reading / Study switch, the body splits
            into the feed and the verse panel, and the verse text becomes selectable on desktop.
            The margins, verse numbers and the heading keep user-select: none, so a drag there
-             still starts the chapter swipe instead of a selection. Footnote markers stay inside
-             the selectable inline flow: AwAUI 0.3.4 needs that flow intact for touch handles. */
+           still starts the chapter swipe instead of a selection. Footnote markers stay inside
+           the selectable inline flow: AwAUI 0.3.4 needs that flow intact for touch handles. */
         .sb-mode-switch {
             display: flex;
             flex-direction: row;
@@ -664,9 +664,9 @@ internal static class ShellStyles
             user-select: text;
         }
         .sb-reading.study .sb-verse-num,
-          .sb-reading.study .sb-reading-heading {
-              user-select: none;
-          }
+        .sb-reading.study .sb-reading-heading {
+            user-select: none;
+        }
         .sb-reading.study .sb-verse {
             border-left: 2px solid var(--sb-border);
             padding-left: 10px;
@@ -843,25 +843,25 @@ internal static class ShellStyles
             color: var(--sb-muted);
         }
         .sb-study-card.selected-note {
-              border-color: var(--sb-accent);
-          }
-          .sb-note-text {
-              color: var(--sb-text);
-              line-height: 1.45;
-          }
-          .sb-note-ref {
-              display: inline-block;
-              color: var(--sb-accent);
-              border-bottom: 1px solid var(--sb-accent);
-              cursor: pointer;
-          }
-          .sb-xref-ref {
-              cursor: pointer;
-          }
-          .sb-xref-ref-text {
-              color: var(--sb-accent);
-              border-bottom: 1px solid var(--sb-accent);
-          }
+            border-color: var(--sb-accent);
+        }
+        .sb-note-text {
+            color: var(--sb-text);
+            line-height: 1.45;
+        }
+        .sb-note-ref {
+            display: inline-block;
+            color: var(--sb-accent);
+            border-bottom: 1px solid var(--sb-accent);
+            cursor: pointer;
+        }
+        .sb-xref-ref {
+            cursor: pointer;
+        }
+        .sb-xref-ref-text {
+            color: var(--sb-accent);
+            border-bottom: 1px solid var(--sb-accent);
+        }
         .sb-study-parallel {
             font-size: 16px;
             line-height: 1.5;
