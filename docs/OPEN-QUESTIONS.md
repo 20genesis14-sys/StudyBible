@@ -31,7 +31,7 @@ stage of the .NET migration plan (ROADMAP).
 | 76 | Culture-aware collation beyond the search contract: ICU normalization is required and pinned for search, but a future culture-aware UI sorting feature needs its own boundary | With the Stage 3/4 UI work |
 | 77 | `ModuleCache.CachedPath` still derives cache names with SHA-256 while ADR 0047 makes managed BLAKE3 the single hash for new .NET formats; the one-line switch and BLAKE3 SIMD are deferred. Keyed publisher MAC (SBZ2 flags bit0) is designed for but not enabled | Stage 3+ (with the cache work) |
 | 78 | Pack-decoder varint narrowing mirrors the Rust oracle (out-of-range values truncated, not rejected); it affects only malformed modules, the malformed-input tests pin the shared outcome, and a change must land in both implementations at once | Owner decision deferred, no action in Stage 2 |
-| 79 | The userdata Rust-oracle fixture is untracked: the test no-ops without a local Flutter `userdata.db` but fails on a fresh clone that has `StudyBible-data` and no oracle zip. Decide how to keep the oracle reproducible (recipe in the archived Stage 2 handoff §5.1) | Before a third-party clone has to run the suite |
+| 79 | The userdata Rust-oracle fixture is untracked: the test no-ops without a local Flutter `userdata.db` but fails on a fresh clone that has `StudyBible-data` and no oracle zip. Decide how to keep the oracle reproducible (recipe in the archived Stage 2 handoff §5.1) | closed 2026-12-21: the generator is tracked as `crates/ud-oracle` (`cargo run -p ud-oracle -- <copy.db> <zip>`, same `studybible_store::UserData` the app ships), the test no-ops without the oracle zip and fails on it only with `STUDYBIBLE_RUST_ORACLE_REQUIRED=1`; recipe in `BUILD.md` (§ userdata oracle) — `0e10d49` |
 | 80 | .NET F-Droid recipe and reproducible build for the NativeAOT app, including whether the existing F-Droid application id is updated or a new id is created (question inherited from the migration assessment) | Stage 5 gate |
 | 81 | iOS on a real device: the iOS workload for .NET 11 is a preview line and builds need the documented `_IsPublishing` workaround; no signing has happened, so device validation is still open | Stage 5 |
 
@@ -100,7 +100,7 @@ was closed by it.
 | 76 | open — culture-aware UI sorting needs its own boundary | with Stage 4 UI work |
 | 77 | open — `ModuleCache.CachedPath` still SHA-256, BLAKE3 SIMD deferred | Stage 3+ cache work (not touched at Exit) |
 | 78 | open — pack-decoder varint narrowing mirrors the Rust oracle | owner decision, no action yet |
-| 79 | open — Rust-oracle fixture untracked; this machine has it, so the Exit suite was 394/394 | before a third-party clone must run the suite |
+| 79 | closed 2026-12-21 — `crates/ud-oracle` generates the oracle zip from a copy of the local `userdata.db`; the test compares row for row when base and oracle both exist and no-ops without the oracle unless `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` (`0e10d49`, recipe in `BUILD.md`) | closed |
 | 80 | open — F-Droid recipe and reproducible NativeAOT build | Stage 5 gate |
 | 81 | open — iOS on a real device | Stage 5 |
 | 82 | implemented in Stage 3 M6 (interlinear component + reading-screen integration: interlinear per verse is in the reader); owner confirmation of the original "later or day one" question is not recorded | owner note, no blocker |
