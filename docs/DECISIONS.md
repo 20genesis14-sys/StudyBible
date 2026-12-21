@@ -4887,11 +4887,13 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
     `/plan` (`StudyBibleRoutes.PlanPath`, name `plan`, up-table to `/home`), reached from the
     Home "Today in the plan" card (which now always opens that screen, as the Flutter card pushes
     `PlanScreen`) and from a new "Open plan" pill of the Settings "Reading plan" card. Without an
-    active plan it shows the picker (one card per plan with "N dн. · M гл." and "Start"); with one
+    active plan it shows the picker (one card per plan with "N дн. · M гл." and "Start"); with one
     it shows the oracle's active view: percentage, plan title, "Day N of M · R/T ch.", "Plan
     completed 🎉", the streak line ("Streak: N days 🔥"), the progress bar, the week strip of seven
     day dots, today's passages with their done marks and "Mark day as read", the next three days as
-    muted rows, "The plan starts tomorrow." for a future start, the "Stop plan" × and "Change plan".
+    muted rows, "The plan starts tomorrow." for a start of tomorrow, the "Stop plan" × and "Change
+    plan". A start further out than tomorrow is handled without a day number (see the r1 fixes
+    below): the head line reads "План начнётся DD.MM.YYYY" and no upcoming rows are listed.
   - **Day marks** — the mark is the record the Flutter app itself writes: highlight of the
     pseudo-module `*` with text `read` at verse 0 (`apps/studybible-flutter/rust/src/api/userdata.rs`
     `progress_mark_read`). `AppServices.ReadChapters`/`MarkChapterRead`/`MarkChaptersRead` read and
@@ -4904,8 +4906,9 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   - **Full history screen** — new `dotnet/src/StudyBible.AppHost/ReadingHistoryScreen.cs` on route
     `/history`, opened by the "All history" action beside the Home "Recently read" label. It lists
     every chapter entry of userdata.db (`AppServices.ReadingHistory()`, newest first) with the
-    book abbreviation, chapter and verse, "translation · dd.MM.yyyy HH:mm" and a tap that opens the
-    chapter and stores the position; the empty state is the oracle's line "History is empty — open
+    canonical short book name (`BookShort.Of`, the oracle's `bookShort`), chapter and verse,
+    "translation · dd.MM.yyyy HH:mm" and a tap that opens the chapter in the translation the entry
+    was recorded in and stores the position; the empty state is the oracle's line "History is empty — open
     any chapter". The oracle screen has no clear action, so none was invented; its `hist:dict` and
     `hist:search` rows lead to the lexicon and search screens this shell does not have yet, so the
     list holds chapter entries only.
@@ -4936,5 +4939,63 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   "Change plan" emptied both keys and returned the picker; "Today" + Start stored today's local
   date, and a typed `2026-02-30` in the picker also fell back to today; Settings → "Open plan"
   landed on the plan screen without touching the settings; Home → "All history" listed all ten
-  seeded entries and a row tap stored `russyn/ACT/9:1`. Proof: 17 screenshots, `journal.txt` and
-  `userdata-final.db` in `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/`.
+  seeded entries and a row tap stored `russyn/ACT/9:1`. Proof: 17 first-round frames, `journal.txt`
+  in `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/`; the r1 pass below adds `shots-r1/`,
+  `journal-r1.txt` and the checkpointed `userdata-r1.db` (the first-round `userdata-final.db` was
+  a copy without its `-wal`, so it held only the seeded rows — moved to
+  `.empryo/tmp/trash/oq94-tails-r1/` with a manifest).
+
+- **What changed after the M1 review r1 (Muse Ember 1.1 and Forge, both FAIL), commit `260da99`.**
+  - **Future plan start (blocker).** A plan started further out than tomorrow used to index
+    `plan.Days[todayIndex + 1]` with a negative index and print "День -N из M". The Flutter screen
+    cannot reach that state (its picker always starts today), so this is the .NET field's own path:
+    `PlanProgress.DayNumberShown(todayIndex, dayCount)` returns the oracle's `math.min(todayIndex + 1,
+    dayCount)` for a started plan and for a start of tomorrow (the oracle's own "День 0"), and null
+    for a start further out; `PlanProgress.UpcomingDays(todayIndex, dayCount)` lists the three days
+    after today and never yields a negative index (empty while the start is more than three days
+    away). The plan screen shows "План начнётся DD.MM.YYYY" (`PlanLibrary.StartDateText`) as the head
+    line in that case, keeps the oracle's "План начнётся завтра." for a start of tomorrow, and lists
+    no upcoming days. Tomorrow and today keep the oracle's exact wording and rows.
+  - **History row opens its own translation (major).** The row tap used the current reading module;
+    the oracle passes `e.module`. `AppServices.TranslationModuleId` says whether a module id is an
+    installed bible translation (the same test `ReaderShell.Translations` applies, so a layer or
+    dictionary module never counts), `AppServices.HistoryEntryModule` answers the row's module — the
+    entry's own when installed, else the current reading module — and
+    `ReaderSession.OpenChapterIn` switches the flow to it and opens the chapter, storing the
+    position. A translation that has been removed therefore still opens its chapter in what the
+    reader has now instead of leaving a broken route.
+  - **Short book names.** `BookShort.Of(module, code, profile)` (new
+    `dotnet/src/StudyBible.UI.AwAUI/BookShort.cs`) is the oracle's `bookShort`: the canonical
+    abbreviation of the name profile ("Быт 1–3", "Пс 22", "Gen 1–3"), the module title only as the
+    fallback for a code outside the canon. The plan rows and the history rows use it;
+    `ReaderShell.BookAbbr` keeps its own order (module title first) for the book tiles and the Home
+    cards, and the difference on Home is filed as open question 111.
+  - **"All history" tap target.** The action beside the Home "Recently read" label is a 40 px pill
+    with padding instead of the bare accent glyphs (the oracle uses a `TextButton`), measured in the
+    live frame: pill x 963..1075, y 426..466 against glyphs x 976..1059, y 442..455.
+  - **Pinned tests.** `PlanProgress.UpcomingDays`/`DayNumberShown`, `PlanLibrary.StartDateText` and
+    `PlanLibrary.PlanStartAfter` (the rollback `ReaderSession.SetPlanStart` delegates to: a strict
+    date is taken, anything else keeps the stored one), a future planStart in the canonical document,
+    `BookShort.Of` against `ReaderShell.BookAbbr`, and `AppServices.TranslationModuleId`/
+    `HistoryEntryModule` over a real catalog with two translations and a layer module.
+  - **Numbering and evidence.** The earlier entry said "N dн." (mixed Latin d and Cyrillic н) — now
+    "N дн.". The first-round proof copy `userdata-final.db` was taken without the `-wal` sidecar and
+    therefore held only the seeded rows; the honest pack is `shots-r1/` (13 unique frames;
+    three duplicate frames were dropped to `.empryo/tmp/trash/oq94-tails-r1/` with a manifest),
+    `journal-r1.txt` and `userdata-r1.db` — the database after `PRAGMA wal_checkpoint(TRUNCATE)`
+    with the three read records, `ui_settings` and the eight history rows.
+- **Checks after the r1 fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings,
+  0 errors; `dotnet test dotnet/StudyBible.slnx -c Release`: 530 passed, 0 failed (523 before the
+  r1 fixes, dev baseline 511; +7 methods); `dotnet publish dotnet/src/StudyBible.AppHost -r
+  linux-x64 -c Release`: 0 `IL2xxx`/`IL3xxx`, binary 26 694 160 B. Live run of that binary under
+  Xvfb :78 1280×800×24, window 1120×760, `--software`, own data directory with `russyn.sb` and
+  `ru_rlob.sb` and eight seeded history rows: a typed `2027-01-10` + "Start" stored
+  `"activePlan":"chronological","planStart":"2027-01-10"` and `/plan` drew without an exception
+  (empty `app2.log`, head line "План начнётся 10.01.2027", no today card, no upcoming rows), and so
+  did every reopen; applying `2026-12-25` brought the today card and the next three days back and
+  `2027-01-10` returned to the future view; the "All history" pill opened `/history` from a click
+  8 px left of its first glyph; a history row recorded in `ru_rlob` opened `PSA 23` with
+  `position.module = "ru_rlob"`, and the row of the removed translation `oldtrans` opened `JHN 3` in
+  the current `ru_rlob` without a crash; "Mark day as read" still wrote the three `*`/`hl`/`read`
+  records (GEN 1–3). Proof: `/home/ged300/StudyBible/.empryo/tmp/oq94-tails/shots-r1/`,
+  `journal-r1.txt`, `userdata-r1.db`.
