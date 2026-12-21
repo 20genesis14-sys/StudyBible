@@ -317,10 +317,12 @@ public static class PlanProgress
     }
 
     /// <summary>
-    /// Indices of the muted upcoming-day rows: the three plan days after today. A plan that
-    /// starts further out than tomorrow has none of them yet — its rows begin on the first day,
-    /// so the list is empty while <paramref name="todayIndex"/> is below -1. Never negative: the
-    /// oracle's `todayIdx + 1` loop is only reached there with a start of today or tomorrow.
+    /// Indices of the muted upcoming-day rows: the plan days that fall into today+1..today+3, the
+    /// oracle's `for (i = todayIdx + 1; i &lt; days.length &amp;&amp; i &lt;= todayIdx + 3; i++)` — with
+    /// the index clamped at 0 so a future start never yields a negative one. So a start of today
+    /// or tomorrow lists the next three days, a start in two days lists the days inside the window
+    /// that exist ([0, 1]) and a start four or more days out lists nothing; the list holds only
+    /// indices of `dayCount`, in order, all of them >= 0.
     /// </summary>
     public static IReadOnlyList<int> UpcomingDays(int todayIndex, int dayCount)
     {

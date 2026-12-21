@@ -542,27 +542,91 @@ public class ReadingPlanHomeTests
       }
 
       [Fact]
-      public void Short_book_names_use_the_canonical_abbreviation_not_the_module_title()
+      public void Short_book_names_follow_the_oracle_tables_and_keep_off_canon_codes_as_codes()
       {
+          // The oracle's bookShort(code) with no fallback argument: canon short names of the
+          // interface language, and the code itself for anything outside the 66-book canon.
+          Assert.Equal("Быт", BookShort.Of("GEN", NameProfile.Synodal));
+          Assert.Equal("Исх", BookShort.Of("EXO", NameProfile.Synodal));
+          Assert.Equal("Пс", BookShort.Of("PSA", NameProfile.Synodal));
+          Assert.Equal("Ин", BookShort.Of("JHN", NameProfile.Synodal));
+          // English is the oracle's kShortNameEn, not the catalog abbr_en.
+          Assert.Equal("Ge", BookShort.Of("GEN", NameProfile.English));
+          Assert.Equal("Ex", BookShort.Of("EXO", NameProfile.English));
+          Assert.Equal("Mt", BookShort.Of("MAT", NameProfile.English));
+          Assert.Equal("Mk", BookShort.Of("MRK", NameProfile.English));
+          Assert.Equal("Lk", BookShort.Of("LUK", NameProfile.English));
+          Assert.Equal("Jn", BookShort.Of("JHN", NameProfile.English));
+          Assert.Equal("1Jn", BookShort.Of("1JN", NameProfile.English));
+          Assert.Equal("Ps", BookShort.Of("PSA", NameProfile.English));
+          // The twelve deuterocanonical builtin codes carry catalog abbreviations but the oracle's
+          // bookShort returns the code: they are outside kCatalog, so no abbreviation is shown.
+          foreach (string code in new[] { "TOB", "JDT", "WIS", "SIR", "LJE", "BAR", "1MA", "2MA", "3MA", "1ES", "2ES", "MAN" })
+          {
+              Assert.Equal(code, BookShort.Of(code, NameProfile.Synodal));
+              Assert.Equal(code, BookShort.Of(code, NameProfile.English));
+          }
+          // A code the catalog does not know and an empty one come back unchanged; the
+          // translation title never enters the plan and history rows.
+          Assert.Equal("QQQ", BookShort.Of("QQQ", NameProfile.English));
+          Assert.Equal(string.Empty, BookShort.Of(null, NameProfile.Synodal));
           var module = new CatalogModule("synthetic", "Synthetic", "ru", "ltr", "rsc", "1", "synthetic.sb",
-              new[]
-              {
-                  new CatalogBook("GEN", "Бытие", 1, 50),
-                  new CatalogBook("EXO", "Исход", 2, 40),
-                  new CatalogBook("PSA", "Псалтирь", 3, 150),
-                  new CatalogBook("ZZZ", "Appendix", 4, 0),
-              });
-          Assert.Equal("Быт", BookShort.Of(module, "GEN", NameProfile.Synodal));
-          Assert.Equal("Исх", BookShort.Of(module, "EXO", NameProfile.Synodal));
-          Assert.Equal("Пс", BookShort.Of(module, "PSA", NameProfile.Synodal));
-          Assert.Equal("Gen", BookShort.Of(module, "GEN", NameProfile.English));
-          Assert.Equal("Exod", BookShort.Of(module, "EXO", NameProfile.English));
-          // A book outside the canon falls back to the module title, then to the code.
-          Assert.Equal("Appendix", BookShort.Of(module, "ZZZ", NameProfile.Synodal));
-          Assert.Equal("ZZZ", BookShort.Of(null, "ZZZ", NameProfile.Synodal));
-          Assert.Equal("QQQ", BookShort.Of(module, "QQQ", NameProfile.English));
+              new[] { new CatalogBook("GEN", "Бытие", 1, 50) });
           // The shell helper keeps its own order (module title first) — the book tiles rely on it.
           Assert.Equal("Бытие", ReaderShell.BookAbbr(module, "GEN", NameProfile.Synodal));
+      }
+
+      [Fact]
+      public void Short_book_names_match_the_oracle_tables_for_all_66_canon_books()
+      {
+          string? dart = OracleDart();
+          if (dart is null)
+          {
+              return; // no Flutter checkout next to this one — nothing to compare against
+          }
+          var ru = new Dictionary<string, string>(StringComparer.Ordinal);
+          foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+              dart, @"\('([A-Z0-9]{3})', '([^']+)', BookGroup"))
+          {
+              ru[m.Groups[1].Value] = m.Groups[2].Value;
+          }
+          var en = new Dictionary<string, string>(StringComparer.Ordinal);
+          int start = dart.IndexOf("const Map<String, String> kShortNameEn = {", StringComparison.Ordinal);
+          Assert.True(start >= 0, "kShortNameEn table not found in data.dart");
+          int end = dart.IndexOf("};", start, StringComparison.Ordinal);
+          foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+              dart.Substring(start, end - start), @"'([A-Z0-9]{3})': '([^']+)'"))
+          {
+              en[m.Groups[1].Value] = m.Groups[2].Value;
+          }
+          Assert.Equal(66, ru.Count);
+          Assert.Equal(66, en.Count);
+          int ruMismatch = 0, enMismatch = 0;
+          foreach (string code in ru.Keys.OrderBy(k => k, StringComparer.Ordinal))
+          {
+              if (!string.Equals(BookShort.Of(code, NameProfile.Synodal), ru[code], StringComparison.Ordinal)) ruMismatch++;
+              if (!string.Equals(BookShort.Of(code, NameProfile.English), en[code], StringComparison.Ordinal)) enMismatch++;
+          }
+          Assert.True(ruMismatch == 0, ruMismatch + " of 66 Synodal names differ from the oracle kCatalog");
+          Assert.True(enMismatch == 0, enMismatch + " of 66 English names differ from the oracle kShortNameEn");
+      }
+
+      // data.dart of the Flutter oracle, found by walking up from the test binary; null when the
+      // checkout is not beside a Flutter tree (the comparison test then no-ops, like the other
+      // oracle comparisons of this suite).
+      private static string? OracleDart()
+      {
+          var dir = new DirectoryInfo(AppContext.BaseDirectory);
+          while (dir is not null)
+          {
+              string candidate = Path.Combine(dir.FullName, "apps", "studybible-flutter", "lib", "data.dart");
+              if (File.Exists(candidate))
+              {
+                  return File.ReadAllText(candidate);
+              }
+              dir = dir.Parent;
+          }
+          return null;
       }
 
       [Fact]

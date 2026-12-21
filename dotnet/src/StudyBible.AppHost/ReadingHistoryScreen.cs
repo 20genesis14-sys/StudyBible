@@ -66,8 +66,7 @@ internal sealed class ReadingHistoryScreen : Component
         string book = entry.Book;
         int chapter = entry.Chapter;
         int verse = entry.Verse;
-        var module = catalog.Find(services.ReadingModuleId);
-        string title = BookShort.Of(module, book, ReaderSession.Profile) + " "
+        string title = BookShort.Of(book, ReaderSession.Profile) + " "
             + chapter.ToString(CultureInfo.InvariantCulture)
             + (verse > 0 ? ":" + verse.ToString(CultureInfo.InvariantCulture) : string.Empty);
         string subtitle = ReaderShell.TranslationTitle(catalog, entry.Module) + " · " + TimeText(entry.Updated);

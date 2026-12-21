@@ -423,7 +423,6 @@ internal sealed class ReadingPlanScreen : Component
         IReadOnlySet<string> read)
     {
         bool done = PlanProgress.ReadingDone(read, reading);
-        var module = services.Catalog.Find(services.ReadingModuleId);
         var row = new Div
         {
             Style = "display:flex;flex-direction:row;align-items:center;gap:10px;padding:6px 2px;cursor:pointer;",
@@ -432,7 +431,7 @@ internal sealed class ReadingPlanScreen : Component
         {
             Style = "font-size:15px;color:" + (done ? "var(--sb-accent);" : "var(--sb-muted);"),
         });
-        row.Children.Add(new Text(ReadingTitle(module, reading))
+        row.Children.Add(new Text(ReadingTitle(reading))
         {
             Style = "flex:1;font-size:15px;font-weight:600;color:"
                 + (done ? "var(--sb-muted);text-decoration:line-through;" : "var(--sb-text);"),
@@ -449,7 +448,6 @@ internal sealed class ReadingPlanScreen : Component
 
     private static Node DayRow(AppServices services, ReadingPlan plan, int index)
     {
-        var module = services.Catalog.Find(services.ReadingModuleId);
         var titles = new StringBuilder();
         foreach (var reading in plan.Days[index])
         {
@@ -457,7 +455,7 @@ internal sealed class ReadingPlanScreen : Component
             {
                 titles.Append(" · ");
             }
-            titles.Append(ReadingTitle(module, reading));
+            titles.Append(ReadingTitle(reading));
         }
         return new Div
         {
@@ -472,9 +470,10 @@ internal sealed class ReadingPlanScreen : Component
         };
     }
 
-    // Oracle: "Быт 1–3" / "Пс 22" — bookShort() of the interface language plus the chapters.
-    private static string ReadingTitle(CatalogModule? module, PlanReading reading) =>
-        BookShort.Of(module, reading.Book, ReaderSession.Profile) + " "
+    // Oracle: "Быт 1–3" / "Пс 22" / "Ge 1–3" — bookShort() of the interface language plus the
+    // chapters; a code outside the canon shows as the code itself, as the oracle does.
+    private static string ReadingTitle(PlanReading reading) =>
+        BookShort.Of(reading.Book, ReaderSession.Profile) + " "
         + (reading.From == reading.To
             ? reading.From.ToString(CultureInfo.InvariantCulture)
             : reading.From.ToString(CultureInfo.InvariantCulture) + "–"
