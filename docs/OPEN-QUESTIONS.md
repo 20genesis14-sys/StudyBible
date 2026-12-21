@@ -79,10 +79,14 @@ M1b (the Android host) appended questions 90–91, M3 (Home, Books and Chapters 
 
 ### Stage 3 Exit — what stays open (2026-12-21)
 
-The Exit pass of the reader MVP (`dev` at `f1b0b9d`) closed nothing and opened nothing; this is
-the status of every item that is still open at the end of Stage 3, with the number the Exit
-measured where one touches it. Full evidence in [DECISIONS.md](DECISIONS.md) "Migration Stage 3 —
-Exit".
+The Exit pass of the reader MVP (`dev` at `f1b0b9d`) closed nothing and opened nothing. The
+table below is the Exit status of the **.NET migration questions 73–110** — all of them except
+the closed 88, 90, 102, 104 and 107, plus legacy 36 (the Stage 4 interlinear partials) and 87
+(the bionic publish workaround, lead decision of 2026-12-20 kept) — with the number the Exit
+measured where one touches a row. It does not repeat the post-release owner decisions 65–71 at
+the top of this file or the legacy rows of "Existing questions and recorded resolutions" further
+down: those stay as recorded in their own tables and none of them was closed by the Exit. Full
+evidence in [DECISIONS.md](DECISIONS.md) "Migration Stage 3 — Exit".
 
 | # | Status at the end of Stage 3 | When to resolve |
 |---|---|---|
@@ -101,6 +105,7 @@ Exit".
 | 84 | open — minimum translation/font set not confirmed by the owner (the app embeds Literata/Gentium Book Plus/Noto Serif Hebrew and reads every catalog translation) | owner decision |
 | 85 | open — `moduleCacheMb` not passed to `ModuleReader.Open` (same gap as 108) | Data lane owner |
 | 86 | open — chapter counts from `Versification.Builtin`, no chapter-listing API | Data lane owner |
+| 87 | open — bionic AOT publish on SDK 11.0.100 needs the six SDK-gap properties; lead decision 2026-12-20: documented command-line properties in `BUILD.md`; both bionic publishes at the Exit carried them (0 IL warnings, both native swaps) | revisit once the SDK maps the pack correctly |
 | 89 | open for Android — desktop drag selection shipped in M5; touch selection on Android waits for an AwAUI API | AwAUI 0.2.27/0.3.0, Stage 4 |
 | 91 | open — APK carries `libonnxruntime.so` 36 307 784 B + `libonnxruntime4j_jni.so` 122 192 B and the Java telemetry finalizer; re-checking the finalizer on the phone waits for the device | memory/APK-size decision before Stage 4 ends |
 | 92 | page-scoped `ItemsRepeater` override kept in `ShellStyles` | revisit on an AwAUI update |
