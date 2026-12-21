@@ -56,6 +56,7 @@ public sealed class MainActivity : AwAUIAndroidActivity
     {
         ReleasePreviousSession();
         PrepareDataDirectory();
+        StartReaderSession();
 
         RenderBackend renderer = GlesRenderer.Create(preferGpu: true);
         var fonts = new FontCollection { SystemFonts = SystemFonts.Default };
@@ -90,6 +91,22 @@ public sealed class MainActivity : AwAUIAndroidActivity
             s_session = null;
         }
         previous?.Dispose();
+    }
+
+    // The shell screens read ReaderSession (the one AppServices plus the settings mirror),
+    // which the desktop entry point starts in Program.Main before the window mounts. Android has
+    // no Program.cs, so the host starts it once per process here, after the data directory env
+    // var is set and before the lifetime attaches; a relaunch in the same process reuses it.
+    private static bool s_readerStarted;
+
+    private static void StartReaderSession()
+    {
+        if (s_readerStarted)
+        {
+            return;
+        }
+        ReaderSession.Start(forceDark: false);
+        s_readerStarted = true;
     }
 
     // Android has no home directory to read data from: the data directory is the app's
