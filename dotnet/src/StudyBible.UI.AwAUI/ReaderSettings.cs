@@ -78,6 +78,8 @@ public sealed record ReaderSettings
     public ReaderMode ReaderMode { get; init; } = ReaderMode.Reading;
     public ReaderLayerSet Layers { get; init; } = ReaderLayerSet.Default;
     public string XrefModule { get; init; } = string.Empty;
+    /// <summary>Original-text module the interlinear reads from; empty — the automatic probe (OQ 102).</summary>
+    public string InterlinearModule { get; init; } = string.Empty;
     public int ModuleCacheMb { get; init; } = DefaultModuleCacheMb;
     public ReadingPosition Position { get; init; } = ReadingPosition.Default;
     public UiLanguage Language { get; init; } = UiLanguage.Ru;
@@ -86,6 +88,22 @@ public sealed record ReaderSettings
 
     /// <summary>Disk budget handed to the module cache (ModuleCache.EnsureUnpacked/Evict).</summary>
     public long ModuleCacheBytes => (long)ModuleCacheMb * 1024L * 1024L;
+
+    /// <summary>
+    /// Hold a requested font scale inside [MinFontScale, MaxFontScale]; a non-finite value
+    /// yields the default. The settings UI steps through this so a button at the bound stays
+    /// at the bound instead of handing ~Normalized a value it would roll back to the default.
+    /// </summary>
+    public static double ClampFontScale(double scale) =>
+        double.IsFinite(scale) ? Math.Clamp(scale, MinFontScale, MaxFontScale) : DefaultFontScale;
+
+    /// <summary>Step a font scale, rounded to two decimals and clamped to the range.</summary>
+    public static double StepFontScale(double scale, double step) =>
+        ClampFontScale(Math.Round(ClampFontScale(scale) + step, 2));
+
+    /// <summary>Hold a requested cache budget inside [MinModuleCacheMb, MaxModuleCacheMb].</summary>
+    public static int ClampModuleCacheMb(int megabytes) =>
+        Math.Clamp(megabytes, MinModuleCacheMb, MaxModuleCacheMb);
 
     /// <summary>Replace every out-of-range or broken field with its default (never throws).</summary>
     public ReaderSettings Normalized()
@@ -103,6 +121,7 @@ public sealed record ReaderSettings
             ReaderMode = Enum.IsDefined(ReaderMode) ? ReaderMode : ReaderMode.Reading,
             Layers = Layers ?? ReaderLayerSet.Default,
             XrefModule = XrefModule?.Trim() ?? string.Empty,
+            InterlinearModule = InterlinearModule?.Trim() ?? string.Empty,
             ModuleCacheMb = cacheMb,
             Position = (Position ?? ReadingPosition.Default).Normalized(),
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Ru,
@@ -123,7 +142,7 @@ public sealed class ReaderSettingsStore
     private static readonly string[] KnownKeys =
     {
         "version", "theme", "fontScale", "readerMode", "layers", "xrefModule",
-        "moduleCacheMb", "position", "uiLang",
+        "interlinearModule", "moduleCacheMb", "position", "uiLang",
     };
 
     private readonly UserData _userData;
@@ -191,6 +210,7 @@ public sealed class ReaderSettingsStore
                 }, ReaderMode.Reading),
                 Layers = ParseLayers(root),
                 XrefModule = ParseString(root, "xrefModule", string.Empty),
+                InterlinearModule = ParseString(root, "interlinearModule", string.Empty),
                 ModuleCacheMb = ParseInt(root, "moduleCacheMb", ReaderSettings.DefaultModuleCacheMb),
                 Position = ParsePosition(root),
                 Language = ParseEnum(root, "uiLang", new Dictionary<string, UiLanguage>(StringComparer.OrdinalIgnoreCase)
@@ -222,6 +242,7 @@ public sealed class ReaderSettingsStore
             writer.WriteBoolean("strongs", settings.Layers.Strongs);
             writer.WriteEndObject();
             writer.WriteString("xrefModule", settings.XrefModule);
+            writer.WriteString("interlinearModule", settings.InterlinearModule);
             writer.WriteNumber("moduleCacheMb", settings.ModuleCacheMb);
             writer.WriteStartObject("position");
             writer.WriteString("module", settings.Position.Module);

@@ -1,84 +1,246 @@
+using System;
+using System.Globalization;
+using AwAUI.Router;
 using AwAUI.UI;
+using StudyBible.UI.AwAUI;
 
 namespace StudyBible.AppHost;
 
-// Placeholder settings: theme and interface language, the two switches the shell
-// already honours. Saved preferences arrive with the settings store.
+// Settings (Stage 3 M7): every stored reader setting on one page — theme, interface
+// language, text size, reading mode, the four reading-pane layers, the cross-reference
+// module, the interlinear originals module (OQ 102) and the module cache budget. Each
+// control writes through ReaderSession, so the change lands in the canonical ui_settings
+// document, applies to the open screens and survives a restart.
 internal sealed class SettingsScreen : Component
 {
+    private const double FontStep = 0.1;
+    private const int CacheStepMb = 100;
+    private const string PillBase =
+        "min-height:40px;padding:8px 14px;display:flex;align-items:center;justify-content:center;"
+        + "font-size:13px;border-radius:8px;box-sizing:border-box;white-space:nowrap;cursor:pointer;";
+    private const string PillIdle =
+        "background:var(--sb-surface);border:1px solid var(--sb-border);color:var(--sb-text);";
+    private const string PillActive =
+        "background:var(--sb-accent);border:1px solid var(--sb-accent);color:var(--sb-accent-text);font-weight:600;";
+
     protected override Node Build()
     {
-        bool dark = AppSettings.IsDark.Value;
+        Router router = this.UseRouter();
         bool ru = AppSettings.Language.Value == "ru";
+        UiTheme theme = AppSettings.Theme.Value;
+        double fontScale = AppSettings.FontScale.Value;
+        ReaderMode mode = AppSettings.ReaderMode.Value;
+        ReaderLayerSet layers = AppSettings.Layers.Value;
+        string xref = AppSettings.XrefModule.Value;
+        string interlinear = AppSettings.InterlinearModule.Value;
+        int cacheMb = AppSettings.ModuleCacheMb.Value;
+        _ = AppSettings.SettingsRevision.Value;
 
-        return new Div
+        var page = new Div { Class = "sb-page" };
+        page.Children.Add(ScreenChrome.Header(
+            ScreenChrome.UpButton(router, StudyBibleRoutes.SettingsName, AppSettings.Book.Value,
+                AppSettings.Translation.Value, AppSettings.Chapter.Value, Localization.Tr("Назад", "Back")),
+            Localization.Tr("Настройки", "Settings"),
+            Localization.Tr("Чтение, интерфейс и модули", "Reading, interface and modules")));
+
+        if (ReaderSession.Failure is { } failure)
         {
-            Class = "page",
+            page.Children.Add(new Div
+            {
+                Class = "sb-card",
+                Children =
+                {
+                    new Text(Localization.Tr("Данные недоступны", "Data unavailable")) { Class = "sb-card-label" },
+                    new Text(failure) { Class = "sb-muted" },
+                },
+            });
+            return page;
+        }
+
+        var services = ReaderSession.Services;
+
+        page.Children.Add(Card(Localization.Tr("Тема", "Theme"),
+            Row(
+                Option(Localization.Tr("Светлая", "Light"), theme == UiTheme.Light, () => ReaderSession.SetUiTheme(UiTheme.Light)),
+                Option(Localization.Tr("Тёмная", "Dark"), theme == UiTheme.Dark, () => ReaderSession.SetUiTheme(UiTheme.Dark)),
+                Option(Localization.Tr("Системная", "System"), theme == UiTheme.System, () => ReaderSession.SetUiTheme(UiTheme.System)))));
+
+        page.Children.Add(Card(Localization.Tr("Язык", "Language"),
+            Row(
+                Option("Русский", ru, () => ReaderSession.SetLanguage("ru")),
+                Option("English", !ru, () => ReaderSession.SetLanguage("en"))),
+            Muted(Localization.Tr("По умолчанию язык берётся из системной локали.",
+                "By default the language follows the system locale."))));
+
+        page.Children.Add(Card(Localization.Tr("Размер текста", "Text size"),
+            Row(
+                StepButton("−", Localization.Tr("Меньше", "Smaller"),
+                    () => ReaderSession.SetFontScale(ReaderSettings.StepFontScale(fontScale, -FontStep))),
+                new Text(fontScale.ToString("0.0#", CultureInfo.InvariantCulture) + "×")
+                {
+                    Class = "sb-row-title",
+                    Style = "flex:0 0 auto;min-width:56px;text-align:center;font-size:15px;",
+                },
+                StepButton("+", Localization.Tr("Больше", "Larger"),
+                    () => ReaderSession.SetFontScale(ReaderSettings.StepFontScale(fontScale, FontStep)))),
+            new Text(Localization.Tr("И сказал Бог: да будет свет.", "And God said, Let there be light."))
+            {
+                Style = "font-size:" + Pixels(19 * Math.Clamp(fontScale, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale))
+                    + ";line-height:1.5;color:var(--sb-text);",
+            },
+            Muted(Localization.Tr("От 0,5 до 3,0 — тот же масштаб, что у текста на экране чтения.",
+                "0.5 to 3.0 — the same scale the verse text on the reading screen uses."))));
+
+        page.Children.Add(Card(Localization.Tr("Режим чтения", "Reading mode"),
+            Row(
+                Option(Localization.Tr("Чтение", "Reading"), mode == ReaderMode.Reading,
+                    () => ReaderSession.SetReaderMode(ReaderMode.Reading)),
+                Option(Localization.Tr("Изучение", "Study"), mode == ReaderMode.Study,
+                    () => ReaderSession.SetReaderMode(ReaderMode.Study))),
+            Muted(Localization.Tr("Изучение открывает панель стиха со сносками и параллелями.",
+                "Study opens the verse panel with footnotes and parallels."))));
+
+        page.Children.Add(Card(Localization.Tr("Слои", "Layers"),
+            Row(
+                Option(Localization.Tr("Перекрёстные ссылки", "Cross-references"), layers.Xrefs,
+                    () => ReaderSession.SetLayers(layers with { Xrefs = !layers.Xrefs })),
+                Option(Localization.Tr("Параллели", "Parallels"), layers.Compare,
+                    () => ReaderSession.SetLayers(layers with { Compare = !layers.Compare }))),
+            Row(
+                Option(Localization.Tr("Примечания", "Footnotes"), layers.Footnotes,
+                    () => ReaderSession.SetLayers(layers with { Footnotes = !layers.Footnotes })),
+                Option(Localization.Tr("Стронг", "Strong's"), layers.Strongs,
+                    () => ReaderSession.SetLayers(layers with { Strongs = !layers.Strongs }))),
+            Muted(Localization.Tr("Слои включаются в панели изучения и в сборке главы.",
+                "Layers feed the Study panel and the chapter batch."))));
+
+        page.Children.Add(Card(Localization.Tr("Модуль ссылок", "Cross-reference module"),
+            ModulePicker(services.Catalog.Modules, xref, string.Empty,
+                Localization.Tr("Авто", "Auto"), ReaderSession.SetXrefModule),
+            Muted(DescribeXref(services.Catalog, xref))));
+
+        page.Children.Add(Card(Localization.Tr("Модуль интерлинеара", "Interlinear module"),
+            ModulePicker(services.TokenisedModules, interlinear, string.Empty,
+                Localization.Tr("Авто", "Auto"), ReaderSession.SetInterlinearModule),
+            Muted(DescribeInterlinear(services, interlinear))));
+
+        page.Children.Add(Card(Localization.Tr("Кэш модулей", "Module cache"),
+            Row(
+                StepButton("−", Localization.Tr("Меньше", "Smaller"),
+                    () => ReaderSession.SetModuleCacheMb(ReaderSettings.ClampModuleCacheMb(cacheMb - CacheStepMb))),
+                new Text(CacheLabel(cacheMb))
+                {
+                    Class = "sb-row-title",
+                    Style = "flex:0 0 auto;min-width:96px;text-align:center;font-size:15px;",
+                },
+                StepButton("+", Localization.Tr("Больше", "Larger"),
+                    () => ReaderSession.SetModuleCacheMb(ReaderSettings.ClampModuleCacheMb(cacheMb + CacheStepMb)))),
+            Muted(Localization.Tr("Распакованные .sbz лежат в .sbcache; лишнее вытесняется до этого предела.",
+                "Unpacked .sbz files live in .sbcache and are evicted down to this budget."))));
+
+        return page;
+    }
+
+    private static string CacheLabel(int megabytes) =>
+        Localization.Tr("МБ", "MB") + " " + megabytes.ToString(CultureInfo.InvariantCulture);
+
+    private static string Pixels(double value) =>
+        Math.Round(value).ToString(CultureInfo.InvariantCulture) + "px";
+
+    private static Node Card(string title, params Node[] children)
+    {
+        var card = new Div { Class = "sb-card" };
+        card.Children.Add(new Text(title) { Class = "sb-card-label" });
+        foreach (var child in children)
+        {
+            card.Children.Add(child);
+        }
+        return card;
+    }
+
+    private static Node Row(params Node[] children)
+    {
+        var row = new Div { Class = "row", Style = "flex-wrap:wrap;flex-direction:row;align-items:center;" };
+        foreach (var child in children)
+        {
+            row.Children.Add(child);
+        }
+        return row;
+    }
+
+    private static Node Muted(string text) => new Text(text) { Class = "sb-muted" };
+
+    private static Node Option(string label, bool active, Action onClick) => new Div
+    {
+        Class = active ? "pill active" : "pill",
+        Style = PillBase + (active ? PillActive : PillIdle),
+        AriaLabel = label,
+        Children = new NodeList
+        {
+            new Text(label) { Style = "font-size:13px;color:" + (active ? "var(--sb-accent-text)" : "var(--sb-text)") + ";" },
+        },
+        OnClick = _ => onClick(),
+    };
+
+    private static Node StepButton(string glyph, string label, Action onClick) => new Div
+    {
+        Class = "pill",
+        Style = PillBase + PillIdle + "min-width:44px;min-height:44px;font-size:17px;font-weight:600;",
+        AriaLabel = label,
+        Children = new NodeList { new Text(glyph) { Style = "font-size:17px;color:var(--sb-text);" } },
+        OnClick = _ => onClick(),
+    };
+
+    // Picker over a module list: the auto entry (empty id) first, then one pill per module.
+    private static Node ModulePicker(System.Collections.Generic.IReadOnlyList<CatalogModule> modules,
+        string active, string autoValue, string autoLabel, Action<string> pick)
+    {
+        var row = new Div
+        {
+            Class = "row",
+            Style = "flex-wrap:wrap;flex-direction:row;align-items:center;",
             Children =
             {
-                new Text(Localization.Tr("Настройки", "Settings")) { Class = "page-title" },
-                new Text(Localization.Tr("Заглушка: тема и язык интерфейса.",
-                    "Placeholder: theme and interface language."))
-                { Class = "page-subtitle" },
-                new Div
-                {
-                    Class = "card",
-                    Children =
-                    {
-                        new Text(Localization.Tr("Тема", "Theme")) { Class = "card-title" },
-                        new Div
-                        {
-                            Class = "row",
-                            Children =
-                            {
-                                new Div
-                                {
-                                    Class = dark ? "pill" : "pill active",
-                                    Children = new NodeList { new Text(Localization.Tr("Светлая", "Light")) },
-                                    OnClick = _ => ReaderSession.SetTheme(false),
-                                },
-                                new Div
-                                {
-                                    Class = dark ? "pill active" : "pill",
-                                    Children = new NodeList { new Text(Localization.Tr("Тёмная", "Dark")) },
-                                    OnClick = _ => ReaderSession.SetTheme(true),
-                                },
-                            },
-                        },
-                    },
-                },
-                new Div
-                {
-                    Class = "card",
-                    Children =
-                    {
-                        new Text(Localization.Tr("Язык", "Language")) { Class = "card-title" },
-                        new Div
-                        {
-                            Class = "row",
-                            Children =
-                            {
-                                new Div
-                                {
-                                    Class = ru ? "pill active" : "pill",
-                                    Children = new NodeList { new Text("Русский") },
-                                    OnClick = _ => ReaderSession.SetLanguage("ru"),
-                                },
-                                new Div
-                                {
-                                    Class = ru ? "pill" : "pill active",
-                                    Children = new NodeList { new Text("English") },
-                                    OnClick = _ => ReaderSession.SetLanguage("en"),
-                                },
-                            },
-                        },
-                        new Text(Localization.Tr(
-                            "По умолчанию язык берётся из системной локали.",
-                            "By default the language follows the system locale."))
-                        { Class = "muted" },
-                    },
-                },
+                Option(autoLabel, string.Equals(active, autoValue, StringComparison.Ordinal),
+                    () => pick(autoValue)),
             },
         };
+        foreach (var module in modules)
+        {
+            string id = module.Id;
+            row.Children.Add(Option(id, string.Equals(active, id, StringComparison.Ordinal), () => pick(id)));
+        }
+        return row;
+    }
+
+    private static string DescribeXref(ModuleCatalog catalog, string configured)
+    {
+        string? resolved = StudyModules.XrefModuleId(catalog, configured);
+        if (resolved is null)
+        {
+            return Localization.Tr("Модуль ссылок не установлен.", "No cross-reference module is installed.");
+        }
+        string title = ReaderShell.TranslationTitle(catalog, resolved);
+        return configured.Length == 0
+            ? Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ", "
+                + Localization.Tr("авто", "auto") + ")"
+            : Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ")";
+    }
+
+    private static string DescribeInterlinear(AppServices services, string configured)
+    {
+        string? resolved = services.InterlinearModuleId;
+        if (resolved is null)
+        {
+            return Localization.Tr("Подходящего модуля с разметкой слов нет.",
+                "No module carrying tokens and alignment is installed.");
+        }
+        string title = ReaderShell.TranslationTitle(services.Catalog, resolved);
+        return (configured.Length == 0
+                ? Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ", "
+                    + Localization.Tr("авто", "auto") + ")"
+                : Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ")")
+            + ". " + Localization.Tr("Показаны только модули с разметкой слов.",
+                "Only modules with tokens and alignment are listed.");
     }
 }

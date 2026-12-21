@@ -25,6 +25,7 @@ public sealed class AppServices : IDisposable
     private bool _sourceBuilt;
     private string? _interlinearModule;
     private bool _interlinearModuleResolved;
+    private IReadOnlyList<CatalogModule>? _tokenisedModules;
     private bool _disposed;
 
     private AppServices(
@@ -80,7 +81,11 @@ public sealed class AppServices : IDisposable
     public string ModulesDirectory { get; }
     public string UserDataPath { get; }
     public ReaderSettingsStore SettingsStore { get; }
-    public ModuleCatalog Catalog { get; }
+    public ModuleCatalog Catalog { get; private set; }
+
+    /// <summary>Cache directory of unpacked modules; the default sits inside the modules directory.</summary>
+    public string CacheDirectory =>
+        _cacheDirectory ?? System.IO.Path.Combine(ModulesDirectory, ".sbcache");
 
     /// <summary>
     /// Text shaper handed to <see cref="Create"/> unchanged — any ITextShaper is accepted,
@@ -128,6 +133,31 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>
+    /// Catalog modules carrying tokens and alignment — the originals the interlinear can read.
+    /// The list is built once per catalog (each module is opened once) so the settings picker
+    /// never re-opens modules while it builds.
+    /// </summary>
+    public IReadOnlyList<CatalogModule> TokenisedModules
+    {
+        get
+        {
+            if (_tokenisedModules is null)
+            {
+                var list = new List<CatalogModule>();
+                foreach (var module in Catalog.Modules)
+                {
+                    if (CarriesTokensAndAlignment(module))
+                    {
+                        list.Add(module);
+                    }
+                }
+                _tokenisedModules = list;
+            }
+            return _tokenisedModules;
+        }
+    }
+
+    /// <summary>
     /// Module id <see cref="OpenInterlinear"/> reads originals from, resolved on first read
     /// of this property: the first catalog module (catalog order is module id order) that
     /// carries tokens and alignment, kind "interlinear" tried before kind "bible". Without a
@@ -150,6 +180,14 @@ public sealed class AppServices : IDisposable
 
     private string? ResolveInterlinearModuleId()
     {
+        // The user's pick (originals module of the settings, OQ 102) wins over the probe
+        // whenever the catalog carries it and it really holds tokens with alignment.
+        string configured = Settings.InterlinearModule;
+        if (configured.Length > 0 && Catalog.Find(configured) is { } chosen
+            && CarriesTokensAndAlignment(chosen))
+        {
+            return chosen.Id;
+        }
         foreach (var kind in new[] { "interlinear", "bible" })
         {
             foreach (var module in Catalog.Modules)
@@ -158,21 +196,48 @@ public sealed class AppServices : IDisposable
                 {
                     continue;
                 }
-                try
+                if (CarriesTokensAndAlignment(module))
                 {
-                    using var reader = ModuleReader.Open(module.Path, _cacheDirectory);
-                    if (reader.HasTokens && reader.HasAlignment)
-                    {
-                        return module.Id;
-                    }
-                }
-                catch (Exception e) when (e is ModuleException or System.IO.IOException
-                    or System.IO.InvalidDataException or UnauthorizedAccessException)
-                {
+                    return module.Id;
                 }
             }
         }
         return null;
+    }
+
+    private bool CarriesTokensAndAlignment(CatalogModule module)
+    {
+        try
+        {
+            using var reader = ModuleReader.Open(module.Path, _cacheDirectory);
+            return reader.HasTokens && reader.HasAlignment && HasTokenRows(reader);
+        }
+        catch (Exception e) when (e is ModuleException or System.IO.IOException
+            or System.IO.InvalidDataException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // A module can ship an empty tokens/token_pack table (engbsb does): the interlinear
+    // probe and the settings picker only take modules that really carry word rows.
+    private static bool HasTokenRows(ModuleReader reader)
+    {
+        foreach (var table in new[] { "tokens", "token_pack" })
+        {
+            try
+            {
+                using var command = reader.CreateQuery("SELECT 1 FROM " + table + " LIMIT 1");
+                if (command.ExecuteScalar() is not (null or DBNull))
+                {
+                    return true;
+                }
+            }
+            catch (Exception e) when (e is ModuleException or System.Data.Common.DbException)
+            {
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -201,6 +266,54 @@ public sealed class AppServices : IDisposable
         var normalized = (settings ?? ReaderSettings.Default).Normalized();
         SettingsStore.Save(normalized);
         SaveOrApply(normalized);
+        ApplyCacheBudget();
+    }
+
+    /// <summary>
+    /// Re-scan the modules directory after an import or removal: a new module appears in the
+    /// catalog, a replaced one is re-read through a fresh chapter source, and the cache is
+    /// trimmed to the stored budget.
+    /// </summary>
+    public void RescanCatalog()
+    {
+        Catalog = ModuleCatalog.Scan(ModulesDirectory, _cacheDirectory);
+        _tokenisedModules = null;
+        _interlinearModuleResolved = false;
+        SaveOrApply(Settings, forceRebuild: true);
+        ApplyCacheBudget();
+    }
+
+    /// <summary>
+    /// Re-link the live records of userdata.db to the installed modules of the catalog
+    /// (<see cref="UserData.Relink"/>), resolving each module id through a fresh reading of
+    /// the module file. Modules the catalog does not know leave their records skipped.
+    /// </summary>
+    public RelinkStats RelinkEntries()
+    {
+        var opened = new List<ModuleRelinkSource>();
+        try
+        {
+            return _userData.Relink(id =>
+            {
+                if (Catalog.Find(id) is not { } module)
+                {
+                    return null;
+                }
+                var source = ModuleRelinkSource.Open(module.Path, _cacheDirectory);
+                if (source is not null)
+                {
+                    opened.Add(source);
+                }
+                return source;
+            });
+        }
+        finally
+        {
+            foreach (var source in opened)
+            {
+                source.Dispose();
+            }
+        }
     }
 
     /// <summary>Re-read settings from userdata.db (another process may have written them).</summary>
@@ -225,15 +338,16 @@ public sealed class AppServices : IDisposable
         _userData.Dispose();
     }
 
-    private void SaveOrApply(ReaderSettings settings)
+    private void SaveOrApply(ReaderSettings settings, bool forceRebuild = false)
     {
         Settings = settings;
+        _interlinearModuleResolved = false;
         ActiveLayerIds = LayerIdsFor(settings);
         var readingId = ResolveReadingModuleId(settings);
         var xrefId = settings.XrefModule.Length > 0 && Catalog.Find(settings.XrefModule) is not null
             ? settings.XrefModule
             : null;
-        if (_sourceBuilt
+        if (_sourceBuilt && !forceRebuild
             && string.Equals(readingId, ReadingModuleId, StringComparison.Ordinal)
             && string.Equals(xrefId, XrefModuleId, StringComparison.Ordinal))
         {
@@ -277,6 +391,9 @@ public sealed class AppServices : IDisposable
         }
         return ModuleReader.Open(module.Path, _cacheDirectory);
     }
+
+    /// <summary>Trim the unpacked-module cache to the budget the settings carry (moduleCacheMb).</summary>
+    private void ApplyCacheBudget() => ModuleCache.Evict(CacheDirectory, Settings.ModuleCacheBytes);
 }
 
 /// <summary>Stable layer typeIds (eternal: saved layouts reference them).</summary>

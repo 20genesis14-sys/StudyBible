@@ -4119,3 +4119,178 @@ by the synthetic fixture only. `dotnet build dotnet/StudyBible.slnx -c Release` 
 0 errors; `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r
 linux-x64 -c Release` 0 IL warnings; `dotnet test` 340 passed with the one known
 `UserDataFlutterOracle` env failure; 31 interlinear tests.
+
+
+## Migration Stage 3 — M7: module import and Settings (2026-12-21, branch mito/m7-settings)
+
+The Settings and Library stubs become real screens on the Stage 3 data layer, and a module
+file imported through the UI is live without a restart.
+
+- **Settings screen (`SettingsScreen.cs`).** One page of `sb-card` sections over the stored
+  `ui_settings` document, each control writing through `ReaderSession`: theme light/dark/system,
+  interface language ru/en, text size 0.5–3.0 in 0.1 steps with a live preview line, reading
+  mode Reading/Study, the four layers (cross-references, parallels, footnotes, Strong's), the
+  cross-reference module (auto + every catalog module), the interlinear originals module
+  (auto + modules with token rows and alignment) and the module cache budget 100–2000 MiB in
+  100 steps. Options are 40 px pills (step buttons 44 px), rows wrap under 360 px, strings go
+  through `Localization.Tr`, and the header is the shared `ScreenChrome` up arrow.
+- **Shell cells and live apply (`AppSettings.cs`, `ReaderSession.cs`).** `AppSettings` gains
+  cells mirroring the stored settings — `Theme`, `FontScale`, `Layers`, `XrefModule`,
+  `InterlinearModule`, `ModuleCacheMb` — plus `SettingsRevision`, bumped on every saved
+  change and on a catalog rescan. `ReaderSession.Save` is the single write path: store,
+  `AppServices.SaveSettings`, then `Mirror` into the cells. `ReaderSession` also gained
+  `SetUiTheme`, `SetFontScale`, `SetLayers`, `SetXrefModule`, `SetInterlinearModule`,
+  `SetModuleCacheMb`, `ImportModuleAsync` and `RefreshAfterCatalogChange`. Live run: theme,
+  text size, mode, layers, xref module, interlinear module and cache budget each changed
+  `ui_settings` on the open Settings screen and the shell repainted (dark theme on the rail and
+  the reading screen) without a restart. `ReadingScreen` was NOT edited: the <= 15-line stitch
+  that would read the `FontScale` cell and `SettingsRevision` in its Build is deferred to the
+  M6 reading-screen integration merge, because that lane owns the file and was not merged into
+  `dev` at hand-off (OQ 107). Until then a change applies when the reading screen mounts again.
+- **Schema: `interlinearModule` (OQ 102).** `ReaderSettings` gains
+  `InterlinearModule` (empty = auto probe); canonical `ui_settings` gains one key
+  `interlinearModule` after `xrefModule` (version stays 1: a missing key reads as its
+  default and an older build keeps the key as an unknown top-level extra). Lenient parse:
+  a non-string rolls back to empty; a value is trimmed. `AwAuiSettingsTests` covers the
+  default, the round trip, the broken value and the trimmed pick.
+- **Interlinear module resolution.** `AppServices.InterlinearModuleId` takes
+  `Settings.InterlinearModule` when the catalog carries that module and it really holds tokens
+  with alignment, otherwise the deterministic probe (kind `interlinear` before `bible`,
+  catalog order). Both paths require the module to carry at least one token row
+  (`HasTokens && HasAlignment && HasTokenRows`, the last reading `tokens` or `token_pack`
+  for a row), so a module with an empty `tokens` table such as `engbsb` is neither picked nor
+  listed. `AppServices.TokenisedModules` is the once-per-catalog list the picker shows and
+  `AppServices.InterlinearModuleId` is re-resolved after every settings save or rescan.
+- **Module import (Library screen, `ModulesScreen.cs`).** AwAUI 0.2.26 does have a file
+  picker: `UIRoot.StorageProvider.OpenFileAsync(FilePickerOptions)` — `AwAUI.X11.X11StorageProvider`
+  shells out to zenity/kdialog (`--file-selection`) on the desktop and
+  `AwAUI.Android.AndroidStorageProvider` uses the system document picker through
+  `StartActivityForResult`. The screen uses that API (no inbox fallback folder): the Library
+  page lists the catalog (title, id, kind, language) and the scan failures, and an import
+  button opens the picker for `*.sb`/`*.sbz`. `ModuleImporter.ImportAsync` reads the chosen
+  file through `StorageFile.OpenReadAsync`, so the Android content URI and the desktop path
+  share one path: the bytes are staged in `<dataDir>/inbox/`, opened once as a module (a
+  broken archive fails with a readable message, leaves nothing in `modules/` and never touches
+  the source), then moved into `modules/` under its own file name. A module with the same
+  `meta.id` has its old file moved to `<dataDir>/trash/<name>.<ticks>` (nothing is deleted);
+  a file name already taken by a different module is refused; a non-`.sb/.sbz` name is
+  refused. After the move `AppServices.RescanCatalog` re-scans the directory and forces a fresh
+  chapter source (so a replaced file is not read through the old handle), then
+  `AppServices.RelinkEntries` runs `UserData.Relink` over the new catalog through
+  `ModuleRelinkSource` (meta `content_hash` else `version`, versification, collapsed verse
+  text by `book_id`/`chapter`/`verse` — the same contract the Flutter Rust bridge uses), and
+  `ReaderSession.RefreshAfterCatalogChange` re-syncs the reading module cells so the module is
+  in Home's translations block and readable without a restart. Tests: `ModuleImportTests` over
+  real `engbsb.sbz`/`russyn.sb` (import + restart, replaced id → trash, name conflict by
+  another module, broken `.sbz`/`.sb` refused and cleaned, non-module extension refused,
+  records re-linked to the imported module); `SettingsModuleTests` (interlinear pick, empty
+  token table refused, restart, cache eviction at the stored budget).
+- **Cache budget.** `AppServices.CacheDirectory` (`<modules>/.sbcache` by default) and
+  `ApplyCacheBudget` evict the unpacked cache to `Settings.ModuleCacheBytes` after a settings
+  save and after a rescan; OQ 108 records that the unpack-time budget of `ModuleReader.Open`
+  is still the fixed 400 MiB.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 369 passed,
+  1 failed — the known env `UserDataFlutterOracle` (Rust oracle zip absent); targeted
+  `AwAuiSettingsTests`/`ModuleImportTests`/`SettingsModuleTests`/`InterlinearFeedTests`:
+  52/52. `dotnet publish ... -r linux-x64 -c Release`: 0 IL warnings; `-r linux-bionic-arm64`
+  with the six SDK properties: 0 IL warnings and both native swaps (onnxruntime, sqlite) ran.
+  Live under Xvfb :77 on the built linux-x64 host, own data directory and one instance: settings
+  changed and persisted (`ui_settings` from defaults to `theme dark, fontScale 1.2, readerMode
+  study, all four layers on, xrefModule esv-xrefs, interlinearModule int_en, moduleCacheMb 600`
+  across two restarts), the zenity picker opened from Library and the chosen `engbsb.sbz`
+  landed in `modules/` and survived a restart; screenshots in `.empryo/tmp/m7/shots/`.
+  Open questions 106–108; 102 closed; 96 and 97 still open.
+
+
+### Migration Stage 3 — M7: review fixes (2026-12-21, branch mito/m7-settings)
+
+Review round 1 (GLM-5.3-Flash) returned FAIL with three minor findings, all fixed on the same
+branch.
+
+- **Text-size buttons stay at the bounds.** The +/- buttons stepped the raw value, so 0.5 → «−»
+  sent 0.4 and 3.0 → «+» sent 3.1 to the store, where `ReaderSettings.Normalized` rolled
+  an out-of-range value back to the default 1.0 — the screen showed 1.0× on the bound.
+  `ReaderSettings.ClampFontScale` / `ReaderSettings.StepFontScale` (round to two
+  decimals, clamp into `MinFontScale..MaxFontScale`, non-finite → default) now gate the
+  screen buttons and `ReaderSession.SetFontScale`, so a value outside the range cannot
+  come out of the UI at all. `Normalized()` keeps its rollback semantics for a corrupt or
+  foreign stored value (0.4 / 3.1 in `ui_settings` still read as 1.0) — the UI clamps, the
+  parser rolls back; both are pinned by tests. `SettingsModuleTests`: step and clamp at
+  0.5 and 3.0, save at 0.5 → 3.0 → out-of-range 3.1 → default → 0.5, and 0.5 after a restart.
+- **Empty meta.id refused before anything moves.** `ModuleImporter.ImportAsync` now checks
+  the staged header the way `ModuleCatalog.Scan` reads it and refuses an empty or blank
+  `meta.id` (the scan's own criterion, at least as strict) right after opening the staged
+  file — before the modules directory, the occupant or trash/ is touched; the catalog-only
+  failure branch after the move is gone. The occupant check compares a non-empty id only.
+  Reachability note: `ModuleReader.MetaFrom` already throws `BadFormat("empty id")` on a
+  truly empty id, so that case fails at the open step; a whitespace id (`" "`) opens and
+  was the reachable case the guard closes. `ModuleImportTests`: both a truly empty id and a
+  single-space id are refused, `modules/` keeps only the pre-existing file and there is no
+  `trash/` directory.
+- **Failures after the move are reported, never swallowed.** `RescanCatalog` and
+  `RelinkEntries` in the importer are wrapped: a failure returns `Ok = false` with a
+  message that names the installed file and whether the catalog rescan or the record relink
+  failed (the module is already in `modules/` and a replaced copy in `trash/`, which the
+  message says). The post-move steps are a small injected seam
+  (`ModuleImporter.ModuleImportSteps`: `Rescan` and `Relink`, defaulting to the
+  AppServices calls), so tests throw from each step without a hack.
+  `ReaderSession.ImportModuleAsync` re-syncs the shell cells whenever the importer reports a
+  module id (even on that failure), and `ModulesScreen.PickAndImportAsync` now shows any
+  non-fatal exception in the notice and always clears busy. `ModuleImportTests`: a throwing
+  relink and a throwing rescan each yield `Ok = false`, a message with «installed» and the
+  failing step, and the module file present in `modules/`.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 375 passed,
+  1 failed — the known env `UserDataFlutterOracle`; targeted
+  `SettingsModuleTests|ModuleImportTests|AwAuiSettingsTests`: 45/45 (tests ran with
+  `TMPDIR=.empryo/tmp/m7/testtmp` because the shared /tmp quota ran out earlier).
+  `dotnet publish ... -r linux-x64 -c Release`: 0 IL warnings; `-r linux-bionic-arm64`
+  with the six SDK properties: 0 IL warnings and both native swaps. Live Xvfb re-run was not
+  repeated: the fixes are the clamp of an already-live control, two refusal branches and an
+  error-notice path, all covered by the new tests; no screen layout or data path changed.
+
+
+### Migration Stage 3 — M7: review fixes (round 2) (2026-12-21, branch mito/m7-settings)
+
+Round 2: GLM-5.3-Flash passed, Muse Ember 1.1 returned FAIL with one minor finding, fixed on
+the same branch.
+
+- **Duplicate files of one module id are all retired before the import.** The importer used to
+  retire only the catalog winner of the id and a same-named occupant, so two files in
+  `modules/` with the same `meta.id` (e.g. `aaa-old.sb` and `mmm-old.sb` both
+  `russyn`) left the catalog winner as `mmm-old.sb` after the move — the import reported
+  `Ok = true, replaced = true` while the new file was shadowed, and the relink read the same
+  wrong copy. `ModuleImporter.DuplicateFiles` now gathers every module-extension file of
+  the modules directory that carries this id — the catalog winner, any extra copy the catalog
+  scan skips silently (files outside `Catalog.Modules`, resolved by reading their
+  `meta.id`), and a same-named target already holding this id — and moves all of them to
+  `trash/` (mv, nothing deleted) before the staged file is placed. A same-named file that
+  holds another module (or cannot be read) is still refused before anything moves;
+  `TryReadModuleId` treats a blank id as no id.
+- **The live copy is verified after the rescan.** `Ok` is returned only when
+  `Catalog.Find(id)` exists and its `Path` is the imported file; a catalog that does
+  not list the id reports «installed … but the catalog scan does not list it», and a catalog
+  that reads a different file for the id reports «installed but the catalog now reads
+  '<other>' for id '<id>' (installed-but-shadowed)» with `Ok = false` and `Replaced = false` —
+  no «replaced» claim for a replacement the catalog did not take. The relink runs after the
+  rescan, so it sees the same verified catalog.
+- **Cache budget clamp moved into the setter.** `ReaderSettings.ClampModuleCacheMb` is
+  used by `ReaderSession.SetModuleCacheMb` and by the Settings screen buttons, matching the
+  comment the setter already carried (the raw `SaveSettings` + `Normalized()` rollback
+  contract of `moduleCacheMb` is unchanged).
+- **Tests.** `ModuleImportTests`: `Importing_over_duplicate_files_of_the_same_id_retires_every_copy`
+  (two same-id files in `modules/` → import `zzz-new.sb` → catalog points at
+  `zzz-new.sb`, both old copies in `trash/`, `modules/` holds only the imported file) and
+  `A_module_shadowed_after_the_rescan_is_reported_honestly` (the injected `ModuleImportSteps`
+  rescan drops a competing same-id copy that sorts first → `Ok = false`, `Replaced = false`,
+  the message names the shadowing file and «installed-but-shadowed»). `SettingsModuleTests`:
+  `ClampModuleCacheMb` at 50/2500/400 next to the font-scale clamp.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 377 passed,
+  1 failed — the known env `UserDataFlutterOracle` (378 total); targeted
+  `SettingsModuleTests|ModuleImportTests|AwAuiSettingsTests` run twice: 47/47 both times
+  (with `TMPDIR=.empryo/tmp/m7/testtmp`). `dotnet publish ... -r linux-x64 -c Release`:
+  0 IL warnings; `-r linux-bionic-arm64` with the six SDK properties: 0 IL warnings and both
+  native swaps. Live Xvfb run not repeated: the fixes are the duplicate-retire and catalog-path
+  checks of the importer plus a clamp helper, covered by the new tests.
