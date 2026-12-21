@@ -4,6 +4,8 @@ using System.Globalization;
 using AwAUI.Controls;
 using AwAUI.UI;
 using StudyBible.UI.AwAUI;
+using InlineRef = StudyBible.Core.InlineRef;
+using InlineRefs = StudyBible.Core.InlineRefs;
 
 namespace StudyBible.AppHost;
 
@@ -100,7 +102,8 @@ internal static class ReadingStudyPanel
     }
 
     /// <summary>Footnote tab: one card per note with its badge and the note text.</summary>
-    public static Node NotesTab(IReadOnlyList<StudyNote> notes, double fontScale)
+    public static Node NotesTab(IReadOnlyList<StudyNote> notes, double fontScale, int selectedIndex = -1,
+        Action<InlineRef>? openRef = null)
     {
         var body = new Div { Class = "sb-study-body" };
         if (notes.Count == 0)
@@ -108,18 +111,18 @@ internal static class ReadingStudyPanel
             body.Children.Add(Empty(Localization.Tr("У этого стиха нет сносок", "This verse carries no footnotes")));
             return body;
         }
-        foreach (var note in notes)
+        for (int i = 0; i < notes.Count; i++)
         {
-            body.Children.Add(NoteCard(note, fontScale));
+            body.Children.Add(NoteCard(notes[i], fontScale, i == selectedIndex, openRef));
         }
         return body;
     }
 
-    private static Node NoteCard(StudyNote note, double fontScale)
+    private static Node NoteCard(StudyNote note, double fontScale, bool selected, Action<InlineRef>? openRef)
     {
         var card = new Div
         {
-            Class = "sb-study-card",
+            Class = selected ? "sb-study-card selected-note" : "sb-study-card",
             Children =
             {
                 new Div
@@ -144,7 +147,7 @@ internal static class ReadingStudyPanel
                 {
                     Class = "sb-note-text",
                     Style = "font-size:" + Pixels(15 * fontScale) + ";",
-                    Children = NoteText(note.Text),
+                    Children = NoteText(note.Text, openRef),
                 },
             },
         };
@@ -152,16 +155,111 @@ internal static class ReadingStudyPanel
     }
 
     /// <summary>
-    /// Note body as one node: AwAUI 0.2.26 lays the children of a block container out one per
-    /// line instead of flowing them inline, so a note split into reference spans would break
-    /// after every reference. The reference scanner still serves the Parallels tab, where the
-    /// cross-reference labels of the consensus layer are localized through it.
+    /// Note body as inline text: references keep their positions in the sentence, carry the
+    /// reference tint and navigate through <paramref name="openRef"/> when the screen supplies it.
     /// </summary>
-    public static NodeList NoteText(string text) => new() { new Text(text) };
+    public static NodeList NoteText(string text, Action<InlineRef>? openRef = null) => RefText(text, "sb-note-ref", openRef);
+
+    // Inline reference flow shared by footnote bodies and the cross-reference card: plain pieces
+    // stay plain spans, every InlineRefs match becomes its own hit-tested span.
+    private static NodeList RefText(string text, string referenceClass, Action<InlineRef>? openRef)
+    {
+        var nodes = new NodeList();
+        var refs = InlineRefs.FindRefs(text);
+        if (refs.Count == 0)
+        {
+            nodes.Add(new Span(text));
+            return nodes;
+        }
+        int cursor = 0;
+        foreach (var match in refs)
+        {
+            if (match.Start > cursor)
+            {
+                nodes.Add(new Span(text.Substring(cursor, match.Start - cursor)));
+            }
+            string label = text.Substring(match.Start, match.End - match.Start);
+            var reference = match.Ref;
+            nodes.Add(new Span(label)
+            {
+                Class = referenceClass,
+                OnClick = ev =>
+                {
+                    ev.PreventDefault();
+                    openRef?.Invoke(reference);
+                },
+                OnTap = ev =>
+                {
+                    ev.PreventDefault();
+                    openRef?.Invoke(reference);
+                },
+            });
+            cursor = match.End;
+        }
+        if (cursor < text.Length)
+        {
+            nodes.Add(new Span(text.Substring(cursor)));
+        }
+        return nodes;
+    }
+
+    // Cross references as a wrapping row of real text elements. Inline-span hit testing is exact
+    // on the desktop, but Android's density-scaled hit test misses tiny inline spans; every label
+    // here keeps its own box, so touch hits the same target the user sees.
+    private static Node XrefFlow(string text, Action<InlineRef>? openRef)
+    {
+        var flow = new Div { Class = "sb-study-xrefs" };
+        var refs = InlineRefs.FindRefs(text);
+        if (refs.Count == 0)
+        {
+            flow.Children.Add(new Text(text));
+            return flow;
+        }
+        foreach (var match in refs)
+        {
+            string label = text.Substring(match.Start, match.End - match.Start);
+            if (match.End < text.Length && text[match.End] == ';')
+            {
+                label += ";";
+            }
+            var reference = match.Ref;
+            var labelNode = new Span(label)
+            {
+                Class = "sb-xref-ref-text",
+                OnClick = ev =>
+                {
+                    ev.PreventDefault();
+                    openRef?.Invoke(reference);
+                },
+                OnTap = ev =>
+                {
+                    ev.PreventDefault();
+                    openRef?.Invoke(reference);
+                },
+            };
+            flow.Children.Add(new Div
+            {
+                Class = "sb-xref-ref",
+                Children = new NodeList { labelNode },
+                OnClick = ev =>
+                {
+                    ev.PreventDefault();
+                    openRef?.Invoke(reference);
+                },
+                OnTap = ev =>
+                {
+                    ev.PreventDefault();
+                    openRef?.Invoke(reference);
+                },
+            });
+        }
+        return flow;
+    }
 
     /// <summary>Parallels tab: the module picker, the parallel verse text and the cross references.</summary>
     public static Node ParallelsTab(IReadOnlyList<string> moduleIds, IReadOnlyList<string> moduleTitles, int selectedIndex,
-        Action<int> moduleChanged, string parallelText, string parallelLanguage, string xrefs, bool busy)
+        Action<int> moduleChanged, string parallelText, string parallelLanguage, string xrefs, bool busy,
+        Action<InlineRef>? openRef = null)
     {
         var body = new Div { Class = "sb-study-body" };
         if (moduleIds.Count == 0)
@@ -224,7 +322,7 @@ internal static class ReadingStudyPanel
                 Children =
                 {
                     new Text(Localization.Tr("Параллельные места", "Cross references")) { Class = "sb-card-label" },
-                    new Text(xrefs) { Class = "sb-study-xrefs" },
+                    XrefFlow(xrefs, openRef),
                 },
             });
         }
@@ -285,12 +383,21 @@ internal static class ReadingStudyPanel
         return nodes;
     }
 
-    private static Node Action(string label, Action clicked) => new Div
+    private static Node Action(string label, Action clicked)
     {
-        Class = "sb-study-action",
-        Children = new NodeList { new Text(label) },
-        OnClick = _ => clicked(),
-    };
+        var text = new Text(label)
+        {
+            OnClick = _ => clicked(),
+            OnTap = _ => clicked(),
+        };
+        return new Div
+        {
+            Class = "sb-study-action",
+            Children = new NodeList { text },
+            OnClick = _ => clicked(),
+            OnTap = _ => clicked(),
+        };
+    }
 
     private static Text Empty(string text) => new(text) { Class = "sb-muted" };
 

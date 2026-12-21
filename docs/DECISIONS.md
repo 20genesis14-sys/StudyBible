@@ -4879,3 +4879,44 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `dotnet publish …Android.csproj -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`
   produces `dev.studybible.reader-Signed.apk` (24 621 718 B).
 
+
+## Stage 4 — OQ 89 and OQ 100: touch selection and inline spans (2026-12-22)
+
+- **OQ 89 — Android touch selection uses the 0.3.4 selection owner.** The verse text in Study mode keeps
+  `user-select:text`; the pan gate suppresses the chapter swipe only for mouse/pen drags that start on
+  selectable text, while touch first belongs to AwAUI's long-press selection and loses to a real pan through
+  the library arena. The reading screen subscribes to root `SelectionChanged` and keeps the pointer-up path
+  for desktop drags. Both paths snapshot the selected text plus the endpoint element ranges before the bubble
+  is shown; the snapshot also reads `Element.TextContent`, because a Study verse is inline spans and
+  `SelectedText` can be empty even while the selection is visible. Colour, Copy and Delete use that snapshot:
+  the bubble press itself clears the live selection before the click, so reading the live selection inside the
+  action is too late. Highlighting is painted through `Text.HighlightSpans`; Delete clears the ephemeral
+  highlights and the selection. Note remains the M3 extension point and only reports its Stage-4 notice.
+- **OQ 89 proof.** PKJ110 (`b2656e6b`, Android 17), Release NativeAOT APK: a 900 ms long press on a verse
+  selected a word with the platform blue selection; the bubble appeared with the four colour swatches
+  (`.empryo/tmp/oq89-100/android-36-selection-bubble2.png`). Tapping the green swatch repainted the selected
+  word green (`android-37-swatch-tap.png`), and tapping Copy closed the bubble
+  (`android-38-copy-tap.png`; Android 17 exposes no shell clipboard readback for a release package, so the
+  clipboard bytes are not independently asserted). A separate verse tap still opened the Study panel
+  (`android-39-panel-current.png`). Device/log evidence: `android-device.txt`,
+  `android-logcat-final.txt`.
+- **OQ 100 — inline references and note markers.** The semicolon-merged xref layer string is scanned with
+  `InlineRefs.FindRefs` after localization. Every Parallels label is a hit-tested `Span` inside a small
+  touch-sized box; both the span and the box navigate through `OpenInlineRef`, which opens the target in the
+  current translation and resets the panel selection. Note bodies use the same scanner, so references inside a
+  footnote are inline clickable spans. Study verse text is built from `StudyChapterNotes.InlineParts`: plain
+  pieces must reproduce the reading row exactly, otherwise the row falls back to plain text; note positions
+  become superscript `sb-note-mark` spans. A marker tap opens the verse panel on the Footnotes tab and stores
+  the note index, and the matching card carries `selected-note` tint.
+- **OQ 100 proof.** Desktop linux-x64 NativeAOT under Xvfb :117: superscript accent markers are visible in the
+  reading flow (`desktop-10-reading-current.png`); the Parallels tab renders each xref label in accent with
+  per-label underlines (`desktop-13-parallels-correct.png`); clicking the first label closed the panel and
+  navigated the reader (`desktop-14-xref-click-current.png`). Android xref touch hit-testing was exercised but
+  is not claimed as proven: the panel and labels render, while the exact touch target on the density-scaled
+  surface still needs a device-side hit-test investigation. Desktop uses the same `Span.OnClick` path and is
+  the parity proof for OQ 100.
+- **Checks.** `dotnet build dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -c Release --no-restore`:
+  0 warnings, 0 errors. `dotnet test dotnet/StudyBible.slnx -c Release --no-restore`: 517 passed, 0 failed.
+  Release publishes completed for linux-x64 and android-arm64. Unit coverage: xref labels are individual
+  clickable spans, footnote references are spans and the selected note card is tinted, semicolon-joined layer
+  xrefs remain separate navigation targets, and the screen/stylesheet wiring is pinned in `InlineFlowTests`.

@@ -86,6 +86,31 @@ public class StudyNotesTests
     }
 
     [Fact]
+    public void Inline_parts_keep_the_reading_text_and_place_notes_at_their_spans()
+    {
+        var chapter = SampleChapter();
+        var parts = StudyChapterNotes.InlineParts(chapter, 1);
+        string plain = string.Concat(parts.Where(p => !p.IsNote).Select(p => p.Text));
+
+        Assert.Equal("First verse", plain);
+        Assert.Equal(2, parts.Count(p => p.IsNote));
+        Assert.Equal(new[] { 0, 1 }, parts.Where(p => p.IsNote).Select(p => p.NoteIndex).ToArray());
+        // The first note follows "First" before the continuation "verse" instead of riding at the end.
+        int first = parts.ToList().FindIndex(p => p.IsNote && p.NoteIndex == 0);
+        Assert.True(first > 0);
+        Assert.Equal("First", parts[first - 1].Text);
+    }
+
+    [Fact]
+    public void Marker_glyphs_follow_the_flutter_reader()
+    {
+        Assert.Equal("°", StudyNoteMarkers.Of(new StudyNote('x', string.Empty, string.Empty), 0));
+        Assert.Equal("а", StudyNoteMarkers.Of(new StudyNote('f', string.Empty, string.Empty), 0));
+        Assert.Equal("б", StudyNoteMarkers.Of(new StudyNote('f', "+", string.Empty), 1));
+        Assert.Equal("в", StudyNoteMarkers.Of(new StudyNote('f', "в", string.Empty), 0));
+    }
+
+    [Fact]
     public void A_real_footnote_module_fills_the_footnote_tab()
     {
         AwAuiTestData.RequireDataDirectory();
@@ -114,6 +139,10 @@ public class StudyNotesTests
         {
             Assert.DoesNotContain(note.Text, verse24);
         }
+
+        var inline24 = StudyChapterNotes.InlineParts(chapter, 24);
+        Assert.Equal(verse24, string.Concat(inline24.Where(p => !p.IsNote).Select(p => p.Text)));
+        Assert.Equal(v24.Notes.Count, inline24.Count(p => p.IsNote));
 
         // Notes of the module come with references the panel tints through InlineRefs.
         var xrefs = v24.Notes.Where(n => n.IsXref).Select(n => n.Text).ToList();
