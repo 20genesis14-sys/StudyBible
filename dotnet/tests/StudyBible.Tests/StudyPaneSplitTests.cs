@@ -72,17 +72,34 @@ public class StudyPaneSplitTests
         }
     }
 
-    [Fact]
-    public void A_one_pixel_travel_is_under_a_thousandth_of_the_split()
+    [Theory]
+    // One pixel of travel is 1/908 of the share — 0.499, the figure of the live A/B on the published
+    // binary — and the whole 8 px strip is 8/908, 0.491. Neither depends on where on the strip the
+    // press landed, so no step of the drag is a jump.
+    [InlineData(658, 658 + 1, 0.499)]
+    [InlineData(662, 662 + 1, 0.499)]
+    [InlineData(666, 666 + 1, 0.499)]
+    [InlineData(658, 658 + 8, 0.491)]
+    [InlineData(662, 662 + 8, 0.491)]
+    [InlineData(666, 666 + 8, 0.491)]
+    public void Travel_of_one_pixel_and_of_the_whole_strip_moves_the_share_by_that_much(
+        double startX, double pointerX, double expected)
     {
-        // No step of the drag is a jump: one pixel of travel is 1/908 of the share, and it does not
-        // depend on where on the strip the press landed.
-        double fromLeftEdge = StudyPaneSplit.DraggedRatio(0.5, 666, 658, 908);
-        double fromBar = StudyPaneSplit.DraggedRatio(0.5, 670, 662, 908);
-        double fromRightEdge = StudyPaneSplit.DraggedRatio(0.5, 674, 666, 908);
+        Assert.Equal(expected, StudyPaneSplit.DraggedRatio(0.5, pointerX, startX, 908), 3);
+    }
+
+    [Fact]
+    public void The_travel_does_not_depend_on_where_on_the_strip_the_press_landed()
+    {
+        // The same travel gives the same share from the left edge, the bar and the right edge of the
+        // 8 px strip: the press point itself is never part of the share.
+        double fromLeftEdge = StudyPaneSplit.DraggedRatio(0.5, 658 + 8, 658, 908);
+        double fromBar = StudyPaneSplit.DraggedRatio(0.5, 662 + 8, 662, 908);
+        double fromRightEdge = StudyPaneSplit.DraggedRatio(0.5, 666 + 8, 666, 908);
         Assert.Equal(0.491, fromLeftEdge, 3);
         Assert.Equal(fromLeftEdge, fromBar, 3);
         Assert.Equal(fromLeftEdge, fromRightEdge, 3);
+        Assert.Equal(0.499, StudyPaneSplit.DraggedRatio(0.5, 662 + 1, 662, 908), 3);
     }
 
     [Theory]
