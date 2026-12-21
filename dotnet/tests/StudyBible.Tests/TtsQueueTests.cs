@@ -72,7 +72,14 @@ public class TtsQueueTests
             _pending?.TrySetResult(false);
         }
 
-        public void Dispose() => Disposed = true;
+        /// <summary>Runs inside Dispose: lets a test land a cancel in that window.</summary>
+        public Action? OnDispose { get; set; }
+
+        public void Dispose()
+        {
+            Disposed = true;
+            OnDispose?.Invoke();
+        }
     }
 
     private static List<TtsLine> Lines(params ushort[] verses)
@@ -329,6 +336,30 @@ public class TtsQueueTests
         Assert.False(queue.Playing);
         Assert.Null(queue.Verse);
         Assert.True(voice.Disposed);
+    }
+
+    [Fact]
+    public async Task A_cancel_that_lands_while_the_previous_voice_is_disposed_wins()
+    {
+        // Review r2 N1: the epoch check after PrepareAsync used to be undone by SpeakFromAsync
+        // bumping the epoch again, so a chapter switch exactly while the previous voice was
+        // being released still started the old chapter. The start's own epoch is the guard now.
+        var first = new FakeVoice();
+        using var queue = new TtsQueue();
+        _ = queue.StartAsync(first, "ru-RU", 1.0, Lines(1));
+        await Until(() => first.Spoken.Count == 1);
+        queue.Stop();
+        first.OnDispose = queue.CancelPending;
+
+        var second = new FakeVoice();
+        await queue.StartAsync(second, "ru-RU", 1.0, Lines(1));
+        await Task.Delay(60);
+
+        Assert.True(first.Disposed);
+        Assert.Empty(second.Spoken);
+        Assert.False(queue.Playing);
+        Assert.Null(queue.Verse);
+        Assert.Equal(TtsNotice.None, queue.Notice);
     }
 
     [Fact]

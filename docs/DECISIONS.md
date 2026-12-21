@@ -4941,8 +4941,8 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `userdata.db` readable. The desktop host keeps a no-engine platform, so the reader
   shows the honest "Speech synthesis unavailable…" notice instead of a dead button.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
-  `dotnet test dotnet/StudyBible.slnx -c Release`: 556 passed, 0 failed (dev baseline 511
-  plus the 45 new TTS tests: `TtsQueueTests` 18, `TtsScriptTests` 8, `TtsReadAloudTests` 5,
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 558 passed, 0 failed (dev baseline 511
+  plus the 47 new TTS tests: `TtsQueueTests` 19, `TtsScriptTests` 8, `TtsReadAloudTests` 6,
   `TtsAndroidPinsTests` 3, `AwAuiSettingsTests` 11). `dotnet publish
   dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 26 653 536 B binary, 0 IL2xxx/
   IL3xxx (log in `.empryo/tmp/tts/linux-publish.log`, ends with the binary size and date);
@@ -5004,4 +5004,12 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `Speak` result checked, 60 s utterance watchdog, pinned by `TtsAndroidPinsTests`. F6:
   `AndroidTtsPlatform` comment matches the code and OPEN-QUESTIONS 117. F7: a failed
   prepare disposes the previous voice, test `A_failed_prepare_disposes_the_previous_voice`.
+  Review r2 N1: a start's own epoch (taken before `PrepareAsync`) is the guard of the speech
+  it begins — `SpeakFromAsync` bumps the epoch only when it opens a new generation, and the
+  start goes through `RunAsync(start, epoch)`, which re-checks that epoch under the lock
+  before it raises the playing state or speaks. A cancel that lands while the previous
+  voice is being disposed therefore still wins; pinned by
+  `A_cancel_that_lands_while_the_previous_voice_is_disposed_wins` and
+  `A_chapter_switch_while_the_previous_voice_is_disposed_never_speaks_the_old_chapter`.
+  No lock is held across an await or across a voice call.
 

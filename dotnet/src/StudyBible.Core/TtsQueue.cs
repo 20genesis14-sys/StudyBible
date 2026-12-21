@@ -242,25 +242,44 @@ public sealed class TtsQueue : IDisposable
             MediaCleared?.Invoke();
             return;
         }
-        await SpeakFromAsync(Math.Clamp(from, 0, lines.Count - 1)).ConfigureAwait(false);
+        // The generation of this start is the epoch taken before PrepareAsync: a cancel that
+        // landed anywhere since (even while the previous voice was being disposed) still wins,
+        // and RunAsync checks that epoch under the lock before the first phrase.
+        await RunAsync(Math.Clamp(from, 0, lines.Count - 1), epoch).ConfigureAwait(false);
     }
 
     /// <summary>Queue of <paramref name="lines"/> from <paramref name="start"/>; each call is
     /// a new generation, so the loop of the previous one dies at its next step.</summary>
-    private async Task SpeakFromAsync(int start)
+    private Task SpeakFromAsync(int start)
+    {
+        int epoch;
+        lock (_gate)
+        {
+            epoch = ++_epoch;
+        }
+        return RunAsync(start, epoch);
+    }
+
+    /// <summary>Speak the queue from <paramref name="start"/> under generation
+    /// <paramref name="epoch"/>, which the caller already made current. A generation that is no
+    /// longer current (cancelled, stopped, replaced) returns before the lock is left, so it
+    /// never speaks and never raises the playing state.</summary>
+    private async Task RunAsync(int start, int epoch)
     {
         ITtsVoice? voice;
-        int epoch;
         int count;
         lock (_gate)
         {
+            if (_epoch != epoch)
+            {
+                return;
+            }
             voice = _voice;
             count = _lines.Count;
             if (voice is null || count == 0)
             {
                 return;
             }
-            epoch = ++_epoch;
             _playing = true;
             _paused = false;
             _notice = TtsNotice.None;

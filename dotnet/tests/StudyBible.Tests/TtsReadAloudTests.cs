@@ -55,8 +55,15 @@ public class TtsReadAloudTests
 
         public void Stop() => _pending?.TrySetResult(false);
 
+        /// <summary>Runs inside Dispose: lets a test land a chapter switch in that window.</summary>
+        public Action? OnDispose { get; set; }
+
+        public bool Disposed { get; private set; }
+
         public void Dispose()
         {
+            Disposed = true;
+            OnDispose?.Invoke();
         }
     }
 
@@ -76,7 +83,10 @@ public class TtsReadAloudTests
         public Action? OnNext;
         public Action? OnStop;
 
-        public ITtsVoice CreateVoice() => Voice;
+        /// <summary>When set, every start gets a fresh voice from the factory.</summary>
+        public Func<ITtsVoice>? Factory { get; set; }
+
+        public ITtsVoice CreateVoice() => Factory is null ? Voice : Factory();
 
         public void EnsurePermission() => PermissionAsked = true;
 
@@ -201,6 +211,71 @@ public class TtsReadAloudTests
             Assert.False(tts.View.Value.Active);
             Assert.False(tts.View.Value.HasNotice);
             Assert.Empty(platform.Media);
+        }
+        finally
+        {
+            TtsHost.Platform = saved;
+        }
+    }
+
+    [Fact]
+    public async Task A_chapter_switch_while_the_previous_voice_is_disposed_never_speaks_the_old_chapter()
+    {
+        // Review r2 N1: the queue switch lands exactly inside Dispose of the previous voice.
+        var platform = new FakePlatform();
+        var second = new FakeVoice();
+        int created = 0;
+        platform.Factory = () => created++ == 0 ? platform.Voice : second;
+        ITtsPlatform saved = TtsHost.Platform;
+        TtsHost.Platform = platform;
+        try
+        {
+            using var tts = new TtsReadAloud();
+            tts.SetChapter("GEN", 1, "russyn", "Бытие 1", "ru", Sample());
+            tts.Toggle();
+            await Until(() => platform.Voice.Spoken.Count == 1);
+
+            var third = new Chapter
+            {
+                Number = 2,
+                Blocks =
+                {
+                    new Block
+                    {
+                        Marker = "p",
+                        Spans =
+                        {
+                            new Span.Verse(1),
+                            new Span.Text("Новая глава", string.Empty, string.Empty),
+                        },
+                    },
+                },
+            };
+            var fourth = new Chapter
+            {
+                Number = 3,
+                Blocks =
+                {
+                    new Block
+                    {
+                        Marker = "p",
+                        Spans =
+                        {
+                            new Span.Verse(1),
+                            new Span.Text("Третья глава", string.Empty, string.Empty),
+                        },
+                    },
+                },
+            };
+            platform.Voice.OnDispose = () => tts.SetChapter("GEN", 3, "russyn", "Бытие 3", "ru", fourth);
+            tts.SetChapter("GEN", 2, "russyn", "Бытие 2", "ru", third);
+            tts.Toggle();
+            await Task.Delay(120);
+
+            Assert.True(platform.Voice.Disposed);
+            Assert.Empty(second.Spoken);
+            Assert.False(tts.View.Value.Active);
+            Assert.False(tts.View.Value.HasNotice);
         }
         finally
         {
