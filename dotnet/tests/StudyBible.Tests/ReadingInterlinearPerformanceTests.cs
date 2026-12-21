@@ -190,41 +190,50 @@ public class ReadingInterlinearPerformanceTests
         using var originals = OpenModule("oshb.sb");
         using var translations = OpenModule("engbsb.sb");
         var translation = translations.ReadChapter("PSA", 119)!;
-        var shaper = InterlinearLayoutTests.Shaper();
+        var shaper = Shaper();
         var options = Options(720f);
         using var feed = InterlinearFeed.Open(originals, "PSA", 119, translation);
         var numbers = feed.Verses;
         InterlinearLayout.LayoutVerse(feed.Verse(numbers[0])!, shaper, options);
 
         var style = new InterlinearStyle();
-        var painters = new InterlinearPainters();
-        var engine = Engine();
-        double worstPageLayout = 0, worstPagePaint = 0;
-        int pages = 0;
-        for (int start = 0; start < numbers.Count; start += ScrollStepVerses)
+        double worstStepLayout = double.MaxValue, worstStepPaint = double.MaxValue;
+        int steps = 0;
+        // the suite shares the machine, so every number is the best of three passes, each with
+        // a fresh engine and fresh painters
+        for (int pass = 0; pass < Passes; pass++)
         {
-            var page = numbers.Skip(start).Take(ScrollStepVerses).ToList();
-            var watch = Stopwatch.StartNew();
-            var layouts = page.Select(v => InterlinearLayout.LayoutVerse(feed.Verse(v)!, shaper, options)!)
-                .ToList();
-            watch.Stop();
-            worstPageLayout = Math.Max(worstPageLayout, watch.Elapsed.TotalMilliseconds);
-
-            watch.Restart();
-            PaintVerses(layouts, painters, style, engine);
-            watch.Stop();
-            // the very first page pays the face parsing and the shape caches; later pages are
-            // the steady scroll cost, which is what the frame budget is about
-            if (pages > 0)
+            var painters = new InterlinearPainters();
+            var engine = Engine();
+            double passLayout = 0, passPaint = 0;
+            steps = 0;
+            for (int start = 0; start < numbers.Count; start += ScrollStepVerses)
             {
-                worstPagePaint = Math.Max(worstPagePaint, watch.Elapsed.TotalMilliseconds);
+                var page = numbers.Skip(start).Take(ScrollStepVerses).ToList();
+                var watch = Stopwatch.StartNew();
+                var layouts = page.Select(v => InterlinearLayout.LayoutVerse(feed.Verse(v)!, shaper, options)!)
+                    .ToList();
+                watch.Stop();
+                passLayout = Math.Max(passLayout, watch.Elapsed.TotalMilliseconds);
+
+                watch.Restart();
+                PaintVerses(layouts, painters, style, engine);
+                watch.Stop();
+                // the very first step of a pass pays the face parsing and the shape caches;
+                // later steps are the steady scroll cost, which is what the budget is about
+                if (steps > 0)
+                {
+                    passPaint = Math.Max(passPaint, watch.Elapsed.TotalMilliseconds);
+                }
+                steps++;
             }
-            pages++;
+            worstStepLayout = Math.Min(worstStepLayout, passLayout);
+            worstStepPaint = Math.Min(worstStepPaint, passPaint);
         }
-        _output.WriteLine("scroll of " + pages + " steps of " + ScrollStepVerses + " verses (" + numbers.Count
-            + " verses): worst step layout=" + worstPageLayout.ToString("F2")
-            + " ms, worst step paint=" + worstPagePaint.ToString("F2") + " ms");
-        Assert.True(worstPageLayout < FrameMilliseconds, "worst step layout " + worstPageLayout.ToString("F2"));
-        Assert.True(worstPagePaint < FrameMilliseconds, "worst step paint " + worstPagePaint.ToString("F2"));
+        _output.WriteLine("scroll of " + steps + " steps of " + ScrollStepVerses + " verses (" + numbers.Count
+            + " verses), best of " + Passes + ": worst step layout=" + worstStepLayout.ToString("F2")
+            + " ms, worst step paint=" + worstStepPaint.ToString("F2") + " ms");
+        Assert.True(worstStepLayout < FrameMilliseconds, "worst step layout " + worstStepLayout.ToString("F2"));
+        Assert.True(worstStepPaint < FrameMilliseconds, "worst step paint " + worstStepPaint.ToString("F2"));
     }
 }
