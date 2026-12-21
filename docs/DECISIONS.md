@@ -4863,10 +4863,15 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `.empryo/tmp/awaui030/REPORT034.md` in the measurements worktree `mito-awaui-0-3-4-1c70522228`,
   fixture of 5 modules, same harness as the 0.3.1 pass): GLES scroll CPU halved — 1.50 s → 0.77 s
   over 100 wheel steps at the same ~60 fps; the cold shader/pipeline cache penalty nearly halved
-  for GLES (Xvfb paint 765 → 394 ms cold, real Iris Xe 1035 → 652 ms), Vulkan gained a cold/warm
-  cache too; GLES navigation and chapter open improved a few ms (nav click → first present
-  46–48 → 38–42 ms). Software rendering is unchanged within noise (cold start 54.5 → 56.4 ms,
-  PSS 50.5 → 49.7 MiB), so the desktop default stays `--software` and GLES remains opt-in.
+  for GLES (Xvfb paint 765 → 394 ms cold, real Iris Xe 1035 → 652 ms); GLES navigation and chapter
+  open improved a few ms (nav click → first present 46–48 → 38–42 ms). Software rendering is
+  unchanged within noise (cold start 54.5 → 56.4 ms, PSS 50.5 → 49.7 MiB), so the desktop default
+  stays `--software` and GLES remains opt-in. Vulkan gained nothing: cold start looks worse on Xvfb
+  and only slightly better on the real Iris Xe, PSS is +2–4 MiB, and its `VkPipelineCache` disk
+  cache does not persist in practice — 0.3.4 writes the file only in `SavePipelineCache()` on
+  `Dispose()`/`TrimMemory()`, and it never appeared in any run (not on SIGINT/SIGTERM, not on
+  window close), so a warm Vulkan start is Mesa's own shader cache, not AwAUI's. Vulkan stays the
+  second-choice GPU backend.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
   `dotnet test dotnet/StudyBible.slnx -c Release`: 511 passed, 0 failed (dev baseline 510);
   `dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` (NativeAOT) publishes a
