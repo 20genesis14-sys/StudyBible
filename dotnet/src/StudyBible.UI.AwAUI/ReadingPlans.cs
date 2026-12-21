@@ -207,6 +207,31 @@ public static class PlanLibrary
     /// <summary>Plan start date of a date as the canonical yyyy-mm-dd string.</summary>
     public static string DateText(DateOnly date) =>
         date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Start date of the plan as the "dd.MM.yyyy" text the plan screen shows for a start further
+    /// out than tomorrow; null when the stored value is not a strict yyyy-mm-dd date.
+    /// </summary>
+    public static string? StartDateText(string? planStart)
+    {
+        if (!IsValidPlanStartDate(planStart))
+        {
+            return null;
+        }
+        var date = DateOnly.ParseExact(planStart!, "yyyy-MM-dd");
+        return date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Plan start the settings keep after the reader applies <paramref name="requested"/>: a
+    /// strict yyyy-mm-dd calendar date is taken, anything else keeps the stored one — the way
+    /// ReaderSettings.Normalized never lets the document hold a date the day counter cannot parse.
+    /// </summary>
+    public static string PlanStartAfter(string? requested, string? stored)
+    {
+        string? trimmed = requested?.Trim();
+        return IsValidPlanStartDate(trimmed) ? trimmed! : stored?.Trim() ?? string.Empty;
+    }
 }
 
 /// <summary>
@@ -289,6 +314,36 @@ public static class PlanProgress
             index--;
         }
         return streak;
+    }
+
+    /// <summary>
+    /// Indices of the muted upcoming-day rows: the three plan days after today. A plan that
+    /// starts further out than tomorrow has none of them yet — its rows begin on the first day,
+    /// so the list is empty while <paramref name="todayIndex"/> is below -1. Never negative: the
+    /// oracle's `todayIdx + 1` loop is only reached there with a start of today or tomorrow.
+    /// </summary>
+    public static IReadOnlyList<int> UpcomingDays(int todayIndex, int dayCount)
+    {
+        var days = new List<int>();
+        for (int index = Math.Max(todayIndex + 1, 0); index < dayCount && index <= todayIndex + 3; index++)
+        {
+            days.Add(index);
+        }
+        return days;
+    }
+
+    /// <summary>
+    /// Day number the head line shows: the oracle's `math.min(todayIdx + 1, days.length)` for a
+    /// started plan (0 while it starts tomorrow), null for a start further out where the plan
+    /// screen shows the start date instead of a day that has not begun.
+    /// </summary>
+    public static int? DayNumberShown(int todayIndex, int dayCount)
+    {
+        if (todayIndex < -1)
+        {
+            return null;
+        }
+        return Math.Min(todayIndex + 1, dayCount);
     }
 
     /// <summary>Chapter a passage opens on: the first unread one, else its last (oracle: _openReading).</summary>

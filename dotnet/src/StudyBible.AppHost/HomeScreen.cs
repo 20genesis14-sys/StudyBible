@@ -228,10 +228,20 @@ internal sealed class HomeScreen : Component
             Children =
             {
                 new Text(Localization.Tr("Недавно читали", "Recently read")) { Class = "sb-card-label" },
-                new Text(Localization.Tr("Вся история", "All history"))
+                // Oracle: a TextButton, so the tap target is a full 40px pill, not the glyphs of
+                // the label — the same size as the pills of the settings and the plan screens.
+                new Div
                 {
-                    Class = "sb-accent-text",
-                    Style = "cursor:pointer;",
+                    Class = "pill",
+                    Style = "min-height:40px;padding:8px 14px;display:flex;align-items:center;"
+                        + "justify-content:center;box-sizing:border-box;cursor:pointer;"
+                        + "font-size:13px;font-weight:600;",
+                    AriaLabel = Localization.Tr("Вся история", "All history"),
+                    Children = new NodeList
+                    {
+                        new Text(Localization.Tr("Вся история", "All history"))
+                        { Style = "font-size:13px;font-weight:600;color:var(--sb-accent);" },
+                    },
                     OnClick = ev => { _ = router.GoAsync(StudyBibleRoutes.HistoryPath); },
                 },
             },

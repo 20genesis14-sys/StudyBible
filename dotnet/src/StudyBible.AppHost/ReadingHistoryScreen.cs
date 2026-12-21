@@ -67,7 +67,7 @@ internal sealed class ReadingHistoryScreen : Component
         int chapter = entry.Chapter;
         int verse = entry.Verse;
         var module = catalog.Find(services.ReadingModuleId);
-        string title = ReaderShell.BookAbbr(module, book, ReaderSession.Profile) + " "
+        string title = BookShort.Of(module, book, ReaderSession.Profile) + " "
             + chapter.ToString(CultureInfo.InvariantCulture)
             + (verse > 0 ? ":" + verse.ToString(CultureInfo.InvariantCulture) : string.Empty);
         string subtitle = ReaderShell.TranslationTitle(catalog, entry.Module) + " · " + TimeText(entry.Updated);
@@ -81,11 +81,13 @@ internal sealed class ReadingHistoryScreen : Component
         lines.Children.Add(new Text(subtitle) { Class = "sb-muted" });
         row.Children.Add(lines);
         row.Children.Add(new Text("›") { Style = "font-size:15px;color:var(--sb-muted);" });
+        // Oracle: the row opens the entry in its own module (history_screen.dart passes e.module);
+        // a translation that is no longer installed falls back to the current one inside
+        // ReaderSession.OpenChapterIn, so the tap never leaves the reader on a broken route.
         row.OnClick = ev =>
         {
-            var opened = ReaderSession.OpenChapter(book, chapter, verse > 0 ? verse : 1);
-            string moduleId = services.ReadingModuleId ?? string.Empty;
-            _ = router.GoAsync(StudyBibleRoutes.Reading(moduleId, opened.Book, opened.Chapter));
+            var opened = ReaderSession.OpenChapterIn(entry.Module, book, chapter, verse > 0 ? verse : 1);
+            _ = router.GoAsync(StudyBibleRoutes.Reading(opened.Module, opened.Book, opened.Chapter));
         };
         return row;
     }

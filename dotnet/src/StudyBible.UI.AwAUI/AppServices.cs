@@ -444,6 +444,31 @@ public sealed class AppServices : IDisposable
     public IReadOnlyList<UserEntry> ReadingHistory() => ReadingHistory(int.MaxValue);
 
     /// <summary>
+    /// Installed readable translation with this id, null when the catalog does not carry it or
+    /// it is not a bible module with books (the same test <see cref="ReaderShell.Translations"/>
+    /// applies, so a layer or dictionary module never counts as a translation).
+    /// </summary>
+    public string? TranslationModuleId(string? moduleId)
+    {
+        if (string.IsNullOrEmpty(moduleId) || Catalog.Find(moduleId) is not { } module)
+        {
+            return null;
+        }
+        return string.Equals(module.Kind, ReaderShell.BibleKind, StringComparison.Ordinal) && module.Books.Count > 0
+            ? module.Id
+            : null;
+    }
+
+    /// <summary>
+    /// Module a history row opens in (oracle: history_screen.dart passes `e.module` to the
+    /// reading screen): the module the entry was recorded in when that translation is installed,
+    /// else the current reading module — a history entry of a removed translation still opens its
+    /// chapter in what the reader has now instead of leaving the screen broken.
+    /// </summary>
+    public string HistoryEntryModule(string? entryModule) =>
+        TranslationModuleId(entryModule) ?? ReadingModuleId ?? string.Empty;
+
+    /// <summary>
     /// Most recent chapter-history entries of userdata.db (OQ 94): kind hist with the chapter
     /// payload the Flutter app writes (text "hist"), newest first. The SQL ordering of
     /// UserData.Entries is positional, so the recency sort happens here.

@@ -467,4 +467,127 @@ public class ReadingPlanHomeTests
         using var services = AppServices.Create(dataDirectory: Path.GetDirectoryName(path), userDataPath: path);
         Assert.Empty(services.ReadingHistory());
     }
+
+      // ---------- future plan start, start-date rollback, short book names (M1 review r1) ----------
+
+      [Fact]
+      public void Upcoming_days_are_the_three_after_today_and_never_negative()
+      {
+          Assert.Equal(new[] { 6, 7, 8 }, PlanProgress.UpcomingDays(5, 366));
+          Assert.Equal(new[] { 1, 2 }, PlanProgress.UpcomingDays(0, 3));
+          Assert.Equal(new[] { 365 }, PlanProgress.UpcomingDays(364, 366));
+          // Starting tomorrow: the oracle lists the first three days.
+          Assert.Equal(new[] { 0, 1, 2 }, PlanProgress.UpcomingDays(-1, 366));
+          // Starting in two days: only the days that fall inside today+1..today+3, and never a
+          // negative index (the oracle's own loop is only reached with today or tomorrow).
+          Assert.Equal(new[] { 0, 1 }, PlanProgress.UpcomingDays(-2, 366));
+          Assert.Equal(new[] { 0 }, PlanProgress.UpcomingDays(-3, 366));
+          Assert.Empty(PlanProgress.UpcomingDays(-4, 366));
+          Assert.Empty(PlanProgress.UpcomingDays(-20, 366));
+          Assert.Empty(PlanProgress.UpcomingDays(-20, 0));
+          foreach (int index in PlanProgress.UpcomingDays(-20, 366))
+          {
+              Assert.True(index >= 0);
+          }
+      }
+
+      [Fact]
+      public void Day_number_follows_the_oracle_min_and_is_none_for_a_far_future_start()
+      {
+          Assert.Equal(1, PlanProgress.DayNumberShown(0, 366));
+          Assert.Equal(6, PlanProgress.DayNumberShown(5, 366));
+          // The day before a start is the oracle's own "Day 0".
+          Assert.Equal(0, PlanProgress.DayNumberShown(-1, 366));
+          Assert.Equal(366, PlanProgress.DayNumberShown(999, 366));
+          Assert.Null(PlanProgress.DayNumberShown(-2, 366));
+          Assert.Null(PlanProgress.DayNumberShown(-20, 366));
+      }
+
+      [Fact]
+      public void Future_start_shows_a_date_line_instead_of_a_day_number()
+      {
+          Assert.Equal("10.01.2027", PlanLibrary.StartDateText("2027-01-10"));
+          Assert.Equal("01.01.2027", PlanLibrary.StartDateText("2027-01-01"));
+          Assert.Null(PlanLibrary.StartDateText("2027-02-30"));
+          Assert.Null(PlanLibrary.StartDateText(string.Empty));
+          Assert.Null(PlanLibrary.StartDateText(null));
+      }
+
+      [Fact]
+      public void Plan_start_after_apply_takes_a_strict_date_and_keeps_the_stored_one_otherwise()
+      {
+          Assert.Equal("2026-12-01", PlanLibrary.PlanStartAfter("2026-12-01", "2026-11-21"));
+          Assert.Equal("2027-01-10", PlanLibrary.PlanStartAfter(" 2027-01-10 ", "2026-11-21"));
+          Assert.Equal("2026-11-21", PlanLibrary.PlanStartAfter("2026-02-30", "2026-11-21"));
+          Assert.Equal("2026-11-21", PlanLibrary.PlanStartAfter("2026-13-45", "2026-11-21"));
+          Assert.Equal("2026-11-21", PlanLibrary.PlanStartAfter(string.Empty, "2026-11-21"));
+          Assert.Equal("2026-11-21", PlanLibrary.PlanStartAfter(null, "2026-11-21"));
+          Assert.Equal(string.Empty, PlanLibrary.PlanStartAfter("2026-02-30", string.Empty));
+      }
+
+      [Fact]
+      public void Future_start_in_the_settings_is_canonical_and_reads_as_a_start_date()
+      {
+          var path = NewUserDataPath();
+          using var userData = UserData.Open(path);
+          var store = new ReaderSettingsStore(userData);
+          store.Update(s => s with { ActivePlan = "chronological", PlanStart = "2027-01-10" });
+          Assert.Equal("2027-01-10", store.Load().PlanStart);
+          int index = PlanLibrary.PlanTodayIndex(store.Load().PlanStart, new DateOnly(2026, 12, 21));
+          Assert.Equal(-20, index);
+          Assert.Null(PlanProgress.DayNumberShown(index, 366));
+          Assert.Empty(PlanProgress.UpcomingDays(index, 366));
+          Assert.Equal(new[] { 0, 1, 2 }, PlanProgress.UpcomingDays(-1, 366));
+          Assert.Equal("10.01.2027", PlanLibrary.StartDateText(store.Load().PlanStart));
+      }
+
+      [Fact]
+      public void Short_book_names_use_the_canonical_abbreviation_not_the_module_title()
+      {
+          var module = new CatalogModule("synthetic", "Synthetic", "ru", "ltr", "rsc", "1", "synthetic.sb",
+              new[]
+              {
+                  new CatalogBook("GEN", "Бытие", 1, 50),
+                  new CatalogBook("EXO", "Исход", 2, 40),
+                  new CatalogBook("PSA", "Псалтирь", 3, 150),
+                  new CatalogBook("ZZZ", "Appendix", 4, 0),
+              });
+          Assert.Equal("Быт", BookShort.Of(module, "GEN", NameProfile.Synodal));
+          Assert.Equal("Исх", BookShort.Of(module, "EXO", NameProfile.Synodal));
+          Assert.Equal("Пс", BookShort.Of(module, "PSA", NameProfile.Synodal));
+          Assert.Equal("Gen", BookShort.Of(module, "GEN", NameProfile.English));
+          Assert.Equal("Exod", BookShort.Of(module, "EXO", NameProfile.English));
+          // A book outside the canon falls back to the module title, then to the code.
+          Assert.Equal("Appendix", BookShort.Of(module, "ZZZ", NameProfile.Synodal));
+          Assert.Equal("ZZZ", BookShort.Of(null, "ZZZ", NameProfile.Synodal));
+          Assert.Equal("QQQ", BookShort.Of(module, "QQQ", NameProfile.English));
+          // The shell helper keeps its own order (module title first) — the book tiles rely on it.
+          Assert.Equal("Бытие", ReaderShell.BookAbbr(module, "GEN", NameProfile.Synodal));
+      }
+
+      [Fact]
+      public void History_row_module_is_the_entry_translation_when_installed()
+      {
+          AwAuiTestData.RequireDataDirectory();
+          var dataDir = AwAuiTestData.NewTempDir();
+          var modulesDir = Path.Combine(dataDir, "modules");
+          AwAuiTestData.LinkModule(modulesDir, "russyn.sb");
+          AwAuiTestData.LinkModule(modulesDir, "ru_rlob.sb");
+          AwAuiTestData.LinkModule(modulesDir, "openbible-xrefs.sb");
+          using var services = AppServices.Create(dataDir, Path.Combine(dataDir, "userdata.db"));
+          Assert.Equal("russyn", services.TranslationModuleId("russyn"));
+          Assert.Equal("ru_rlob", services.TranslationModuleId("ru_rlob"));
+          // A layer module, an empty id and an unknown id are not translations.
+          Assert.Null(services.TranslationModuleId("openbible-xrefs"));
+          Assert.Null(services.TranslationModuleId("no-such-module"));
+          Assert.Null(services.TranslationModuleId(string.Empty));
+          Assert.Null(services.TranslationModuleId(null));
+          // The history row follows the entry's own module; a translation that is no longer
+          // installed falls back to the reading module instead of leaving the tap broken.
+          string reading = services.ReadingModuleId ?? string.Empty;
+          Assert.Equal("ru_rlob", services.HistoryEntryModule("ru_rlob"));
+          Assert.Equal(reading, services.HistoryEntryModule("gone-module"));
+          Assert.Equal(reading, services.HistoryEntryModule("openbible-xrefs"));
+          Assert.Equal(reading, services.HistoryEntryModule(null));
+      }
 }

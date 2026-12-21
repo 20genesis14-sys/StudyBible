@@ -179,17 +179,9 @@ internal sealed class ReadingPlanScreen : Component
         });
         var lines = new Div { Style = "flex:1;display:flex;flex-direction:column;gap:2px;min-width:0;" };
         lines.Children.Add(new Text(PlanTitle(plan, ru)) { Class = "sb-row-title" });
-        lines.Children.Add(new Text(finished
-            ? Localization.Tr("План завершён 🎉", "Plan completed 🎉")
-            : Localization.Tr(
-                "День " + Math.Min(todayIndex + 1, plan.Days.Count).ToString(CultureInfo.InvariantCulture)
-                    + " из " + plan.Days.Count.ToString(CultureInfo.InvariantCulture) + " · "
-                    + readChapters.ToString(CultureInfo.InvariantCulture) + "/"
-                    + totalChapters.ToString(CultureInfo.InvariantCulture) + " гл.",
-                "Day " + Math.Min(todayIndex + 1, plan.Days.Count).ToString(CultureInfo.InvariantCulture)
-                    + " of " + plan.Days.Count.ToString(CultureInfo.InvariantCulture) + " · "
-                    + readChapters.ToString(CultureInfo.InvariantCulture) + "/"
-                    + totalChapters.ToString(CultureInfo.InvariantCulture) + " ch.")) { Class = "sb-muted" });
+        lines.Children.Add(new Text(
+            PlanHeadLine(plan, services.Settings.PlanStart, todayIndex, finished, readChapters, totalChapters))
+        { Class = "sb-muted" });
         if (streak > 0)
         {
             lines.Children.Add(new Text(Localization.Tr(
@@ -217,14 +209,14 @@ internal sealed class ReadingPlanScreen : Component
         {
             column.Children.Add(TodayCard(router, services, plan, todayIndex, read));
         }
-        if (todayIndex < 0)
+        if (todayIndex == -1)
         {
             column.Children.Add(new Text(Localization.Tr("План начнётся завтра.", "The plan starts tomorrow."))
             { Class = "sb-muted" });
         }
-        for (int i = todayIndex + 1; i < plan.Days.Count && i <= todayIndex + 3; i++)
+        foreach (int index in PlanProgress.UpcomingDays(todayIndex, plan.Days.Count))
         {
-            column.Children.Add(DayRow(services, plan, i));
+            column.Children.Add(DayRow(services, plan, index));
         }
         column.Children.Add(EditDateCard(services));
         column.Children.Add(new Div
@@ -247,6 +239,33 @@ internal sealed class ReadingPlanScreen : Component
             },
         });
         return column;
+    }
+
+    // Head line of the plan card: the oracle's "День N из M · R/T гл." (day 0 while the plan starts
+    // tomorrow, the oracle's own wording for that), "План завершён 🎉" past the last day, and for a
+    // start further out than tomorrow the start date line — a .NET case the Flutter screen cannot
+    // reach, where a day number would be negative or a day that has not begun.
+    private static string PlanHeadLine(ReadingPlan plan, string planStart, int todayIndex, bool finished,
+        int readChapters, int totalChapters)
+    {
+        if (finished)
+        {
+            return Localization.Tr("План завершён 🎉", "Plan completed 🎉");
+        }
+        if (PlanProgress.DayNumberShown(todayIndex, plan.Days.Count) is not { } day)
+        {
+            string date = PlanLibrary.StartDateText(planStart) ?? string.Empty;
+            return Localization.Tr("План начнётся ", "The plan starts on ") + date;
+        }
+        return Localization.Tr(
+            "День " + day.ToString(CultureInfo.InvariantCulture)
+                + " из " + plan.Days.Count.ToString(CultureInfo.InvariantCulture) + " · "
+                + readChapters.ToString(CultureInfo.InvariantCulture) + "/"
+                + totalChapters.ToString(CultureInfo.InvariantCulture) + " гл.",
+            "Day " + day.ToString(CultureInfo.InvariantCulture)
+                + " of " + plan.Days.Count.ToString(CultureInfo.InvariantCulture) + " · "
+                + readChapters.ToString(CultureInfo.InvariantCulture) + "/"
+                + totalChapters.ToString(CultureInfo.InvariantCulture) + " ch.");
     }
 
     // Start date of the running plan: the same strict field and Today button as the picker, so a
@@ -453,9 +472,9 @@ internal sealed class ReadingPlanScreen : Component
         };
     }
 
-    // Oracle: "Быт 1–3" / "Пс 22" — the book abbreviation of the active module plus the chapters.
+    // Oracle: "Быт 1–3" / "Пс 22" — bookShort() of the interface language plus the chapters.
     private static string ReadingTitle(CatalogModule? module, PlanReading reading) =>
-        ReaderShell.BookAbbr(module, reading.Book, ReaderSession.Profile) + " "
+        BookShort.Of(module, reading.Book, ReaderSession.Profile) + " "
         + (reading.From == reading.To
             ? reading.From.ToString(CultureInfo.InvariantCulture)
             : reading.From.ToString(CultureInfo.InvariantCulture) + "–"

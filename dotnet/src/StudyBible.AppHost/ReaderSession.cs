@@ -134,6 +134,24 @@ internal static class ReaderSession
         return position;
     }
 
+    /// <summary>
+    /// Open a chapter in the translation a history row was recorded in (OQ 94 tails, oracle:
+    /// history_screen.dart passes `e.module`): the reading flow switches to that translation when
+    /// it is installed and else stays in the current one, then the chapter opens and the position
+    /// is stored (<see cref="AppServices.HistoryEntryModule"/> makes the choice).
+    /// </summary>
+    public static ReadingPosition OpenChapterIn(string? moduleId, string book, int chapter, int verse = 1)
+    {
+        string resolved = Services.HistoryEntryModule(moduleId);
+        if (resolved.Length > 0 && !string.Equals(resolved, Services.ReadingModuleId, StringComparison.Ordinal))
+        {
+            State.SelectTranslation(resolved);
+        }
+        var position = State.OpenChapter(book, chapter, verse);
+        ApplyPosition(position);
+        return position;
+    }
+
     // The verse the reader stopped at (scroll end or a verse tap): the Continue card and
     // the next launch resume the same spot, so only the verse cell of the position changes.
     public static ReadingPosition SaveVerse(int verse) => State.SaveVerse(verse);
@@ -271,13 +289,14 @@ internal static class ReaderSession
     /// </summary>
     public static void SetPlanStart(string? date)
     {
-        string trimmed = date?.Trim() ?? string.Empty;
-        if (!PlanLibrary.IsValidPlanStartDate(trimmed))
+        string stored = Services.Settings.PlanStart;
+        string next = PlanLibrary.PlanStartAfter(date, stored);
+        if (string.Equals(next, stored, StringComparison.Ordinal))
         {
             TouchUi();
             return;
         }
-        Save(s => s with { PlanStart = trimmed });
+        Save(s => s with { PlanStart = next });
     }
 
     /// <summary>
