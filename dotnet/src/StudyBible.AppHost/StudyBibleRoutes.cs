@@ -18,11 +18,13 @@ internal static class StudyBibleRoutes
     public const string ReadingName = "reading";
     public const string SettingsName = "settings";
     public const string ModulesName = "modules";
+    public const string SearchName = "search";
 
     public const string HomePath = "/home";
     public const string BooksPath = "/books";
     public const string SettingsPath = "/settings";
     public const string ModulesPath = "/modules";
+    public const string SearchPath = "/search";
     public const string ChaptersTemplate = "/books/{book}";
     public const string ReadingTemplate = "/read/{book}/{chapter}";
 
@@ -44,11 +46,14 @@ internal static class StudyBibleRoutes
         ReadingName => Chapters(book),
         ChaptersName => BooksPath,
         BooksName => HomePath,
-        SettingsName or ModulesName => Reading(translation, book, chapter),
+        SettingsName or ModulesName or SearchName => Reading(translation, book, chapter),
         _ => HomePath,
     };
 
-    public static Router Create() => Router.Create(Configure, new MemoryRouterHistory(HomePath));
+    // The initial location is overridable for deep links and headless evidence runs:
+    // STUDYBIBLE_START_ROUTE=/search dotnet run … opens the shell on that page.
+    public static Router Create() => Router.Create(Configure,
+        new MemoryRouterHistory(Environment.GetEnvironmentVariable("STUDYBIBLE_START_ROUTE") is { Length: > 0 } start ? start : HomePath));
 
     private static void Configure(RouterBuilder routes)
     {
@@ -63,6 +68,7 @@ internal static class StudyBibleRoutes
                 shell.Page(ReadingTemplate, static _ => new ReadingScreen(), name: ReadingName, meta: Title("Reading"));
                 shell.Page(SettingsPath, static _ => new SettingsScreen(), name: SettingsName, meta: Title("Settings"));
                 shell.Page(ModulesPath, static _ => new ModulesScreen(), name: ModulesName, meta: Title("Modules"));
+                shell.Page(SearchPath, static _ => new SearchScreen(), name: SearchName, meta: Title("Search"));
                 shell.NotFound(static _ => new NotFoundScreen(), Title("Not found"));
             },
             pathPrefix: null,

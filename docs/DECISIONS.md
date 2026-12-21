@@ -4879,3 +4879,33 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `dotnet publish …Android.csproj -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`
   produces `dev.studybible.reader-Signed.apk` (24 621 718 B).
 
+## Stage 4 — search UI (2026-12-21)
+
+- **What.** The AwAUI search screen (`dotnet/src/StudyBible.AppHost/SearchScreen.cs` plus the
+  engine-facing `SearchUiService` in `dotnet/src/StudyBible.UI.AwAUI/`) over the existing FTS5
+  engine (`FtsSearchEngine`/`FtsSearch.cs`/`SearchQuery.cs`), ported behaviorally from
+  `apps/studybible-flutter/lib/screens/search_screen.dart`. One omnibox field understands three
+  input kinds exactly like the oracle: a reference («Ин 3:16», «JHN 3:16» — the card under the
+  field offers the jump to the chapter, submit on a pure reference navigates straight away), a
+  Strong number («G3056»/«H1234» — reverse search over the module markup, paged), and plain words.
+  Results render as verse cards with match highlighting, the running counter and truncation notice
+  mirror the oracle; clicking a hit opens the reading screen at the verse. Scope chips
+  (All / Old Testament / New Testament / This book) filter the fetched page client-side exactly
+  like the oracle; the notes chip switches the scan to footnote/cross-reference spans. Empty,
+  no-module and failure states are localized ru/en through `Localization.Tr`.
+- **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
+  words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
+  set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`
+  green on both sides). FTS5-native boolean syntax (`OR`, `NOT`, parentheses, unary `-`) is
+  NOT part of the contract on either side: both the Rust oracle and the .NET engine treat them as
+  literal text, so the UI neither documents nor parses them. Anything else would be a promised
+  feature the engine does not have.
+- **Evidence hook.** `STUDYBIBLE_SEARCH_DEMO` prefills the omnibox and runs the search once on
+  mount — headless Xvfb runs cannot type into AwAUI controls reliably with xdotool (synthetic
+  clicks reach the shell rail but not the in-page TextBox/Button), so populated-state screenshots
+  are captured through this hook; interactive input is covered by the engine/service unit tests.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors. Xvfb runs
+  of the published binary with russyn.sb: query «свет» → 106 engine hits rendered with highlight;
+  empty-query and zero-result states render their notices; the reference card renders for
+  «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
+

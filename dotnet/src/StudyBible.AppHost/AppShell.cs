@@ -57,8 +57,10 @@ internal sealed class AppShell : Component
             NavItem(router, Localization.Tr("Главы", "Chapters"), StudyBibleRoutes.Chapters(book), currentPath),
             NavItem(router, Localization.Tr("Чтение", "Reading"),
                 StudyBibleRoutes.Reading(translation, book, chapter), currentPath),
-            NavItem(router, Localization.Tr("Библиотека", "Library"), StudyBibleRoutes.ModulesPath, currentPath),
-            NavItem(router, Localization.Tr("Настройки", "Settings"), StudyBibleRoutes.SettingsPath, currentPath),
+            NavItem(router, Localization.Tr("Поиск", "Search"), StudyBibleRoutes.SearchPath, currentPath),
+            NavItem(router, Localization.Tr("Поиск", "Search"), StudyBibleRoutes.SearchPath, currentPath),
+              NavItem(router, Localization.Tr("Библиотека", "Library"), StudyBibleRoutes.ModulesPath, currentPath),
+              NavItem(router, Localization.Tr("Настройки", "Settings"), StudyBibleRoutes.SettingsPath, currentPath),
         };
 
         double height = AppSettings.WindowHeight.Value;

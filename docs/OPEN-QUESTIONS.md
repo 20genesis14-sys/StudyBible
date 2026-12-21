@@ -134,6 +134,14 @@ because the M3–M7 shell is in it, and the linux-x64 memory with one translatio
 51.4 MiB PSS / 61.7 MiB RSS against the 150 MB budget (the 85 MB AwAUI base + 28 MB data-only
 expectation is not what the app costs).
 
+## .NET migration — questions opened in Stage 4 M2 search UI (2026-12-21)
+
+| # | Question | When to resolve |
+|---|---|---|
+| 111 | Thematic (semantic) search UI is not implemented in M2: the .NET side has no semantic-vector engine — `semantic-vec` exists as built module data (OQ 59) and the Rust oracle (`topic_search_screen.dart` + `crates/`) is the only implementation. Needed before the UI: (a) a .NET reader for the `semantic-vec` `.sbz` (post_topic/post_xref channels, term_stem, RRF fusion), (b) a port of the oracle's topic-ranking pipeline, (c) the owner-reviewed pilot query set (OQ 68 deferred exactly until this pilot UI exists). Whether the port lands in Stage 4 or waits is the owner's call | Owner decision; blocks the thematic pilot gate of OQ 68 |
+| 113 | Notes search covers only the module's own footnote/cross-reference spans (`f`/`n`/`x` kinds, M2); the Rust oracle additionally scans the external xref layer with eng→target-versification conversion. Porting that pass needs the .NET xref-layer reader and the versification mapping tables | With the xref-layer .NET port or Stage 4 tail |
+| 112 | FTS5 boolean syntax (`OR`/`NOT`/parentheses) is literal text in both the Rust oracle and the .NET engine — neither side parses it, so the search UI does not offer it. If full boolean search is ever a product requirement, it must be added to both engines at once (the contract tests pin the current behavior) | Only if the owner asks for boolean search |
+
 ## Existing questions and recorded resolutions
 
 Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`
