@@ -4879,3 +4879,73 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `dotnet publish …Android.csproj -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`
   produces `dev.studybible.reader-Signed.apk` (24 621 718 B).
 
+## Stage 4 perf — (a) glyph-run cache (2026-12-21)
+
+First step of the Stage 4 perf backlog (`.empryo/tmp/perf-stage4/`, branch `mito/lane-6`, base
+`19f410f`): the measurement stand, the baseline, and the line/word-level glyph-run cache for the
+drawn interlinear. Backlog (b) frame clock, (c) lazy hidden panels and (d) C# 15/NativeAOT hot
+paths are untouched and keep this stand.
+
+- **The stand** (`tools/measure4.py`, `tools/run-stand.sh`, `tools/ab-stand.sh`, seeded scenes from
+  `tools/seed-data.sh`): the published linux-x64 NativeAOT `StudyBible.AppHost` under Xvfb
+  1280x800x24, window 1120x760, `--software`, synthetic XTest input on a private X display per
+  session. Five scenes used by every later step: reading russyn PSA 118, reading engbsb GEN 1,
+  interlinear oshb PSA 118 (Hebrew), interlinear ugnt JHN 1 (Greek), and a long text run (russyn
+  PSA 118, 300 wheel steps). Metrics: cold start (spawn → first painted frame), PSS 4 s after the
+  open, and per scroll the frame intervals (present cadence by pixel probes) with the CPU seconds
+  of the process and the PSS before/after. Method and baseline numbers:
+  `.empryo/tmp/perf-stage4/baseline.md`; after-pass and the comparison: `after.md`; raw logs in
+  `raw/`. Baseline on that stand: cold 66.8 ms median, PSS 54.3 MiB, frame intervals 16.4–16.8 ms
+  median (60 fps) in all five scenes. **Two traps the next steps inherit**: Xvfb caps cadence at
+  60 Hz, so a scroll step can only lose frames, not beat the display (compare CPU seconds, cold
+  start and PSS); and cold start is bimodal on the shared box (map 39–42 vs 60–64 ms) with both
+  binaries in both modes, so cold is only meaningful as an alternating A/B or on an idle machine.
+- **What AwAUI 0.3.4 already has** (tag `v0.3.4`, clone in `.empryo/tmp/perf-stage4/awaui-src`):
+  `TextEngine.ShapeCache` memoises word shaping; `RenderPipeline.BuildShared` shares whole
+  paragraph layouts by (text, `ParagraphStyle`) for plain paragraphs up to
+  `MaxSharedParagraphLength = 256` chars, 512 entries in two generations; `TextLayout.Paint`
+  caches its `PaintData` (glyph runs) after the first paint and reuses runs from the previous
+  paint (`TryReuseGlyphRun`, `Extras.PrevPaintRuns`), and `TextLayout.WithPrefixStyles`/
+  `TextLayout.Incremental` reuse the analysis prefix (`SourceSpan.CommonPrefixLength`). Our
+  reading scenes stay inside the 256-char cap (longest verse 215 chars of engbsb GEN 1, 92 of
+  russyn PSA 118), so the plain reading feed needed nothing from us and got nothing but the
+  library. There is no public, bounded, content-keyed layout cache for callers that paint through
+  `DrawingContext` themselves — which is what the drawn interlinear does.
+- **What changed** (`InterlinearWordLayouts`, `InterlinearVerseView`): the interlinear painters now
+  share one `TextLayout` per word **content** — text, family, size, colour, direction, weight —
+  instead of one per word box per verse. `InterlinearWordLayouts` holds two generations of 2048
+  entries keyed by that content, `InterlinearPainters.Words` owns it (so a retune or a chapter
+  switch drops the verses but keeps the words), `InterlinearPainter` asks it and the old private
+  `BuildLayout` moved into the cache as the single place a word becomes a `TextLayout`. Nothing of
+  the geometry, the pairing, the composer or the text changed: a `TextLayout` is immutable in
+  geometry and caches its glyph run on the first paint, so sharing one records the commands it
+  recorded alone.
+- **Numbers** (same stand, before `19f410f` binary 26 583 088 B, after 26 599 744 B). Frame
+  intervals unchanged in all five scenes: 16.13–16.76 ms median after against 16.42–16.80 ms
+  before, p95 19.99–33.16 against 19.60–32.10, maxima 34.92–38.65 against 34.84–48.94; PSS 54.2
+  against 54.3 MiB. Cold start: 66.8 → 71.1 ms in the pass (foreign load), 81.6 → 75.3 ms in the
+  alternating A/B — no regression. Interlinear scroll CPU per 100 wheel steps, alternating A/B, 4
+  runs per binary: oshb PSA 118 0.48 → 0.33 s (−31 %, lower in 3 of 4 pairs), ugnt JHN 1 0.31 →
+  0.21 s (−32 %, lower in 3 of 4 pairs); the plain-reading control (unchanged code) went 0.25 →
+  0.29 s, which is the noise floor of the box at loadavg 4–10. In process, best of 5: the first
+  paint of 30 verses of oshb PSA 119 is 8.297 ms with the shared words against 10.813 ms with a
+  painter per verse (−23 %); painting again through new painters answers every word from the
+  cache (hits 209 → 784, misses 366 unchanged, same command count); a retune to the 328 px line
+  lays 15 verses out in 0.63 ms with the word misses unchanged (208 → 208).
+- **No drawing change.** 368 commands and 5520 bytes either way for five verses of oshb PSA 119,
+  and every glyph id, glyph position, size, colour and payload equal; the only difference in the
+  command bytes is the glyph-run resource index, because a word form drawn twice is one run in
+  the cache and two runs of identical shape without it. `InterlinearRenderTests` and
+  `ShapeGoldenTests` pass unchanged.
+- **Upstream request to AwAUI** (not blocking us, our layer works around it): (1) a public, bounded,
+  content-keyed `TextLayout` cache in `AwAUI.Text` for callers that record their own
+  `DrawingContext` (`TextEngine.CreateLayout` results are already immutable and paint-cached, so
+  the cache is about 130 lines — ours lives in `StudyBible.UI.AwAUI/InterlinearWordLayouts.cs`);
+  (2) make the `MaxSharedParagraphLength = 256` cap of `RenderPipeline.BuildShared` configurable or
+  expose paragraph sharing for longer runs — a long verse or a commentary line will cross it, and
+  today a paragraph over 256 chars is re-laid out per element with no sharing.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 516 passed, 0 failed (dev baseline 511, plus the
+  5 new tests of `InterlinearWordLayoutsTests`); `dotnet publish …AppHost.csproj -r linux-x64 -c
+  Release` publishes a 26 599 744 B binary with no `IL2xxx`/`IL3xxx` line.
+

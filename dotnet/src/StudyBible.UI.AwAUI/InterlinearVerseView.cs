@@ -8,9 +8,7 @@
 using System;
 using System.Collections.Generic;
 using AwAUI;
-using AwAUI.Graphics.Text;
 using AwAUI.Text;
-using AwAUI.Text.Shaping;
 using AwAUI.UI;
 using StudyBible.App.Interlinear;
 
@@ -52,15 +50,18 @@ public sealed class InterlinearPainter
 {
     private readonly InterlinearVerseLayout _verse;
     private readonly InterlinearStyle _style;
+    private readonly InterlinearWordLayouts? _words;
     private readonly TextLayout?[] _layouts;
     private int? _selected;
 
-    public InterlinearPainter(InterlinearVerseLayout verse, InterlinearStyle style)
+    public InterlinearPainter(InterlinearVerseLayout verse, InterlinearStyle style,
+        InterlinearWordLayouts? words = null)
     {
         ArgumentNullException.ThrowIfNull(verse);
         ArgumentNullException.ThrowIfNull(style);
         _verse = verse;
         _style = style;
+        _words = words;
         _layouts = new TextLayout?[verse.Layout.Boxes.Count];
         TilePainter = Paint;
     }
@@ -138,7 +139,9 @@ public sealed class InterlinearPainter
             var layout = _layouts[i];
             if (layout is null)
             {
-                layout = BuildLayout(engine, box, _style);
+                layout = _words is { } words
+                    ? words.Get(engine, box, _style)
+                    : InterlinearWordLayouts.Create(engine, box, _style);
                 _layouts[i] = layout;
             }
             float x = _verse.RightToLeft ? rect.Right - layout.Width : rect.X;
@@ -151,31 +154,6 @@ public sealed class InterlinearPainter
         (box.Tier == Tier.Interlinear ? _style.Accent : _style.Ink)
             .WithAlpha(box.Tier == Tier.Interlinear ? _style.AccentHighlightAlpha : _style.HighlightAlpha);
 
-    private static TextLayout BuildLayout(TextEngine engine, WordBox box, InterlinearStyle style)
-    {
-        string family = box.Tier == Tier.Interlinear
-            ? (box.Rtl ? style.HebrewFamily : style.GreekFamily)
-            : style.TranslationFamily;
-        var text = new TextStyle
-        {
-            FontFamilies = new[] { family },
-            FontSize = box.Size,
-            Color = box.Tier switch
-            {
-                Tier.Interlinear => style.Accent,
-                Tier.VerseNum => style.Muted,
-                _ => style.Ink,
-            },
-            FontWeight = box.Tier == Tier.VerseNum ? new FontWeight(600) : new FontWeight(400),
-        };
-        var paragraph = new ParagraphStyle
-        {
-            TextStyle = text,
-            Direction = box.Rtl ? ParagraphDirection.RightToLeft : ParagraphDirection.LeftToRight,
-            MaxLines = 1,
-        };
-        return engine.CreateLayout(UnicodeNormalization.ComposeNfc(box.Text), paragraph, float.PositiveInfinity);
-    }
 }
 
 /// <summary>
@@ -188,6 +166,13 @@ public sealed class InterlinearPainters
     private readonly Dictionary<ushort, InterlinearPainter> _painters = new();
     private readonly Dictionary<ushort, InterlinearVerseLayout> _layouts = new();
     private InterlinearStyle? _style;
+
+    /// <summary>
+    /// Word layouts the painters of this chapter share, keyed by content (see
+    /// <see cref="InterlinearWordLayouts"/>): a word form painted in one verse is painted from
+    /// the same laid out word in the next, and a retune that drops the verses keeps them.
+    /// </summary>
+    public InterlinearWordLayouts Words { get; } = new();
 
     /// <summary>Painter of a verse for this layout and style; a new layout of the same verse replaces it.</summary>
     public InterlinearPainter For(InterlinearVerseLayout verse, InterlinearStyle style)
@@ -206,7 +191,7 @@ public sealed class InterlinearPainters
         {
             return painter;
         }
-        painter = new InterlinearPainter(verse, style);
+        painter = new InterlinearPainter(verse, style, Words);
         _painters[verse.Verse] = painter;
         _layouts[verse.Verse] = verse;
         return painter;
