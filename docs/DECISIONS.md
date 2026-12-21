@@ -4452,3 +4452,100 @@ two stitches the merge needed. The component layer is unchanged; the AppHost gro
   change to the drawn layout of a two-line verse (its 39 px line height still leaves a blank
   band between the translation line and the originals line, which the component's composer
   decides).
+
+## Migration Stage 3 — M6: reading-screen integration, review fixes (round 1) (2026-12-21)
+
+Both review lines failed the integration commit (`147bf74`/`b2b3c43`): one major and eleven minor
+findings between them, all fixed on `mito/m6-interlinear-readingscreen`. This section supersedes
+the "Migration Stage 3 — M6: reading-screen integration" section wherever it corrects it.
+
+- **The translation line stayed on the previous chapter (major).** `ReadingScreen.Build` runs
+  with the new route parameters before `BeginChapterLoad`/`LoadChapterAsync` sets
+  `_chapterData`, so `EnsureInterlinear` opened the feed of the new chapter with the `Chapter`
+  of the old one; the next Build saw the same key and only retuned, so the feed's
+  `translationByVerse` stayed frozen on the previous chapter (on a fresh screen the feed was
+  opened with `translation: null`). The feed now has an owner, `ReadingInterlinearFeeds`
+  (`ReadingInterlinear.cs`), with one rule: a feed is opened only when the loaded
+  `Chapter` is the one of this reading module, book and chapter (`ChapterDataKey`), the feed key
+  is the originals module, book, chapter and translation (`FeedKey`), and a change of either is
+  a different feed — `Sync` closes the old one and opens the new one, `Retune` only applies to
+  the same key and the same chapter. `_chapterDataKey` is written together with `_chapterData` in
+  `CachedRowsFor` and `LoadChapterAsync`, so the pair can never disagree. Live proof under Xvfb
+  (`:81`, 1280×800×24, published linux-x64 `--software`, data folder `engasv.sb` + `oshb.sb`,
+  userdata at `engasv`/PSA 119, `uiLang` en, interlinear on): a swipe 700 → 320 moved PSA 119 →
+  120 (heading and translation line changed: 1 527 ink pixels in the first verse line, accent
+  pixels 3 012 → 3 657) and the swiped 120 frame is **pixel-identical** to a fresh app opened
+  directly at PSA 120 (0 differing pixels over the whole body); two swipes in a row (120 → 121 →
+  120) returned a frame pixel-identical to the frame before them (0 differing pixels); a fresh
+  screen with the chapter already cached paints the interlinear with the translation line
+  (3 012 accent pixels and the ink line of Psalm 119:1 — a feed opened with `null` would have
+  had no translation line at all). Screenshots: `he-psa119.png`, `he-psa120-swipe.png`,
+  `he-psa120-direct.png`, `swiped-chapter.png` in `.empryo/tmp/m6i/shots/`.
+- **`Word()` ignored morphology.** Two occurrences of one Strong and lemma can differ in
+  morphology; the card could show the morphology and gloss of the other occurrence. The match is
+  now on Strong + lemma + morphology together, and on the surface inside the box text when a
+  cluster holds more than one such word. New test
+  `The_word_behind_a_tapped_box_carries_its_own_morphology_and_gloss` over `ugnt` JHN 1:1–7
+  checks every box of the seven verses against its own word (more than 30 boxes, and at least one
+  verse where the Strong repeats).
+- **A fault raised while a row was being laid out went unnoticed.** `ReadingInterlinearSource`
+  now raises a fault through `SetFault`: it bumps `Generation` (the row keys change, so the rows
+  re-realize as plain verse text) and calls the screen's `onFault`, which bumps a
+  `State<int>` tick the screen reads in `Build`; the notice "Подстрочник недоступен: …" /
+  "Interlinear unavailable: …" therefore appears at once instead of on some later rebuild.
+  `Prepare()` suppresses the callback (the screen reads `Fault` in the same Build). New test
+  `A_fault_raised_while_a_row_is_laid_out_reports_at_once_and_switches_rows_to_text` closes the
+  module handle under the feed and asserts the callback fires once, the generation grows and the
+  same fault is not reported twice.
+- **The repeater's item estimate was one number for both widths.**
+  `ReadingInterlinear.EstimatedItemHeight(width)` is 130 px for a 720 px line and 220 px for the
+  328 px line of a 360 px window — the live narrow verse measures 203 px + 16 px padding, the
+  component's single 120 px guess was 55 % low. Asserted against the measured layout heights at
+  both widths.
+- **A word tap did not store the reading position.** `OnWordTap` calls
+  `ReaderSession.SaveVerse(verse)` and keeps `_savedVerse` in step, the parity with a text verse
+  tap in Reading mode (M4).
+- **A failed open was retried on every rebuild.** `ReadingInterlinearFeeds` remembers the key it
+  tried and the fault message; a second `Sync` with the same key returns without opening the
+  module again, and `Open` is counted (`Opens`). New tests:
+  `A_failed_open_is_remembered_for_the_key_and_not_tried_again` (a truncated module: four Syncs,
+  at most one open) and `An_originals_module_without_token_rows_yields_no_feed_and_no_repeat_io`
+  (a data folder with only `engbsb.sb`: no module, no open, no fault).
+- **A tap on the verse number column or a blank spot did not close the card.** `OnWordClick`
+  now closes the card when `TapFromRoot` finds no word box (the verse number is never a hit), and
+  the text above matches that: a tap on a translation word, the verse number column, a gap or a
+  blank spot of the surface closes the card. Live: a tap on the verse-number column of Psalm 120
+  returned the frame pixel-identical to the pre-card frame (0 differing pixels), and so did a tap
+  on the blank spot right of the short translation line.
+- **Tests: behaviour first.** The AppHost is a NativeAOT executable, so the test project now
+  compiles three self-contained AppHost files into the test assembly
+  (`ReadingInterlinear.cs`, `AppSettings.cs`, `Localization.cs`; `StudyBible.Tests.csproj`) and
+  `ReadingInterlinearTests` drives the real feed policy with the real modules and real chapters:
+  `The_feed_is_never_opened_without_the_chapter_of_that_chapter_and_translation`,
+  `A_chapter_change_reopens_the_feed_with_the_new_translation_line` (the major above),
+  `A_translation_change_of_the_same_chapter_reopens_the_feed` (also asserts one chapter read per
+  feed and the same instance on a retune), the two failed-open tests, the fault-notice test, the
+  geometry and tap tests (the index lookup now goes through `ReadingInterlinearSource.IndexOf`,
+  the verse number column and a point above the verse assert no hit), the word-matching test, the
+  Strong label test and `The_word_card_carries_the_word_strong_lemma_morph_gloss_and_the_verse_text`
+  (walks the real card nodes: reference, word, Strong, lemma, morphology, the verse text, one
+  `sb-word-close` node). One source-level test is left,
+  `The_screen_keeps_one_feed_policy_and_disposes_it_at_the_edges`, and it slices the two tap
+  handlers out of `ReadingScreen.cs` instead of matching whole-file text: the screen drives
+  `ReadingInterlinearFeeds.Sync`, never opens a feed or a module reader itself, closes the feed
+  on unmount and on switch off, pairs `ChapterDataKey` with the loaded chapter, uses the
+  width-dependent estimate, closes the card on a miss and saves the verse on a word tap.
+- **What the performance tests assert, exactly.** The narrative around the numbers was wider than
+  the assertions, so here is the assertion set of `ReadingInterlinearPerformanceTests`:
+  layout of the first 15 verses < 1 frame; the worst run of 15 consecutive verses < 5 frames (a
+  single step can be a collection pause of the shared test machine, which is why the bound is not
+  one frame); paint rebuilt over the same painters < 1 frame; paint of 5 newly visible verses on
+  a scroll step < 1 frame; cold paint of the 15 visible verses < 300 ms; the page-by-page scroll
+  test asserts the best of three passes (per-step layout < 1 frame, per-step paint < 1 frame).
+  The printed numbers are the measurement, the assertions are these bounds.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors;
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release` (TMPDIR in the
+  worktree) 393 passed + 1 known env failure (`UserDataFlutterOracle`), 394 in total (378 before
+  the integration, 393 before this round); `--filter ReadingInterlinear` twice: 16/16 both times;
+  `dotnet publish -r linux-x64 -c Release` 0 IL warnings; `-r linux-bionic-arm64` with the six
+  SDK-gap properties 0 IL warnings and both native swaps. No open question changed in this round.

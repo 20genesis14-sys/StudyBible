@@ -113,10 +113,12 @@ internal sealed class ReadingScreen : Component
     private string _book = AppSettings.BookDefault;
     private string _translation = AppSettings.TranslationDefault;
     private string _moduleId = string.Empty;
+    private readonly ReadingInterlinearFeeds _feeds = new();
+    private readonly State<int> _interlinearTick = new(0);
     private Chapter? _chapterData;
-    private ReadingInterlinearSource? _interlinear;
-    private string _interlinearKey = string.Empty;
+    private string _chapterDataKey = string.Empty;
     private string _interlinearNotice = string.Empty;
+    private double _interlinearWidth;
     private WordBox _wordBox;
     private InterlinearWord? _word;
     private bool _narrowBar;
@@ -176,6 +178,9 @@ internal sealed class ReadingScreen : Component
         // every saved change, so a font scale or layer change on the Settings screen rebuilds a
         // mounted reading screen in place (docs/OPEN-QUESTIONS.md 107).
         _ = AppSettings.SettingsRevision.Value;
+        // The interlinear bumps this tick when a read or layout fault appears on a scroll row,
+        // so the notice and the plain-text fallback show without waiting for another rebuild.
+        _ = _interlinearTick.Value;
         double fontScale = ReaderSession.Failure is null
             ? Math.Clamp(AppSettings.FontScale.Value, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale)
             : ReaderSettings.DefaultFontScale;
@@ -199,7 +204,7 @@ internal sealed class ReadingScreen : Component
         {
             EnsureInterlinear(book, chapter, translation, InterlinearWidth(viewportWidth, narrow), fontScale);
         }
-        else if (_interlinear is not null)
+        else
         {
             CloseInterlinear();
         }
@@ -326,32 +331,25 @@ internal sealed class ReadingScreen : Component
         return Math.Max(0, Math.Min(MaxLineWidth, viewportWidth - (2 * pad)));
     }
 
-    // One feed per module, book, chapter and translation: it survives the rebuilds of the
-    // screen and is reopened when the chapter, the translation or the module changes. New
-    // layout knobs (width, font scale, palette) retune the same feed without reading again.
+    // The feed follows the route and the loaded chapter: it is opened only with the Chapter of
+    // this book, chapter and translation (the one the verse feed was built from), reopened when
+    // that key changes and closed while the chapter is still on its way — never opened with the
+    // text of the chapter before it. New layout knobs of the same chapter retune the feed
+    // instead of reading it again.
     private void EnsureInterlinear(string book, int chapter, string translation, double width, double fontScale)
     {
+        _interlinearWidth = width;
         if (width <= 0)
         {
             return;
         }
-        string key = (ReaderSession.Services.InterlinearModuleId ?? string.Empty) + "/" + book + "/"
-            + chapter.ToString(CultureInfo.InvariantCulture) + "/" + translation;
         var options = ReadingInterlinear.Options(width, fontScale);
         var style = ReadingInterlinear.Style();
-        if (_interlinear is { } current && string.Equals(_interlinearKey, key, StringComparison.Ordinal))
-        {
-            current.Retune(options, style);
-            _interlinearNotice = Notice(current.Fault);
-            return;
-        }
-        CloseInterlinear();
-        // The screen keeps the chapter it laid the verse feed out of: the interlinear adds the
-        // originals to that same text, so both tiers say the same words.
-        _interlinear = ReadingInterlinear.Open(book, chapter, _chapterData, options, style, out string fault);
-        _interlinearKey = key;
-        _interlinear?.Prepare();
-        _interlinearNotice = Notice(fault.Length > 0 ? fault : _interlinear?.Fault);
+        string moduleId = ReaderSession.Services.InterlinearModuleId ?? string.Empty;
+        _feeds.Sync(ReaderSession.Services, moduleId, translation, book, chapter,
+            _chapterData, _chapterDataKey, options, style, () => _interlinearTick.Value = _interlinearTick.Value + 1);
+        _feeds.Source?.Prepare();
+        _interlinearNotice = Notice(_feeds.Fault);
     }
 
     private static string Notice(string? fault) => string.IsNullOrEmpty(fault)
@@ -360,9 +358,7 @@ internal sealed class ReadingScreen : Component
 
     private void CloseInterlinear()
     {
-        _interlinear?.Dispose();
-        _interlinear = null;
-        _interlinearKey = string.Empty;
+        _feeds.Close();
         _interlinearNotice = string.Empty;
     }
 
@@ -376,9 +372,15 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
+        // A tap that hits no word box — the verse number column, the gaps, the blank spot
+        // under a short verse — is a tap beside the card and closes it.
         if (painter.TapFromRoot(e.Position, target.GetBoundingClientRect()) is { } box)
         {
             OnWordTap((ushort)box.Verse, box);
+        }
+        else
+        {
+            ClearWordCard();
         }
     }
 
@@ -387,7 +389,7 @@ internal sealed class ReadingScreen : Component
     // word card is the interlinear's own panel: verse taps do not open the Study panel here.
     private void OnWordTap(ushort verse, WordBox box)
     {
-        if (ReaderSession.Failure is not null || _interlinear is not { } source)
+        if (ReaderSession.Failure is not null || _feeds.Source is not { } source)
         {
             return;
         }
@@ -410,6 +412,10 @@ internal sealed class ReadingScreen : Component
         _word = source.Word(verse, box);
         _wordIndex.Value = index;
         _wordVerse.Value = verse;
+        // the reading position follows a verse the reader is working in, as a text verse tap
+        // does in Reading mode (M4)
+        ReaderSession.SaveVerse(verse);
+        _savedVerse = verse;
     }
 
     private void ClearWordCard()
@@ -425,7 +431,7 @@ internal sealed class ReadingScreen : Component
     private Node BuildWordCard(string bookName, int chapter, double fontScale)
     {
         ushort verse = _wordVerse.Value;
-        string translation = _interlinear is not null ? _interlinear.Translation(verse) : VerseText(verse);
+        string translation = _feeds.Source is { } source ? source.Translation(verse) : VerseText(verse);
         return new Div
         {
             Class = "sb-word-anchor",
@@ -817,8 +823,8 @@ internal sealed class ReadingScreen : Component
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
             ItemKey = item => RowKey((ReadingRow)item!, study),
             ItemHeight = null,
-            EstimatedItemHeight = !study && _interlinear is not null
-                ? InterlinearVerseView.EstimatedItemHeight
+            EstimatedItemHeight = !study && _feeds.Source is not null
+                ? ReadingInterlinear.EstimatedItemHeight(_interlinearWidth)
                 : ChapterReadingFeed.EstimatedRowHeight,
             Overscan = 2,
             ScrollController = _scroll,
@@ -857,6 +863,7 @@ internal sealed class ReadingScreen : Component
             _cacheRows = ChapterReadingFeed.Build(chapter);
             _notes = StudyChapterNotes.Map(chapter);
             _chapterData = chapter;
+            _chapterDataKey = ReadingInterlinear.ChapterDataKey(moduleId, book, chapterNumber);
         }
         return _cacheRows;
     }
@@ -893,7 +900,7 @@ internal sealed class ReadingScreen : Component
         var reference = new Ref<Element>();
         _verseRefs[row.Verse] = reference;
         ushort verse = row.Verse;
-        if (!study && row.Verse > 0 && _interlinear is not null
+        if (!study && row.Verse > 0 && _feeds.Source is not null
             && BuildInterlinearRow(row, lineClass, reference) is { } interlinearRow)
         {
             return interlinearRow;
@@ -949,7 +956,7 @@ internal sealed class ReadingScreen : Component
     // origin is the surface origin and a tap converts with the surface rect alone.
     private Node? BuildInterlinearRow(ReadingRow row, string lineClass, Ref<Element> reference)
     {
-        if (_interlinear is not { } source || source.Layout(row.Verse) is not { } layout)
+        if (_feeds.Source is not { } source || source.Layout(row.Verse) is not { } layout)
         {
             return null;
         }
@@ -990,7 +997,7 @@ internal sealed class ReadingScreen : Component
                 + ":" + notes.Notes.Count.ToString(CultureInfo.InvariantCulture)
                 + (_studyVerse.Value == row.Verse ? ":active" : string.Empty);
         }
-        if (_interlinear is not { } source)
+        if (_feeds.Source is not { } source)
         {
             return key;
         }
@@ -1227,6 +1234,7 @@ internal sealed class ReadingScreen : Component
         }
         _notes = StudyChapterNotes.Map(chapter);
         _chapterData = chapter;
+        _chapterDataKey = ReadingInterlinear.ChapterDataKey(_moduleId, reference.Book, reference.Chapter);
         _cacheKey = _moduleId + "/" + reference.Book + "/" + reference.Chapter;
         _cacheRows = null;
         _rows.Value = ChapterReadingFeed.Build(chapter);

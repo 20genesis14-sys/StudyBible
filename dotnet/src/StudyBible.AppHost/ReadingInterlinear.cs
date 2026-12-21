@@ -67,15 +67,11 @@ internal static class ReadingInterlinear
     /// names, with the verse text of the reading translation; null with an empty fault when
     /// there is no such module, and null with the message when opening the module failed.
     /// </summary>
-    public static ReadingInterlinearSource? Open(string book, int chapter, Chapter? translation,
-        InterlinearLayoutOptions options, InterlinearStyle style, out string fault)
+    public static ReadingInterlinearSource? Open(AppServices services, string book, int chapter,
+        Chapter? translation, InterlinearLayoutOptions options, InterlinearStyle style, out string fault,
+        Action? onFault)
     {
         fault = string.Empty;
-        if (ReaderSession.Failure is not null)
-        {
-            return null;
-        }
-        var services = ReaderSession.Services;
         if (services.InterlinearModuleId is null)
         {
             return null;
@@ -86,7 +82,7 @@ internal static class ReadingInterlinear
             var feed = services.OpenInterlinear(new ChapterRef(book, chapter), translation);
             return feed is null
                 ? null
-                : new ReadingInterlinearSource(feed, services.Shaper, options, style);
+                : new ReadingInterlinearSource(feed, services.Shaper, options, style, onFault);
         }
         catch (Exception e) when (IsDataFault(e))
         {
@@ -94,6 +90,28 @@ internal static class ReadingInterlinear
             return null;
         }
     }
+
+    /// <summary>
+    /// Identity of the feed: the originals module, the book and chapter of the route and the
+    /// reading translation. A change of any of them is a different feed.
+    /// </summary>
+    public static string FeedKey(string moduleId, string book, int chapter, string translation) =>
+        moduleId + "/" + book + "/" + chapter.ToString(CultureInfo.InvariantCulture) + "/" + translation;
+
+    /// <summary>
+    /// Identity of the loaded <see cref="Chapter"/> a feed may be opened with: the reading
+    /// translation module, the book and the chapter. A feed is never opened with a chapter of
+    /// another key — that is what kept the translation line of the previous chapter.
+    /// </summary>
+    public static string ChapterDataKey(string moduleId, string book, int chapter) =>
+        moduleId + "/" + book + "/" + chapter.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Item height the repeater assumes for a verse row until the row is measured once: 130 px
+    /// for a 720 px line and 220 px for the 328 px line of a 360 px window, where the same
+    /// verse wraps into more lines (the component's own guess of 120 px is the narrow guess).
+    /// </summary>
+    public static double EstimatedItemHeight(double width) => width >= 600 ? 130 : 220;
 
     /// <summary>
     /// Strong code as the card shows it: the modules store the bare number (Hebrew) or the
@@ -223,6 +241,79 @@ internal static class ReadingInterlinear
     }
 }
 
+// The interlinear feed of the mounted reading screen: one feed per originals module, book,
+// chapter and translation, opened only when the Chapter of that same key is at hand (the
+// chapter the verse feed was built from) and reopened when the chapter, the translation or
+// the originals module changes. Layout knobs of the same chapter retune the feed instead of
+// reading it again; a failed open is remembered per key, so a broken or missing module is
+// not opened on every rebuild, and the screen shows the notice straight away.
+internal sealed class ReadingInterlinearFeeds : IDisposable
+{
+    private ReadingInterlinearSource? _source;
+    private string _key = string.Empty;
+    private string _fault = string.Empty;
+
+    /// <summary>Open feed of the current chapter, null while there is none.</summary>
+    public ReadingInterlinearSource? Source => _source;
+
+    /// <summary>Message of the failed open or read; empty while the feed is readable or unused.</summary>
+    public string Fault => _source is { } source ? source.Fault ?? string.Empty : _fault;
+
+    /// <summary>Number of times a feed was actually opened: a broken module is tried once per key.</summary>
+    public int Opens { get; private set; }
+
+    /// <summary>
+    /// Bring the feed in step with the screen. <paramref name="moduleId"/> is the originals
+    /// module, <paramref name="translation"/> the reading module of the route;
+    /// <paramref name="chapterDataKey"/> is the key of the loaded
+    /// <paramref name="chapterData"/>: a feed is opened only when that key is the one of this
+    /// chapter and translation, so a verse of a chapter still loading never gets the
+    /// translation line of the chapter before it.
+    /// </summary>
+    public ReadingInterlinearSource? Sync(AppServices services, string moduleId, string translation,
+        string book, int chapter, Chapter? chapterData, string chapterDataKey, InterlinearLayoutOptions options,
+        InterlinearStyle style, Action? onFault)
+    {
+        string expected = ReadingInterlinear.ChapterDataKey(translation, book, chapter);
+        if (chapterData is null || !string.Equals(chapterDataKey, expected, StringComparison.Ordinal))
+        {
+            Close();
+            return null;
+        }
+        string key = ReadingInterlinear.FeedKey(moduleId, book, chapter, translation);
+        if (string.Equals(_key, key, StringComparison.Ordinal))
+        {
+            if (_source is null)
+            {
+                return null;
+            }
+            _source.Retune(options, style);
+            return _source;
+        }
+        Close();
+        _key = key;
+        if (moduleId.Length == 0)
+        {
+            return null;
+        }
+        Opens++;
+        _source = ReadingInterlinear.Open(services, book, chapter, chapterData, options, style,
+            out string fault, onFault);
+        _fault = fault;
+        return _source;
+    }
+
+    public void Close()
+    {
+        _source?.Dispose();
+        _source = null;
+        _key = string.Empty;
+        _fault = string.Empty;
+    }
+
+    public void Dispose() => Close();
+}
+
 // One chapter of the interlinear as the verse feed draws it: the feed itself, the layout of
 // the verses the repeater asked for, the painters that keep the shaped words of those verses
 // across rebuilds, and the read failures that fall back to the plain verse text instead of
@@ -233,22 +324,28 @@ internal sealed class ReadingInterlinearSource : IDisposable
     private readonly ITextShaper _shaper;
     private readonly Dictionary<ushort, InterlinearVerseLayout> _layouts = new();
     private readonly InterlinearPainters _painters = new();
+    private readonly Action? _onFault;
     private InterlinearLayoutOptions _options;
     private InterlinearStyle _style;
     private int _generation;
+    private bool _quiet;
     private bool _disposed;
 
     public ReadingInterlinearSource(InterlinearFeed feed, ITextShaper shaper,
-        InterlinearLayoutOptions options, InterlinearStyle style)
+        InterlinearLayoutOptions options, InterlinearStyle style, Action? onFault = null)
     {
         _feed = feed;
         _shaper = shaper;
         _options = options;
         _style = style;
+        _onFault = onFault;
     }
 
     /// <summary>Message of the chapter read that failed; null while the feed is readable.</summary>
     public string? Fault { get; private set; }
+
+    /// <summary>Chapter reads the feed paid for: one for the life of an opened feed.</summary>
+    public int ChapterReads => _feed.ChapterReads;
 
     /// <summary>Grows when the layout is retuned (width, font scale or palette): rows re-realize.</summary>
     public int Generation => _generation;
@@ -286,17 +383,40 @@ internal sealed class ReadingInterlinearSource : IDisposable
         {
             return;
         }
+        // the screen reads Fault right after Prepare, so this first read does not notify
+        _quiet = true;
         try
         {
             var verses = _feed.Verses;
             if (verses.Count > 0 && Layout(verses[0]) is null && Fault is null)
             {
-                Fault = Localization.Tr("Стих не раскладывается", "The verse cannot be laid out");
+                SetFault(Localization.Tr("Стих не раскладывается", "The verse cannot be laid out"));
             }
         }
         catch (Exception e) when (ReadingInterlinear.IsDataFault(e))
         {
-            Fault = e.Message;
+            SetFault(e.Message);
+        }
+        finally
+        {
+            _quiet = false;
+        }
+    }
+
+    // A fault raised while the repeater realizes rows on a scroll has no rebuild of its own:
+    // it bumps the generation (the rows re-realize as plain verse text) and tells the screen,
+    // so the notice appears at once instead of on some later accidental rebuild.
+    private void SetFault(string message)
+    {
+        if (Fault is not null)
+        {
+            return;
+        }
+        Fault = message;
+        _generation++;
+        if (!_quiet)
+        {
+            _onFault?.Invoke();
         }
     }
 
@@ -331,7 +451,7 @@ internal sealed class ReadingInterlinearSource : IDisposable
         }
         catch (Exception e) when (ReadingInterlinear.IsDataFault(e))
         {
-            Fault = e.Message;
+            SetFault(e.Message);
             return null;
         }
     }
@@ -340,8 +460,9 @@ internal sealed class ReadingInterlinearSource : IDisposable
     public InterlinearPainter Painter(InterlinearVerseLayout layout) => _painters.For(layout, _style);
 
     /// <summary>
-    /// Feed word behind a tapped box: the box carries the Strong, lemma and morphology of its
-    /// first token, so the word is matched on those (and on its surface when a cluster shares them).
+    /// Feed word behind a tapped box: the box carries the Strong, lemma, morphology and text
+    /// of its first token, so the word is matched on the whole set — two occurrences of one
+    /// Strong and lemma can differ in morphology (and in surface inside a cluster).
     /// </summary>
     public InterlinearWord? Word(ushort verse, in WordBox box)
     {
@@ -355,11 +476,12 @@ internal sealed class ReadingInterlinearSource : IDisposable
             {
                 return null;
             }
-            InterlinearWord? loose = null;
+            InterlinearWord? sameText = null;
             foreach (var word in record.Words)
             {
                 if (!string.Equals(word.Strong, box.Strong, StringComparison.Ordinal)
-                    || !string.Equals(word.Lemma, box.Lemma, StringComparison.Ordinal))
+                    || !string.Equals(word.Lemma, box.Lemma, StringComparison.Ordinal)
+                    || !string.Equals(word.Morph, box.Morph, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -367,9 +489,9 @@ internal sealed class ReadingInterlinearSource : IDisposable
                 {
                     return word;
                 }
-                loose ??= word;
+                sameText ??= word;
             }
-            return loose;
+            return sameText;
         }
         catch (Exception e) when (ReadingInterlinear.IsDataFault(e))
         {

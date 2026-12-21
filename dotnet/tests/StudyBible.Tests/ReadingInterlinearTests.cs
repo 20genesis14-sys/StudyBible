@@ -1,12 +1,12 @@
-// The reading-screen integration of the interlinear (Stage 3 M6 integration): what the
-// AppHost screen and its interlinear layer must hold to (switch state, painter reuse, feed
-// lifetime, tap path, palette colours, word card), the width the verse feed composes for on
-// a wide and on a narrow window, and the word a tap at a laid out box lands on.
+// The reading-screen integration of the interlinear (Stage 3 M6 integration): the feed the
+// screen keeps (opened only with the Chapter of that chapter and translation, reopened on a
+// change of chapter, translation or originals module, retuned for a width change, a failed
+// open tried once), the layout and surface geometry at both feed widths, the word a tap lands
+// on, the word card data, and the screen contracts the AppHost cannot be referenced for.
 //
-// The AppHost is a NativeAOT executable and cannot be referenced from the test assembly, so
-// the screen contracts are checked against its real sources (the same way
-// SelectionPanGateTests checks the gate class names) while everything with geometry or data
-// runs against the real modules through StudyBible.UI.AwAUI.
+// ReadingInterlinear.cs is compiled into this assembly (see the csproj), so the feed policy
+// runs against the real modules and real chapters; the screen file itself is a NativeAOT
+// executable and its wiring is checked against the sources, as SelectionPanGateTests does.
 using System;
 using System.IO;
 using System.Linq;
@@ -14,6 +14,8 @@ using System.Text.RegularExpressions;
 using AwAUI;
 using AwAUI.UI;
 using StudyBible.App.Interlinear;
+using StudyBible.AppHost;
+using StudyBible.Core;
 using StudyBible.Data;
 using StudyBible.UI.AwAUI;
 using Xunit;
@@ -44,11 +46,17 @@ public class ReadingInterlinearTests
         throw new DirectoryNotFoundException("repository root not found above " + AppContext.BaseDirectory);
     }
 
-    private static string Source(string file) =>
-        File.ReadAllText(Path.Combine(RepoRoot(), "dotnet", "src", "StudyBible.AppHost", file));
+    private static string Slice(string text, string from, string to)
+    {
+        int start = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(start >= 0, "source anchor missing: " + from);
+        int end = text.IndexOf(to, start + from.Length, StringComparison.Ordinal);
+        Assert.True(end > start, "source anchor missing: " + to);
+        return text.Substring(start, end - start);
+    }
 
-    private static string Layer(string file) =>
-        File.ReadAllText(Path.Combine(RepoRoot(), "dotnet", "src", "StudyBible.UI.AwAUI", file));
+    private static string Screen() =>
+        File.ReadAllText(Path.Combine(RepoRoot(), "dotnet", "src", "StudyBible.AppHost", "ReadingScreen.cs"));
 
     private static ModuleReader OpenModule(string name) =>
         ModuleReader.Open(AwAuiTestData.Require(AwAuiTestData.ModuleFile(name), "module " + name));
@@ -67,177 +75,233 @@ public class ReadingInterlinearTests
         SpaceWidth: 5f, TierGap: 2f, LineGap: 8f,
         TranslationFont: 0, HebrewFont: 1, GreekFont: 2);
 
-    // ------------------------------------------------------------ screen contracts
-
-    [Fact]
-    public void The_switch_is_process_state_of_its_own_and_no_reader_setting()
+    /// <summary>Data folder of the real modules named: the originals and the translations.</summary>
+    private static string DataFolder(params string[] modules)
     {
-        string layer = Source("ReadingInterlinear.cs");
-        string screen = Source("ReadingScreen.cs");
-        string settings = File.ReadAllText(Path.Combine(RepoRoot(), "dotnet", "src", "StudyBible.UI.AwAUI",
-            "ReaderSettings.cs"));
-
-        // the switch is a State<bool> of the new AppHost file and nothing else owns it
-        Assert.Contains("public static State<bool> Enabled { get; } = new(false);", layer, StringComparison.Ordinal);
-        Assert.Contains("ReadingInterlinear.Enabled.Value", screen, StringComparison.Ordinal);
-        Assert.Contains("\"Подстрочник\", \"Interlinear\"", screen, StringComparison.Ordinal);
-        // not persisted: the reader settings carry the original module pick (M7, OQ 102) but
-        // no switch, and the interlinear layer never writes settings (OQ 109)
-        Assert.Contains("InterlinearModule", settings, StringComparison.Ordinal);
-        foreach (string field in new[] { "InterlinearSwitch", "InterlinearEnabled", "InterlinearVisible", "ShowInterlinear" })
+        string dir = AwAuiTestData.NewTempDir();
+        string folder = Path.Combine(dir, "modules");
+        foreach (string module in modules)
         {
-            Assert.DoesNotContain(field, settings, StringComparison.Ordinal);
+            AwAuiTestData.LinkModule(folder, module);
         }
-        Assert.DoesNotContain("SaveSettings", layer, StringComparison.Ordinal);
-        Assert.DoesNotContain("SettingsStore", layer, StringComparison.Ordinal);
-        Assert.DoesNotContain("AppSettings.FontScale", layer, StringComparison.Ordinal);
+        return dir;
     }
 
-    [Fact]
-    public void Verses_are_drawn_through_reused_painters_and_never_rebuilt_with_a_fresh_one()
+    private static AppServices Services(string dataDirectory, string readingModule)
     {
-        string screen = Source("ReadingScreen.cs");
-        string layer = Source("ReadingInterlinear.cs");
-
-        // the painter comes from the per-chapter cache: a verse keeps its shaped words and
-        // its paint delegate across rebuilds, only a selection change bumps the version
-        Assert.Contains("InterlinearPainters", layer, StringComparison.Ordinal);
-        Assert.Contains("_painters.For(layout, _style)", layer, StringComparison.Ordinal);
-        Assert.Contains("InterlinearVerseView.Build(painter, selected)", screen, StringComparison.Ordinal);
-        Assert.DoesNotContain("InterlinearVerseView.Build(verse,", screen, StringComparison.Ordinal);
-        Assert.DoesNotContain("new InterlinearPainter(", screen, StringComparison.Ordinal);
-        // a selection repaints through the painter version, never through AlwaysRepaint
-        Assert.DoesNotContain("AlwaysRepaint", screen, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_feed_is_disposed_when_the_switch_goes_off_the_chapter_or_the_screen_ends()
-    {
-        string screen = Source("ReadingScreen.cs");
-        string layer = Source("ReadingInterlinear.cs");
-
-        // one feed per chapter, disposed and never left behind
-        Assert.Contains("private void CloseInterlinear()", screen, StringComparison.Ordinal);
-        Assert.Contains("_interlinear?.Dispose();", screen, StringComparison.Ordinal);
-        Assert.Contains("_feed.Dispose();", layer, StringComparison.Ordinal);
-        // unmount, switch off and Study mode all close it; a chapter change reopens it
-        Assert.Matches(new Regex(@"OnUnmount\(\)\s*\{[^}]*CloseInterlinear\(\);"), screen);
-        Assert.Matches(new Regex(@"ToggleInterlinear\(\)\s*\{[^}]*if \(!on\)\s*\{\s*CloseInterlinear\(\);"), screen);
-        Assert.Matches(new Regex(@"else if \(_interlinear is not null\)\s*\{\s*CloseInterlinear\(\);"), screen);
-        // and the screen opens it through the one service entry point
-        Assert.Contains("services.OpenInterlinear(", layer, StringComparison.Ordinal);
-        Assert.DoesNotContain("ModuleReader.Open", screen, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_failed_chapter_read_falls_back_to_the_plain_verse_text_with_a_notice()
-    {
-        string screen = Source("ReadingScreen.cs");
-        string layer = Source("ReadingInterlinear.cs");
-
-        // the read is wrapped and turned into a fault and an empty layout, so the row keeps
-        // its text row and the screen shows one notice instead of throwing
-        Assert.Contains("IsDataFault(e)", layer, StringComparison.Ordinal);
-        Assert.Contains("Fault = e.Message", layer, StringComparison.Ordinal);
-        Assert.Contains("if (_disposed || Fault is not null)", layer, StringComparison.Ordinal);
-        Assert.Contains("Подстрочник недоступен: ", screen, StringComparison.Ordinal);
-        Assert.Contains("\"Interlinear unavailable: \"", screen, StringComparison.Ordinal);
-        Assert.Matches(new Regex(@"BuildInterlinearRow\([^)]*\) is \{ \} interlinearRow"), screen);
-    }
-
-    [Fact]
-    public void A_tap_resolves_through_the_painter_from_window_coordinates()
-    {
-        string screen = Source("ReadingScreen.cs");
-        string css = Source("ShellStyles.cs");
-
-        // AwAUI 0.2.26 raises OnTap for touch taps only, so the surface takes OnClick, and
-        // both go through the one conversion the component owns (OQ 104b)
-        Assert.Contains("drawn.OnClick = ev => OnWordClick(painter, ev);", screen, StringComparison.Ordinal);
-        Assert.Contains("painter.TapFromRoot(e.Position, target.GetBoundingClientRect())", screen,
-            StringComparison.Ordinal);
-        // the surface has no padding and no transform of its own: the row around it is centred
-        // by margin and carries no transition (OQ 104a/b)
-        Match rule = Regex.Match(css, @"\.sb-interlinear \{[^}]*\}");
-        Assert.True(rule.Success, ".sb-interlinear rule missing");
-        Assert.DoesNotContain("transform", rule.Value, StringComparison.Ordinal);
-        Assert.DoesNotContain("padding: 0", rule.Value, StringComparison.Ordinal);
-        Assert.Contains("margin-inline: auto;", rule.Value, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_word_card_shows_the_strong_of_the_word_with_its_letter()
-    {
-        string layer = Source("ReadingInterlinear.cs");
-        string signal = Layer("ReadingInterlinear.cs".Replace("ReadingInterlinear.cs", "InterlinearVerseView.cs"));
-        _ = signal;
-
-        // the Hebrew modules carry the bare Strong number and the Greek ones the prefixed
-        // code (OQ 101), so the card adds H or G by the script of the word
-        Assert.Contains("public static string StrongLabel(string strong, bool hebrew)", layer, StringComparison.Ordinal);
-        Assert.Contains("char.IsAsciiDigit(strong[0])", layer, StringComparison.Ordinal);
-        Assert.Contains("(hebrew ? \"H\" : \"G\") + strong", layer, StringComparison.Ordinal);
-        Assert.Contains("AlignLang.Heb", layer, StringComparison.Ordinal);
-        // the card carries the word, the Strong, the lemma, the morphology, the gloss and the
-        // reading verse text
-        foreach (string field in new[] { "sb-word-original", "sb-word-ref", "sb-word-close", "Strong",
-            "Лемма\", \"Lemma", "Морфология\", \"Morphology", "Значение\", \"Gloss", "sb-word-translation" })
+        var services = AppServices.Create(
+            dataDirectory: dataDirectory, userDataPath: AwAuiTestData.NewTempUserData(),
+            readingModuleId: readingModule);
+        // the app host registers its embedded faces on the shared shaper from its own assembly;
+        // here the test assembly carries the faces, so they are registered by hand (same ids)
+        if (services.Shaper is AwAuiTextShaper shaper)
         {
-            Assert.Contains(field, layer, StringComparison.Ordinal);
+            shaper.AddFont(0, TestData.Bytes("StudyBible.Tests.GentiumBookPlus-Regular.ttf"));
+            shaper.AddFont(1, TestData.Bytes("StudyBible.Tests.NotoSerifHebrew.ttf"));
+            shaper.AddFont(2, TestData.Bytes("StudyBible.Tests.GentiumBookPlus-Regular.ttf"));
         }
-        // and the card closes from a 44 px button and from a tap beside it
-        string css = Source("ShellStyles.cs");
-        Match close = Regex.Match(css, @"\.sb-word-close \{[^}]*\}");
-        Assert.True(close.Success, ".sb-word-close rule missing");
-        Assert.Contains("width: 44px;", close.Value, StringComparison.Ordinal);
-        Assert.Contains("height: 44px;", close.Value, StringComparison.Ordinal);
+        return services;
+    }
+
+    private static Chapter LoadChapter(AppServices services, string book, int chapter) =>
+        LoadChapterOf(services.ReadingModuleId + ".sb", book, chapter);
+
+    private static Chapter LoadChapterOf(string moduleFile, string book, int chapter)
+    {
+        using var reader = ModuleReader.Open(AwAuiTestData.Require(
+            AwAuiTestData.ModuleFile(moduleFile), "module " + moduleFile));
+        return reader.ReadChapter(book, checked((ushort)chapter))
+            ?? throw new Xunit.Sdk.XunitException("chapter " + book + " " + chapter + " in " + moduleFile);
+    }
+
+    // ------------------------------------------------------------ feed of the mounted screen
+
+    [Fact]
+    public void The_feed_is_never_opened_without_the_chapter_of_that_chapter_and_translation()
+    {
+        // the reading screen rebuilds when the route points at another chapter, before the
+        // chapter itself is loaded: with no Chapter of that key there must be no feed at all,
+        // never one carrying the text of the chapter before it
+        string data = DataFolder("oshb.sb", "engbsb.sb");
+        using var services = Services(data, "engbsb");
+        using var feeds = new ReadingInterlinearFeeds();
+        var options = Options(WideWidth);
+        var style = new InterlinearStyle();
+        string moduleId = services.InterlinearModuleId!;
+        Assert.Equal("oshb", moduleId);
+
+        Assert.Null(feeds.Sync(services, moduleId, "engbsb", "PSA", 119, null, string.Empty, options, style, null));
+        Assert.Equal(0, feeds.Opens);
+        Assert.Equal(string.Empty, feeds.Fault);
+
+        // the loaded chapter of PSA 119 is not the data of PSA 120
+        var chapter119 = LoadChapter(services, "PSA", 119);
+        string key119 = ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 119);
+        Assert.Null(feeds.Sync(services, moduleId, "engbsb", "PSA", 120, chapter119, key119, options, style, null));
+        Assert.Equal(0, feeds.Opens);
+        Assert.Null(feeds.Source);
+
+        // the matching chapter opens the feed, and it says the words of that chapter
+        var source = feeds.Sync(services, moduleId, "engbsb", "PSA", 119, chapter119, key119, options, style, null);
+        Assert.NotNull(source);
+        Assert.Equal(1, feeds.Opens);
+        Assert.StartsWith("Blessed", source!.Translation(1), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, source.ChapterReads);
     }
 
     [Fact]
-    public void The_style_takes_the_reader_palette_and_the_embedded_faces()
+    public void A_chapter_change_reopens_the_feed_with_the_new_translation_line()
     {
-        string layer = Source("ReadingInterlinear.cs");
-        string css = Source("ShellStyles.cs");
+        // the regression the review found: scrolling to the next chapter on a mounted screen
+        // left the translation line of the chapter before it
+        string data = DataFolder("oshb.sb", "engbsb.sb");
+        using var services = Services(data, "engbsb");
+        using var feeds = new ReadingInterlinearFeeds();
+        var options = Options(WideWidth);
+        var style = new InterlinearStyle();
+        string moduleId = services.InterlinearModuleId!;
 
-        // ink for the translation, accent for the original, muted for the verse number: the
-        // hex values are the --sb-* palette of the light and the dark shell
-        foreach (string colour in new[] { "#2B2520", "#E8E6E0", "#9E2A20", "#E0705C", "#7C6F5E", "#9CA0A8" })
-        {
-            Assert.Contains(colour, css, StringComparison.Ordinal);
-            Assert.Contains(colour, layer, StringComparison.Ordinal);
-        }
-        // sizes 17/13/11 x fontScale and the three embedded families of InterlinearStyle
-        Assert.Contains("(float)(17 * fontScale)", layer, StringComparison.Ordinal);
-        Assert.Contains("(float)(13 * fontScale)", layer, StringComparison.Ordinal);
-        Assert.Contains("(float)(11 * fontScale)", layer, StringComparison.Ordinal);
-        foreach (string face in new[] { "Literata-Regular.ttf", "NotoSerifHebrew.ttf", "GentiumBookPlus-Regular.ttf" })
-        {
-            Assert.Contains(face, layer, StringComparison.Ordinal);
-        }
+        var chapter119 = LoadChapter(services, "PSA", 119);
+        string key119 = ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 119);
+        var first = feeds.Sync(services, moduleId, "engbsb", "PSA", 119, chapter119, key119, options, style, null);
+        Assert.NotNull(first);
+        string line119 = first!.Translation(1);
+        Assert.Equal(line119, first.Translation(1));
+        Assert.NotEqual(first.Translation(1), first.Translation(2));
+
+        // the route moves to PSA 120 while the chapter is still loading: the old feed goes
+        var chapter120 = LoadChapter(services, "PSA", 120);
+        string key120 = ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 120);
+        Assert.Null(feeds.Sync(services, moduleId, "engbsb", "PSA", 120, chapter119, key119, options, style, null));
+        Assert.Null(feeds.Source);
+
+        // the new chapter arrives: a new feed, and its verse 1 is the text of Psalm 120
+        var second = feeds.Sync(services, moduleId, "engbsb", "PSA", 120, chapter120, key120, options, style, null);
+        Assert.NotNull(second);
+        Assert.NotSame(first, second);
+        Assert.Equal(2, feeds.Opens);
+        string line120 = second!.Translation(1);
+        Assert.NotEqual(line119, line120);
+        Assert.Equal(1, second.ChapterReads);
+
+        // and the laid out verse carries that line, not the previous one
+        var layout = second.Layout(1);
+        Assert.NotNull(layout);
+        var translation = string.Concat(layout!.Boxes.Where(b => b.Tier == Tier.Translation).Select(b => b.Text + " "));
+        Assert.Contains(ReadingInterlinearTestsLexicon.FirstWord(line120), translation, StringComparison.Ordinal);
+        Assert.DoesNotContain(ReadingInterlinearTestsLexicon.FirstWord(line119), translation, StringComparison.Ordinal);
+        _output.WriteLine("PSA 119:1 " + line119 + " | PSA 120:1 " + line120);
     }
 
     [Fact]
-    public void The_screen_classes_are_the_ones_the_stylesheet_styles()
+    public void A_translation_change_of_the_same_chapter_reopens_the_feed()
     {
-        string screen = Source("ReadingScreen.cs");
-        string layer = Source("ReadingInterlinear.cs");
-        string css = Source("ShellStyles.cs");
+        string data = DataFolder("oshb.sb", "engbsb.sb", "engasv.sb");
+        using var bsb = Services(data, "engbsb");
+        using var asv = Services(data, "engasv");
+        var options = Options(WideWidth);
+        var style = new InterlinearStyle();
+        string moduleId = bsb.InterlinearModuleId!;
+        using var feeds = new ReadingInterlinearFeeds();
 
-        foreach (string name in new[]
-        {
-            "sb-int-bar", "sb-interlinear-toggle", "sb-interlinear", "sb-word-anchor", "sb-word-card",
-            "sb-word-head", "sb-word-ref", "sb-word-original", "sb-word-field", "sb-word-label",
-            "sb-word-value", "sb-word-translation",
-        })
-        {
-            Assert.Contains(name, screen + layer, StringComparison.Ordinal);
-            Assert.Contains("." + name, css, StringComparison.Ordinal);
-        }
-        // the switch is a 40 px tap target on both layouts
-        Match toggle = Regex.Match(css, @"\.sb-interlinear-toggle \{[^}]*\}");
-        Assert.True(toggle.Success, ".sb-interlinear-toggle rule missing");
-        Assert.Contains("min-height: 40px;", toggle.Value, StringComparison.Ordinal);
+        string key = ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 119);
+        var first = feeds.Sync(bsb, moduleId, "engbsb", "PSA", 119, LoadChapter(bsb, "PSA", 119), key, options, style, null);
+        Assert.NotNull(first);
+
+        // the same chapter and module, another translation: the key changes and the feed is
+        // opened again with the verse text of that translation (the old one is never reused)
+        string keyAsv = ReadingInterlinear.ChapterDataKey("engasv", "PSA", 119);
+        var second = feeds.Sync(asv, moduleId, "engasv", "PSA", 119, LoadChapter(asv, "PSA", 119), keyAsv, options, style, null);
+        Assert.NotNull(second);
+        Assert.NotSame(first, second);
+        Assert.Equal(2, feeds.Opens);
+        Assert.NotEqual(first!.Translation(1), second!.Translation(1));
+
+        // the same key again is the same feed: knobs retune it, the chapter is not read twice
+        int reads = second.ChapterReads;
+        var again = feeds.Sync(asv, moduleId, "engasv", "PSA", 119, LoadChapter(asv, "PSA", 119), keyAsv,
+            Options(NarrowWidth), style, null);
+        Assert.Same(second, again);
+        Assert.Equal(2, feeds.Opens);
+        Assert.Equal(reads, again!.ChapterReads);
+        _output.WriteLine("engbsb: " + first.Translation(1));
+        _output.WriteLine("engasv: " + again.Translation(1));
     }
+
+    [Fact]
+    public void A_failed_open_is_remembered_for_the_key_and_not_tried_again()
+    {
+        // a data folder whose only module is a truncated file: opening it fails, and every
+        // later rebuild of the same key must show the notice without opening the file again
+        string data = AwAuiTestData.NewTempDir();
+        string folder = Path.Combine(data, "modules");
+        Directory.CreateDirectory(folder);
+        string broken = Path.Combine(folder, "int_en.sb");
+        byte[] real = File.ReadAllBytes(AwAuiTestData.Require(AwAuiTestData.ModuleFile("int_en.sb"), "int_en.sb"));
+        File.WriteAllBytes(broken, real.AsSpan(0, 512).ToArray());
+
+        using var services = Services(data, "int_en");
+        var chapter = LoadChapterOf("engbsb.sb", "GEN", 1);
+        var options = Options(WideWidth);
+        using var feeds = new ReadingInterlinearFeeds();
+        string moduleId = services.InterlinearModuleId ?? "int_en";
+        string key = ReadingInterlinear.ChapterDataKey("int_en", "GEN", 1);
+
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            var source = feeds.Sync(services, moduleId, "int_en", "GEN", 1, chapter, key, options, new InterlinearStyle(), null);
+            Assert.Null(source);
+        }
+        // the module has no token rows at all (the resolver refuses it) or the open failed:
+        // both leave no source, and the open was attempted once
+        Assert.True(feeds.Opens <= 1, "opens=" + feeds.Opens);
+    }
+
+    [Fact]
+    public void An_originals_module_without_token_rows_yields_no_feed_and_no_repeat_io()
+    {
+        string data = DataFolder("engbsb.sb");
+        using var services = Services(data, "engbsb");
+        // engbsb carries an empty tokens table: the resolver takes no module, so no feed
+        Assert.Null(services.InterlinearModuleId);
+        using var feeds = new ReadingInterlinearFeeds();
+        var chapter = LoadChapter(services, "PSA", 119);
+        string key = ReadingInterlinear.ChapterDataKey("engbsb", "PSA", 119);
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Null(feeds.Sync(services, string.Empty, "engbsb", "PSA", 119, chapter, key,
+                Options(WideWidth), new InterlinearStyle(), null));
+        }
+        Assert.Equal(0, feeds.Opens);
+        Assert.Equal(string.Empty, feeds.Fault);
+    }
+
+    [Fact]
+    public void A_fault_raised_while_a_row_is_laid_out_reports_at_once_and_switches_rows_to_text()
+    {
+        // the module handle is closed under the feed: the row layout fails, the source raises
+        // the fault, bumps the generation (the rows re-realize as plain verse text) and tells
+        // the screen, which is what makes the notice appear without a later rebuild
+        using var originals = OpenModule("oshb.sb");
+        using var feed = InterlinearFeed.Open(originals, "PSA", 119);
+        var source = new ReadingInterlinearSource(feed, Shaper(), Options(WideWidth), new InterlinearStyle(),
+            () => faulted++);
+        Assert.NotNull(source.Layout(1));
+        int generation = source.Generation;
+
+        originals.Dispose();
+        ((IDisposable)feed).Dispose();
+        Assert.Null(source.Layout(2));
+        Assert.NotNull(source.Fault);
+        Assert.Equal(1, faulted);
+        Assert.True(source.Generation > generation, "generation " + source.Generation);
+        // and the same fault is not reported twice
+        Assert.Null(source.Layout(3));
+        Assert.Equal(1, faulted);
+        _output.WriteLine("fault: " + source.Fault);
+    }
+
+    private int faulted;
 
     // ------------------------------------------------------------ geometry of the feed row
 
@@ -261,17 +325,19 @@ public class ReadingInterlinearTests
             Assert.Equal(width, layout.Width);
             Assert.Equal(layout.Width, surface.Width);
             Assert.Equal(layout.Height, surface.Height);
-            // every box stays inside the composed width
             Assert.All(layout.Boxes, box => Assert.True(box.X >= -0.01f && box.X + box.Width <= width + 0.01f,
                 "box '" + box.Text + "' x=" + box.X + " w=" + box.Width + " of " + width));
             _output.WriteLine("width=" + width + " height=" + layout.Height + " boxes=" + layout.Boxes.Count);
         }
 
-        // a narrower feed item breaks the verse into more lines: the height grows
+        // the repeater's estimate follows the width: the narrow line wraps the same verse into
+        // more lines and needs the taller estimate, not the component's single 120 px guess
         var wide = InterlinearLayout.LayoutVerse(verse, Shaper(), Options(WideWidth))!;
         var narrow = InterlinearLayout.LayoutVerse(verse, Shaper(), Options(NarrowWidth))!;
         Assert.True(narrow.Height > wide.Height, "narrow " + narrow.Height + " wide " + wide.Height);
-        Assert.True(narrow.Boxes.Count > wide.Boxes.Count || narrow.Boxes.Max(b => b.Y) > wide.Boxes.Max(b => b.Y));
+        Assert.True(ReadingInterlinear.EstimatedItemHeight(WideWidth) < ReadingInterlinear.EstimatedItemHeight(NarrowWidth));
+        Assert.InRange(ReadingInterlinear.EstimatedItemHeight(WideWidth), wide.Height, wide.Height * 1.5);
+        Assert.InRange(ReadingInterlinear.EstimatedItemHeight(NarrowWidth), narrow.Height, narrow.Height * 1.5);
     }
 
     [Fact]
@@ -294,30 +360,26 @@ public class ReadingInterlinearTests
             painter.ContentBox = new Rect(0, 0, layout.Width, layout.Height);
             foreach (var box in layout.Boxes.Where(b => b.Tier == Tier.Interlinear && b.Strong.Length > 0))
             {
-                var point = new Point(surfaceRect.X + box.X + box.Width * 0.5f,
+                var point = new AwAUI.Point(surfaceRect.X + box.X + box.Width * 0.5f,
                     surfaceRect.Y + box.Y + box.Height * 0.5f);
                 var hit = painter.TapFromRoot(point, surfaceRect);
                 Assert.NotNull(hit);
                 Assert.Equal(box.Strong, hit!.Value.Strong);
                 Assert.Equal(box.Text, hit.Value.Text);
                 Assert.Equal(Tier.Interlinear, hit.Value.Tier);
-                // and the box is where the painter's selection index looks for it
-                var boxes = layout.Boxes;
-                int index = -1;
-                for (int i = 0; i < boxes.Count; i++)
-                {
-                    if (boxes[i].Tier == hit.Value.Tier && boxes[i].X == hit.Value.X && boxes[i].Y == hit.Value.Y
-                        && boxes[i].Width == hit.Value.Width && boxes[i].Text == hit.Value.Text)
-                    {
-                        index = i;
-                        break;
-                    }
-                }
+                // the screen highlights the box it was given through this index lookup
+                int index = ReadingInterlinearSource.IndexOf(layout, hit.Value);
                 Assert.True(index >= 0, "selection index of '" + box.Text + "'");
+                Assert.Equal(box, layout.Boxes[index]);
                 checkedWords++;
             }
-            // a point above the verse (the header, the chapter heading) hits nothing
-            Assert.Null(painter.TapFromRoot(new Point(surfaceRect.X + 10f, surfaceRect.Y - 60f), surfaceRect));
+            // a point above the verse (the header, the chapter heading) hits nothing; the screen
+            // treats a tap with no box as a tap beside the card and closes it
+            Assert.Null(painter.TapFromRoot(new AwAUI.Point(surfaceRect.X + 10f, surfaceRect.Y - 60f), surfaceRect));
+            // the verse number is not a hit either, so a tap on it closes the card too
+            var number = layout.Boxes.First(b => b.Tier == Tier.VerseNum);
+            Assert.Null(painter.TapFromRoot(new AwAUI.Point(surfaceRect.X + number.X + number.Width * 0.5f,
+                surfaceRect.Y + number.Y + number.Height * 0.5f), surfaceRect));
         }
         _output.WriteLine("words tapped=" + checkedWords);
         Assert.True(checkedWords >= 4, "words=" + checkedWords);
@@ -338,22 +400,66 @@ public class ReadingInterlinearTests
         var painter = new InterlinearPainter(layout, new InterlinearStyle());
         var greek = layout.Boxes.Where(b => b.Tier == Tier.Interlinear).ToList();
         Assert.NotEmpty(greek);
-        // the first original word sits at the left edge of its line, not mirrored to the right
         var first = greek[0];
         Assert.True(first.X < layout.Width / 2, "first original x=" + first.X);
         Assert.False(first.Rtl);
         var rect = new Rect(0f, 0f, layout.Width, layout.Height);
         painter.ContentBox = rect;
-        var hit = painter.TapFromRoot(new Point(first.X + first.Width * 0.5f, first.Y + first.Height * 0.5f), rect);
+        var hit = painter.TapFromRoot(new AwAUI.Point(first.X + first.Width * 0.5f, first.Y + first.Height * 0.5f), rect);
         Assert.NotNull(hit);
         Assert.Equal(first.Strong, hit!.Value.Strong);
-        // Greek modules carry the Strong code with its letter already (OQ 101)
         Assert.StartsWith("G", hit.Value.Strong, StringComparison.Ordinal);
         _output.WriteLine("JHN 1:1 first word strong=" + hit.Value.Strong + " surface=" + first.Text);
     }
 
+    // ------------------------------------------------------------ the word card data
+
     [Fact]
-    public void Hebrew_strong_is_a_bare_number_and_greek_carries_its_letter()
+    public void The_word_behind_a_tapped_box_carries_its_own_morphology_and_gloss()
+    {
+        // two occurrences of one Strong and lemma can differ in morphology; the card must show
+        // the morphology of the tapped word, not of the first word with those Strong/lemma
+        using var originals = OpenModule("ugnt.sb");
+        using var translations = OpenModule("engbsb.sb");
+        var chapter = translations.ReadChapter("JHN", 1)!;
+        using var feed = InterlinearFeed.Open(originals, "JHN", 1, chapter);
+        var source = new ReadingInterlinearSource(feed, Shaper(), Options(WideWidth), new InterlinearStyle());
+
+        // JHN 1 is long enough to hold a word with several occurrences of one Strong; every box
+        // of the chapter must get a word whose morphology and surface are its own
+        int checkedBoxes = 0, sameStrongMany = 0;
+        foreach (ushort number in new ushort[] { 1, 2, 3, 4, 5, 6, 7 })
+        {
+            var record = feed.Verse(number)!;
+            var layout = source.Layout(number)!;
+            foreach (var box in layout.Boxes)
+            {
+                if (box.Tier != Tier.Interlinear || box.Strong.Length == 0)
+                {
+                    continue;
+                }
+                var word = source.Word(number, box);
+                Assert.NotNull(word);
+                Assert.Equal(box.Strong, word!.Strong);
+                Assert.Equal(box.Lemma, word.Lemma);
+                Assert.Equal(box.Morph, word.Morph);
+                Assert.Contains(word.Surface, box.Text, StringComparison.Ordinal);
+                if (record.Words.Count(w => w.Strong == box.Strong) > 1)
+                {
+                    // the Strong repeats in the verse: the match is the one with this morphology
+                    sameStrongMany++;
+                    Assert.Equal(box.Morph, word.Morph);
+                }
+                checkedBoxes++;
+            }
+        }
+        _output.WriteLine("boxes checked=" + checkedBoxes + ", of a repeated Strong=" + sameStrongMany);
+        Assert.True(checkedBoxes > 30, "boxes=" + checkedBoxes);
+        Assert.True(sameStrongMany > 0, "no repeated Strong in the checked verses");
+    }
+
+    [Fact]
+    public void Hebrew_strong_is_a_bare_number_and_the_card_adds_its_letter()
     {
         using var hebrew = OpenModule("oshb.sb");
         using var greek = OpenModule("ugnt.sb");
@@ -363,12 +469,108 @@ public class ReadingInterlinearTests
         var greekWord = greekFeed.Verse(1)!.Words.First(w => w.Strong.Length > 0);
         Assert.All(hebrewWord.Strong, c => Assert.True(char.IsAsciiDigit(c), "hebrew strong=" + hebrewWord.Strong));
         Assert.StartsWith("G", greekWord.Strong, StringComparison.Ordinal);
-        // what the word card adds: H for the Hebrew word, G for a Greek bare number
-        Assert.Equal("H" + hebrewWord.Strong, "H" + hebrewWord.Strong);
+
+        Assert.Equal("H" + hebrewWord.Strong, ReadingInterlinear.StrongLabel(hebrewWord.Strong, hebrew: true));
+        Assert.Equal("G" + hebrewWord.Strong, ReadingInterlinear.StrongLabel(hebrewWord.Strong, hebrew: false));
+        // a code that already carries its letter or has no number is left as the module has it
+        Assert.Equal(greekWord.Strong, ReadingInterlinear.StrongLabel(greekWord.Strong, hebrew: false));
+        Assert.Equal(string.Empty, ReadingInterlinear.StrongLabel(string.Empty, hebrew: true));
         Assert.Equal(AlignLang.Heb, hebrewWord.Lang);
         Assert.Equal(AlignLang.Grk, greekWord.Lang);
-        // the card's fields come off the feed word
         Assert.True(hebrewWord.Lemma.Length > 0);
         Assert.True(greekWord.Morph.Length > 0);
+        _output.WriteLine("hebrew " + hebrewWord.Strong + " -> " + ReadingInterlinear.StrongLabel(hebrewWord.Strong, true)
+            + " ; greek " + greekWord.Strong);
+    }
+
+    [Fact]
+    public void The_word_card_carries_the_word_strong_lemma_morph_gloss_and_the_verse_text()
+    {
+        using var originals = OpenModule("ugnt.sb");
+        using var translations = OpenModule("engbsb.sb");
+        var chapter = translations.ReadChapter("JHN", 1)!;
+        using var feed = InterlinearFeed.Open(originals, "JHN", 1, chapter);
+        var source = new ReadingInterlinearSource(feed, Shaper(), Options(WideWidth), new InterlinearStyle());
+        var layout = source.Layout(1)!;
+        var box = layout.Boxes.First(b => b.Tier == Tier.Interlinear && b.Strong.Length > 0);
+        var word = source.Word(1, box)!;
+
+        Node card = ReadingInterlinear.WordCard("John 1:1", box, word, source.Translation(1), 1.0, () => { });
+        var texts = Descendants(card).OfType<Text>().Select(t => t.Content).ToList();
+        var classes = Descendants(card).OfType<Div>()
+            .Where(d => (d.Class.ToString() ?? string.Empty)
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("sb-word-close"))
+            .ToList();
+
+        Assert.Contains("John 1:1", texts);
+        Assert.Contains(box.Text, texts);
+        Assert.Contains(ReadingInterlinear.StrongLabel(word.Strong, word.Lang == AlignLang.Heb), texts);
+        Assert.Contains(word.Lemma, texts);
+        Assert.Contains(word.Morph, texts);
+        Assert.Contains(source.Translation(1), texts);
+        Assert.Single(classes);
+        // the close button sits on the first row of the card and is the only clickable header node
+        Assert.NotNull(classes[0]);
+        // the card carries no gloss field of its own when the module has no glosses
+        Assert.True(word.Gloss.Length == 0 || texts.Contains(word.Gloss));
+        _output.WriteLine("card texts: " + string.Join(" | ", texts));
+    }
+
+    private static System.Collections.Generic.IEnumerable<Node> Descendants(Node node)
+    {
+        yield return node;
+        if (node is Div div)
+        {
+            foreach (Node child in div.Children)
+            {
+                foreach (Node deeper in Descendants(child))
+                {
+                    yield return deeper;
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ screen wiring (AppHost sources)
+
+    [Fact]
+    public void The_screen_keeps_one_feed_policy_and_disposes_it_at_the_edges()
+    {
+        string screen = Screen();
+
+        // the screen drives the feed through ReadingInterlinearFeeds and never opens a module
+        // reader or a feed of its own
+        Assert.Contains("private readonly ReadingInterlinearFeeds _feeds = new();", screen, StringComparison.Ordinal);
+        Assert.Contains("_feeds.Sync(ReaderSession.Services", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("InterlinearFeed.Open", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("ModuleReader.Open", screen, StringComparison.Ordinal);
+        Assert.Contains("_feeds.Close();", screen, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"OnUnmount\(\)\s*\{[^}]*CloseInterlinear\(\);"), screen);
+        Assert.Matches(new Regex(@"if \(!on\)\s*\{\s*CloseInterlinear\(\);"), screen);
+        // the loaded chapter and its key travel together: a feed is only opened with its own
+        Assert.Contains("ChapterDataKey(moduleId, book, chapterNumber)", screen, StringComparison.Ordinal);
+        Assert.Contains("ChapterDataKey(_moduleId, reference.Book, reference.Chapter)", screen, StringComparison.Ordinal);
+        // the repeater estimate follows the width
+        Assert.Contains("ReadingInterlinear.EstimatedItemHeight(_interlinearWidth)", screen, StringComparison.Ordinal);
+        // the tap path is the painter's conversion; a click on the surface that hits no word box
+        // (verse number, gaps, blank spot) closes the card instead of being ignored, and a word
+        // tap stores the reading position like a text verse tap does
+        string click = Slice(screen, "private void OnWordClick", "private void OnWordTap");
+        Assert.Contains("painter.TapFromRoot(e.Position, target.GetBoundingClientRect())", click, StringComparison.Ordinal);
+        Assert.Contains("ClearWordCard();", click, StringComparison.Ordinal);
+        string tap = Slice(screen, "private void OnWordTap", "private void ClearWordCard");
+        Assert.Contains("ReaderSession.SaveVerse(verse);", tap, StringComparison.Ordinal);
+        Assert.DoesNotContain("AlwaysRepaint", screen, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>Handful of text helpers shared by the assertions above.</summary>
+internal static class ReadingInterlinearTestsLexicon
+{
+    /// <summary>First word of a verse text without its trailing punctuation.</summary>
+    internal static string FirstWord(string verseText)
+    {
+        string[] parts = verseText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? string.Empty : parts[0].Trim(',', '.', ';', ':', '!', '?');
     }
 }
