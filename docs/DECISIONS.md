@@ -4249,3 +4249,48 @@ branch.
   with the six SDK properties: 0 IL warnings and both native swaps. Live Xvfb re-run was not
   repeated: the fixes are the clamp of an already-live control, two refusal branches and an
   error-notice path, all covered by the new tests; no screen layout or data path changed.
+
+
+### Migration Stage 3 — M7: review fixes (round 2) (2026-12-21, branch mito/m7-settings)
+
+Round 2: GLM-5.3-Flash passed, Muse Ember 1.1 returned FAIL with one minor finding, fixed on
+the same branch.
+
+- **Duplicate files of one module id are all retired before the import.** The importer used to
+  retire only the catalog winner of the id and a same-named occupant, so two files in
+  `modules/` with the same `meta.id` (e.g. `aaa-old.sb` and `mmm-old.sb` both
+  `russyn`) left the catalog winner as `mmm-old.sb` after the move — the import reported
+  `Ok = true, replaced = true` while the new file was shadowed, and the relink read the same
+  wrong copy. `ModuleImporter.DuplicateFiles` now gathers every module-extension file of
+  the modules directory that carries this id — the catalog winner, any extra copy the catalog
+  scan skips silently (files outside `Catalog.Modules`, resolved by reading their
+  `meta.id`), and a same-named target already holding this id — and moves all of them to
+  `trash/` (mv, nothing deleted) before the staged file is placed. A same-named file that
+  holds another module (or cannot be read) is still refused before anything moves;
+  `TryReadModuleId` treats a blank id as no id.
+- **The live copy is verified after the rescan.** `Ok` is returned only when
+  `Catalog.Find(id)` exists and its `Path` is the imported file; a catalog that does
+  not list the id reports «installed … but the catalog scan does not list it», and a catalog
+  that reads a different file for the id reports «installed but the catalog now reads
+  '<other>' for id '<id>' (installed-but-shadowed)» with `Ok = false` and `Replaced = false` —
+  no «replaced» claim for a replacement the catalog did not take. The relink runs after the
+  rescan, so it sees the same verified catalog.
+- **Cache budget clamp moved into the setter.** `ReaderSettings.ClampModuleCacheMb` is
+  used by `ReaderSession.SetModuleCacheMb` and by the Settings screen buttons, matching the
+  comment the setter already carried (the raw `SaveSettings` + `Normalized()` rollback
+  contract of `moduleCacheMb` is unchanged).
+- **Tests.** `ModuleImportTests`: `Importing_over_duplicate_files_of_the_same_id_retires_every_copy`
+  (two same-id files in `modules/` → import `zzz-new.sb` → catalog points at
+  `zzz-new.sb`, both old copies in `trash/`, `modules/` holds only the imported file) and
+  `A_module_shadowed_after_the_rescan_is_reported_honestly` (the injected `ModuleImportSteps`
+  rescan drops a competing same-id copy that sorts first → `Ok = false`, `Replaced = false`,
+  the message names the shadowing file and «installed-but-shadowed»). `SettingsModuleTests`:
+  `ClampModuleCacheMb` at 50/2500/400 next to the font-scale clamp.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 377 passed,
+  1 failed — the known env `UserDataFlutterOracle` (378 total); targeted
+  `SettingsModuleTests|ModuleImportTests|AwAuiSettingsTests` run twice: 47/47 both times
+  (with `TMPDIR=.empryo/tmp/m7/testtmp`). `dotnet publish ... -r linux-x64 -c Release`:
+  0 IL warnings; `-r linux-bionic-arm64` with the six SDK properties: 0 IL warnings and both
+  native swaps. Live Xvfb run not repeated: the fixes are the duplicate-retire and catalog-path
+  checks of the importer plus a clamp helper, covered by the new tests.
