@@ -97,7 +97,7 @@ public class FtsSearchTests
     private static string CreateFtsModule(string normVersion = "2")
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-fts-test-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-fts-test-" + Guid.NewGuid().ToString("N") + ".sb");
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
         Exec(db, @"

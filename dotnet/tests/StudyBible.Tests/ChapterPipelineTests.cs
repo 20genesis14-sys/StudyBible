@@ -151,7 +151,7 @@ public class ChapterPipelineTests
     private static string CreateModule(Action<SqliteConnection> fill)
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-layer-test-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-layer-test-" + Guid.NewGuid().ToString("N") + ".sb");
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
         Exec(db, @"

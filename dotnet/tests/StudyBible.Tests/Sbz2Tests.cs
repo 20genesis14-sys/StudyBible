@@ -42,7 +42,7 @@ public class Sbz2Tests
     {
         var payload = FakePayload(200_000);
         var sbz1 = MakeSbz1(payload);
-        var dir = Path.Combine(Path.GetTempPath(), "sbz2test-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "sbz2test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
@@ -76,7 +76,7 @@ public class Sbz2Tests
     {
         var payload = FakePayload(100_000);
         var sbz1 = MakeSbz1(payload);
-        var dir = Path.Combine(Path.GetTempPath(), "sbz2test-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "sbz2test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
@@ -102,7 +102,7 @@ public class Sbz2Tests
     {
         var payload = FakePayload(50_000);
         var sbz1 = MakeSbz1(payload);
-        var dir = Path.Combine(Path.GetTempPath(), "sbz2test-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "sbz2test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
@@ -126,7 +126,7 @@ public class Sbz2Tests
     public void Repack_PlainSb_PassesThroughUnchangedContent()
     {
         var payload = FakePayload(80_000);
-        var dir = Path.Combine(Path.GetTempPath(), "sbz2test-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "sbz2test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {

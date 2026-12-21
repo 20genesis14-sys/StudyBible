@@ -393,7 +393,7 @@ public class ModuleStorePackTests
     public void Missing_required_table_is_bad_format_not_sqlite_error()
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-test-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-test-" + Guid.NewGuid().ToString("N") + ".sb");
         using (var db = new SqliteConnection("Data Source=" + path))
         {
             db.Open();
@@ -414,7 +414,7 @@ public class ModuleStorePackTests
     private static string CreateModule(Action<SqliteConnection> fill)
     {
         ModuleReader.EnsureProvider();
-        var path = Path.Combine(Path.GetTempPath(), "sbm-test-" + Guid.NewGuid().ToString("N") + ".sb");
+        var path = Path.Combine(AwAuiTestData.NewTempDir(), "sbm-test-" + Guid.NewGuid().ToString("N") + ".sb");
         using var db = new SqliteConnection("Data Source=" + path);
         db.Open();
         Exec(db, @"

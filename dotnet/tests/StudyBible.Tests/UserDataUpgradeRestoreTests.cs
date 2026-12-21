@@ -286,7 +286,7 @@ public class UserDataUpgradeRestoreTests
 
     private static void CheckUpgrade(int version)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -326,7 +326,7 @@ public class UserDataUpgradeRestoreTests
     [Fact]
     public void Corrupt_truncated_and_bad_json_archives_leave_existing_state_unchanged()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -368,7 +368,7 @@ public class UserDataUpgradeRestoreTests
     {
         // P2 safe-restore acceptance gate: a failed restore neither commits earlier edits
         // nor adds earlier entries.
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         try
         {
@@ -432,7 +432,7 @@ public class UserDataStrictImportTests
 
     private static (string Dir, UserData Db) OpenTemp()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ud-test-" + Path.GetRandomFileName());
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         return (dir, UserData.Open(Path.Combine(dir, "userdata.db")));
     }

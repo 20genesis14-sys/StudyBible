@@ -16,7 +16,7 @@ public class AwAuiSettingsTests
 {
     private static string NewUserDataPath()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sbm2-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "sbm2-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         return Path.Combine(dir, "userdata.db");
     }
