@@ -693,6 +693,20 @@ internal static class ShellStyles
             min-width: 0;
             min-height: 0;
         }
+        .sb-study-divider {
+            flex: 0 0 8px;
+            width: 8px;
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: stretch;
+            cursor: col-resize;
+            touch-action: none;
+        }
+        .sb-study-divider-bar {
+            width: 1px;
+            background: var(--sb-border);
+        }
         .sb-study-panel {
             display: flex;
             flex-direction: column;

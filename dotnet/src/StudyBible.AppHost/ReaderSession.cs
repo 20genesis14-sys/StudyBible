@@ -78,6 +78,7 @@ internal static class ReaderSession
         AppSettings.XrefModule.Value = settings.XrefModule;
         AppSettings.InterlinearModule.Value = settings.InterlinearModule;
         AppSettings.ParallelModule.Value = settings.CompareModule;
+        AppSettings.StudyPaneRatio.Value = settings.StudyPaneRatio;
         ReadingInterlinear.Enabled.Value = settings.Interlinear;
         AppSettings.ModuleCacheMb.Value = settings.ModuleCacheMb;
         AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
@@ -194,6 +195,10 @@ internal static class ReaderSession
 
     /// <summary>Parallel translation of the Study panel; empty falls back to the first candidate (OQ 97).</summary>
     public static void SetParallelModule(string moduleId) => Save(s => s with { CompareModule = moduleId ?? string.Empty });
+
+    /// <summary>Share of the reading split the Study pane takes; clamped to 0.25–0.75 (OQ 98).</summary>
+    public static void SetStudyPaneRatio(double ratio) =>
+        Save(s => s with { StudyPaneRatio = ReaderSettings.ClampStudyPaneRatio(ratio) });
 
     /// <summary>
     /// Load the layers of the Study panel for one chapter (Stage 3 M5): the cross-reference
