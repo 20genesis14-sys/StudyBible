@@ -4943,3 +4943,16 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   IL2xxx/IL3xxx lines, 26 624 704 B binary. Android was not republished for r2 because the production change is
   limited to shared event handlers and guards; the Android build consumes the same Click path, so the device
   behaviour is not expected to regress.
+
+## Stage 4 — M6 review r2 fix: the inline-ref trace is Debug-only (2026-12-22)
+
+- **N1 — diagnostic env hook leaves the Release binary.** The `STUDYBIBLE_TRACE_INLINE_REF` trace in
+  `OpenInlineRef` (`ReadingScreen.cs`) is now wrapped in `#if DEBUG`, following the factory convention for env
+  hooks. The recorded r2 proof stays valid as written — it was captured on the r2 binary while the hook shipped in
+  Release; future one-navigation counts come from a Debug build, where the hook compiles.
+- **Proof.** `.empryo/tmp/oq89-100/strings-proof-r3.txt`: the r3 linux-x64 Release publish (26 620 608 B) carries
+  zero occurrences of `STUDYBIBLE_TRACE_INLINE_REF` and `inline-ref-nav` by `strings`; the positive control Debug
+  build carries one of each.
+- **Checks after the fix.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 620 608 B binary.

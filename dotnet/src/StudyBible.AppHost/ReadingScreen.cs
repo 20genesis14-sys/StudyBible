@@ -754,10 +754,12 @@ internal sealed class ReadingScreen : Component
         {
             if (_router is not null)
             {
+#if DEBUG
                 if (Environment.GetEnvironmentVariable("STUDYBIBLE_TRACE_INLINE_REF") == "1")
                 {
                     Console.Error.WriteLine("inline-ref-nav " + position.Book + " " + position.Chapter + ":" + position.Verse);
                 }
+#endif
                 _ = _router.GoAsync(StudyBibleRoutes.Reading(_translation, position.Book, position.Chapter));
             }
             return;
