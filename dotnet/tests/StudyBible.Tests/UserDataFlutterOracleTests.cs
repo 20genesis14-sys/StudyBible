@@ -130,8 +130,8 @@ public class UserDataFlutterOracleTests
 
             var oracle = OracleZipPath();
             if (oracle is null)
-        {
-            // The oracle zip carries real user data, so it is not committed either: a clone
+            {
+                // The oracle zip carries real user data, so it is not committed either: a clone
                 // without it has nothing to compare against. Recipe (docs/BUILD.md):
                 // cargo run -p ud-oracle -- <copy of userdata.db> .empryo/tmp/userdata-work/rust-export.zip
                 Assert.False(OracleRequired(),
