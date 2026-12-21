@@ -91,7 +91,7 @@ evidence in [DECISIONS.md](DECISIONS.md) "Migration Stage 3 — Exit".
 | # | Status at the end of Stage 3 | When to resolve |
 |---|---|---|
 | 36 | open — partial highlights in interlinear word pairs undecided | with Stage 4 interlinear work |
-| 73 | open — scan search over the 200 ms budget (PKJ110 183.7–210 ms, owner-approved Stage 2 deviation); Exit on linux-x64: warm scan of `russyn` 62.7–119.4 ms, first call 229.3 ms, one warm sample 320.3 ms, embedded-FTS 0.7–3.7 ms warm | Stage 3+ speed work on the scan path itself |
+| 73 | open — scan search over the 200 ms budget (PKJ110 183.7–210 ms, owner-approved Stage 2 deviation); Exit on linux-x64: warm medians of `russyn` 62.7–119.4 ms (five warm samples of «свет» 109.9 / 112.5 / 115.9 / 267.0 / 320.3 ms), first call 229.3 ms, two of the five warm samples over the 200 ms budget (267.0 and 320.3 ms); `engbsb` warm medians 36.8–91.1 ms (samples 35.8–153.3), first 38.9–120.3 ms; embedded-FTS 0.7–3.7 ms warm, first 3.3–58.6 ms; the scan tail stays over budget — OQ 73 stays open | Stage 3+ speed work on the scan path itself |
 | 74 | open — ONNX accentuation proven only on linux-x64 NativeAOT, no device inference | before neural accentuation ships on Android |
 | 75 | open — `libonnxruntime.so` ~35 MB rides every publish that includes Data | product decision after Stage 4 |
 | 76 | open — culture-aware UI sorting needs its own boundary | with Stage 4 UI work |
