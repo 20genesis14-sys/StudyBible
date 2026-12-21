@@ -4939,7 +4939,7 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   (output in `raw/inprocess-r3-stats.txt`), and `tools/check-evidence.py` is the gate over these
   documents: it checks that every path this section, `after.md` and `baseline.md` name exists,
   that the quoted medians are the recomputed ones and that no withdrawn number is quoted as a
-  result, and exits non-zero on any failure (run in `raw/check-evidence-r6.txt`). A retune to the
+  result, and exits non-zero on any failure (run in `raw/check-evidence-r7.txt`). A retune to the
   328 px line lays 15 verses out in 0.44 ms median (0.41–0.77) with the word misses unchanged
   (208 → 208). **Not proven**: any effect on the scroll CPU of the
   stand. With the fixed stand and a randomised paired A/B (8 pairs per scene, random order inside
