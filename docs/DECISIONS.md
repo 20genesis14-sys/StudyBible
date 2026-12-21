@@ -4119,3 +4119,85 @@ by the synthetic fixture only. `dotnet build dotnet/StudyBible.slnx -c Release` 
 0 errors; `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r
 linux-x64 -c Release` 0 IL warnings; `dotnet test` 340 passed with the one known
 `UserDataFlutterOracle` env failure; 31 interlinear tests.
+
+
+## Migration Stage 3 — M7: module import and Settings (2026-12-21, branch mito/m7-settings)
+
+The Settings and Library stubs become real screens on the Stage 3 data layer, and a module
+file imported through the UI is live without a restart.
+
+- **Settings screen (`SettingsScreen.cs`).** One page of `sb-card` sections over the stored
+  `ui_settings` document, each control writing through `ReaderSession`: theme light/dark/system,
+  interface language ru/en, text size 0.5–3.0 in 0.1 steps with a live preview line, reading
+  mode Reading/Study, the four layers (cross-references, parallels, footnotes, Strong's), the
+  cross-reference module (auto + every catalog module), the interlinear originals module
+  (auto + modules with token rows and alignment) and the module cache budget 100–2000 MiB in
+  100 steps. Options are 40 px pills (step buttons 44 px), rows wrap under 360 px, strings go
+  through `Localization.Tr`, and the header is the shared `ScreenChrome` up arrow.
+- **Shell cells and live apply (`AppSettings.cs`, `ReaderSession.cs`).** `AppSettings` gains
+  cells mirroring the stored settings — `Theme`, `FontScale`, `Layers`, `XrefModule`,
+  `InterlinearModule`, `ModuleCacheMb` — plus `SettingsRevision`, bumped on every saved
+  change and on a catalog rescan. `ReaderSession.Save` is the single write path: store,
+  `AppServices.SaveSettings`, then `Mirror` into the cells. `ReaderSession` also gained
+  `SetUiTheme`, `SetFontScale`, `SetLayers`, `SetXrefModule`, `SetInterlinearModule`,
+  `SetModuleCacheMb`, `ImportModuleAsync` and `RefreshAfterCatalogChange`. Live run: theme,
+  text size, mode, layers, xref module, interlinear module and cache budget each changed
+  `ui_settings` on the open Settings screen and the shell repainted (dark theme on the rail and
+  the reading screen) without a restart. `ReadingScreen` was NOT edited: the <= 15-line stitch
+  that would read the `FontScale` cell and `SettingsRevision` in its Build is deferred to the
+  M6 reading-screen integration merge, because that lane owns the file and was not merged into
+  `dev` at hand-off (OQ 107). Until then a change applies when the reading screen mounts again.
+- **Schema: `interlinearModule` (OQ 102).** `ReaderSettings` gains
+  `InterlinearModule` (empty = auto probe); canonical `ui_settings` gains one key
+  `interlinearModule` after `xrefModule` (version stays 1: a missing key reads as its
+  default and an older build keeps the key as an unknown top-level extra). Lenient parse:
+  a non-string rolls back to empty; a value is trimmed. `AwAuiSettingsTests` covers the
+  default, the round trip, the broken value and the trimmed pick.
+- **Interlinear module resolution.** `AppServices.InterlinearModuleId` takes
+  `Settings.InterlinearModule` when the catalog carries that module and it really holds tokens
+  with alignment, otherwise the deterministic probe (kind `interlinear` before `bible`,
+  catalog order). Both paths require the module to carry at least one token row
+  (`HasTokens && HasAlignment && HasTokenRows`, the last reading `tokens` or `token_pack`
+  for a row), so a module with an empty `tokens` table such as `engbsb` is neither picked nor
+  listed. `AppServices.TokenisedModules` is the once-per-catalog list the picker shows and
+  `AppServices.InterlinearModuleId` is re-resolved after every settings save or rescan.
+- **Module import (Library screen, `ModulesScreen.cs`).** AwAUI 0.2.26 does have a file
+  picker: `UIRoot.StorageProvider.OpenFileAsync(FilePickerOptions)` — `AwAUI.X11.X11StorageProvider`
+  shells out to zenity/kdialog (`--file-selection`) on the desktop and
+  `AwAUI.Android.AndroidStorageProvider` uses the system document picker through
+  `StartActivityForResult`. The screen uses that API (no inbox fallback folder): the Library
+  page lists the catalog (title, id, kind, language) and the scan failures, and an import
+  button opens the picker for `*.sb`/`*.sbz`. `ModuleImporter.ImportAsync` reads the chosen
+  file through `StorageFile.OpenReadAsync`, so the Android content URI and the desktop path
+  share one path: the bytes are staged in `<dataDir>/inbox/`, opened once as a module (a
+  broken archive fails with a readable message, leaves nothing in `modules/` and never touches
+  the source), then moved into `modules/` under its own file name. A module with the same
+  `meta.id` has its old file moved to `<dataDir>/trash/<name>.<ticks>` (nothing is deleted);
+  a file name already taken by a different module is refused; a non-`.sb/.sbz` name is
+  refused. After the move `AppServices.RescanCatalog` re-scans the directory and forces a fresh
+  chapter source (so a replaced file is not read through the old handle), then
+  `AppServices.RelinkEntries` runs `UserData.Relink` over the new catalog through
+  `ModuleRelinkSource` (meta `content_hash` else `version`, versification, collapsed verse
+  text by `book_id`/`chapter`/`verse` — the same contract the Flutter Rust bridge uses), and
+  `ReaderSession.RefreshAfterCatalogChange` re-syncs the reading module cells so the module is
+  in Home's translations block and readable without a restart. Tests: `ModuleImportTests` over
+  real `engbsb.sbz`/`russyn.sb` (import + restart, replaced id → trash, name conflict by
+  another module, broken `.sbz`/`.sb` refused and cleaned, non-module extension refused,
+  records re-linked to the imported module); `SettingsModuleTests` (interlinear pick, empty
+  token table refused, restart, cache eviction at the stored budget).
+- **Cache budget.** `AppServices.CacheDirectory` (`<modules>/.sbcache` by default) and
+  `ApplyCacheBudget` evict the unpacked cache to `Settings.ModuleCacheBytes` after a settings
+  save and after a rescan; OQ 108 records that the unpack-time budget of `ModuleReader.Open`
+  is still the fixed 400 MiB.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 369 passed,
+  1 failed — the known env `UserDataFlutterOracle` (Rust oracle zip absent); targeted
+  `AwAuiSettingsTests`/`ModuleImportTests`/`SettingsModuleTests`/`InterlinearFeedTests`:
+  52/52. `dotnet publish ... -r linux-x64 -c Release`: 0 IL warnings; `-r linux-bionic-arm64`
+  with the six SDK properties: 0 IL warnings and both native swaps (onnxruntime, sqlite) ran.
+  Live under Xvfb :77 on the built linux-x64 host, own data directory and one instance: settings
+  changed and persisted (`ui_settings` from defaults to `theme dark, fontScale 1.2, readerMode
+  study, all four layers on, xrefModule esv-xrefs, interlinearModule int_en, moduleCacheMb 600`
+  across two restarts), the zenity picker opened from Library and the chosen `engbsb.sbz`
+  landed in `modules/` and survived a restart; screenshots in `.empryo/tmp/m7/shots/`.
+  Open questions 106–108; 102 closed; 96 and 97 still open.
