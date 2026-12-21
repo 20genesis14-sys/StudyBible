@@ -135,6 +135,17 @@ because the M3–M7 shell is in it, and the linux-x64 memory with one translatio
 51.4 MiB PSS / 61.7 MiB RSS against the 150 MB budget (the 85 MB AwAUI base + 28 MB data-only
 expectation is not what the app costs).
 
+## .NET migration — questions opened in Stage 4 (2026-12-21)
+
+M11 part 1 (the thematic search engine port, branch `mito/lane-10`) opened these;
+numbers continue from 115 (the M2 search lane owns 111–113 and 115, M1 owns 114).
+
+| # | Question | When to resolve |
+|---|---|---|
+| 116 | Strict row-by-row oracle parity of the topical ranking is not yet pinned: the M11 part-1 tests prove behavioral parity (oracle empty-state probes, probe sanity, gate-B hit@5 0.457 vs the frozen ≈0.30 reference, 57 558/57 558 stemmer pairs) but no Rust-generated golden top-K dump exists for the probe and gate-B query sets. The blocker is the cost of building the flutter-rust bridge (ort/tokenizers) for a one-off dump; ties also need a tolerance because the oracle iterates HashMaps. Recommended: extend the Rust `semantic_probe` or the CLI to emit JSON once, track it as a fixture and compare top-50 with a tie-tolerant diff in M11 part 2 | During M11 part 2 (UI + live-data parity) |
+| 117 | The topical FTS sidecar `<module>.idx` rebuilds in place when the key mismatches, exactly like the Rust oracle; on Android the modules directory may be read-only, so the rebuild fails and the FTS channel silently degrades to empty (the ranking still works, the lexical channel is lost). Options: redirect the cache into AppServices.CacheDirectory with the same keying (deviation from the oracle path), ship prebuilt .idx files with the modules, or accept the degradation. Note the live engbsb.idx/russyn.idx already open without a rebuild, so this only bites freshly imported or updated modules | Before the Android topical pilot ships |
+| 118 | The harrier branch of the oracle (dim 640 + ONNX dense scan, semantic.rs:114-348) is not ported: the live semantic-vec v0.2.0 is dim 256. If the index is ever rebuilt at dim 640 the .NET engine silently stays on the legacy SIF path the oracle itself calls uncalibrated for harrier indexes. Decision needed only when a dim-640 index appears | When a harrier (dim 640) semantic-vec build is planned |
+
 ## Existing questions and recorded resolutions
 
 Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`

@@ -5143,3 +5143,69 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   new tests: 5 in `InterlinearWordLayoutsTests`, 1 in `ReadingInterlinearTests`); `dotnet publish
   dotnet/src/StudyBible.AppHost -c Release -r linux-x64` publishes a 26 599 744 B binary with no
   `IL2xxx` / `IL3xxx` line.
+
+
+## Stage 4 — thematic search engine (M11 part 1, 2026-12-21)
+
+**Scope.** .NET port of the Flutter v1.1.2 topical (semantic) search, engine only, no UI
+(S6 waits for the M2 search lane merge). Oracle: apps/studybible-flutter/rust/src/api/semantic.rs,
+crates/studybible-store/src/search.rs, api/module.rs, api/orig_idx.rs (read-only).
+
+**Files.** `dotnet/src/StudyBible.Core/SnowballStemmer.cs` (EN Porter2 + RU snowball),
+`ITopicSearchEngine.cs`; `dotnet/src/StudyBible.Data/TopicBlob.cs` (LEB128 Δid+u8 postings,
+f32le-scale/127 int8 vectors — semantic.rs:35-112), `TopicIndexReader.cs` (semantic-vec tables +
+find_aux_module walk, module.rs:803-827), `TopicRanker.cs` (full ranking port),
+`TopicFtsIndex.cs` (translation FTS sidecar), `TopicSearchEngine.cs`;
+tests `SnowballStemmerTests.cs`, `TopicSearchTests.cs` + `fixtures/stems_rust.tsv` (57 558 pairs,
+verbatim copy of the rust-stemmers dump) + the frozen gate-B json as an embedded resource.
+
+**Stemmer parity (the main risk, closed).** Snowball EN/RU ported 1:1 from the generated
+rust-stemmers 1.2.0 code, including two non-obvious semantics proved against the dump:
+(a) snowball among is longest-match-only within the backward limit — a failed region test never
+falls back to a shorter suffix (`agreement` keeps `ement` untested-R2 and never retries `ent`);
+(b) Russian step-1/2/4 matching is confined by limit_backward = pV, so suffixes and the а/я
+preceding test that cross before pV do not match at all (`ана`→`ан`, `бей`→`бе`).
+Verification: all 57 558 word→stem pairs of stems_rust.tsv reproduced with **0 mismatches**
+(the file covers the real dictionary vocabulary, EN+RU).
+
+**Ranking constants and formulas** (each cites the oracle line in the code): MAX_TERMS 12,
+MAX_CANDIDATES 800 (semantic.rs:31-32); STOP/FN_EXTRA/BOILERPLATE verbatim (:396-791);
+term weight (sif_w or 200)+1 × factor (:364-374); pos_w 1.0/0.75, stem ×0.6, exact-stem top-2
+×0.5, prefix LIMIT 2 (:847-913); query vector Σ w·vec_term + Σ 150·vec_tmpl over total, L2-normed
+(:954-1000); channels A (post_sem of terms and all expand_sem neighbors /max), T (post_topic own
++ top-3 neighbors ×0.3 /max), X (post_xref own /max) (:1012-1084); FTS RRF wq/(60+rank) then
+(rr·60).min(1) — phrase 1.0, word 0.8, prefix w* 0.5 at |w|≥4, LIMIT 150 (:1085-1180);
+pool 0.25a+0.25f+0.2t+0.05x → 800 (:1201-1205); final legacy
+0.20·(0.5d+0.5)+0.10a+0.20f+0.45t+0.05x (:1487); pericope bonus +0.04 at ≥2 top-150 candidates
+within ±3 of the same chapter (:1499-1518); empty-result threshold on content anchor + templates +
+content FTS hit (:1442-1444); limit clamp 1..500 (:1217). All arithmetic f32.
+
+**Deviations, recorded:** (1) candidate/score ties break by vno — the oracle's HashMap iteration
+makes tie order nondeterministic, this port chooses determinism; parity comparisons must tolerate
+ties. (2) The harrier branch (dim 640 + ONNX dense scan, :114-348) is out of scope: the live
+semantic-vec v0.2.0 is dim 256, so only the legacy SIF path is ported. (3) `translated_verse`
+takes the first verse row like the oracle (orig_idx.rs:300-340).
+
+**S4 — FTS sidecar choice.** Ported the oracle's own design instead of an in-memory index:
+`<module>.idx` (Path.ChangeExtension, same as Rust `with_extension("idx")`) is a SQLite fts5
+cache keyed `content_hash:2` (search.rs:282-395), opened read-write and rebuilt in place when the
+key mismatches; when the file or the rebuild is not writable the FTS channel degrades to empty —
+never an error, exactly the oracle's `if let Ok(sidx)`. Reasons: byte-identical cache files with
+the Flutter oracle (a module shared by both apps keeps one cache), fts5 bm25 ranking for free,
+no scan cost at query time. The already shipped engbsb.idx/russyn.idx open without a rebuild.
+
+**Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings 0 errors;
+`dotnet test`: **575/575 passed** (dev baseline 537 + 38 new); `dotnet publish
+dotnet/src/StudyBible.AppHost -r linux-x64 -c Release` clean, no IL2xxx/IL3xxx. Live evidence
+(STUDYBIBLE_DATA=/home/ged300/StudyBible-data): oracle empty-state probe — all 8 garbage queries
+empty, all 16 content queries non-empty (semantic.rs:1711-1758); semantic probe sanity —
+"anxiety over tomorrow" top hit MAT 6:34, «завет» GEN 17:7, «тревожусь» MAT 6:25;
+synthetic module: SIF weights, template slot, fused order and threshold verified by hand-computed
+numbers; gate-B frozen 70 queries: hit@5 = **0.457**, hit@10 = 0.529 (oracle reference ≈ 0.30),
+pinned as a ≥0.25 regression tripwire (quality gate itself stays with OQ 68).
+
+**Left for part 2:** UI (S6) after the M2 lane merges; strict top-K oracle parity against a
+Rust-generated golden dump (probes + gate B) — current parity is behavioral (empty/nonempty,
+probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
+on Android read-only module dirs (OQ 117).
+
