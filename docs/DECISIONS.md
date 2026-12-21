@@ -4969,7 +4969,7 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
     abbreviation of the name profile ("Быт 1–3", "Пс 22", "Gen 1–3"), the module title only as the
     fallback for a code outside the canon. The plan rows and the history rows use it;
     `ReaderShell.BookAbbr` keeps its own order (module title first) for the book tiles and the Home
-    cards, and the difference on Home is filed as open question 111.
+    cards, and the difference on Home is filed as open question 114.
   - **"All history" tap target.** The action beside the Home "Recently read" label is a 40 px pill
     with padding instead of the bare accent glyphs (the oracle uses a `TextButton`), measured in the
     live frame: pill x 963..1075, y 426..466 against glyphs x 976..1059, y 442..455.
