@@ -281,7 +281,7 @@ public static class InterlinearLayout
             string word = text.Substring(start, i - start);
             if (words.Count > 0 && IsPunctuationOnly(word))
             {
-                words[^1] += word;
+                words[words.Count - 1] += word;
             }
             else
             {

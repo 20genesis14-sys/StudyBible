@@ -87,7 +87,7 @@ public sealed class Chapter
                             t += " ";
                         }
                         t += text.Content;
-                        outList[^1] = (last.Item1, t);
+                        outList[outList.Count - 1] = (last.Item1, t);
                         break;
                     }
                 }
@@ -97,7 +97,7 @@ public sealed class Chapter
                 var last = outList[^1];
                 if (last.Item2.Length > 0 && !last.Item2.EndsWith(' '))
                 {
-                    outList[^1] = (last.Item1, last.Item2 + " ");
+                    outList[outList.Count - 1] = (last.Item1, last.Item2 + " ");
                 }
             }
         }
