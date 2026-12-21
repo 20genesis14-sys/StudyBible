@@ -92,7 +92,10 @@ public sealed class TopicIndexReader : IDisposable
     /// <summary>semantic_dim from meta, default 256 (semantic.rs:1357-1364).</summary>
     public int VectorDim()
     {
-        if (_idx.Meta.Raw.TryGetValue("semantic_dim", out var s) && int.TryParse(s, out var dim))
+        // The oracle parses usize: a negative or non-numeric value fails the parse and
+        // falls back to 256 (semantic.rs:1357-1364); a negative int here would throw
+        // OverflowException at the first new float[dim] instead.
+        if (_idx.Meta.Raw.TryGetValue("semantic_dim", out var s) && int.TryParse(s, out var dim) && dim >= 0)
         {
             return dim;
         }

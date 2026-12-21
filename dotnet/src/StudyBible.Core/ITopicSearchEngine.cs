@@ -12,6 +12,6 @@ public sealed record TopicSearchHit(string Book, ushort Chapter, ushort Verse, s
 /// </summary>
 public interface ITopicSearchEngine
 {
-    /// <summary>Search verses about the query topic; missing index, empty query or non-positive limit yield no hits. Limit is clamped to 1..500.</summary>
+    /// <summary>Search verses about the query topic; a missing index or an empty query yields no hits. The limit is clamped into 1..500 exactly like the oracle (limit 0 searches with 1, semantic.rs:1217).</summary>
     IReadOnlyList<TopicSearchHit> Search(string query, int limit);
 }

@@ -16,13 +16,24 @@ public sealed class TopicSearchEngine : ITopicSearchEngine, IDisposable
     private readonly ModuleReader? _translation;
     private readonly string? _translationPath;
     private readonly TopicIndexReader? _index;
+    private readonly bool _ownsTranslation;
 
-    /// <summary>Bind the engine to an already open translation module and the index resolved from its path.</summary>
+    /// <summary>
+    /// Bind the engine to an already open translation module and the index resolved from its path.
+    /// The translation stays caller-owned: Dispose never closes it. The path returned by
+    /// <see cref="Open"/> instead owns the reader it created and closes it on Dispose.
+    /// </summary>
     public TopicSearchEngine(ModuleReader translation, string translationPath, TopicIndexReader? index)
     {
         _translation = translation;
         _translationPath = translationPath;
         _index = index;
+    }
+
+    private TopicSearchEngine(ModuleReader translation, string translationPath, TopicIndexReader? index, bool ownsTranslation)
+        : this(translation, translationPath, index)
+    {
+        _ownsTranslation = ownsTranslation;
     }
 
     /// <summary>Open translation and index by path; null when the translation does not open.</summary>
@@ -41,7 +52,7 @@ public sealed class TopicSearchEngine : ITopicSearchEngine, IDisposable
         {
             return null;
         }
-        return new TopicSearchEngine(translation, modulePath, TopicIndexReader.OpenFor(modulePath, cacheDirectory));
+        return new TopicSearchEngine(translation, modulePath, TopicIndexReader.OpenFor(modulePath, cacheDirectory), ownsTranslation: true);
     }
 
     /// <summary>True when the semantic-vec index was found — the oracle disables the input otherwise.</summary>
@@ -126,5 +137,12 @@ public sealed class TopicSearchEngine : ITopicSearchEngine, IDisposable
         return null;
     }
 
-    public void Dispose() => _index?.Dispose();
+    public void Dispose()
+    {
+        _index?.Dispose();
+        if (_ownsTranslation)
+        {
+            _translation?.Dispose();
+        }
+    }
 }

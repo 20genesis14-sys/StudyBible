@@ -419,5 +419,60 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
         Assert.True(n == 70, "frozen gate B has exactly 70 queries, got " + n);
         Assert.True((double)hit5 / n >= 0.25, $"hit@5 regression: {hit5}/{n}");
     }
+
+    // ---------- review round 1: N1 ownership, N2 corrupt semantic_dim ----------
+
+    private static SqliteConnection ConnectionOf(TopicSearchEngine engine)
+    {
+        var translation = typeof(TopicSearchEngine)
+            .GetField("_translation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(engine)!;
+        return (SqliteConnection)typeof(ModuleReader)
+            .GetField("_connection", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(translation)!;
+    }
+
+    [Fact]
+    public void OpenPathDisposeClosesTheTranslationConnection()
+    {
+        CreateSemanticModule(out var dir);
+        var tmPath = CreateTranslationModule(dir);
+        var engine = TopicSearchEngine.Open(tmPath, AwAuiTestData.NewTempDir())!;
+        Assert.NotEmpty(engine.Search("peace", 5));
+        var connection = ConnectionOf(engine);
+        Assert.Equal(System.Data.ConnectionState.Open, connection.State);
+        engine.Dispose();
+        // Pooling is off, so a leaked reader would keep the connection open (review N1).
+        Assert.Equal(System.Data.ConnectionState.Closed, connection.State);
+    }
+
+    [Fact]
+    public void CtorPathLeavesTheCallerOwnedReaderOpen()
+    {
+        CreateSemanticModule(out var dir);
+        var tmPath = CreateTranslationModule(dir);
+        using var reader = ModuleReader.Open(tmPath);
+        var engine = new TopicSearchEngine(reader, tmPath, null);
+        engine.Dispose();
+        // The caller-owned reader survives the engine Dispose and still queries.
+        Assert.NotEmpty(reader.Books);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("junk")]
+    public void CorruptSemanticDimFallsBackTo256(string bad)
+    {
+        var path = CreateSemanticModule(out _);
+        using (var db = new SqliteConnection("Data Source=" + path))
+        {
+            db.Open();
+            Exec(db, "UPDATE meta SET value=$v WHERE key='semantic_dim'", ("$v", bad));
+        }
+        using var idx = new TopicIndexReader(ModuleReader.Open(path));
+        // The oracle parses usize: negative or non-numeric fails the parse and falls
+        // back to 256 (semantic.rs:1357-1364) — no OverflowException at query time.
+        Assert.Equal(256, idx.VectorDim());
+    }
 }
 

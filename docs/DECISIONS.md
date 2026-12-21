@@ -5209,3 +5209,13 @@ Rust-generated golden dump (probes + gate B) — current parity is behavioral (e
 probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
 on Android read-only module dirs (OQ 122).
 
+**Review round 1 (2026-12-22, Muse Ember 1.1 — FAIL with 3 minor, all fixed in the same branch):**
+N1 — the translation reader created inside `TopicSearchEngine.Open` leaked its connection on
+Dispose; the engine now carries an ownership flag (constructor path caller-owned, Open path
+engine-owned) and closes the reader it owns, pinned by
+`OpenPathDisposeClosesTheTranslationConnection`/`CtorPathLeavesTheCallerOwnedReaderOpen`.
+N2 — `VectorDim` now rejects negative/non-numeric `semantic_dim` exactly like the oracle's
+usize parse (fallback 256, no OverflowException), pinned by `CorruptSemanticDimFallsBackTo256`.
+N3 — the interface comment and the lane ROADMAP were aligned with the clamp/oracle behavior and
+the 121–123 numbering. Post-fix runs: build 0/0, tests 579/579, NativeAOT publish clean.
+
