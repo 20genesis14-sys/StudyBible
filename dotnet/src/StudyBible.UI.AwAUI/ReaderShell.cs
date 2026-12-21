@@ -288,6 +288,10 @@ public sealed class ReaderShellState
     public ReaderSettings SaveTheme(UiTheme theme) =>
         SaveSettings(_services.Settings with { Theme = theme });
 
+    /// <summary>Persist the reading pane mode (Reading or Study) next to the reader settings.</summary>
+    public ReaderSettings SaveReaderMode(ReaderMode mode) =>
+        SaveSettings(_services.Settings with { ReaderMode = mode });
+
     private ReadingPosition Save(ReadingPosition position)
     {
         SaveSettings(_services.Settings with { Position = position });

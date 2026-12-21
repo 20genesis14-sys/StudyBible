@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using AwAUI.UI;
+using StudyBible.UI.AwAUI;
 
 namespace StudyBible.AppHost;
 
@@ -21,6 +22,13 @@ internal static class AppSettings
 
     public static State<string> Language { get; } = new(DetectLanguage());
     public static State<bool> IsDark { get; } = new(false);
+    /// <summary>Reading pane mode: the reading flow or the Study layout with the verse panel.</summary>
+    public static State<StudyBible.UI.AwAUI.ReaderMode> ReaderMode { get; } =
+        new(StudyBible.UI.AwAUI.ReaderMode.Reading);
+
+    /// <summary>Parallel translation picked in the Study panel; empty until the user picks one.</summary>
+    public static State<string> ParallelModule { get; } = new(string.Empty);
+
     public static State<string> Translation { get; } = new(TranslationDefault);
     public static State<string> Book { get; } = new(BookDefault);
     public static State<int> Chapter { get; } = new(ChapterDefault);

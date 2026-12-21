@@ -3711,6 +3711,187 @@ App or Headless changed.
   question 95), a reading font setting (open question 96) and text selection (open
   question 89).
 
+## Migration Stage 3 — M5: Study mode on the reading screen (2026-12-20, branch mito/study-mode)
+
+Milestone M5 of Stage 3 turns the reading screen into the Study layout on top of the M4 feed:
+footnote markers in the verse text, a verse panel with the Verse / Footnotes / Parallels /
+Commentary tabs over the real `xrefs` and `compare-verses` layers, and desktop drag selection
+with its own bubble. Reading mode stays exactly as M4 built it.
+
+- **Study mode switch.** `ReaderSettings.ReaderMode` (M2) is now driven from the screen: the
+  header carries two pills (Чтение / Изучение) wired to `ReaderSession.SetReaderMode`, which
+  persists through `ReaderShellState.SaveReaderMode` and mirrors the value into the
+  `AppSettings.ReaderMode` state cell every screen reads. The choice survives a restart
+  (checked in `userdata.db`: `"readerMode":"study"` after the click, `"reading"` back again);
+  Reading mode renders the M4 tree unchanged (no `study` classes, no markers, `user-select:
+  none`).
+- **Footnote markers.** `StudyChapterNotes.Map` walks the chapter blocks the way
+  `Chapter.VerseTexts` does and keeps, per verse, the `Span.Note` spans the reading feed drops
+  (heading blocks carry no verse and are dropped with their notes). Study mode appends each
+  note's caller as a `sb-note-mark` accent marker at the end of the verse text. AwAUI 0.2.26
+  lays the children of a block container out one per line instead of flowing them inline, so
+  the note card body is one node and the reference scanner (`InlineRefs`) is used where it
+  does real work: the cross-reference labels of the consensus layer are localized with
+  `InlineRefs.LocalizeRefs` into the abbreviations of the interface language (`Heb 11:3` →
+  `Евр 11:3`), which is what the Parallels tab shows. Real data: `nwtsty-ru` Genesis 2 carries
+  footnotes on 25 verses (f-notes with Cyrillic callers and x-notes with references);
+  GEN 2:24 has two footnotes and one cross-reference.
+- **The verse panel.** A tap on a verse in Study mode opens the panel on that verse and
+  remembers the reading position as in M4; a second tap on the same verse, the × button, or a
+  click outside the verse rows (chapter heading, margins, empty space) closes it. The panel is
+  a bottom sheet under 600 CSS px (62 % of the reading body, radius 16, 40×4 handle) and a
+  right-hand pane above it (50 % of the reading screen, the design's 0.25–0.75 ratio at its
+  0.5 default). The design's `SplitView` is not used: the shell keeps every size explicit
+  (M1b: AwAUI does not stretch flex children), so the feed and the pane take the viewport
+  height published by `AppShell` — 908×704 split into 454/454 at 1120×760, and 360×696 into
+  264/432 at 360×792 (measured in the element tree dump of the run below). Tabs are
+  `AwAUI.Controls.TabStrip` with the four `TabStripItem`s of the design: the strip does not
+  fit beside the reference and the close button in a 454 px pane (four buttons need `383 px,
+  the tabs wrap to a second row and overlap the body), so it sits on its own row under the head
+  (453×32, one row).
+- **Tabs.** Verse: reference (13 w700 accent), verse text at 19 × fontScale, and the four
+  actions — Копировать copies through `Root.Input.Clipboard`, the other three say plainly that
+  sharing has no target on the desktop and that notes and highlights are Stage 4. Footnotes:
+  one card per note with a 20×20 accent badge carrying the module's caller and the note text.
+  Parallels: a `ComboBox` of the installed bible modules other than the one being read, the
+  parallel verse text of the picked module and the merged cross references of the verse.
+  Commentary: the commentary layer is not wired up, so the tab says so.
+- **Layers and data.** The panel reads one batched pipeline pass per chapter with the two
+  layers `LayerIds.Xrefs` and `LayerIds.Compare` (`StudyLayerIds.Panel`), answered by
+  `StudyChapterDataSource`: `xrefs` through `XrefReader.MergeLayerXrefs` — the shared consensus
+  layer merged into the versification of the translation being read, the Stage 2 path — and
+  `compare-verses` through `ModuleReader.ReadRawVerseTexts` of the parallel module; one SQL
+  query per need, serialized behind a gate because one `ModuleReader` wraps one SQLite
+  connection, cancellation honoured between reads. The xref module is the one the reader
+  settings name when the catalog has it, else the installed `xrefs-consensus` layer
+  (`StudyModules.XrefModuleId`); `AppServices.XrefModuleId` stays empty until the settings
+  screen sets one (`xrefModule` is empty in every stored document). `StudyParallels` reads the
+  payloads back out by verse. Real data: `nwtsty-ru` GEN 2:1 against `engbsb` gives "Thus the
+  heavens and the earth were completed…" and the consensus layer gives `Пс 33:6; Ис 45:12;
+  Неем 9:6; Исх 20:11; Втор 4:19; Пс 146:6;…`; the pipeline reports `QueryCount` 2 for the
+  batch.
+- **Drag selection (desktop only, owner decision D-1).** Study mode makes the swipe panel
+  `user-select: text` while the verse numbers, the chapter heading and the footnote markers
+  keep `user-select: none`; the stock `TextSelection` then selects with a mouse or a pen
+  (touch selects nothing in AwAUI 0.2.26, so Android keeps tap → panel only). The selection
+  gets a 276 × 80 bubble placed above the verse row the drag started in: four 16×16 highlight
+  colours, Заметка (Stage 4), Копировать and Удалить. The selected text is snapshotted when the
+  pointer lifts, because the pointer-down of the bubble click runs AwAUI's selection
+  pointer-down first and drops the live selection — reading `SelectedText` inside the click
+  handler found nothing. Копировать writes the snapshot to the X clipboard and closes the
+  bubble; Удалить clears the selection (saving highlights is Stage 4, so there is no stored
+  mark to remove). The bubble is a plain absolute node of the reading screen rather than
+  `AwAUI.Controls.Popup`: Popup anchors to an element and renders into the root overlay, which
+  sits outside the `--sb-*` palette scope, and its open state rendered nothing in the element
+  tree of the live run.
+- **Pan ↔ selection conflict (owner requirement 6).** Two rules, both tested:
+  `SelectionPanGate.SuppressesSwipe(pointerType, startedOnVerseText, selectionEnabled)` drops
+  the chapter swipe for a drag that starts on verse text with a mouse or a pen while the screen
+  offers a selection (Study mode), and `SelectionHitTest.IsVerseText` walks the hit element up
+  to the swipe panel to decide that. Everything else keeps the swipe: touch on verse text
+  (nothing to select on Android, so the swipe stays), Reading mode (no selection, the M4 swipe
+  over verse text is untouched), the 48 px line margins, the 24 px verse-number column and the
+  chapter heading. A click that ends a drag is not a tap (6 px of pointer travel is the tap
+  slop), so a selection drag never toggles the panel. The panel element is rebuilt when the
+  mode switches, so the pan recognizer follows the mode change (`UseEffect(AttachPan,
+  StudyMode)`) and is taken off the element it still belongs to before the new panel takes it
+  — AwAUI throws when a recognizer is added to a second element, which crashed the first build
+  of that effect.
+- **Live verification** (published linux-x64 NativeAOT binary, `--software`, Xvfb 1280×800×24,
+  window 1120×760, data directory `.empryo/tmp/m5/data` holding `nwtsty-ru.sbz`, `engbsb.sb`
+  and `xrefs-consensus.sbz`, seeded `ui_settings` at nwtsty-ru/GEN/2:1):
+  - the Study pill switched the pane (userdata `"readerMode":"study"`), the verse tap opened
+    the panel (verse reference, four tabs, close), the Footnotes tab showed both notes of
+    GEN 2:1 (a footnote with badge `а` and a cross-reference note with badge `а`), the
+    Parallels tab showed the ComboBox with the Berean Standard Bible and both text blocks;
+  - **drag on verse text selects and does not swipe**: a 300 px mouse drag across GEN 2:1's
+    text painted the selection (8 544 changed pixels in the dragged range,
+    (394,138)-(700,166)), opened the bubble, and left the stored position at
+    `nwtsty-ru/GEN/2:1`; Копировать put `ыло завершено создание неба, з` into the X clipboard
+    (read back through Tk) and closed the bubble;
+  - **swipe from the margin still pages**: the same drag started in the 48 px right margin
+    moved to GEN 3 (commit after the 220 ms slide), with no selection and no bubble;
+  - **Reading mode keeps the M4 swipe over verse text**: after the mode round trip a text drag
+    in Reading mode moved GEN 3 → GEN 4; two Study ↔ Reading round trips later the app was
+    still alive (the recognizer re-attach path) and Study-mode drag/select plus margin swipe
+    behaved as above (GEN 4 stayed, the margin swipe moved to GEN 5);
+  - narrow 360×792: bottom sheet 360×432 (62 %), feed 264 (38 %), the verse tab and its four
+    actions inside the sheet, the tab strip on two rows;
+  - `--dark`: the panel took the dark surface (300 928 px of `#2E2E33` in the pane column, no
+    light-mode pixels); screenshots in `.empryo/tmp/m5/shots/`: `study-panel-verses.png`,
+    `footnotes.png`, `parallels.png`, `selection-popup.png`,
+    `drag-no-swipe-before.png`/`drag-no-swipe-after.png`, `swipe-margin.png`,
+    `narrow-study.png`, `dark-study.png`, plus `study-tree.txt` (the element tree with bounding
+    rects of the wide Study screen). The layout numbers above come from a temporary
+    `LayoutDump` probe that was removed after the run.
+- **Additive edits to earlier milestone files.** `StudyBible.UI.AwAUI/ReaderShell.cs`:
+  `SaveReaderMode`. `StudyBible.AppHost/ReaderSession.cs`: `ReaderMode` seeding on start,
+  `SetReaderMode`, `SetParallelModule`, `LoadStudyAsync`. `StudyBible.AppHost/AppSettings.cs`:
+  the `ReaderMode` and `ParallelModule` state cells. `StudyBible.AppHost/ReadingScreen.cs`: the
+  Study layout, the panel, the selection bubble, the pan gate and the per-mode recognizer
+  attach (M4 behaviour preserved). `StudyBible.AppHost/ShellStyles.cs`: the Study styles. New
+  files: `StudyBible.UI.AwAUI/StudyNotes.cs`, `StudyBible.UI.AwAUI/StudyLayers.cs`,
+  `StudyBible.UI.AwAUI/SelectionPanGate.cs`, `StudyBible.AppHost/ReadingStudyPanel.cs`,
+  `dotnet/tests/StudyBible.Tests/StudyNotesTests.cs`, `StudyLayersTests.cs`,
+  `SelectionPanGateTests.cs` (18 tests).
+- **Evidence.** `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings 0 errors;
+  `publish -r linux-x64` 0 IL warnings; `publish -r linux-bionic-arm64` 0 IL warnings with
+  the six SDK-gap properties (the SQLite/ONNX native swaps still reported); `dotnet test` 327
+  passed, 1 known env failure (`UserDataFlutterOracle`, no oracle zip in the worktree). Not in
+  this milestone: the parallel module pick is not persisted (`ReaderSettings` has no field for
+  it and writing one would change the canonical `ui_settings` document the AwAUI settings
+  tests pin), the pane ratio is fixed at 0.5 with no drag handle, Escape does not dismiss the
+  selection bubble, highlights and notes stay Stage 4, and Android has no text selection
+  (open question 89).
+- **Review fixes (2026-12-21, same branch).** The tap/drag gate no longer compares the click
+  event coordinates only: the press path is tracked from the raw pointer events of the verse row
+  and the swipe panel between down and up, and a press that travelled more than the 6 px slop
+  suppresses both the verse toggle and the outside-click close. Live A/B against `05d62a2` under
+  Xvfb 1120×760 (text drag of 230 px on GEN 2:1 with the pane open): before, the pane closed and
+  the bubble did not appear; after, the pane stays (surface pixel at (900,700)), the selection is
+  painted ((394,138)-(595,165), 4 317 highlight pixels) and the bubble swatches sit at
+  (309,59)-(391,70). A tap on another verse still switches the panel (content diff
+  (679,81)-(1105,305)), a click on the line margin still closes it and a second tap on the same
+  verse still toggles it. The feed row key now carries the Study state (mode, note count, active
+  verse) and `LoadChapterAsync` drops the cached rows, so a mode switch, arriving notes or a
+  chapter load re-realize the rows: four fresh launches with `readerMode:"study"` all drew the
+  footnotes on the first render (104 accent pixels, five marker spots at y 140-673), and the
+  `05d62a2` binary matched them pixel for pixel, so the first-line "no markers on a fresh
+  process" claim did not reproduce in this harness. Narrow 360×792 behaved identically on both
+  binaries (sheet handle at y 320, verse text and four tabs on two rows, markers kept after the
+  first tap, Parallels ComboBox 336×30 in the sheet), so review findings 4 and 5 are covered by
+  the row-key insurance rather than by a reproduced defect. `SelectionPanGateTests` lost the
+  tautological constant comparison; the replacement test checks that the three gate class names
+  occur in `ReadingScreen.cs` and as rules in `ShellStyles.cs`.
+- **Round 2 review fixes (2026-12-21, same branch).** The Study block sizes moved to whole pixels
+  and the narrow feed no longer depends on a flex basis: `BodyHeight` rounds the viewport height
+  (`Root.ViewportSize` as fallback when `AppSettings.WindowHeight` is still 0), `SheetHeight`
+  rounds 62 % of the body, the feed takes `body - sheet` and `WholePixels` writes all four
+  block heights (split, feed wrap, sheet, swipe panel). `Build` reads both `WindowWidth` and
+  `WindowHeight` right at the top, so a resize rebuilds the screen and recomputes the feed and
+  panel styles; the narrow feed wrap carries `flex:0 0 auto` with its explicit height, so it
+  cannot fall to a zero flex basis and let the sheet ride to the top of the split, and the wide
+  panel gets an explicit body height beside its 50 % width. `OnVerseTap` now checks
+  `IsDragEnd` before `ReaderSession.SaveVerse`, so a drag selection that ends on a verse no
+  longer overwrites the reading position (the Reading mode branch still saves on every click).
+  Live Xvfb 360×792 with the review sequence (launch → rail «Чтение» → resize → tap) ran three
+  times with 0.5/1.5/3 s waits: sheet always at y 320-751 (432 px, whole pixels), feed above it
+  full, the second tap returns a pixel-identical closed frame; wide → narrow → wide → narrow with
+  the panel open keeps the panel and the narrow frame is pixel-identical to the direct-tap frame,
+  the wide return pixel-identical to the first wide frame. The collapse the GLM line saw did not
+  reproduce here on either binary (05d62a2 or 20804d3) with `xdotool windowsize`; the layout is
+  now independent of that race by construction.
+- **Round 3 review fixes (2026-12-21, same branch).** `StudyChapterDataSource` now follows the
+  lease pattern of `ModuleChapterDataSource`: `TryBegin`/`End` count leased reads under a state
+  lock, `Dispose` retires the source at once (`_retired`) and releases the `ModuleReader`
+  connections and the `SemaphoreSlim` gate only when the last lease ends (`ReleaseLocked`), and
+  the readers open lazily inside the gate (`ReadXrefs`/`ReadParallel` take the gate first, then
+  `Open`), so racing first reads never open a second connection. `_disposed` is volatile and set
+  under the state lock; `_gate.Dispose()` can no longer run under a waiting or holding thread.
+  Two observability counters (`InFlight`, `ReadersOpened`) back two new tests in
+  `StudyLayersTests`: eight parallel xrefs/compare reads on one source over 20 rounds all answer
+  and leave `InFlight` 0 with `ReadersOpened` 2 (one per need), and a `Dispose` with eight reads
+  leased lets all of them finish before the source refuses new reads with `null`, idempotently.
 ## Migration Stage 3 — M6: interlinear component (2026-12-20)
 
 Component layer only: the AppHost belongs to the parallel M5 lane in this milestone, so M6

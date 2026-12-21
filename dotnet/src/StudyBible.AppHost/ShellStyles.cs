@@ -436,6 +436,7 @@ internal static class ShellStyles
             height: calc(var(--sb-vh, 100vh) - var(--sb-bar, 0px) - env(safe-area-inset-top, 0px)
                 - env(safe-area-inset-bottom, 0px));
             box-sizing: border-box;
+            position: relative;
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -530,6 +531,234 @@ internal static class ShellStyles
             flex: 1;
             min-width: 0;
             color: var(--sb-text);
+        }
+        /* Study mode (Stage 3 M5): the header gains the Reading / Study switch, the body splits
+           into the feed and the verse panel, and the verse text becomes selectable on desktop.
+           The margins, verse numbers, heading and footnote markers keep user-select: none, so a
+           drag there still starts the chapter swipe instead of a selection. */
+        .sb-mode-switch {
+            display: flex;
+            flex-direction: row;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .sb-reading.study .sb-swipe {
+            user-select: text;
+        }
+        .sb-reading.study .sb-verse-num,
+        .sb-reading.study .sb-reading-heading,
+        .sb-reading.study .sb-note-mark {
+            user-select: none;
+        }
+        .sb-reading.study .sb-verse {
+            border-left: 2px solid var(--sb-border);
+            padding-left: 10px;
+        }
+        .sb-reading.study .sb-verse.active {
+            border-left-color: var(--sb-accent);
+        }
+        .sb-note-mark {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--sb-accent);
+        }
+        .sb-study-split {
+            display: flex;
+            flex-direction: row;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .sb-study-split.column {
+            flex-direction: column;
+        }
+        .sb-study-feed {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+        }
+        .sb-study-panel {
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            box-sizing: border-box;
+            height: 100%;
+            background: var(--sb-surface);
+            border-left: 1px solid var(--sb-border);
+        }
+        .sb-study-panel.narrow {
+            border-left: 0;
+            border-top: 1px solid var(--sb-border);
+            border-radius: 16px 16px 0 0;
+        }
+        .sb-study-handle-wrap {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            flex-shrink: 0;
+            padding: 8px 0 2px 0;
+        }
+        .sb-study-handle {
+            width: 40px;
+            height: 4px;
+            border-radius: 2px;
+            background: var(--sb-border);
+        }
+        .sb-study-head {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+            padding: 0 12px 8px 12px;
+        }
+        .sb-study-ref {
+            flex: 1;
+            min-width: 0;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--sb-text);
+        }
+        .sb-study-tabs {
+            flex-shrink: 0;
+            box-sizing: border-box;
+            padding: 0 8px;
+        }
+        .sb-study-close {
+            width: 32px;
+            height: 32px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            font-size: 20px;
+            color: var(--sb-muted);
+            cursor: pointer;
+        }
+        .sb-study-body {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 0 12px 12px 12px;
+        }
+        .sb-study-ref-link {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--sb-accent);
+        }
+        .sb-study-verse {
+            color: var(--sb-text);
+        }
+        .sb-study-actions {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .sb-sel-actions {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .sb-sel-actions .sb-study-action {
+            padding: 6px 8px;
+        }
+        .sb-study-action {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--sb-border);
+            font-size: 13px;
+            color: var(--sb-text);
+            cursor: pointer;
+        }
+        .sb-study-card {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px;
+            border-radius: 12px;
+            background: var(--sb-bg);
+            border: 1px solid var(--sb-border);
+        }
+        .sb-note-head {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+        }
+        .sb-note-badge {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .sb-note-kind {
+            font-size: 12px;
+            color: var(--sb-muted);
+        }
+        .sb-note-text {
+            color: var(--sb-text);
+            line-height: 1.45;
+        }
+        .sb-study-parallel {
+            font-size: 16px;
+            line-height: 1.5;
+            color: var(--sb-text);
+        }
+        .sb-study-xrefs {
+            font-size: 14px;
+            line-height: 1.45;
+            color: var(--sb-text);
+        }
+        .sb-study-picker {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        /* Selection bubble: an absolute node of the reading screen, lifted above the verse the
+           selection sits in (left/top come from the anchor rect, the screen owns the bounds). */
+        .sb-sel-anchor {
+            position: absolute;
+        }
+        .sb-sel-anchor.closed {
+            display: none;
+        }
+        .sb-sel-popup {
+            width: 276px;
+            box-sizing: border-box;
+            padding: 10px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+        }
+        .sb-sel-colors {
+            display: flex;
+            flex-direction: row;
+            gap: 8px;
+        }
+        .sb-sel-swatch {
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            border: 1px solid var(--sb-border);
+            cursor: pointer;
+        }
+        .sb-sel-swatch.on {
+            border: 2px solid var(--sb-text);
         }
         """;
 }
