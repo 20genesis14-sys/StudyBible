@@ -4201,3 +4201,51 @@ file imported through the UI is live without a restart.
   across two restarts), the zenity picker opened from Library and the chosen `engbsb.sbz`
   landed in `modules/` and survived a restart; screenshots in `.empryo/tmp/m7/shots/`.
   Open questions 106–108; 102 closed; 96 and 97 still open.
+
+
+### Migration Stage 3 — M7: review fixes (2026-12-21, branch mito/m7-settings)
+
+Review round 1 (GLM-5.3-Flash) returned FAIL with three minor findings, all fixed on the same
+branch.
+
+- **Text-size buttons stay at the bounds.** The +/- buttons stepped the raw value, so 0.5 → «−»
+  sent 0.4 and 3.0 → «+» sent 3.1 to the store, where `ReaderSettings.Normalized` rolled
+  an out-of-range value back to the default 1.0 — the screen showed 1.0× on the bound.
+  `ReaderSettings.ClampFontScale` / `ReaderSettings.StepFontScale` (round to two
+  decimals, clamp into `MinFontScale..MaxFontScale`, non-finite → default) now gate the
+  screen buttons and `ReaderSession.SetFontScale`, so a value outside the range cannot
+  come out of the UI at all. `Normalized()` keeps its rollback semantics for a corrupt or
+  foreign stored value (0.4 / 3.1 in `ui_settings` still read as 1.0) — the UI clamps, the
+  parser rolls back; both are pinned by tests. `SettingsModuleTests`: step and clamp at
+  0.5 and 3.0, save at 0.5 → 3.0 → out-of-range 3.1 → default → 0.5, and 0.5 after a restart.
+- **Empty meta.id refused before anything moves.** `ModuleImporter.ImportAsync` now checks
+  the staged header the way `ModuleCatalog.Scan` reads it and refuses an empty or blank
+  `meta.id` (the scan's own criterion, at least as strict) right after opening the staged
+  file — before the modules directory, the occupant or trash/ is touched; the catalog-only
+  failure branch after the move is gone. The occupant check compares a non-empty id only.
+  Reachability note: `ModuleReader.MetaFrom` already throws `BadFormat("empty id")` on a
+  truly empty id, so that case fails at the open step; a whitespace id (`" "`) opens and
+  was the reachable case the guard closes. `ModuleImportTests`: both a truly empty id and a
+  single-space id are refused, `modules/` keeps only the pre-existing file and there is no
+  `trash/` directory.
+- **Failures after the move are reported, never swallowed.** `RescanCatalog` and
+  `RelinkEntries` in the importer are wrapped: a failure returns `Ok = false` with a
+  message that names the installed file and whether the catalog rescan or the record relink
+  failed (the module is already in `modules/` and a replaced copy in `trash/`, which the
+  message says). The post-move steps are a small injected seam
+  (`ModuleImporter.ModuleImportSteps`: `Rescan` and `Relink`, defaulting to the
+  AppServices calls), so tests throw from each step without a hack.
+  `ReaderSession.ImportModuleAsync` re-syncs the shell cells whenever the importer reports a
+  module id (even on that failure), and `ModulesScreen.PickAndImportAsync` now shows any
+  non-fatal exception in the notice and always clears busy. `ModuleImportTests`: a throwing
+  relink and a throwing rescan each yield `Ok = false`, a message with «installed» and the
+  failing step, and the module file present in `modules/`.
+- **Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj -c Release`: 375 passed,
+  1 failed — the known env `UserDataFlutterOracle`; targeted
+  `SettingsModuleTests|ModuleImportTests|AwAuiSettingsTests`: 45/45 (tests ran with
+  `TMPDIR=.empryo/tmp/m7/testtmp` because the shared /tmp quota ran out earlier).
+  `dotnet publish ... -r linux-x64 -c Release`: 0 IL warnings; `-r linux-bionic-arm64`
+  with the six SDK properties: 0 IL warnings and both native swaps. Live Xvfb re-run was not
+  repeated: the fixes are the clamp of an already-live control, two refusal branches and an
+  error-notice path, all covered by the new tests; no screen layout or data path changed.
