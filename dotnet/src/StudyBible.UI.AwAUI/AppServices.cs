@@ -323,6 +323,79 @@ public sealed class AppServices : IDisposable
     /// <summary>Re-read settings from userdata.db (another process may have written them).</summary>
     public void ReloadSettings() => SaveOrApply(SettingsStore.Load());
 
+    /// <summary>Reading plans of the embedded plans.json (OQ 94); empty when the document is missing.</summary>
+    public IReadOnlyList<ReadingPlan> ReadingPlans => PlanLibrary.Plans;
+
+    /// <summary>The active plan of the settings, null when none is chosen or the id is unknown.</summary>
+    public ReadingPlan? ActivePlan()
+    {
+        string id = Settings.ActivePlan;
+        if (id.Length == 0)
+        {
+            return null;
+        }
+        foreach (var plan in PlanLibrary.Plans)
+        {
+            if (string.Equals(plan.Id, id, StringComparison.Ordinal))
+            {
+                return plan;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Verse-of-the-day schedule entry of a date, null when the schedule has none.</summary>
+    public DailyVerse? DailyVerseFor(DateOnly date) => PlanLibrary.DailyFor(date);
+
+    /// <summary>
+    /// Plain text of one verse read from the active translation (OQ 94): the verse-of-the-day
+    /// card shows the real text of the module the user reads, never a bundled string. Null when
+    /// the module, the chapter or the verse is unavailable — the card then shows the reference only.
+    /// </summary>
+    public string? VerseTextOfActiveModule(string bookCode, int chapter, int verse)
+    {
+        if (ReadingModuleId is null || Catalog.Find(ReadingModuleId) is not { } module)
+        {
+            return null;
+        }
+        if (verse < 1 || verse > ushort.MaxValue || chapter < 1 || chapter > ushort.MaxValue)
+        {
+            return null;
+        }
+        try
+        {
+            using var reader = ModuleReader.Open(module.Path, _cacheDirectory, Settings.ModuleCacheBytes);
+            var text = reader.ReadChapter(bookCode, (ushort)chapter)?.VerseText((ushort)verse);
+            return text is null ? null : text.Trim();
+        }
+        catch (Exception e) when (e is ModuleException or System.IO.IOException
+            or System.IO.InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Most recent chapter-history entries of userdata.db (OQ 94): kind hist with the chapter
+    /// payload the Flutter app writes (text "hist"), newest first. The SQL ordering of
+    /// UserData.Entries is positional, so the recency sort happens here.
+    /// </summary>
+    public IReadOnlyList<UserEntry> ReadingHistory(int count)
+    {
+        var entries = _userData.Entries(UserKind.History);
+        var list = new List<UserEntry>();
+        foreach (var entry in entries)
+        {
+            if (!string.Equals(entry.Text, "hist", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            list.Add(entry);
+        }
+        list.Sort(static (a, b) => b.Created.CompareTo(a.Created));
+        return list.Count <= count ? list : list.GetRange(0, count);
+    }
+
     /// <summary>Load one chapter with the layers the current settings enable.</summary>
     public Task<ChapterData> LoadChapterAsync(ChapterRef chapter, CancellationToken ct = default) =>
         Pipeline.LoadAsync(chapter, ActiveLayerIds, ChapterSource, ct);

@@ -11,4 +11,10 @@
     <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
     <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Plans and the verse-of-the-day schedule: the Flutter app's own assets are the single
+         source of truth, embedded here so the lookup never depends on the working directory. -->
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\data\plans.json" LogicalName="StudyBible.UI.AwAUI.Data.plans.json" />
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\data\daily.json" LogicalName="StudyBible.UI.AwAUI.Data.daily.json" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace StudyBible.UI.AwAUI;
+
+/// <summary>One passage of a plan day: book <see cref="Book"/>, chapters <see cref="From"/>..<see cref="To"/> inclusive.</summary>
+public sealed record PlanReading(string Book, int From, int To)
+{
+    public int Chapters => To - From + 1;
+}
+
+/// <summary>Reading plan: <see cref="Days"/> are the consecutive days of the schedule.</summary>
+public sealed record ReadingPlan(string Id, string Title, string TitleEn, IReadOnlyList<IReadOnlyList<PlanReading>> Days);
+
+/// <summary>Verse-of-the-day schedule entry: only the reference; the text comes from the active translation.</summary>
+public sealed record DailyVerse(string Book, int Chapter, int Verse, string Ref);
+
+/// <summary>
+/// Reading plans and the verse-of-the-day schedule (OQ 94, oracle: apps/studybible-flutter/lib/plans.dart).
+/// The JSON documents are the Flutter app's own assets, embedded into this assembly so the
+/// lookup never depends on the working directory; parsing is lenient — a broken or missing
+/// document yields empty data, never an exception.
+/// </summary>
+public static class PlanLibrary
+{
+    private const string PlansResource = "StudyBible.UI.AwAUI.Data.plans.json";
+    private const string DailyResource = "StudyBible.UI.AwAUI.Data.daily.json";
+
+    private static IReadOnlyList<ReadingPlan>? _plans;
+    private static IReadOnlyDictionary<string, DailyVerse>? _daily;
+
+    /// <summary>Plans of the embedded plans.json, cached; empty when the document is missing or broken.</summary>
+    public static IReadOnlyList<ReadingPlan> Plans => _plans ??= ParsePlans(ReadResource(PlansResource));
+
+    /// <summary>Verse-of-the-day schedule of the embedded daily.json keyed by MM-DD, cached.</summary>
+    public static IReadOnlyDictionary<string, DailyVerse> Daily =>
+        _daily ??= ParseDaily(ReadResource(DailyResource));
+
+    /// <summary>Schedule key of a date: MM-DD, as in daily.json.</summary>
+    public static string DailyKey(DateOnly date) => date.ToString("MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Verse-of-the-day entry of a date, null when the schedule has none.</summary>
+    public static DailyVerse? DailyFor(DateOnly date) =>
+        Daily.TryGetValue(DailyKey(date), out var verse) ? verse : null;
+
+    /// <summary>
+    /// Day index of the plan for <paramref name="today"/> given the start date: the calendar
+    /// difference in local dates, negative when the start is in the future or the string is
+    /// not a strict yyyy-mm-dd date (-1 then). Strictness matters: a lenient parse normalizes
+    /// overflowing dates (2026-13-45) and yields a false negative index, so the roundtrip is
+    /// verified like the Flutter oracle does.
+    /// </summary>
+    public static int PlanTodayIndex(string? planStart, DateOnly today)
+    {
+        if (!IsValidPlanStartDate(planStart))
+        {
+            return -1;
+        }
+        var start = DateOnly.ParseExact(planStart!, "yyyy-MM-dd");
+        return today.DayNumber - start.DayNumber;
+    }
+
+    /// <summary>Today index for the local date of now.</summary>
+    public static int PlanTodayIndex(string? planStart) => PlanTodayIndex(planStart, DateOnly.FromDateTime(DateTime.Now));
+
+    /// <summary>Strict yyyy-mm-dd check with a calendar roundtrip (2026-02-30 is not a date).</summary>
+    public static bool IsValidPlanStartDate(string? value)
+    {
+        if (value is null || !Regex.IsMatch(value, @"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+        {
+            return false;
+        }
+        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", out var date))
+        {
+            return false;
+        }
+        return string.Equals(date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), value, StringComparison.Ordinal);
+    }
+
+    /// <summary>Pure parse of a plans.json document; empty on anything broken.</summary>
+    public static IReadOnlyList<ReadingPlan> ParsePlans(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return Array.Empty<ReadingPlan>();
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (!document.RootElement.TryGetProperty("plans", out var plans) || plans.ValueKind != JsonValueKind.Array)
+            {
+                return Array.Empty<ReadingPlan>();
+            }
+            var result = new List<ReadingPlan>();
+            foreach (var plan in plans.EnumerateArray())
+            {
+                var id = plan.GetProperty("id").GetString() ?? string.Empty;
+                var title = plan.GetProperty("title").GetString() ?? string.Empty;
+                var titleEn = plan.TryGetProperty("titleEn", out var en) && en.ValueKind == JsonValueKind.String
+                    ? en.GetString() ?? title
+                    : title;
+                var days = new List<IReadOnlyList<PlanReading>>();
+                foreach (var day in plan.GetProperty("days").EnumerateArray())
+                {
+                    var readings = new List<PlanReading>();
+                    foreach (var r in day.EnumerateArray())
+                    {
+                        readings.Add(new PlanReading(
+                            r.GetProperty("b").GetString() ?? string.Empty,
+                            r.GetProperty("f").GetInt32(),
+                            r.GetProperty("t").GetInt32()));
+                    }
+                    days.Add(readings);
+                }
+                result.Add(new ReadingPlan(id, title, titleEn, days));
+            }
+            return result;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return Array.Empty<ReadingPlan>();
+        }
+    }
+
+    /// <summary>Pure parse of a daily.json document; empty on anything broken.</summary>
+    public static IReadOnlyDictionary<string, DailyVerse> ParseDaily(string? json)
+    {
+        var result = new Dictionary<string, DailyVerse>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return result;
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                var value = property.Value;
+                if (value.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+                result[property.Name] = new DailyVerse(
+                    value.GetProperty("book").GetString() ?? string.Empty,
+                    value.GetProperty("chapter").GetInt32(),
+                    value.GetProperty("verse").GetInt32(),
+                    value.GetProperty("ref").GetString() ?? string.Empty);
+            }
+            return result;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return result;
+        }
+    }
+
+    private static string? ReadResource(string logicalName)
+    {
+        try
+        {
+            using var stream = typeof(PlanLibrary).Assembly.GetManifestResourceStream(logicalName);
+            if (stream is null)
+            {
+                return null;
+            }
+            using var reader = new StreamReader(stream, Encoding.UTF8, true);
+            return reader.ReadToEnd();
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+}

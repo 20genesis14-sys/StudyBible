@@ -100,6 +100,10 @@ public sealed record ReaderSettings
     public int ModuleCacheMb { get; init; } = DefaultModuleCacheMb;
     public ReadingPosition Position { get; init; } = ReadingPosition.Default;
     public UiLanguage Language { get; init; } = UiLanguage.Ru;
+    /// <summary>Id of the active reading plan of plans.json; empty — no plan (OQ 94).</summary>
+    public string ActivePlan { get; init; } = string.Empty;
+    /// <summary>Start date of the active plan, strict yyyy-mm-dd; empty — the plan has not started.</summary>
+    public string PlanStart { get; init; } = string.Empty;
 
     public static ReaderSettings Default { get; } = new();
 
@@ -158,6 +162,8 @@ public sealed record ReaderSettings
             ModuleCacheMb = cacheMb,
             Position = (Position ?? ReadingPosition.Default).Normalized(),
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Ru,
+            ActivePlan = ActivePlan?.Trim() ?? string.Empty,
+            PlanStart = PlanLibrary.IsValidPlanStartDate(PlanStart?.Trim()) ? PlanStart!.Trim() : string.Empty,
         };
     }
 }
@@ -177,6 +183,7 @@ public sealed class ReaderSettingsStore
         "version", "theme", "fontScale", "readingFont", "readerMode", "layers",
         "xrefModule", "interlinearModule", "interlinear", "compareModule",
         "moduleCacheMb", "position", "uiLang",
+        "activePlan", "planStart",
     };
 
     private readonly UserData _userData;
@@ -255,6 +262,8 @@ public sealed class ReaderSettingsStore
                     ["ru"] = UiLanguage.Ru,
                     ["en"] = UiLanguage.En,
                 }, UiLanguage.Ru),
+                ActivePlan = ParseString(root, "activePlan", string.Empty),
+                PlanStart = ParseString(root, "planStart", string.Empty),
             }.Normalized();
         }
     }
@@ -291,6 +300,8 @@ public sealed class ReaderSettingsStore
             writer.WriteNumber("verse", settings.Position.Verse);
             writer.WriteEndObject();
             writer.WriteString("uiLang", settings.Language.ToString().ToLowerInvariant());
+            writer.WriteString("activePlan", settings.ActivePlan);
+            writer.WriteString("planStart", settings.PlanStart);
             if (extras is not null)
             {
                 foreach (var (name, raw) in extras)

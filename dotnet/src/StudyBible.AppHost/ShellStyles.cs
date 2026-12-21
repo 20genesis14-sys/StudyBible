@@ -877,5 +877,25 @@ internal static class ShellStyles
         .sb-sel-swatch.on {
             border: 2px solid var(--sb-text);
         }
+
+        .sb-chips {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .sb-chip {
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--sb-border);
+            background: var(--sb-surface);
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--sb-text);
+        }
+        .sb-accent-text {
+            color: var(--sb-accent);
+            font-weight: 600;
+        }
         """;
 }
