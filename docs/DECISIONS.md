@@ -4936,7 +4936,10 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   both sides: **0.193 ms median** (0.163–0.456) against **1.431 ms** (1.117–4.453). Per run that
   best-of-5 cold/warm ratio is 6.85–9.77 on the switched screen and 7.43–8.27 on the 30 verses.
   Both medians and every range are recomputed from `raw/inprocess-r3.txt` by `tools/recount.py`
-  (output in `raw/inprocess-r3-stats.txt`). A retune to the
+  (output in `raw/inprocess-r3-stats.txt`), and `tools/check-evidence.py` is the gate over these
+  documents: it checks that every path this section, `after.md` and `baseline.md` name exists,
+  that the quoted medians are the recomputed ones and that no withdrawn number is quoted as a
+  result, and exits non-zero on any failure (run in `raw/check-evidence-r6.txt`). A retune to the
   328 px line lays 15 verses out in 0.44 ms median (0.41–0.77) with the word misses unchanged
   (208 → 208). **Not proven**: any effect on the scroll CPU of the
   stand. With the fixed stand and a randomised paired A/B (8 pairs per scene, random order inside
