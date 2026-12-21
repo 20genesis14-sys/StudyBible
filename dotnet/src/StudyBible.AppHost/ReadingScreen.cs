@@ -7,6 +7,7 @@ using AwAUI.Controls;
 using AwAUI.Router;
 using AwAUI.UI;
 using StudyBible.App;
+using StudyBible.App.Interlinear;
 using StudyBible.Core;
 using StudyBible.UI.AwAUI;
 
@@ -17,6 +18,12 @@ namespace StudyBible.AppHost;
 // over the verses of the "chapter" layer, so only the rows on screen are laid out. A horizontal
 // pan on the panel switches to the neighbouring chapter of the same book and cancels a chapter
 // still on its way (ChapterNavigationLoader).
+//
+// The "Interlinear" switch of the reading chrome (M6) replaces the verse text of each feed row
+// with the drawn interlinear verse of that chapter (ReadingInterlinear.cs): the originals with
+// their niqqud under the Hebrew verse, the Greek originals below the Greek one, and a word card
+// on a tap of an original word. Study keeps its own text feed with the verse panel, so the
+// switch lives in the Reading chrome only.
 //
 // Study mode (M5) keeps the same feed, adds the footnote markers of the chapter model, and opens
 // the verse panel — a bottom sheet under 600 CSS px, a right-hand pane above it — with the
@@ -42,10 +49,24 @@ internal sealed class ReadingScreen : Component
     /// <summary>Pointer travel in CSS px under which a press on a verse still counts as a tap.</summary>
     private const double TapSlop = 6;
 
+    /// <summary>Side padding of a verse line on a wide window, matching .sb-line.</summary>
+    private const double LinePadding = 48;
+
+    /// <summary>Side padding of a verse line on a narrow window, matching .sb-line.narrow.</summary>
+    private const double NarrowLinePadding = 16;
+
+    /// <summary>Widest verse line, matching .sb-verse max-width: the interlinear is composed for it.</summary>
+    private const double MaxLineWidth = 720;
+
+    /// <summary>Height of the narrow-window interlinear switch row above the feed.</summary>
+    private const double InterlinearBarHeight = 40;
+
     private readonly ScrollController _scroll = new();
     private readonly Ref<Element> _panelRef = new();
     private readonly Ref<Element> _screenRef = new();
     private readonly Dictionary<ushort, Ref<Element>> _verseRefs = new();
+    private readonly State<int> _wordIndex = new(-1);
+    private readonly State<ushort> _wordVerse = new((ushort)0);
     private readonly State<List<ReadingRow>> _rows = new(new List<ReadingRow>());
     private readonly State<string?> _error = new((string?)null);
     private readonly State<double> _swipeX = new(0);
@@ -92,6 +113,13 @@ internal sealed class ReadingScreen : Component
     private string _book = AppSettings.BookDefault;
     private string _translation = AppSettings.TranslationDefault;
     private string _moduleId = string.Empty;
+    private Chapter? _chapterData;
+    private ReadingInterlinearSource? _interlinear;
+    private string _interlinearKey = string.Empty;
+    private string _interlinearNotice = string.Empty;
+    private WordBox _wordBox;
+    private InterlinearWord? _word;
+    private bool _narrowBar;
 
     public ReadingScreen()
     {
@@ -106,6 +134,7 @@ internal sealed class ReadingScreen : Component
     {
         _scroll.ScrollEnd -= OnVerseScrollEnd;
         DetachPan();
+        CloseInterlinear();
     }
 
     private static bool StudyMode => AppSettings.ReaderMode.Value == ReaderMode.Study;
@@ -135,6 +164,10 @@ internal sealed class ReadingScreen : Component
         // Both viewport cells are read right here: the screen rebuilds on a resize and
         // recomputes the Study feed and panel sizes for the new width and height.
         double viewportWidth = AppSettings.WindowWidth.Value;
+        if (viewportWidth <= 0 && Root is { } windowRoot)
+        {
+            viewportWidth = windowRoot.ViewportSize.Width;
+        }
         double viewportHeight = AppSettings.WindowHeight.Value;
         bool narrow = viewportWidth > 0 && viewportWidth < AppSettings.NarrowWindowWidth;
         bool study = StudyMode;
@@ -152,8 +185,22 @@ internal sealed class ReadingScreen : Component
         {
             rows = CachedRows(book, chapter, translation) ?? rows;
         }
+        // The interlinear belongs to the reading flow: in Study the feed is the Study text
+        // feed (footnote markers, the verse panel on a tap), so the switch is off there and
+        // its feed is disposed until Reading comes back.
+        bool interlinearAvailable = !study && ReaderSession.Failure is null
+            && ReaderSession.Services.InterlinearModuleId is not null;
+        _narrowBar = narrow && interlinearAvailable;
+        if (interlinearAvailable && ReadingInterlinear.Enabled.Value && viewportWidth > 0)
+        {
+            EnsureInterlinear(book, chapter, translation, InterlinearWidth(viewportWidth, narrow), fontScale);
+        }
+        else if (_interlinear is not null)
+        {
+            CloseInterlinear();
+        }
         var screen = new Div { Class = study ? "sb-reading study" : "sb-reading", Ref = _screenRef };
-        screen.Children.Add(BuildHeader(router, book, chapter, translation, study));
+        screen.Children.Add(BuildHeader(router, book, chapter, translation, study, narrow, interlinearAvailable));
         if (study)
         {
             screen.Children.Add(BuildStudyBody(narrow, fontScale, bookName, chapter, rows, bodyHeight));
@@ -161,12 +208,21 @@ internal sealed class ReadingScreen : Component
         }
         else
         {
+            if (_narrowBar)
+            {
+                screen.Children.Add(BuildInterlinearBar());
+            }
             screen.Children.Add(BuildBody(narrow, fontScale, bookName, chapter, rows, false));
+            if (_wordVerse.Value > 0)
+            {
+                screen.Children.Add(BuildWordCard(bookName, chapter, fontScale));
+            }
         }
         return screen;
     }
 
-    private Node BuildHeader(Router router, string book, int chapter, string translation, bool study)
+    private Node BuildHeader(Router router, string book, int chapter, string translation, bool study,
+        bool narrow, bool interlinearAvailable)
     {
         string translationTitle = translation;
         if (ReaderSession.Failure is null)
@@ -186,31 +242,55 @@ internal sealed class ReadingScreen : Component
             translationTitle.Length > 0 ? translationTitle : Localization.Tr("Чтение", "Reading"));
         if (header is Div container)
         {
-            container.Children.Add(BuildModeSwitch(study));
+            container.Children.Add(BuildModeSwitch(study, narrow, interlinearAvailable));
         }
         return header;
     }
 
     // Reading / Study switch: the design keeps the mode in the reader settings, so the choice
-    // survives a restart and both modes share the same feed.
-    private Node BuildModeSwitch(bool study) => new Div
+    // survives a restart and both modes share the same feed. The interlinear switch rides on
+    // the right of the header on a wide window and on its own 40 px row above the feed on a
+    // narrow one: the header row has no room for a third pill at 360 CSS px.
+    private Node BuildModeSwitch(bool study, bool narrow, bool interlinearAvailable)
     {
-        Class = "sb-mode-switch",
-        Children =
+        var row = new Div { Class = narrow ? "sb-mode-switch narrow" : "sb-mode-switch" };
+        row.Children.Add(new Div
         {
-            new Div
-            {
-                Class = study ? "pill" : "pill active",
-                Children = new NodeList { new Text(Localization.Tr("Чтение", "Reading")) },
-                OnClick = _ => SetMode(ReaderMode.Reading),
-            },
-            new Div
-            {
-                Class = study ? "pill active" : "pill",
-                Children = new NodeList { new Text(Localization.Tr("Изучение", "Study")) },
-                OnClick = _ => SetMode(ReaderMode.Study),
-            },
-        },
+            Class = study ? "pill" : "pill active",
+            Children = new NodeList { new Text(Localization.Tr("Чтение", "Reading")) },
+            OnClick = _ => SetMode(ReaderMode.Reading),
+        });
+        row.Children.Add(new Div
+        {
+            Class = study ? "pill active" : "pill",
+            Children = new NodeList { new Text(Localization.Tr("Изучение", "Study")) },
+            OnClick = _ => SetMode(ReaderMode.Study),
+        });
+        if (interlinearAvailable && !narrow)
+        {
+            row.Children.Add(InterlinearPill());
+        }
+        return row;
+    }
+
+    // The interlinear switch: process state, not a reader setting (docs/OPEN-QUESTIONS.md 106).
+    private Node InterlinearPill()
+    {
+        bool on = ReadingInterlinear.Enabled.Value;
+        string label = Localization.Tr("Подстрочник", "Interlinear");
+        return new Div
+        {
+            Class = on ? "pill sb-interlinear-toggle active" : "pill sb-interlinear-toggle",
+            AriaLabel = label,
+            Children = new NodeList { new Text(label) },
+            OnClick = _ => ToggleInterlinear(),
+        };
+    }
+
+    private Node BuildInterlinearBar() => new Div
+    {
+        Class = "sb-int-bar",
+        Children = { InterlinearPill() },
     };
 
     private void SetMode(ReaderMode mode)
@@ -218,7 +298,139 @@ internal sealed class ReadingScreen : Component
         _studyVerse.Value = 0;
         _popupOpen.Value = false;
         ClearSelection();
+        ClearWordCard();
         ReaderSession.SetReaderMode(mode);
+    }
+
+    private void ToggleInterlinear()
+    {
+        bool on = !ReadingInterlinear.Enabled.Value;
+        ClearWordCard();
+        ReadingInterlinear.Enabled.Value = on;
+        if (!on)
+        {
+            CloseInterlinear();
+        }
+    }
+
+    // ------------------------------------------------------------ interlinear feed
+
+    /// <summary>Width the interlinear is composed for: the verse line of the feed without its padding.</summary>
+    private static double InterlinearWidth(double viewportWidth, bool narrow)
+    {
+        double pad = narrow ? NarrowLinePadding : LinePadding;
+        return Math.Max(0, Math.Min(MaxLineWidth, viewportWidth - (2 * pad)));
+    }
+
+    // One feed per module, book, chapter and translation: it survives the rebuilds of the
+    // screen and is reopened when the chapter, the translation or the module changes. New
+    // layout knobs (width, font scale, palette) retune the same feed without reading again.
+    private void EnsureInterlinear(string book, int chapter, string translation, double width, double fontScale)
+    {
+        if (width <= 0)
+        {
+            return;
+        }
+        string key = (ReaderSession.Services.InterlinearModuleId ?? string.Empty) + "/" + book + "/"
+            + chapter.ToString(CultureInfo.InvariantCulture) + "/" + translation;
+        var options = ReadingInterlinear.Options(width, fontScale);
+        var style = ReadingInterlinear.Style();
+        if (_interlinear is { } current && string.Equals(_interlinearKey, key, StringComparison.Ordinal))
+        {
+            current.Retune(options, style);
+            _interlinearNotice = Notice(current.Fault);
+            return;
+        }
+        CloseInterlinear();
+        // The screen keeps the chapter it laid the verse feed out of: the interlinear adds the
+        // originals to that same text, so both tiers say the same words.
+        _interlinear = ReadingInterlinear.Open(book, chapter, _chapterData, options, style, out string fault);
+        _interlinearKey = key;
+        _interlinear?.Prepare();
+        _interlinearNotice = Notice(fault.Length > 0 ? fault : _interlinear?.Fault);
+    }
+
+    private static string Notice(string? fault) => string.IsNullOrEmpty(fault)
+        ? string.Empty
+        : Localization.Tr("Подстрочник недоступен: ", "Interlinear unavailable: ") + fault;
+
+    private void CloseInterlinear()
+    {
+        _interlinear?.Dispose();
+        _interlinear = null;
+        _interlinearKey = string.Empty;
+        _interlinearNotice = string.Empty;
+    }
+
+    // A word tap arrives as a click: AwAUI 0.2.26 raises OnTap for touch taps only, so the
+    // desktop mouse click — and the click a touch tap ends in — is handled here, through the
+    // same InterlinearPainter.TapFromRoot conversion the component's tap uses (docs/
+    // OPEN-QUESTIONS.md 104b).
+    private void OnWordClick(InterlinearPainter painter, PointerEvent e)
+    {
+        if (IsDragEnd(e) || (e.CurrentTarget ?? e.Target) is not { } target)
+        {
+            return;
+        }
+        if (painter.TapFromRoot(e.Position, target.GetBoundingClientRect()) is { } box)
+        {
+            OnWordTap((ushort)box.Verse, box);
+        }
+    }
+
+    // A tap on an original word opens its word card and highlights the word; a second tap on
+    // the same word, a tap on the translation line or the verse number closes the card. The
+    // word card is the interlinear's own panel: verse taps do not open the Study panel here.
+    private void OnWordTap(ushort verse, WordBox box)
+    {
+        if (ReaderSession.Failure is not null || _interlinear is not { } source)
+        {
+            return;
+        }
+        if (box.Tier != Tier.Interlinear || source.Layout(verse) is not { } layout)
+        {
+            ClearWordCard();
+            return;
+        }
+        int index = ReadingInterlinearSource.IndexOf(layout, box);
+        if (index < 0)
+        {
+            return;
+        }
+        if (_wordVerse.Value == verse && _wordIndex.Value == index)
+        {
+            ClearWordCard();
+            return;
+        }
+        _wordBox = box;
+        _word = source.Word(verse, box);
+        _wordIndex.Value = index;
+        _wordVerse.Value = verse;
+    }
+
+    private void ClearWordCard()
+    {
+        if (_wordVerse.Value == 0 && _wordIndex.Value < 0)
+        {
+            return;
+        }
+        _wordIndex.Value = -1;
+        _wordVerse.Value = 0;
+    }
+
+    private Node BuildWordCard(string bookName, int chapter, double fontScale)
+    {
+        ushort verse = _wordVerse.Value;
+        string translation = _interlinear is not null ? _interlinear.Translation(verse) : VerseText(verse);
+        return new Div
+        {
+            Class = "sb-word-anchor",
+            Children =
+            {
+                ReadingInterlinear.WordCard(VerseReference(bookName, chapter, verse), _wordBox, _word,
+                    translation, fontScale, ClearWordCard),
+            },
+        };
     }
 
     // ------------------------------------------------------------ study layout
@@ -586,6 +798,10 @@ internal sealed class ReadingScreen : Component
             _lastRows = rows;
             _verseRefs.Clear();
         }
+        if (_interlinearNotice.Length > 0)
+        {
+            panel.Children.Add(Message(_interlinearNotice, lineClass));
+        }
         if (rows.Count == 0)
         {
             return panel;
@@ -597,7 +813,9 @@ internal sealed class ReadingScreen : Component
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
             ItemKey = item => RowKey((ReadingRow)item!, study),
             ItemHeight = null,
-            EstimatedItemHeight = ChapterReadingFeed.EstimatedRowHeight,
+            EstimatedItemHeight = !study && _interlinear is not null
+                ? InterlinearVerseView.EstimatedItemHeight
+                : ChapterReadingFeed.EstimatedRowHeight,
             Overscan = 2,
             ScrollController = _scroll,
         });
@@ -634,6 +852,7 @@ internal sealed class ReadingScreen : Component
             _cacheKey = key;
             _cacheRows = ChapterReadingFeed.Build(chapter);
             _notes = StudyChapterNotes.Map(chapter);
+            _chapterData = chapter;
         }
         return _cacheRows;
     }
@@ -670,6 +889,11 @@ internal sealed class ReadingScreen : Component
         var reference = new Ref<Element>();
         _verseRefs[row.Verse] = reference;
         ushort verse = row.Verse;
+        if (!study && row.Verse > 0 && _interlinear is not null
+            && BuildInterlinearRow(row, lineClass, reference) is { } interlinearRow)
+        {
+            return interlinearRow;
+        }
         var text = new Text(row.Text)
         {
             Class = "sb-verse-text",
@@ -715,20 +939,62 @@ internal sealed class ReadingScreen : Component
         };
     }
 
+    // One verse of the interlinear in a feed row: the surface of the laid out verse at the
+    // width the composer used, inside the same line box the text rows sit in. The surface
+    // carries no padding of its own and the row no CSS transform, so the painter's content box
+    // origin is the surface origin and a tap converts with the surface rect alone.
+    private Node? BuildInterlinearRow(ReadingRow row, string lineClass, Ref<Element> reference)
+    {
+        if (_interlinear is not { } source || source.Layout(row.Verse) is not { } layout)
+        {
+            return null;
+        }
+        var painter = source.Painter(layout);
+        int? selected = _wordVerse.Value == row.Verse && _wordIndex.Value >= 0 ? _wordIndex.Value : null;
+        Node surface = InterlinearVerseView.Build(painter, selected);
+        if (surface is DrawingSurface drawn)
+        {
+            drawn.OnClick = ev => OnWordClick(painter, ev);
+        }
+        return new Div
+        {
+            Class = lineClass,
+            Children =
+            {
+                new Div
+                {
+                    Class = "sb-interlinear",
+                    Ref = reference,
+                    Style = "width:" + Pixels(layout.Width) + ";height:" + Pixels(layout.Height) + ";",
+                    Children = { surface },
+                },
+            },
+        };
+    }
+
     // Row identity of the feed carries the Study state the row paints (mode, footnote markers,
     // the active verse), so switching the mode or arriving notes make the repeater realize the
-    // rows again instead of keeping the ones it built before.
+    // rows again instead of keeping the ones it built before. The interlinear rows carry the
+    // layout generation (a retune re-realizes them) and the selected word of the verse.
     private object RowKey(ReadingRow row, bool study)
     {
         int key = ChapterReadingFeed.KeyOf(row);
-        if (!study)
+        if (study)
+        {
+            var notes = StudyChapterNotes.Of(_notes, row.Verse);
+            return "study:" + key.ToString(CultureInfo.InvariantCulture)
+                + ":" + notes.Notes.Count.ToString(CultureInfo.InvariantCulture)
+                + (_studyVerse.Value == row.Verse ? ":active" : string.Empty);
+        }
+        if (_interlinear is not { } source)
         {
             return key;
         }
-        var notes = StudyChapterNotes.Of(_notes, row.Verse);
-        return "study:" + key.ToString(CultureInfo.InvariantCulture)
-            + ":" + notes.Notes.Count.ToString(CultureInfo.InvariantCulture)
-            + (_studyVerse.Value == row.Verse ? ":active" : string.Empty);
+        return "interlinear:" + source.Generation.ToString(CultureInfo.InvariantCulture)
+            + ":" + key.ToString(CultureInfo.InvariantCulture)
+            + (_wordVerse.Value == row.Verse && _wordIndex.Value >= 0
+                ? ":" + _wordIndex.Value.ToString(CultureInfo.InvariantCulture)
+                : string.Empty);
     }
 
     // Tap or drag: the pointer path is measured from the raw pointer events of the verse row
@@ -824,26 +1090,47 @@ internal sealed class ReadingScreen : Component
     }
 
     // A click anywhere outside the verse rows of the feed closes the panel: the margins, the
-    // chapter heading and the empty space under the last verse are all outside.
+    // chapter heading and the empty space under the last verse are all outside. The word card
+    // of the interlinear closes the same way, except for the interlinear surface itself: a
+    // click there is a word tap, handled by the surface, and must not close the card it opened.
     private void OnPanelClick(PointerEvent e)
     {
-        if (!StudyMode || _studyVerse.Value == 0 || IsDragEnd(e))
+        if (IsDragEnd(e))
         {
             return;
         }
-        for (var element = e.Target; element is not null; element = element.Parent)
+        if (_wordVerse.Value > 0 && !ClickIn(e.Target, "sb-word-card")
+            && !ClickIn(e.Target, "sb-interlinear"))
         {
-            if (element.HasClass(SelectionHitTest.VerseClass))
+            ClearWordCard();
+        }
+        if (!StudyMode || _studyVerse.Value == 0)
+        {
+            return;
+        }
+        if (ClickIn(e.Target, SelectionHitTest.VerseClass))
+        {
+            return;
+        }
+        _studyVerse.Value = 0;
+        _popupOpen.Value = false;
+    }
+
+    // True when the clicked element is the class or sits inside one, before the swipe panel.
+    private static bool ClickIn(Element? target, string className)
+    {
+        for (var element = target; element is not null; element = element.Parent)
+        {
+            if (element.HasClass(className))
             {
-                return;
+                return true;
             }
             if (element.HasClass(SelectionHitTest.SwipePanelClass))
             {
                 break;
             }
         }
-        _studyVerse.Value = 0;
-        _popupOpen.Value = false;
+        return false;
     }
 
     private static string Pixels(double value) =>
@@ -887,6 +1174,7 @@ internal sealed class ReadingScreen : Component
         _popupOpen.Value = false;
         _studyData.Value = null;
         _studyKey = string.Empty;
+        ClearWordCard();
         _scroll.JumpTo(0, 0);
         var loaded = state.LoadedChapter(reference);
         if (loaded is not null)
@@ -934,6 +1222,7 @@ internal sealed class ReadingScreen : Component
             return;
         }
         _notes = StudyChapterNotes.Map(chapter);
+        _chapterData = chapter;
         _cacheKey = _moduleId + "/" + reference.Book + "/" + reference.Chapter;
         _cacheRows = null;
         _rows.Value = ChapterReadingFeed.Build(chapter);
@@ -1005,20 +1294,25 @@ internal sealed class ReadingScreen : Component
 
     // Study mode sizes the feed itself: the shell publishes the viewport, and the sheet or the
     // pane under it takes an explicit share of it (a percentage height chain does not resolve
-    // through the split container).
+    // through the split container). A narrow reading screen with the interlinear switch row
+    // above the feed sizes it the same way, one row shorter.
     private string SwipeSize()
     {
-        if (!StudyMode)
-        {
-            return string.Empty;
-        }
         double height = BodyHeight();
-        if (height <= 0)
+        if (StudyMode)
+        {
+            if (height <= 0)
+            {
+                return string.Empty;
+            }
+            double feed = AppSettings.IsNarrow && _studyVerse.Value > 0 ? height - SheetHeight(height) : height;
+            return "height:" + WholePixels(feed) + ";";
+        }
+        if (!_narrowBar)
         {
             return string.Empty;
         }
-        double feed = AppSettings.IsNarrow && _studyVerse.Value > 0 ? height - SheetHeight(height) : height;
-        return "height:" + WholePixels(feed) + ";";
+        return height > 0 ? "height:" + WholePixels(Math.Max(0, height - InterlinearBarHeight)) + ";" : string.Empty;
     }
 
     // AwAUI's X-only pan recognizer zeroes the vertical component of PanEvent.Total, so the

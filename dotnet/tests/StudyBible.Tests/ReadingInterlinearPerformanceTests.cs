@@ -1,0 +1,225 @@
+// Layout, paint and scroll cost of the interlinear at the widths the reading screen feeds
+// it (Stage 3 M6 integration): a 720 px verse line on a wide window (1120 px viewport minus
+// the 48 px line margins, capped by .sb-verse max-width) and a 328 px line on the narrow
+// 360 px window (minus its 16 px margins). Numbers are printed; the assertions are the
+// 60 fps budget, measured in reading order — the first 15 verses a viewport shows and the
+// worst run of 15 consecutive verses, never the 15 fastest.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using StudyBible.App.Interlinear;
+using StudyBible.Core;
+using StudyBible.Data;
+using StudyBible.UI.AwAUI;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace StudyBible.Tests;
+
+public class ReadingInterlinearPerformanceTests
+{
+    private const int VisibleVerses = 15;
+
+    /// <summary>Verses a scroll step brings into view: what one frame has to lay out and paint.</summary>
+    private const int ScrollStepVerses = 5;
+    private const int Passes = 3;
+    private const double FrameMilliseconds = 1000.0 / 60.0;
+
+    private readonly ITestOutputHelper _output;
+
+    public ReadingInterlinearPerformanceTests(ITestOutputHelper output) => _output = output;
+
+    private static ModuleReader OpenModule(string name) =>
+        ModuleReader.Open(AwAuiTestData.Require(AwAuiTestData.ModuleFile(name), "module " + name));
+
+    private static AwAUI.Text.TextEngine Engine()
+    {
+        var fonts = new AwAUI.Text.FontCollection();
+        fonts.Register(TestData.Bytes("StudyBible.Tests.NotoSerifHebrew.ttf"));
+        fonts.Register(TestData.Bytes("StudyBible.Tests.GentiumBookPlus-Regular.ttf"));
+        return new AwAUI.Text.DefaultTextEngine(fonts, null,
+            new[] { "Gentium Book Plus", "Noto Serif Hebrew" });
+    }
+
+    private static AwAuiTextShaper Shaper()
+    {
+        var shaper = new AwAuiTextShaper();
+        shaper.AddFont(0, TestData.Bytes("StudyBible.Tests.GentiumBookPlus-Regular.ttf"));
+        shaper.AddFont(1, TestData.Bytes("StudyBible.Tests.NotoSerifHebrew.ttf"));
+        shaper.AddFont(2, TestData.Bytes("StudyBible.Tests.GentiumBookPlus-Regular.ttf"));
+        return shaper;
+    }
+
+    private static InterlinearLayoutOptions Options(float width) =>
+        new(width, TranslationSize: 17f, InterlinearSize: 13f, VerseNumSize: 11f,
+            SpaceWidth: 5f, TierGap: 2f, LineGap: 8f,
+            TranslationFont: 0, HebrewFont: 1, GreekFont: 2);
+
+    private static int PaintVerses(List<InterlinearVerseLayout> verses, InterlinearPainters painters,
+        InterlinearStyle style, AwAUI.Text.TextEngine engine)
+    {
+        int bytes = 0;
+        foreach (var verse in verses)
+        {
+            var surface = (AwAUI.UI.DrawingSurface)InterlinearVerseView.Build(painters.For(verse, style));
+            var dc = new AwAUI.Graphics.DrawingContext();
+            var context = new AwAUI.UI.DrawingSurfacePaintContext(dc,
+                new AwAUI.Rect(0, 0, verse.Width, verse.Height), engine, null!, 1f);
+            surface.DrawTile!(context, new AwAUI.Rect(0, 0, verse.Width, verse.Height));
+            bytes += dc.CommandByteLength;
+        }
+        return bytes;
+    }
+
+    private void Measure(string module, string book, ushort chapter, string translationModule, float width)
+    {
+        using var originals = OpenModule(module);
+        using var translations = OpenModule(translationModule);
+        var translation = translations.ReadChapter(book, chapter)!;
+        var shaper = Shaper();
+        var options = Options(width);
+        using var feed = InterlinearFeed.Open(originals, book, chapter, translation);
+        var style = new InterlinearStyle();
+        var numbers = feed.Verses;
+
+        // warm the shaper on one verse: the first pass pays for face parsing and shape caches
+        InterlinearLayout.LayoutVerse(feed.Verse(numbers[0])!, shaper, options);
+
+        double layoutBest = double.MaxValue, pageBest = double.MaxValue, worstWindowBest = double.MaxValue;
+        double coldBest = double.MaxValue, rebuiltBest = double.MaxValue, scrollBest = double.MaxValue;
+        string label = module + " " + book + " " + chapter + " @ " + width + "px";
+        for (int pass = 0; pass < Passes; pass++)
+        {
+            // layout of every verse, in reading order
+            var perVerse = new double[numbers.Count];
+            var layouts = new List<InterlinearVerseLayout>(numbers.Count);
+            double page = double.MaxValue;
+            for (int i = 0; i < numbers.Count; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                var layout = InterlinearLayout.LayoutVerse(feed.Verse(numbers[i])!, shaper, options)!;
+                watch.Stop();
+                perVerse[i] = watch.Elapsed.TotalMilliseconds;
+                layouts.Add(layout);
+            }
+            double first = perVerse.Take(VisibleVerses).Sum();
+            double worst = 0;
+            for (int start = 0; start + VisibleVerses <= perVerse.Length; start++)
+            {
+                double sum = 0;
+                for (int i = start; i < start + VisibleVerses; i++)
+                {
+                    sum += perVerse[i];
+                }
+                worst = Math.Max(worst, sum);
+            }
+            page = first;
+            layoutBest = Math.Min(layoutBest, page);
+            worstWindowBest = Math.Min(worstWindowBest, worst);
+
+            // paint: the first page cold, the same page rebuilt through the same painters (a
+            // parent rebuild), then one scroll step of 15 newly visible verses
+            var engine = Engine();
+            var painters = new InterlinearPainters();
+            var firstPage = layouts.Take(VisibleVerses).ToList();
+            var nextPage = layouts.Skip(VisibleVerses).Take(ScrollStepVerses).ToList();
+            var watchPaint = Stopwatch.StartNew();
+            int coldBytes = PaintVerses(firstPage, painters, style, engine);
+            watchPaint.Stop();
+            Assert.True(coldBytes > 0, "paint produced no drawing commands");
+            coldBest = Math.Min(coldBest, watchPaint.Elapsed.TotalMilliseconds);
+
+            watchPaint.Restart();
+            int rebuiltBytes = PaintVerses(firstPage, painters, style, engine);
+            watchPaint.Stop();
+            Assert.Equal(coldBytes, rebuiltBytes);
+            rebuiltBest = Math.Min(rebuiltBest, watchPaint.Elapsed.TotalMilliseconds);
+
+            watchPaint.Restart();
+            PaintVerses(nextPage, painters, style, engine);
+            watchPaint.Stop();
+            scrollBest = Math.Min(scrollBest, watchPaint.Elapsed.TotalMilliseconds);
+        }
+
+        _output.WriteLine(label + " verses=" + numbers.Count
+            + " | layout first(" + VisibleVerses + ")=" + layoutBest.ToString("F2") + " ms"
+            + " worstWindow(" + VisibleVerses + ")=" + worstWindowBest.ToString("F2") + " ms"
+            + " | paint cold=" + coldBest.ToString("F2") + " ms"
+            + " rebuilt=" + rebuiltBest.ToString("F2") + " ms"
+            + " scroll" + ScrollStepVerses + "=" + scrollBest.ToString("F2") + " ms");
+
+        // the verses on screen lay out inside one frame (layout is what a scroll step pays)
+        Assert.True(layoutBest < FrameMilliseconds,
+            label + " layout first " + VisibleVerses + " = " + layoutBest.ToString("F2") + " ms");
+        Assert.True(worstWindowBest < FrameMilliseconds,
+            label + " worst window " + VisibleVerses + " = " + worstWindowBest.ToString("F2") + " ms");
+        // a rebuild of the visible verses and a page of newly visible ones stay inside a frame
+        Assert.True(rebuiltBest < FrameMilliseconds,
+            label + " rebuilt paint " + rebuiltBest.ToString("F2") + " ms");
+        Assert.True(scrollBest < FrameMilliseconds,
+            label + " scroll paint " + scrollBest.ToString("F2") + " ms");
+        // the cold first paint shapes every word of the visible verses once: a one-off cost
+        Assert.True(coldBest < 300.0, label + " cold paint " + coldBest.ToString("F2") + " ms");
+    }
+
+    [Fact]
+    public void Hebrew_psalm_119_at_the_wide_and_the_narrow_feed_width()
+    {
+        Measure("oshb.sb", "PSA", 119, "engbsb.sb", 720f);
+        Measure("oshb.sb", "PSA", 119, "engbsb.sb", 328f);
+    }
+
+    [Fact]
+    public void Greek_john_1_at_the_wide_and_the_narrow_feed_width()
+    {
+        Measure("ugnt.sb", "JHN", 1, "engbsb.sb", 720f);
+        Measure("ugnt.sb", "JHN", 1, "engbsb.sb", 328f);
+    }
+
+    [Fact]
+    public void A_scroll_through_psalm_119_page_by_page_stays_inside_the_frame()
+    {
+        // the screen lays out the verses of the rows the repeater realizes: walking the whole
+        // chapter in pages of 15 is the cost of scrolling through it once, page by page
+        using var originals = OpenModule("oshb.sb");
+        using var translations = OpenModule("engbsb.sb");
+        var translation = translations.ReadChapter("PSA", 119)!;
+        var shaper = InterlinearLayoutTests.Shaper();
+        var options = Options(720f);
+        using var feed = InterlinearFeed.Open(originals, "PSA", 119, translation);
+        var numbers = feed.Verses;
+        InterlinearLayout.LayoutVerse(feed.Verse(numbers[0])!, shaper, options);
+
+        var style = new InterlinearStyle();
+        var painters = new InterlinearPainters();
+        var engine = Engine();
+        double worstPageLayout = 0, worstPagePaint = 0;
+        int pages = 0;
+        for (int start = 0; start < numbers.Count; start += ScrollStepVerses)
+        {
+            var page = numbers.Skip(start).Take(ScrollStepVerses).ToList();
+            var watch = Stopwatch.StartNew();
+            var layouts = page.Select(v => InterlinearLayout.LayoutVerse(feed.Verse(v)!, shaper, options)!)
+                .ToList();
+            watch.Stop();
+            worstPageLayout = Math.Max(worstPageLayout, watch.Elapsed.TotalMilliseconds);
+
+            watch.Restart();
+            PaintVerses(layouts, painters, style, engine);
+            watch.Stop();
+            // the very first page pays the face parsing and the shape caches; later pages are
+            // the steady scroll cost, which is what the frame budget is about
+            if (pages > 0)
+            {
+                worstPagePaint = Math.Max(worstPagePaint, watch.Elapsed.TotalMilliseconds);
+            }
+            pages++;
+        }
+        _output.WriteLine("scroll of " + pages + " steps of " + ScrollStepVerses + " verses (" + numbers.Count
+            + " verses): worst step layout=" + worstPageLayout.ToString("F2")
+            + " ms, worst step paint=" + worstPagePaint.ToString("F2") + " ms");
+        Assert.True(worstPageLayout < FrameMilliseconds, "worst step layout " + worstPageLayout.ToString("F2"));
+        Assert.True(worstPagePaint < FrameMilliseconds, "worst step paint " + worstPagePaint.ToString("F2"));
+    }
+}

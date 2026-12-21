@@ -542,6 +542,123 @@ internal static class ShellStyles
             gap: 6px;
             flex-shrink: 0;
         }
+        /* The interlinear switch: a 40 px tap target of its own in the reading chrome; on a
+           narrow window it sits in a 40 px row above the feed (no room for a third pill in the
+           360 px header row). */
+        .sb-mode-switch.narrow .pill {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+        .sb-interlinear-toggle {
+            min-height: 40px;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            white-space: nowrap;
+        }
+        .sb-int-bar {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: flex-end;
+            height: 40px;
+            flex-shrink: 0;
+            box-sizing: border-box;
+            padding: 0 16px;
+            background: var(--sb-bg);
+        }
+        /* Interlinear verses (Stage 3 M6 integration): one row per verse of the feed, the
+           drawn surface of the verse at the width the composer laid it out for (inline
+           width/height from the screen). No transform and no padding of its own: the painter
+           converts a tap from the window with the surface rect alone, and the row keeps the
+           text rows' line box around it. */
+        .sb-interlinear {
+            margin-inline: auto;
+            padding: 8px 0;
+            min-height: 40px;
+            box-sizing: content-box;
+            user-select: none;
+        }
+        /* Word card of a tapped original word: an absolute node of the reading screen at the
+           bottom, a bottom sheet on a narrow window, a centred card on a wide one. */
+        .sb-word-anchor {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 12px;
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            box-sizing: border-box;
+            padding: 0 12px;
+        }
+        .sb-word-card {
+            width: 100%;
+            max-width: 520px;
+            box-sizing: border-box;
+            padding: 8px 16px 16px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            border-radius: 14px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+        }
+        .sb-word-head {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+        }
+        .sb-word-ref {
+            flex: 1;
+            min-width: 0;
+            font-size: 13px;
+            color: var(--sb-muted);
+        }
+        .sb-word-close {
+            width: 44px;
+            height: 44px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            font-size: 20px;
+            color: var(--sb-text);
+            cursor: pointer;
+            user-select: none;
+        }
+        .sb-word-original {
+            color: var(--sb-accent);
+        }
+        .sb-word-original.rtl {
+            text-align: right;
+            direction: rtl;
+        }
+        .sb-word-field {
+            display: flex;
+            flex-direction: row;
+            align-items: baseline;
+            gap: 8px;
+        }
+        .sb-word-label {
+            width: 92px;
+            flex-shrink: 0;
+            font-size: 11px;
+            color: var(--sb-muted);
+        }
+        .sb-word-value {
+            flex: 1;
+            min-width: 0;
+            font-size: 14px;
+            color: var(--sb-text);
+        }
+        .sb-word-translation {
+            color: var(--sb-text);
+        }
         .sb-reading.study .sb-swipe {
             user-select: text;
         }

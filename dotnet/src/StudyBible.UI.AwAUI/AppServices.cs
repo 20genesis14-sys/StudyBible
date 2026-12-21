@@ -130,10 +130,13 @@ public sealed class AppServices : IDisposable
     /// <summary>
     /// Module id <see cref="OpenInterlinear"/> reads originals from, resolved on first read
     /// of this property: the first catalog module (catalog order is module id order) that
-    /// carries tokens and alignment, kind "interlinear" tried before kind "bible". Without a
-    /// kind "interlinear" module the pick is any bible module with tokens — in a full data
-    /// directory that can be a translation module, not a source text: the settings slot of
-    /// docs/OPEN-QUESTIONS.md 102 is what makes the choice the user's.
+    /// carries token rows and alignment, kind "interlinear" tried before kind "bible". A
+    /// module counts only when its tokens are real (see <see cref="HasInterlinearRows"/>) —
+    /// bible translations such as engbsb keep an empty tokens table, and a schema-only probe
+    /// picked one of them and left the interlinear without originals (docs/OPEN-QUESTIONS.md
+    /// 102). Without a kind "interlinear" module the pick is any bible module with token
+    /// rows, so a full data directory can still resolve to a tokenised translation rather than
+    /// a source text: the settings slot of docs/OPEN-QUESTIONS.md 102 makes the choice the user's.
     /// </summary>
     public string? InterlinearModuleId
     {
@@ -161,7 +164,7 @@ public sealed class AppServices : IDisposable
                 try
                 {
                     using var reader = ModuleReader.Open(module.Path, _cacheDirectory);
-                    if (reader.HasTokens && reader.HasAlignment)
+                    if (HasInterlinearRows(reader))
                     {
                         return module.Id;
                     }
@@ -173,6 +176,25 @@ public sealed class AppServices : IDisposable
             }
         }
         return null;
+    }
+
+    // A candidate interlinear source has to carry real token rows, not only the tables:
+    // bible translations keep an empty tokens table (engbsb.sb: 0 rows) and the schema probe
+    // alone chose such a module over the Hebrew or Greek original, laying the verses out with
+    // the translation text and no originals. Packed modules keep their tokens in a pack file,
+    // which the schema flag already covers.
+    private static bool HasInterlinearRows(ModuleReader reader)
+    {
+        if (!reader.HasTokens || !reader.HasAlignment)
+        {
+            return false;
+        }
+        if (reader.HasTokenPack)
+        {
+            return true;
+        }
+        using var command = reader.CreateQuery("SELECT COUNT(*) FROM tokens");
+        return command.ExecuteScalar() is long count && count > 0;
     }
 
     /// <summary>
