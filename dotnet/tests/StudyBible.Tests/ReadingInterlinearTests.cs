@@ -261,38 +261,58 @@ public class ReadingInterlinearTests
         Assert.Same(feeds.Words, second!.Words);
         Assert.True(feeds.Words.Count > 0, "the word cache is empty after the switch");
 
-        // the same first screen of the new chapter twice: through the screen's cache (what the
-        // reader gets) and through a cache that starts empty (what a per-source cache did)
+        // The first paint of the new chapter's screen through the screen's cache, measured where
+        // it happens: the counters are read around that one PaintScreen, so the word layouts the
+        // first chapter already paid for are visible as hits and the ones the chapter never
+        // showed as misses.
         var verses = ScreenVerses(second);
+        var firstWarm = new System.Diagnostics.Stopwatch();
+        firstWarm.Start();
+        PaintScreen(second, verses, engine, style, layout => second.Painter(layout));
+        firstWarm.Stop();
+        int firstWarmMisses = feeds.Words.Misses - missesAfterFirst;
+        int firstWarmHits = feeds.Words.Hits - hitsAfterFirst;
+        int hitsAfterWarm = feeds.Words.Hits;
+
+        // the same screen with painters and a word cache that both start empty: what the reader
+        // paid before the cache was shared across chapters
         var coldWords = new InterlinearWordLayouts();
         var coldPainters = new InterlinearPainters(coldWords);
+        var firstCold = new System.Diagnostics.Stopwatch();
+        firstCold.Start();
         PaintScreen(second, verses, engine, style, layout => coldPainters.For(layout, style));
+        firstCold.Stop();
         int coldMisses = coldWords.Misses;
-        int warmMisses = feeds.Words.Misses - missesAfterFirst;
 
-        // both sides at their first paint of that screen: the warm one through the screen's cache,
-        // the cold one through a cache that starts empty in every pass
+        // the same comparison as a best of five, with fresh painters on both sides (a retune or a
+        // chapter switch leaves the screen with no painters at all), so only the word cache
+        // differs between the two sides
         double warmBest = double.MaxValue, coldBest = double.MaxValue;
         for (int pass = 0; pass < 5; pass++)
         {
+            var warmPainters = new InterlinearPainters(feeds.Words);
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            PaintScreen(second, verses, engine, style, layout => second.Painter(layout));
+            PaintScreen(second, verses, engine, style, layout => warmPainters.For(layout, style));
             watch.Stop();
             warmBest = Math.Min(warmBest, watch.Elapsed.TotalMilliseconds);
 
-            var freshPainters = new InterlinearPainters(new InterlinearWordLayouts());
+            var coldFresh = new InterlinearPainters(new InterlinearWordLayouts());
             watch.Restart();
-            PaintScreen(second, verses, engine, style, layout => freshPainters.For(layout, style));
+            PaintScreen(second, verses, engine, style, layout => coldFresh.For(layout, style));
             watch.Stop();
             coldBest = Math.Min(coldBest, watch.Elapsed.TotalMilliseconds);
         }
-        _output.WriteLine("chapter switch PSA 119 -> 120: warm word misses " + warmMisses
-            + " against cold " + coldMisses
-            + "; screen paint best of 5: warm " + warmBest.ToString("F3") + " ms, cold " + coldBest.ToString("F3") + " ms"
-            + "; cache held " + feeds.Words.Count + " words, hits " + hitsAfterFirst + " -> " + feeds.Words.Hits);
+        _output.WriteLine("chapter switch PSA 119 -> 120, first paint of the new screen: warm misses "
+            + firstWarmMisses + " hits " + firstWarmHits + " in " + firstWarm.Elapsed.TotalMilliseconds.ToString("F3")
+            + " ms; cold misses " + coldMisses + " in " + firstCold.Elapsed.TotalMilliseconds.ToString("F3")
+            + " ms; best of 5 with fresh painters: warm " + warmBest.ToString("F3") + " ms, cold "
+            + coldBest.ToString("F3") + " ms; cache held " + feeds.Words.Count + " words, hits "
+            + hitsAfterFirst + " -> " + hitsAfterWarm);
 
-        Assert.True(warmMisses < coldMisses,
-            "a warm cache must lay out fewer word forms than a cold one: " + warmMisses + " vs " + coldMisses);
+        Assert.True(firstWarmMisses < coldMisses,
+            "the first warm paint after the switch must lay out fewer word forms than a cold one: "
+            + firstWarmMisses + " vs " + coldMisses);
+        Assert.True(firstWarmHits > 0, "the first warm paint after the switch must hit the cache: " + firstWarmHits);
         Assert.True(warmBest <= coldBest * 1.25,
             "warm " + warmBest.ToString("F3") + " ms vs cold " + coldBest.ToString("F3") + " ms");
     }

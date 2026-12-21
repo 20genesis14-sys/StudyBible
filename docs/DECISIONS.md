@@ -4925,12 +4925,17 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   composer or the text changed.
 - **What is proven, and what is not.** Proven, in process, through the real feed sources
   (`InterlinearWordLayoutsTests`, `ReadingInterlinearTests`, 5 repeats, counters identical in
-  every run): a warm repaint of 30 verses of oshb PSA 119 lays out **0** word forms against 366
-  for a cold pass (209 shape hits), paint best of 5 **0.967 ms median** (0.389–1.175) against
-  **6.051 ms** (3.932–12.259); the first screen of the **next chapter** (PSA 120 after PSA 119)
-  lays out **0** word forms against 125, paint **0.196 ms median** (0.112–0.327) against
-  **2.714 ms** (1.130–4.434); a retune to the 328 px line lays 15 verses out in 0.36–0.83 ms with
-  the word misses unchanged (208 → 208). **Not proven**: any effect on the scroll CPU of the
+  every run, raw `raw/inprocess-r3.txt`): a repaint of 30 verses of oshb PSA 119 through **fresh
+  painters on both sides** (only the word cache differs) lays out **0** word forms with 575 hits,
+  against 366 word forms (209 hits) with an empty cache; paint best of 5 **0.691 ms median**
+  (0.528–1.358) against **5.137 ms** (4.365–11.057). The **first paint of the next chapter**
+  (PSA 120 after PSA 119) through the screen's cache lays out **94** of its 125 word forms and
+  hits the cache **61** times — the next chapter is not free, the forms it never showed are still
+  laid out; its single first-paint samples (2.429 ms median against 8.892 ms, run 5 inverted) are
+  too noisy to claim a factor, so the factor claim rests on the same screen with fresh painters on
+  both sides: **0.193 ms median** (0.163–0.456) against **1.358 ms** (1.117–4.453). A retune to the
+  328 px line lays 15 verses out in 0.44 ms median (0.41–0.77) with the word misses unchanged
+  (208 → 208). **Not proven**: any effect on the scroll CPU of the
   stand. With the fixed stand and a randomised paired A/B (8 pairs per scene, random order inside
   each pair, loadavg recorded, all 24 pairs clean): oshb PSA 118 0.23 s before (0.22–0.24)
   against 0.23 s after (0.22–0.26), after lower in 3 of 8 pairs; ugnt JHN 1 0.21 s (0.19–0.23)
@@ -4939,7 +4944,11 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   Hz ceiling), PSS 53.7 against 53.6 MiB, cold start in a randomised A/B 88.0 ms before (62.5–
   112.3) against 67.0 ms after (55.4–90.4), n = 5, after lower in 4 of 5 pairs. **The r1 numbers
   −31 % / −32 % are withdrawn**: they came from a moving scene (no per-run data copy), a fixed
-  before-first order and foreign load; see `after.md`.
+  before-first order and foreign load. The r2 review (Muse Ember 1.1, findings N1–N3) corrected
+  the proof of this section: the chapter-switch "0 misses" was read before the warm paint (the
+  real figure is 94 of 125), the warm-repaint test reused its painters instead of isolating the
+  cache, and the quoted times came from a raw file that a later capture had overwritten; all three
+  are fixed in r4 and `after.md` maps every number to the raw file it comes from.
 - **No drawing change, to the limit of what the test proves.** Five verses of oshb PSA 119 record
   368 commands and 5520 bytes either way, and the drawn signature is equal in every field the
   display list holds for a glyph run: op, origin, paint colour/brush/blend, face, size, flags,

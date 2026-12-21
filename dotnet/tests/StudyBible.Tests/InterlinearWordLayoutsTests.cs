@@ -278,42 +278,52 @@ public class InterlinearWordLayoutsTests
         var verses = Verses("oshb.sb", "PSA", 119, 30, shaper, options);
         var engine = Engine();
 
-        // What the screen pays on a repaint after a retune, a chapter switch or a rebuild: the
-        // same page with the word cache warm (the screen's cache) against the same page with a
-        // cache that starts empty (a painter per verse, the code before the cache). The counters
-        // are the proof and are deterministic; the times are printed, not asserted, because the
-        // test host shares the machine.
-        var coldPainters = new InterlinearPainters();
-        coldPainters.For(verses[0], style);
-        Paint(verses, coldPainters, style, engine);          // one cold pass to fill a cache
-        int coldMisses = coldPainters.Words.Misses;
-        int coldHits = coldPainters.Words.Hits;
+        // What the screen pays for a page whose words it has already laid out (after a retune, a
+        // chapter switch or a rebuild): both sides paint through **fresh painters** every pass —
+        // the state a retune or a chapter switch leaves the screen in — so the painters cache
+        // nothing between passes and only the word cache differs: the warm one the screen keeps
+        // against a cache that starts empty. Without the word cache the warm side would lay the
+        // page out again and the miss counter below would be 366, not 0.
+        var warmWords = new InterlinearWordLayouts();
+        var warmPainters = new InterlinearPainters(warmWords);
+        Paint(verses, warmPainters, style, engine);          // the screen that filled the cache
+        int cacheAfterFirstScreen = warmWords.Count;
+
+        var coldWords = new InterlinearWordLayouts();
+        Paint(verses, new InterlinearPainters(coldWords), style, engine);
+        int coldMisses = coldWords.Misses;
+        int coldHits = coldWords.Hits;
 
         double warmBest = double.MaxValue, coldBest = double.MaxValue;
-        int warmMissesBefore = 0;
+        int warmMisses = 0, warmHits = 0;
         for (int pass = 0; pass < 5; pass++)
         {
+            var repainters = new InterlinearPainters(warmWords);
+            int misses = warmWords.Misses, hits = warmWords.Hits;
             var watch = Stopwatch.StartNew();
-            Paint(verses, coldPainters, style, engine);
+            Paint(verses, repainters, style, engine);
             watch.Stop();
-            warmBest = Math.Min(warmBest, watch.Elapsed.TotalMilliseconds);
             if (pass == 0)
             {
-                warmMissesBefore = coldPainters.Words.Misses - coldMisses;
+                warmMisses = warmWords.Misses - misses;
+                warmHits = warmWords.Hits - hits;
             }
+            warmBest = Math.Min(warmBest, watch.Elapsed.TotalMilliseconds);
         }
         for (int pass = 0; pass < 5; pass++)
         {
-            var fresh = new InterlinearPainters();
+            var fresh = new InterlinearPainters(new InterlinearWordLayouts());
             var watch = Stopwatch.StartNew();
             Paint(verses, fresh, style, engine);
             watch.Stop();
             coldBest = Math.Min(coldBest, watch.Elapsed.TotalMilliseconds);
         }
-        _output.WriteLine("30 verses of oshb PSA 119: cold pass lays out " + coldMisses
-            + " word forms (" + coldHits + " hits), a warm pass lays out " + warmMissesBefore
-            + "; best of 5: warm " + warmBest.ToString("F3") + " ms, cold " + coldBest.ToString("F3") + " ms");
-        Assert.Equal(0, warmMissesBefore);
+        _output.WriteLine("30 verses of oshb PSA 119, fresh painters every pass: a cold cache lays out "
+            + coldMisses + " word forms (" + coldHits + " hits); the screen's warm cache (" + cacheAfterFirstScreen
+            + " words held) lays out " + warmMisses + " with " + warmHits + " hits; best of 5: warm "
+            + warmBest.ToString("F3") + " ms, cold " + coldBest.ToString("F3") + " ms");
+        Assert.Equal(0, warmMisses);
+        Assert.True(warmHits > 0, "the warm pass must ask the cache: " + warmHits);
         Assert.True(coldMisses > 0, "the cold pass must lay words out: " + coldMisses);
         Assert.True(warmBest <= coldBest * 1.25,
             "warm " + warmBest.ToString("F3") + " ms vs cold " + coldBest.ToString("F3") + " ms");
