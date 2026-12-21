@@ -240,6 +240,132 @@ public class InterlinearFeedTests
     }
 
     [Fact]
+    public void A_verse_probed_after_its_neighbour_shares_the_window_and_keeps_one_copy_of_its_rows()
+    {
+        // the review repro: 10 -> 9 -> 11. The window of verse 10 (10..25) already holds verse
+        // 11, and the window of verse 9 (9..24) covers 10..24 again; overlapping refills must
+        // not group a verse twice
+        using var module = OpenModule("oshb.sb");
+        var expectedWords = module.ReadTokens("PSA", 119);
+        var expectedAlignment = module.ReadAlignment("PSA", 119);
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+
+        Assert.NotNull(feed.Verse(10));
+        Assert.NotNull(feed.Verse(9));
+        var eleventh = feed.Verse(11)!;
+        Assert.Equal(2, feed.VerseReads);
+
+        foreach (ushort number in new ushort[] { 9, 10, 11 })
+        {
+            var moduleWords = expectedWords.Where(t => t.Verse == number).OrderBy(t => t.Seq).ToList();
+            var words = feed.Verse(number)!.Words;
+            Assert.Equal(moduleWords.Count, words.Count);
+            Assert.Equal(moduleWords.Select(t => t.Seq), words.Select(w => w.Sequence));
+            Assert.Equal(moduleWords.Select(t => t.Surface), words.Select(w => w.Surface));
+
+            var moduleRows = expectedAlignment.Where(a => a.Verse == number).OrderBy(a => a.TokenSeq).ToList();
+            var rows = feed.Verse(number)!.Alignment;
+            Assert.Equal(moduleRows.Count, rows.Count);
+            Assert.Equal(moduleRows.Select(a => a.TokenSeq), rows.Select(a => a.TokenSeq));
+            Assert.Equal(moduleRows.Select(a => a.Span), rows.Select(a => a.Span));
+        }
+        Assert.Equal(expectedWords.Count(t => t.Verse == 11), eleventh.Words.Count);
+        _output.WriteLine("oshb PSA 119: probe 10 -> 9 -> 11 = " + eleventh.Words.Count + " words of verse 11");
+    }
+
+    [Fact]
+    public void Window_seams_and_the_short_last_window_of_the_chapter_read_every_verse_once()
+    {
+        // 1, 16, 17, 31, 32 cross the 16 verse seams, 175 and 176 are the short last window
+        using var module = OpenModule("oshb.sb");
+        var expectedWords = module.ReadTokens("PSA", 119);
+        var expectedAlignment = module.ReadAlignment("PSA", 119);
+        using var feed = InterlinearFeed.Open(module, "PSA", 119);
+        ushort[] probes = { 16, 17, 1, 32, 31, 175, 176, 176, 17 };
+        foreach (ushort number in probes)
+        {
+            Assert.NotNull(feed.Verse(number));
+        }
+        // four windows: 16..31, 1..16 (verse 16 of the seam is already read), 32..47 and the
+        // short 175..190 tail; the probes inside an already read window cost nothing
+        Assert.Equal(4, feed.VerseReads);
+
+        foreach (ushort number in probes)
+        {
+            var moduleWords = expectedWords.Where(t => t.Verse == number).OrderBy(t => t.Seq).ToList();
+            var words = feed.Verse(number)!.Words;
+            Assert.Equal(moduleWords.Select(t => t.Seq), words.Select(w => w.Sequence));
+            Assert.Equal(moduleWords.Select(t => t.Surface), words.Select(w => w.Surface));
+            Assert.Equal(expectedAlignment.Count(a => a.Verse == number), feed.Verse(number)!.Alignment.Count);
+        }
+
+        // the whole chapter through the feed: every token of the module, none twice
+        var seen = new HashSet<(ushort Verse, ushort Seq)>();
+        int wordsBuilt = 0;
+        int alignmentBuilt = 0;
+        foreach (ushort number in feed.Verses)
+        {
+            var verse = feed.Verse(number)!;
+            alignmentBuilt += verse.Alignment.Count;
+            foreach (var word in verse.Words)
+            {
+                Assert.True(seen.Add((number, word.Sequence)), "duplicate token " + number + ":" + word.Sequence);
+                wordsBuilt++;
+            }
+        }
+        Assert.Equal(expectedWords.Count, wordsBuilt);
+        Assert.Equal(expectedWords.Count, seen.Count);
+        Assert.Equal(expectedAlignment.Count, alignmentBuilt);
+        _output.WriteLine("oshb PSA 119: chapter through the feed = " + wordsBuilt + " tokens, " + feed.VerseReads + " windows");
+    }
+
+    [Fact]
+    public void An_alignment_only_verse_read_after_a_verse_with_tokens_does_not_throw()
+    {
+        // the synthetic module carries tokens for verse 1 and alignment rows for verses 1 and
+        // 2; reading verse 2 after verse 1 must not look for token rows it does not have
+        string path = SyntheticModule();
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            var translation = new Chapter
+            {
+                Number = 1,
+                Blocks =
+                {
+                    new Block
+                    {
+                        Marker = "p",
+                        Spans =
+                        {
+                            new Span.Verse(1), new Span.Text("Первый", string.Empty, string.Empty),
+                            new Span.Verse(2), new Span.Text("Второй", string.Empty, string.Empty),
+                        },
+                    },
+                },
+            };
+            using var feed = InterlinearFeed.Open(module, "GEN", 1, translation);
+            var first = feed.Verse(1)!;
+            Assert.Single(first.Words);
+            Assert.Single(first.Alignment);
+
+            // verse 2 sits inside the window verse 1 read and has no tokens of its own
+            var second = feed.Verse(2)!;
+            Assert.Empty(second.Words);
+            Assert.Equal(2, second.Alignment.Count);
+            Assert.Equal("Второй", second.Translation.Trim());
+            Assert.Equal(1, feed.VerseReads);
+
+            // a verse with no rows of either kind and no translation is still absent
+            Assert.Null(feed.Verse(3));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Verses_and_words_do_not_hand_out_the_feed_cache()
     {
         using var module = OpenModule("oshb.sb");

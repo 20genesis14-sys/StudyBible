@@ -80,6 +80,7 @@ public sealed class InterlinearFeed : IDisposable
     private readonly Dictionary<ushort, InterlinearVerse> _verses = new();
     private readonly Dictionary<ushort, List<ModuleToken>> _tokensByVerse = new();
     private readonly Dictionary<ushort, List<ModuleAlignEntry>> _alignmentByVerse = new();
+    private readonly HashSet<ushort> _readVerses = new();
     private ReadOnlyCollection<ushort> _verseOrder = Array.AsReadOnly(Array.Empty<ushort>());
     private HashSet<ushort> _tokenVerses = new();
     private Dictionary<ushort, string>? _translationByVerse;
@@ -165,7 +166,8 @@ public sealed class InterlinearFeed : IDisposable
                 return null;
             }
             EnsureVerseRead(verse);
-            var built = BuildVerse(verse, _tokensByVerse[verse]);
+            _tokensByVerse.TryGetValue(verse, out var tokens);
+            var built = BuildVerse(verse, tokens);
             _verses[verse] = built;
             _verseBuilds++;
             return built;
@@ -265,12 +267,14 @@ public sealed class InterlinearFeed : IDisposable
     /// <summary>
     /// Read the window of verses that holds <paramref name="verse"/>: one token read and one
     /// alignment read for up to <see cref="VerseWindow"/> verses, grouped per verse. A verse
-    /// whose window is already read costs nothing; a read that throws leaves the verse
-    /// unread, so the next access tries again instead of serving half a verse.
+    /// inside a window already read costs nothing; a verse read out of order shares the verses
+    /// of its window that were read before it, so a row is never grouped twice; a read that
+    /// throws leaves the verse unread, so the next access tries again instead of serving half
+    /// a verse.
     /// </summary>
     private void EnsureVerseRead(ushort verse)
     {
-        if (_tokensByVerse.ContainsKey(verse) || _alignmentByVerse.ContainsKey(verse))
+        if (_readVerses.Contains(verse))
         {
             return;
         }
@@ -279,6 +283,10 @@ public sealed class InterlinearFeed : IDisposable
         var alignment = _module.ReadAlignment(BookCode, ChapterNumber, verse, last);
         foreach (var token in tokens)
         {
+            if (_readVerses.Contains(token.Verse))
+            {
+                continue;
+            }
             if (!_tokensByVerse.TryGetValue(token.Verse, out var list))
             {
                 _tokensByVerse[token.Verse] = list = new List<ModuleToken>();
@@ -287,16 +295,22 @@ public sealed class InterlinearFeed : IDisposable
         }
         foreach (var entry in alignment)
         {
+            if (_readVerses.Contains(entry.Verse))
+            {
+                continue;
+            }
             if (!_alignmentByVerse.TryGetValue(entry.Verse, out var list))
             {
                 _alignmentByVerse[entry.Verse] = list = new List<ModuleAlignEntry>();
             }
             list.Add(entry);
         }
-        // the verse this read was paid for is marked read even when it carries no rows of one
-        // kind: a translation-only verse still gets its alignment, and no verse is read twice
-        _tokensByVerse.TryAdd(verse, new List<ModuleToken>());
-        _alignmentByVerse.TryAdd(verse, new List<ModuleAlignEntry>());
+        // every verse of the window is read now, rows or none: an alignment-only or
+        // translation-only verse counts as read too, so it is never asked for twice
+        for (int read = verse; read <= last; read++)
+        {
+            _readVerses.Add((ushort)read);
+        }
         _verseReads++;
     }
 
@@ -312,7 +326,7 @@ public sealed class InterlinearFeed : IDisposable
 
     private static ReadOnlyCollection<T> View<T>(List<T> list) => new List<T>(list).AsReadOnly();
 
-    private InterlinearVerse BuildVerse(ushort verse, List<ModuleToken> tokens)
+    private InterlinearVerse BuildVerse(ushort verse, List<ModuleToken>? tokens)
     {
         string translation = string.Empty;
         if (_translationByVerse!.TryGetValue(verse, out var text))
@@ -322,7 +336,7 @@ public sealed class InterlinearFeed : IDisposable
         IReadOnlyList<ModuleAlignEntry> alignment = _alignmentByVerse.TryGetValue(verse, out var rows)
             ? View(rows)
             : Array.Empty<ModuleAlignEntry>();
-        if (tokens.Count == 0)
+        if (tokens is null || tokens.Count == 0)
         {
             return new InterlinearVerse(ChapterNumber, verse, translation,
                 Array.Empty<InterlinearWord>(), alignment);

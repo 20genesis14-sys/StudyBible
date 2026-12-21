@@ -4758,6 +4758,10 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   of 16 verses that holds the verse a screen asked for (`InterlinearFeed.VerseWindow`), one
   token read and one alignment read per window; `ChapterReads` became `VerseListReads` (0/1)
   and `VerseReads` (windows), and `ReadingInterlinearSource` exposes both.
+  A verse read out of order shares the verses of its window that were read before it
+  (`_readVerses`): 10 → 9 → 11 groups every row of verses 9, 10 and 11 once, and an
+  alignment-only verse inside a window already read needs no token rows of its own (both were
+  review defects of the first cut, tests in `InterlinearFeedTests`).
   Psalm 119 of oshb: 2128 rows and 4.02 ms for the whole chapter before; the feed now opens,
   lists and builds the 15 verses of a screen from 186 rows (8.7 %) in 1.22 ms with one window.
   ugnt John 1: 1654 rows / 3.55 ms before, 444 rows (26.8 %, the chapter is 51 verses) / 1.57 ms
@@ -4796,5 +4800,10 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
 - **Tests**: `ModuleReaderTests.Token_and_alignment_reads_take_a_verse_range_and_the_listing_is_cheap`
   (synthetic module: listing, ranges, EffectiveStrong), `InterlinearFeedTests.The_feed_reads_the_windows_of_the_verses_a_screen_shows_and_never_the_chapter`
   (real oshb: one window for 15 visible verses, one more for the far end, words word for word
-  against the module read), and the existing interlinear tests moved from `ChapterReads` to
-  `VerseListReads`/`VerseReads`. `dotnet build` 0 warnings, `dotnet test` 452 passed.
+  against the module read), `A_verse_probed_after_its_neighbour_shares_the_window_and_keeps_one_copy_of_its_rows`
+  (the 10 → 9 → 11 repro: 14 words before the fix, 7 after, word for word against the module),
+  `Window_seams_and_the_short_last_window_of_the_chapter_read_every_verse_once` (seams 16/17,
+  31/32, the 175..190 tail and the whole chapter once, no token twice) and
+  `An_alignment_only_verse_read_after_a_verse_with_tokens_does_not_throw` (KeyNotFoundException
+  before the fix), and the existing interlinear tests moved from `ChapterReads` to
+  `VerseListReads`/`VerseReads`. `dotnet build` 0 warnings, `dotnet test` 455 passed.
