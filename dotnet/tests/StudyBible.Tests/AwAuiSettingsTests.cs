@@ -9,7 +9,8 @@ namespace StudyBible.Tests;
 /// <summary>
 /// Typed reader settings over UserData.Meta*: defaults, lenient parse with rollback of broken
 /// values (boundaries of moduleCacheMb included), canonical round-trip through a real
-/// userdata.db, preserved unknown keys and order-independent updates.
+/// userdata.db, preserved unknown keys and order-independent updates. The reading font,
+/// the interlinear switch and the parallel module (OQ 96, 97, 109) are pinned here too.
 /// </summary>
 public class AwAuiSettingsTests
 {
@@ -30,6 +31,9 @@ public class AwAuiSettingsTests
         Assert.Equal(ReaderLayerSet.Default, settings.Layers);
         Assert.Equal(string.Empty, settings.XrefModule);
         Assert.Equal(string.Empty, settings.InterlinearModule);
+        Assert.Equal("Literata", settings.ReadingFont);
+        Assert.False(settings.Interlinear);
+        Assert.Equal(string.Empty, settings.CompareModule);
         Assert.Equal(400, settings.ModuleCacheMb);
         Assert.Equal(ReadingPosition.Default, settings.Position);
         Assert.Equal(UiLanguage.Ru, settings.Language);
@@ -59,8 +63,11 @@ public class AwAuiSettingsTests
             FontScale = 1.75,
             ReaderMode = ReaderMode.Study,
             Layers = new ReaderLayerSet(Xrefs: true, Compare: true, Footnotes: false, Strongs: false),
+            ReadingFont = "Gentium Book Plus",
             XrefModule = "openbible-xrefs",
             InterlinearModule = "oshb",
+            Interlinear = true,
+            CompareModule = "engbsb",
             ModuleCacheMb = 256,
             Position = new ReadingPosition("engbsb", "JHN", 3, 16),
             Language = UiLanguage.En,
@@ -137,8 +144,11 @@ public class AwAuiSettingsTests
             "\"fontScale\":\"big\"," +
             "\"readerMode\":\"scroll\"," +
             "\"layers\":{\"xrefs\":\"yes\",\"compare\":true,\"footnotes\":1,\"strongs\":false}," +
+            "\"readingFont\":\"Comic Sans MS\"," +
             "\"xrefModule\":42," +
             "\"interlinearModule\":7," +
+            "\"interlinear\":\"yes\"," +
+            "\"compareModule\":9," +
             "\"moduleCacheMb\":2001," +
             "\"position\":{\"module\":null,\"book\":\"ZZZZZ\",\"chapter\":0,\"verse\":-3}," +
             "\"uiLang\":\"de\"" +
@@ -153,6 +163,9 @@ public class AwAuiSettingsTests
         Assert.False(parsed.Layers.Strongs);
         Assert.Equal(string.Empty, parsed.XrefModule);
         Assert.Equal(string.Empty, parsed.InterlinearModule);
+        Assert.Equal("Literata", parsed.ReadingFont);
+        Assert.False(parsed.Interlinear);
+        Assert.Equal(string.Empty, parsed.CompareModule);
         Assert.Equal(400, parsed.ModuleCacheMb);
         Assert.Equal(ReadingPosition.Default, parsed.Position);
         Assert.Equal(UiLanguage.Ru, parsed.Language);
@@ -164,15 +177,20 @@ public class AwAuiSettingsTests
         var settings = ReaderSettingsStore.Parse(
             "{\"theme\":\"Light\",\"fontScale\":2.5,\"readerMode\":\"STUDY\"," +
             "\"layers\":{\"xrefs\":false,\"compare\":true,\"footnotes\":false,\"strongs\":true}," +
-            "\"xrefModule\":\"  os-xrefs \",\"interlinearModule\":\" oshb \",\"moduleCacheMb\":100," +
+            "\"readingFont\":\" gentium book plus \",\"interlinear\":true," +
+            "\"xrefModule\":\"  os-xrefs \",\"interlinearModule\":\" oshb \"," +
+            "\"compareModule\":\" engbsb \",\"moduleCacheMb\":100," +
             "\"position\":{\"module\":\"russyn\",\"book\":\"JHN\",\"chapter\":3,\"verse\":16}," +
             "\"uiLang\":\"en\"}");
         Assert.Equal(UiTheme.Light, settings.Theme);
         Assert.Equal(2.5, settings.FontScale);
         Assert.Equal(ReaderMode.Study, settings.ReaderMode);
         Assert.Equal(new ReaderLayerSet(false, true, false, true), settings.Layers);
+        Assert.Equal("Gentium Book Plus", settings.ReadingFont);
+        Assert.True(settings.Interlinear);
         Assert.Equal("os-xrefs", settings.XrefModule);
         Assert.Equal("oshb", settings.InterlinearModule);
+        Assert.Equal("engbsb", settings.CompareModule);
         Assert.Equal(100, settings.ModuleCacheMb);
         Assert.Equal(new ReadingPosition("russyn", "JHN", 3, 16), settings.Position);
         Assert.Equal(UiLanguage.En, settings.Language);
@@ -208,6 +226,44 @@ public class AwAuiSettingsTests
         Assert.Equal(themeThenScale, scaleThenTheme);
         Assert.Equal(1.4, store.Load().FontScale);
         Assert.Equal(UiTheme.Dark, store.Load().Theme);
+    }
+
+    [Fact]
+    public void Serialization_pins_the_canonical_document()
+    {
+        // Every key of the stored document in its canonical order: a schema change has to
+        // update this string, KnownKeys and the parser together.
+        Assert.Equal(
+            "{\"version\":1,\"theme\":\"system\",\"fontScale\":1,\"readingFont\":\"Literata\"," +
+            "\"readerMode\":\"reading\"," +
+            "\"layers\":{\"xrefs\":true,\"compare\":false,\"footnotes\":true,\"strongs\":true}," +
+            "\"xrefModule\":\"\",\"interlinearModule\":\"\",\"interlinear\":false," +
+            "\"compareModule\":\"\",\"moduleCacheMb\":400," +
+            "\"position\":{\"module\":\"\",\"book\":\"GEN\",\"chapter\":1,\"verse\":1}," +
+            "\"uiLang\":\"ru\"}",
+            ReaderSettingsStore.Serialize(ReaderSettings.Default));
+    }
+
+    [Theory]
+    [InlineData("Literata", "Literata")]
+    [InlineData("  literata ", "Literata")]
+    [InlineData("Gentium Book Plus", "Gentium Book Plus")]
+    [InlineData("gentium book plus", "Gentium Book Plus")]
+    [InlineData("GentiumBookPlus-Regular.ttf", "Literata")]
+    [InlineData("Noto Serif Hebrew", "Literata")]
+    [InlineData("", "Literata")]
+    [InlineData(null, "Literata")]
+    public void Reading_font_is_validated_against_the_registered_families(string? stored, string expected)
+    {
+        string json = "{\"readingFont\":" + System.Text.Json.JsonSerializer.Serialize(stored) + "}";
+        Assert.Equal(expected, ReaderSettingsStore.Parse(json).ReadingFont);
+        Assert.Equal(expected, (new ReaderSettings { ReadingFont = stored! }).Normalized().ReadingFont);
+    }
+
+    [Fact]
+    public void Reading_fonts_are_the_text_families_of_the_embedded_faces()
+    {
+        Assert.Equal(new[] { "Literata", "Gentium Book Plus" }, ReaderSettings.ReadingFonts);
     }
 
     [Fact]

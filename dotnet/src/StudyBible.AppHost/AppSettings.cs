@@ -30,11 +30,15 @@ internal static class AppSettings
     public static State<StudyBible.UI.AwAUI.ReaderMode> ReaderMode { get; } =
         new(StudyBible.UI.AwAUI.ReaderMode.Reading);
 
-    /// <summary>Parallel translation picked in the Study panel; empty until the user picks one.</summary>
+    /// <summary>Parallel translation of the Study panel; mirrors the stored compareModule.</summary>
     public static State<string> ParallelModule { get; } = new(string.Empty);
 
     /// <summary>Reading text size factor (0.5–3.0); mirrors the stored reader settings.</summary>
     public static State<double> FontScale { get; } = new(StudyBible.UI.AwAUI.ReaderSettings.DefaultFontScale);
+
+    /// <summary>Family of the verse text; mirrors the stored reader settings.</summary>
+    public static State<string> ReadingFont { get; } =
+        new(StudyBible.UI.AwAUI.ReaderSettings.DefaultReadingFont);
 
     /// <summary>Enabled reading-pane layers; mirrors the stored reader settings.</summary>
     public static State<StudyBible.UI.AwAUI.ReaderLayerSet> Layers { get; } =

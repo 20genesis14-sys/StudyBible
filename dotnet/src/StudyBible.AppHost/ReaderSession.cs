@@ -71,10 +71,13 @@ internal static class ReaderSession
     {
         AppSettings.Theme.Value = settings.Theme;
         AppSettings.FontScale.Value = settings.FontScale;
+        AppSettings.ReadingFont.Value = settings.ReadingFont;
         AppSettings.ReaderMode.Value = settings.ReaderMode;
         AppSettings.Layers.Value = settings.Layers;
         AppSettings.XrefModule.Value = settings.XrefModule;
         AppSettings.InterlinearModule.Value = settings.InterlinearModule;
+        AppSettings.ParallelModule.Value = settings.CompareModule;
+        ReadingInterlinear.Enabled.Value = settings.Interlinear;
         AppSettings.ModuleCacheMb.Value = settings.ModuleCacheMb;
         AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
     }
@@ -188,8 +191,8 @@ internal static class ReaderSession
     /// <summary>Switch the reading pane between Reading and Study and persist the choice.</summary>
     public static void SetReaderMode(ReaderMode mode) => Save(s => s with { ReaderMode = mode });
 
-    /// <summary>Parallel translation picked in the Study panel; the module is read, not stored.</summary>
-    public static void SetParallelModule(string moduleId) => AppSettings.ParallelModule.Value = moduleId ?? string.Empty;
+    /// <summary>Parallel translation of the Study panel; empty falls back to the first candidate (OQ 97).</summary>
+    public static void SetParallelModule(string moduleId) => Save(s => s with { CompareModule = moduleId ?? string.Empty });
 
     /// <summary>
     /// Load the layers of the Study panel for one chapter (Stage 3 M5): the cross-reference
@@ -215,6 +218,12 @@ internal static class ReaderSession
         AppSettings.IsDark.Value = theme == UiTheme.System ? _forceDark : theme == UiTheme.Dark;
         Save(s => s with { Theme = theme });
     }
+
+    /// <summary>Family of the verse text; an unknown family rolls back to the default (OQ 96).</summary>
+    public static void SetReadingFont(string family) => Save(s => s with { ReadingFont = family ?? string.Empty });
+
+    /// <summary>Interlinear switch of the reading chrome, stored so it survives a restart (OQ 109).</summary>
+    public static void SetInterlinear(bool enabled) => Save(s => s with { Interlinear = enabled });
 
     /// <summary>Reading text size factor, clamped to the settings range so it never rolls back to 1.0.</summary>
     public static void SetFontScale(double scale) =>
