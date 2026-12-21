@@ -54,6 +54,7 @@ public sealed class ClassicStrongLexicon : IStrongDictionary
     private readonly string _englishJson;
     private readonly string? _russianJson;
     private Dictionary<string, StrongArticle>? _table;
+    private bool _russianApplied;
 
     /// <summary>
     /// A lexicon over explicit JSON texts: <paramref name="englishJson"/> the base,
@@ -78,7 +79,16 @@ public sealed class ClassicStrongLexicon : IStrongDictionary
             var path = Path.Combine(dataDirectory, "dictionaries", "strongs_ru.json");
             if (File.Exists(path))
             {
-                ru = File.ReadAllText(path);
+                try
+                {
+                    ru = File.ReadAllText(path);
+                }
+                catch (Exception)
+                {
+                    // The oracle (lexicon_ru_io) catches every overlay read error and stays
+                    // on the English dictionary; an unreadable overlay never takes it down.
+                    ru = null;
+                }
             }
         }
         return new ClassicStrongLexicon(StrongDictionaryAsset.EnglishJson(), ru);
@@ -89,7 +99,7 @@ public sealed class ClassicStrongLexicon : IStrongDictionary
         get
         {
             EnsureLoaded();
-            return _russianJson is not null;
+            return _russianApplied;
         }
     }
 
@@ -123,11 +133,26 @@ public sealed class ClassicStrongLexicon : IStrongDictionary
     private Dictionary<string, StrongArticle> Load()
     {
         var table = ParseJson(_englishJson);
+        Dictionary<string, StrongArticle>? ruOverlay = null;
         if (_russianJson is not null)
         {
+            try
+            {
+                ruOverlay = ParseJson(_russianJson);
+            }
+            catch (Exception)
+            {
+                // Corrupt or truncated overlay: the oracle drops the whole overlay and stays
+                // on the English dictionary (lexicon_ru_io catches read+parse errors alike).
+                ruOverlay = null;
+            }
+        }
+        if (ruOverlay is not null)
+        {
+            _russianApplied = true;
             // Overlay merge of lexicon.dart: the Russian article replaces lemma/xlit/pron/expl/kjv
             // only where it carries them; defs bullets, derivation and pos always stay English.
-            foreach (var (key, ru) in ParseJson(_russianJson))
+            foreach (var (key, ru) in ruOverlay)
             {
                 table.TryGetValue(key, out var en);
                 table[key] = new StrongArticle(

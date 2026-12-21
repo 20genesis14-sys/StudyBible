@@ -63,6 +63,59 @@ public class StrongDictTests
     }
 
     [Fact]
+    public void Classic_corrupt_overlay_json_stays_english_like_the_oracle()
+    {
+        // lexicon_ru_io catches every overlay read/parse error and keeps the English dictionary.
+        foreach (var corrupt in new[]
+        {
+            "{\"G3056\": {\"lemma\":",          // truncated mid-string
+            "not json at all",                      // invalid JSON
+            "[1,2,3]",                              // valid JSON, wrong shape
+            "",                                     // empty file content
+        })
+        {
+            var lex = new ClassicStrongLexicon(EnJson, corrupt);
+            Assert.False(lex.HasRussian);
+            Assert.True(lex.Count > 0);
+            Assert.Equal("something said", lex.Find("G3056")!.Expl);
+        }
+    }
+
+    [Fact]
+    public void CreateDefault_missing_or_corrupt_overlay_file_never_throws()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sb-strongs-n1-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // No dictionaries directory at all: plain English.
+            var lex = ClassicStrongLexicon.CreateDefault(dir);
+            Assert.False(lex.HasRussian);
+            Assert.NotNull(lex.Find("G3056"));
+
+            // A corrupt overlay file on disk: still English, no exception anywhere.
+            Directory.CreateDirectory(Path.Combine(dir, "dictionaries"));
+            File.WriteAllText(Path.Combine(dir, "dictionaries", "strongs_ru.json"), "{\"G3056\": {\"lemma\": \"λόγος\"");
+            lex = ClassicStrongLexicon.CreateDefault(dir);
+            Assert.False(lex.HasRussian);
+            Assert.True(lex.Count > 1000); // embedded English base intact
+            Assert.NotNull(lex.Find("G3056"));
+
+            // An empty overlay file: same tolerance.
+            File.WriteAllText(Path.Combine(dir, "dictionaries", "strongs_ru.json"), "");
+            lex = ClassicStrongLexicon.CreateDefault(dir);
+            Assert.False(lex.HasRussian);
+            Assert.NotNull(lex.Find("G3056"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [Fact]
     public void Card_fallback_strips_one_trailing_letter()
     {
         var lex = new ClassicStrongLexicon(EnJson, null);
