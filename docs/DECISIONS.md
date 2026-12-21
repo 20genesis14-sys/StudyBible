@@ -4893,7 +4893,9 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   writes the reading position back into `userdata.db`; without the copy a scene walks down the
   chapter and the next run measures something else). Five scenes: reading russyn PSA 118,
   reading engbsb GEN 1, interlinear oshb PSA 118 (Hebrew), interlinear ugnt JHN 1 (Greek), long
-  text run (russyn PSA 118, 300 wheel steps). Metrics: cold start, PSS 4 s after the open, and
+  text run (russyn PSA 118, 300 wheel steps). The scene folders are templates that the three
+  drivers re-seed at start; nothing but the per-run copy is written, so a scene always starts at
+  verse 1. Metrics: cold start, PSS 4 s after the open, and
   per scroll the frame intervals plus the CPU seconds of the process. Method and baseline:
   `.empryo/tmp/perf-stage4/baseline.md`; A/B numbers and the traps: `after.md`; raw logs in
   `raw/`. **Two traps for the next steps**: Xvfb caps cadence at 60 Hz, so a scroll step can only
