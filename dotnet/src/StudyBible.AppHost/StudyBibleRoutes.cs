@@ -18,11 +18,15 @@ internal static class StudyBibleRoutes
     public const string ReadingName = "reading";
     public const string SettingsName = "settings";
     public const string ModulesName = "modules";
+    public const string PlanName = "plan";
+    public const string HistoryName = "history";
 
     public const string HomePath = "/home";
     public const string BooksPath = "/books";
     public const string SettingsPath = "/settings";
     public const string ModulesPath = "/modules";
+    public const string PlanPath = "/plan";
+    public const string HistoryPath = "/history";
     public const string ChaptersTemplate = "/books/{book}";
     public const string ReadingTemplate = "/read/{book}/{chapter}";
 
@@ -44,6 +48,7 @@ internal static class StudyBibleRoutes
         ReadingName => Chapters(book),
         ChaptersName => BooksPath,
         BooksName => HomePath,
+        PlanName or HistoryName => HomePath,
         SettingsName or ModulesName => Reading(translation, book, chapter),
         _ => HomePath,
     };
@@ -63,6 +68,8 @@ internal static class StudyBibleRoutes
                 shell.Page(ReadingTemplate, static _ => new ReadingScreen(), name: ReadingName, meta: Title("Reading"));
                 shell.Page(SettingsPath, static _ => new SettingsScreen(), name: SettingsName, meta: Title("Settings"));
                 shell.Page(ModulesPath, static _ => new ModulesScreen(), name: ModulesName, meta: Title("Modules"));
+                shell.Page(PlanPath, static _ => new ReadingPlanScreen(), name: PlanName, meta: Title("Plan"));
+                shell.Page(HistoryPath, static _ => new ReadingHistoryScreen(), name: HistoryName, meta: Title("History"));
                 shell.NotFound(static _ => new NotFoundScreen(), Title("Not found"));
             },
             pathPrefix: null,
