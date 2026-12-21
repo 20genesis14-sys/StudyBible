@@ -4885,7 +4885,7 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   engine-facing `SearchUiService` in `dotnet/src/StudyBible.UI.AwAUI/`) over the existing FTS5
   engine (`FtsSearchEngine`/`FtsSearch.cs`/`SearchQuery.cs`), ported behaviorally from
   `apps/studybible-flutter/lib/screens/search_screen.dart`. One omnibox field understands three
-  input kinds exactly like the oracle: a reference («Ин 3:16», «JHN 3:16» — the card under the
+  input kinds like the oracle: a reference («Ин 3:16», «John 3:16» — the card under the
   field offers the jump to the chapter, submit on a pure reference navigates straight away), a
   Strong number («G3056»/«H1234» — reverse search over the module markup, paged), and plain words.
   Results render as verse cards with match highlighting, the running counter and truncation notice
@@ -4893,6 +4893,16 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   (All / Old Testament / New Testament / This book) filter the fetched page client-side exactly
   like the oracle; the notes chip switches the scan to footnote/cross-reference spans. Empty,
   no-module and failure states are localized ru/en through `Localization.Tr`.
+  - **Recorded deviations from the oracle.** (a) Canonical catalog book codes resolve as references
+  («JHN 3:16», «1CO 13:4»): the oracle's `_bookOf` consults only the ru/en/OSIS abbreviation
+  tables (refs.dart:476-480), so there the same input is a plain text search. The .NET side keeps
+  the extension deliberately — a pasted catalog reference still jumps — and it is documented here
+  rather than claimed as parity. (b) The history write for a Strong-number run uses the reverse-Strong
+  result list as the dictionary surface: the oracle writes `hist:dict` when its Strong article
+  screen opens; that screen is deferred here (OPEN-QUESTIONS 114), so the touch lands when the
+  Strong reverse search runs. Both write formats themselves are byte-compatible with the oracle
+  (`hist:search` module "search"/book SRH/query in context; `hist:dict` module "lexicon"/book
+  LEX/"{strong}|{word}" in context, dedupe by query / strong number).
 - **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
   words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
   set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`

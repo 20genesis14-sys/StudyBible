@@ -76,8 +76,10 @@ public static class QueryRefParser
         {
             return code;
         }
-        // Canonical catalog codes themselves («JHN», «1CO»): the oracle reaches them through
-        // the module catalog; here the builtin catalog decides what a code is.
+        // Canonical catalog codes themselves («JHN», «1CO»): a deliberate .NET-only extension —
+        // the oracle's _bookOf consults ONLY the abbreviation tables (refs.dart:476-480), so
+        // «JHN 3:16» is a plain text query there but resolves as a reference here (DECISIONS,
+        // M2 recorded deviations). The builtin catalog decides what a code is.
         var upper = s.ToUpperInvariant();
         if (BookCode.TryCreate(upper, out var bc) && BookCatalog.Builtin.ByCode(bc) is not null)
         {

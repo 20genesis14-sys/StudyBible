@@ -486,12 +486,15 @@ internal sealed class SearchScreen : Component
 
     private void OpenRef(Router router, QueryRef r)
     {
+        // Oracle search_screen.dart:173 — the query is touched into history when the jump happens.
+        ReaderSession.Services?.TouchSearchHistory(_query.Value);
         ReaderSession.OpenChapter(r.Book, r.Chapter, r.Verse);
         _ = router.GoAsync(StudyBibleRoutes.Reading(AppSettings.Translation.Value, r.Book, r.Chapter));
     }
 
     private void OpenHit(Router router, SearchUiHit hit)
     {
+        ReaderSession.Services?.TouchSearchHistory(_query.Value);
         ReaderSession.OpenChapter(hit.Book, hit.Chapter, hit.Verse);
         _ = router.GoAsync(StudyBibleRoutes.Reading(AppSettings.Translation.Value, hit.Book, hit.Chapter));
     }
@@ -526,6 +529,15 @@ internal sealed class SearchScreen : Component
         }
         var strong = SearchUiService.DirectStrong(q);
         var notes = _notes.Value && strong is null;
+        // Oracle _run (search_screen.dart:209): every run touches the query into history; a
+        // Strong-number run additionally touches the dictionary entry (oracle _openStrong:191 —
+        // the .NET reverse-Strong result list IS the strong lookup surface, the article screen
+        // itself is deferred, OPEN-QUESTIONS 114).
+        services!.TouchSearchHistory(q);
+        if (strong is not null)
+        {
+            services.TouchDictHistory(strong, strong);
+        }
         var seq = Interlocked.Increment(ref _runSeq);
         _busy.Value = true;
         _error.Value = string.Empty;
