@@ -195,6 +195,36 @@ PKJ110 over adb; the Stage 2 verification journals are archived (see
 [HISTORY.md](HISTORY.md)). The Linux Flutter recipe below still applies to the
 shipped v1.x app.
 
+### userdata oracle (OQ 79)
+
+`UserDataFlutterOracleTests` compares the .NET `UserData.ExportZip` against the
+Rust export of the same Flutter database, row by row. Either input is real user
+data, so neither is in the repository.
+
+- Base: a personal copy of the production Flutter `userdata.db`
+  (`/home/ged300/StudyBible-data/userdata.db` on the owner's machine); the test
+  reads `STUDYBIBLE_FLUTTER_USERDATA` or that path and always copies the database
+  (with its `-wal`/`-shm` companions) into a temp directory before opening it.
+- Oracle zip: produced by `crates/ud-oracle` (workspace member, not shipped)
+  from an independent copy of the same database:
+
+  ```bash
+  mkdir -p .empryo/tmp/userdata-work
+  cp /home/ged300/StudyBible-data/userdata.db     .empryo/tmp/userdata-work/rust-run.db
+  cp /home/ged300/StudyBible-data/userdata.db-wal .empryo/tmp/userdata-work/rust-run.db-wal  # if present
+  cp /home/ged300/StudyBible-data/userdata.db-shm .empryo/tmp/userdata-work/rust-run.db-shm  # if present
+  cargo run -p ud-oracle -- .empryo/tmp/userdata-work/rust-run.db .empryo/tmp/userdata-work/rust-export.zip
+  ```
+
+  The test looks for `STUDYBIBLE_RUST_ORACLE_ZIP` or
+  `.empryo/tmp/userdata-work/rust-export.zip` in the checkout it runs in, so a
+  fresh worktree needs its own export (the export of the same fixture is
+  byte-identical between runs).
+- Without the base, the test no-ops (nothing to compare). With the base but no
+  oracle zip it also no-ops, so a clone without the oracle stays green; set
+  `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` to make a missing oracle a failure carrying
+  the recipe above.
+
 The reader app shell (Stage 3, `StudyBible.AppHost`, AwAUI windowed host):
 
 ```bash

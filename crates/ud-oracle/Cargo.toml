@@ -1,0 +1,15 @@
+[package]
+name = "ud-oracle"
+description = "Генератор оракула userdata: экспорт userdata.db в zip тем же Rust-кодом, что у приложения (crates/studybible-store UserData)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+studybible-store.workspace = true
+
+[lints]
+workspace = true

@@ -15,9 +15,12 @@ namespace StudyBible.Tests;
 /// place: the test copies it (plus WAL companions) into a temp directory, opens the copy,
 /// exports and compares every row against the export the Rust oracle
 /// (crates/studybible-store UserData) produced from an independent copy of the same file.
-/// External user data is never committed: without the fixture the test no-ops.
+/// External user data is never committed: without the fixture the test no-ops, and so it
+/// no-ops without the oracle zip (the recipe is in docs/BUILD.md, "userdata oracle");
+/// %STUDYBIBLE_RUST_ORACLE_REQUIRED%=1 turns a missing oracle into a failure.
 /// Fixture: %STUDYBIBLE_FLUTTER_USERDATA% or /home/ged300/StudyBible-data/userdata.db.
-/// Oracle zip: %STUDYBIBLE_RUST_ORACLE_ZIP% or .empryo/tmp/userdata-work/rust-export.zip.
+/// Oracle zip: %STUDYBIBLE_RUST_ORACLE_ZIP% or .empryo/tmp/userdata-work/rust-export.zip,
+/// generated from a copy of the same fixture with `cargo run -p ud-oracle -- <copy> <zip>`.
 /// </summary>
 public class UserDataFlutterOracleTests
 {
@@ -54,6 +57,12 @@ public class UserDataFlutterOracleTests
             dir = dir.Parent;
         }
         return null;
+    }
+
+    private static bool OracleRequired()
+    {
+        var env = Environment.GetEnvironmentVariable("STUDYBIBLE_RUST_ORACLE_REQUIRED");
+        return env is "1" or "true";
     }
 
     private static Dictionary<string, SortedDictionary<string, JsonElement>> ReadZipEntries(string path)
@@ -120,9 +129,17 @@ public class UserDataFlutterOracleTests
             Assert.Equal((int)rawCount, exported); // nothing lost, nothing invented
 
             var oracle = OracleZipPath();
-            Assert.True(oracle is not null,
-                "rust oracle zip missing — generate it with .empryo/tmp/rust-oracle (see DOTNET-STAGE2-USERDATA doc)");
-            var oracleEntries = ReadZipEntries(oracle!);
+            if (oracle is null)
+        {
+            // The oracle zip carries real user data, so it is not committed either: a clone
+                // without it has nothing to compare against. Recipe (docs/BUILD.md):
+                // cargo run -p ud-oracle -- <copy of userdata.db> .empryo/tmp/userdata-work/rust-export.zip
+                Assert.False(OracleRequired(),
+                    "rust oracle zip missing (STUDYBIBLE_RUST_ORACLE_REQUIRED=1) — generate it with " +
+                    "\"cargo run -p ud-oracle -- <copy of userdata.db> .empryo/tmp/userdata-work/rust-export.zip\"");
+                return;
+            }
+            var oracleEntries = ReadZipEntries(oracle);
             var dotnetEntries = ReadZipEntries(zipPath);
             Assert.Equal(oracleEntries.Count, dotnetEntries.Count);
             var fields = new[]

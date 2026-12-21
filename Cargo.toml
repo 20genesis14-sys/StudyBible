@@ -7,6 +7,8 @@ members = [
     "crates/studybible-accent",
     "crates/studybible-text",
     "crates/text-layout-bakeoff",
+    # Генератор оракула userdata для .NET-теста (OQ 79), не входит в поставку.
+    "crates/ud-oracle",
     "apps/studybible-cli",
     # FFI-мост Flutter↔ядро (flutter_rust_bridge); живёт внутри приложения.
     "apps/studybible-flutter/rust",
