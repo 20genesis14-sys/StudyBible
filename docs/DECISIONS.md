@@ -4693,3 +4693,53 @@ binaries of the main checkout; measurements were taken on the shared 20-vCPU x86
   start fix and is 24 457 878 B (23.3 MiB) after commit `839626a`, not the 21.6 MB recorded at
   M1b — the reader shell of M3–M7 plus the started `ReaderSession` is inside it. The ONNX
   runtime weight (36.3 MB) of OQ 91 is unchanged.
+
+## AwAUI ecosystem lessons — Octopus, Arc and WASI (2026-12-21)
+
+Notes taken out of the AwAUI ecosystem and neighbouring projects on 2026-12-21 so they are not
+lost and resurface at the right stage (Stage 4 perf, Stage 6 web). Facts are as published by the
+projects; none of them has been reproduced on our stand yet.
+
+- **Octopus** ([github.com/AIDotNet/Octopus](https://github.com/AIDotNet/Octopus), post
+  [x.com/awauihub/status/2134879317851299959](https://x.com/awauihub/status/2134879317851299959)):
+  an open multi-agent development environment that moved from Avalonia+SkiaSharp to AwAUI
+  (.NET 11 + C# 15 NativeAOT). Before → after on Apple M4: `.app` 212.9 → 90.1 MiB (−58%),
+  dmg 58.7 → 24.3 MiB; native dylibs 7 (24.2 MiB) → 1 (1.6 MiB); NativeAOT build 221.6 → 102.8 s;
+  cold start 2654 → 175 ms (15.1×); idle physical memory 107.6 → 49.7 MiB; 8 active agents
+  346.7 → 60.9 MiB (−82.4%, +0.99 MiB per agent instead of +16.8); idle CPU with 8 agents
+  24.0% → 0.02%. Techniques named: direct Metal/SDF rendering with no heavy C++ bridges; a
+  per-line `GlyphRun` cache keyed by content hash with incremental prefix reuse; one window-wide
+  frame clock (`ArcCoalescedClock`) and no unnecessary offscreen passes for transparency;
+  C# 15/NativeAOT: a `readonly struct` event queue with `[Union]` and no boxing (zero allocations
+  per chunk), closed record ASTs for static devirtualization, `[with(capacity)]` preallocation;
+  lazy panels that neither draw nor tick while closed.
+- **Our choice of AwAUI + NativeAOT is confirmed by those figures.** Our M8 numbers, same
+  metrics where comparable (see the M8 records above): cold start 50.7 ms linux-x64 / 161 ms
+  PKJ110, PSS 51.4 MiB linux-x64 / 123.3 MiB PKJ110 with data, chapter open 12.38 ms on the
+  linux-x64 pixel probe, interlinear scroll 120.5 fps median frame cadence on PKJ110.
+- **Perf backlog for Stage 4 (to check, not yet claims)** — a separate investigation
+  "Перф читалки: идеи из Octopus" carries the study (its report is in `.empryo/tmp`):
+  (a) line-level glyph-run cache plus prefix reuse for our long text runs (ReadingScreen,
+  interlinear); (b) one frame clock per window plus a check that no extra offscreen passes run
+  (transparency, panels); (c) lazy hidden panels — no draw, no tick while closed; (d) C# 15 /
+  NativeAOT techniques (`[Union]` event queue, `[with(capacity)]`, closed record trees) in hot
+  paths; (e) measurement discipline for every perf step: "before/after" on one stand and the
+  same scenes, as theirs were.
+- **AwA.Arc** ([github.com/AwAUI/AwA.Arc](https://github.com/AwAUI/AwA.Arc), MIT, 61 packages):
+  ready-made complex controls on AwAUI — Dock, editor, DataGrid, Terminal, Markdown/Mermaid/
+  RaTeX, 3D. The reader does not need it today; when a control is missing, take Arc's rather
+  than writing one from scratch.
+- **WASI / Cloudflare / SharpFlare (Stage 6 note)** —
+  [SharpFlare](https://github.com/sebastienros/SharpFlare) is C#/.NET on Cloudflare Workers,
+  AOT-compiled to WebAssembly, with two runtimes: `net10.0-netwasm` (NetWasm, community licence:
+  free under 250 employees and under $10M revenue) and `net12.0-wasi` (.NET 12 NativeAOT WASI,
+  open, larger). These are server Workers (HTTP, Durable Objects, KV/R2/D1, Queues), not browser
+  UI, so they do not bear on `AwAUI.Browser` directly; but "NativeAOT → WASI works in .NET 12"
+  is a candidate for the Stage 6 web step and is marked as an option to evaluate. `dotnet-wasi-sdk`
+  (Steve Sanderson) is deprecated, replaced by the `wasi-experimental` workload. nBPF (C# → eBPF)
+  is not relevant to us.
+- **Reviews since 2026-12-21**: every milestone is reviewed by three models — GLM-5.3-Flash,
+  Muse Ember 1.1, Devin SWE-2.1 Medium; the A/B summary is
+  `/home/ged300/StudyBible-archive/review-ab/README.md`; M8 r4 is PASS by all three.
+- **Scripts**: `dotnet run app.cs` (C# file-based apps) for helper scripts — the rule is in
+  `AGENTS.md` (commit `4bb068b`).
