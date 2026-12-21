@@ -53,13 +53,22 @@ public static class FtsVerify
     {
         var cold = Time(() => FtsSearch.Search(module, query, 20));
         var samples = new List<double>();
+        var details = new List<string>();
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < runs; i++)
         {
-            samples.Add(Time(() => FtsSearch.Search(module, query, 20)));
+            var g0 = GC.CollectionCount(0);
+            var g1 = GC.CollectionCount(1);
+            var g2 = GC.CollectionCount(2);
+            var sample = Time(() => FtsSearch.Search(module, query, 20));
+            samples.Add(sample);
+            details.Add($"{sample:F1}/g{GC.CollectionCount(0)-g0}.{GC.CollectionCount(1)-g1}.{GC.CollectionCount(2)-g2}");
         }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
         samples.Sort();
         var median = samples[samples.Count / 2];
-        return $"bench query={query} runs={runs} cold={cold:F3}ms median={median:F3}ms min={samples[0]:F3}ms max={samples[^1]:F3}ms";
+        var p95 = samples[(int)Math.Ceiling(samples.Count * 0.95) - 1];
+        return $"bench query={query} runs={runs} cold={cold:F3}ms median={median:F3}ms p95={p95:F3}ms min={samples[0]:F3}ms max={samples[^1]:F3}ms alloc={allocated / (double)runs / 1024 / 1024:F1}MiB/run samples={string.Join(',', details)}";
     }
 
     private static double Time(Action action)
