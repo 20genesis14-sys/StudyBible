@@ -617,4 +617,5 @@ reconstructed here.
   translation is 123.3 MiB median, the interlinear scroll presents at 120.5 fps median frame
   cadence, and the picker dialog opens. Stated as bounds, not claims: chapter open on the phone
   is only bounded at ≲0.5 s by the `screencap` round trip and the interlinear first paint by one
-  `screencap` (~420 ms) — the linux-x64 pixel probe remains the 50 ms budget proof.
+  `screencap` (407 ms / 436.5 ms over all four trials, 422 / 416 ms after discarding the first as
+  warm-up) — the linux-x64 pixel probe remains the 50 ms budget proof.
