@@ -20,6 +20,7 @@ internal static class StudyBibleRoutes
     public const string ModulesName = "modules";
     public const string PlanName = "plan";
     public const string HistoryName = "history";
+    public const string SearchName = "search";
 
     public const string HomePath = "/home";
     public const string BooksPath = "/books";
@@ -27,6 +28,7 @@ internal static class StudyBibleRoutes
     public const string ModulesPath = "/modules";
     public const string PlanPath = "/plan";
     public const string HistoryPath = "/history";
+    public const string SearchPath = "/search";
     public const string ChaptersTemplate = "/books/{book}";
     public const string ReadingTemplate = "/read/{book}/{chapter}";
 
@@ -49,11 +51,23 @@ internal static class StudyBibleRoutes
         ChaptersName => BooksPath,
         BooksName => HomePath,
         PlanName or HistoryName => HomePath,
-        SettingsName or ModulesName => Reading(translation, book, chapter),
+        SettingsName or ModulesName or SearchName => Reading(translation, book, chapter),
         _ => HomePath,
     };
 
-    public static Router Create() => Router.Create(Configure, new MemoryRouterHistory(HomePath));
+    // Debug-only evidence hook: STUDYBIBLE_START_ROUTE=/search dotnet run … opens the shell on
+    // that page. Release builds ignore the variable so a stray environment cannot reroute the app.
+    public static Router Create()
+    {
+        string start = HomePath;
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_START_ROUTE") is { Length: > 0 } route)
+        {
+            start = route;
+        }
+#endif
+        return Router.Create(Configure, new MemoryRouterHistory(start));
+    }
 
     private static void Configure(RouterBuilder routes)
     {
@@ -70,6 +84,7 @@ internal static class StudyBibleRoutes
                 shell.Page(ModulesPath, static _ => new ModulesScreen(), name: ModulesName, meta: Title("Modules"));
                 shell.Page(PlanPath, static _ => new ReadingPlanScreen(), name: PlanName, meta: Title("Plan"));
                 shell.Page(HistoryPath, static _ => new ReadingHistoryScreen(), name: HistoryName, meta: Title("History"));
+                shell.Page(SearchPath, static _ => new SearchScreen(), name: SearchName, meta: Title("Search"));
                 shell.NotFound(static _ => new NotFoundScreen(), Title("Not found"));
             },
             pathPrefix: null,

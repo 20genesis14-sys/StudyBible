@@ -468,6 +468,60 @@ public sealed class AppServices : IDisposable
     public string HistoryEntryModule(string? entryModule) =>
         TranslationModuleId(entryModule) ?? ReadingModuleId ?? string.Empty;
 
+    /// Port of the oracle's history.touchSearch (state.dart:863): one hist:search record per
+    /// distinct query — module "search", book SRH, chapter/verse 0, the query in context.
+    /// An earlier record of the same query is replaced so the fresh copy lands newest.
+    /// </summary>
+    public void TouchSearchHistory(string query)
+    {
+        var q = (query ?? string.Empty).Trim();
+        if (q.Length == 0)
+        {
+            return;
+        }
+        PushHistory("search", "SRH", "hist:search", q,
+            e => e.Text == "hist:search" && e.Context == q);
+    }
+
+    /// <summary>
+    /// Port of the oracle's history.touchDict (state.dart:852): module "lexicon", book LEX,
+    /// context "{strong}|{word}"; dedupe keyed on the strong number alone, like the oracle.
+    /// </summary>
+    public void TouchDictHistory(string strong, string word)
+    {
+        if (string.IsNullOrEmpty(strong))
+        {
+            return;
+        }
+        PushHistory("lexicon", "LEX", "hist:dict", strong + "|" + (word ?? string.Empty),
+            e => e.Text == "hist:dict" && e.Context.Split('|')[0] == strong);
+    }
+
+    /// <summary>All live history-kind records, unfiltered — the raw surface the touch writes land in.</summary>
+    public IReadOnlyList<UserEntry> HistoryEntries() => _userData.Entries(UserKind.History);
+
+    // Shared replace-then-insert of the oracle's ReadingHistory._push: same-kind records that
+    // match are deleted first, then the fresh entry goes in with the current timestamp.
+    private void PushHistory(string module, string book, string text, string context, Func<UserEntry, bool> same)
+    {
+        // Composite read-modify-write: UserData methods serialize on the instance monitor
+        // (MethodImpl Synchronized — the search debounce timer touches history off the UI
+        // thread), so locking the instance itself keeps the dedupe-then-insert atomic
+        // against concurrent touches on the same monitor.
+        lock (_userData)
+        {
+            var entries = _userData.Entries(UserKind.History);
+            foreach (var entry in entries)
+            {
+                if (same(entry))
+                {
+                    _userData.Remove(entry.Id);
+                }
+            }
+            _userData.Add(UserKind.History, module, BookCode.Create(book), 0, 0, text, context);
+        }
+    }
+
     /// <summary>
     /// Most recent chapter-history entries of userdata.db (OQ 94): kind hist with the chapter
     /// payload the Flutter app writes (text "hist"), newest first. The SQL ordering of

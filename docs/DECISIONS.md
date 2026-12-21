@@ -5143,3 +5143,77 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   new tests: 5 in `InterlinearWordLayoutsTests`, 1 in `ReadingInterlinearTests`); `dotnet publish
   dotnet/src/StudyBible.AppHost -c Release -r linux-x64` publishes a 26 599 744 B binary with no
   `IL2xxx` / `IL3xxx` line.
+
+## Stage 4 — search UI (2026-12-21)
+
+- **What.** The AwAUI search screen (`dotnet/src/StudyBible.AppHost/SearchScreen.cs` plus the
+  engine-facing `SearchUiService` in `dotnet/src/StudyBible.UI.AwAUI/`) over the existing FTS5
+  engine (`FtsSearchEngine`/`FtsSearch.cs`/`SearchQuery.cs`), ported behaviorally from
+  `apps/studybible-flutter/lib/screens/search_screen.dart`. One omnibox field understands three
+  input kinds like the oracle: a reference («Ин 3:16», «John 3:16» — the card under the
+  field offers the jump to the chapter, submit on a pure reference navigates straight away), a
+  Strong number («G3056»/«H1234» — reverse search over the module markup, paged), and plain words.
+  Results render as verse cards with match highlighting, the running counter and truncation notice
+  mirror the oracle; clicking a hit opens the reading screen at the verse. Scope chips
+  (All / Old Testament / New Testament / This book) filter the fetched page client-side exactly
+  like the oracle; the notes chip switches the scan to footnote/cross-reference spans. Empty,
+  no-module and failure states are localized ru/en through `Localization.Tr`.
+  - **Recorded deviations from the oracle.** (a) Canonical catalog book codes resolve as references
+  («JHN 3:16», «1CO 13:4»): the oracle's `_bookOf` consults only the ru/en/OSIS abbreviation
+  tables (refs.dart:476-480), so there the same input is a plain text search. The .NET side keeps
+  the extension deliberately — a pasted catalog reference still jumps — and it is documented here
+  rather than claimed as parity. (b) The history write for a Strong-number run uses the reverse-Strong
+  result list as the dictionary surface: the oracle writes `hist:dict` when its Strong article
+  screen opens; that screen is deferred here (OPEN-QUESTIONS 115), so the touch lands when the
+  Strong reverse search runs. Both write formats themselves are byte-compatible with the oracle
+  (`hist:search` module "search"/book SRH/query in context; `hist:dict` module "lexicon"/book
+  LEX/"{strong}|{word}" in context, dedupe by query / strong number). The touches land exactly
+  where the oracle lands them — in `_run` and `_openRef` only: the hit tap is pure navigation
+  (oracle `_openHit` search_screen.dart:676-687 → `openVerse`), so clicking a result never moves
+  the query in the history. Live proof in `.empryo/tmp/search-ui/drive-report-r3.txt`: the
+  `hist:search` row keeps the identical id and `updated` across a hit click that navigates.
+- **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
+  words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
+  set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`
+  green on both sides). FTS5-native boolean syntax (`OR`, `NOT`, parentheses, unary `-`) is
+  NOT part of the contract on either side: both the Rust oracle and the .NET engine treat them as
+  literal text, so the UI neither documents nor parses them. Anything else would be a promised
+  feature the engine does not have.
+- **Evidence hooks.** `STUDYBIBLE_SEARCH_DEMO` (prefill the omnibox, run once on mount) and
+  `STUDYBIBLE_START_ROUTE` (override the initial location for deep links and headless evidence
+  runs) are both compiled only in DEBUG builds (`#if DEBUG` — neither can ship in Release).
+  Interactive input is proven live on the NativeAOT Release binary under Xvfb with no env hooks
+  at all: the run reaches /search by clicking the rail item, xdotool keystrokes reach the omnibox
+  TextBox (typing «свет» repaints the field, submit renders the results), scope-chip clicks
+  re-render the list, and a hit click opens the reading screen — proven end-to-end by the ground
+  truth in userdata.db, where ui_settings.position moves from GEN:1:1 to GEN:1:3 (the first
+  «свет» hit). Pixel diffs and screenshots per step in `.empryo/tmp/search-ui/` (drive-report.txt
+  has the numbers). The engine/service level is pinned by the unit tests; the screen composition
+  laws (rail order, failure-before-services) are pinned structurally in `SearchScreenTests`.
+- **Userdata thread-safety.** The Strong auto-search debounce fires on a threadpool timer, so its
+  history touches race the UI thread on the single userdata `SqliteConnection`. AwAUI 0.3.4 has no
+  UI-thread dispatcher to marshal onto, so instead every `UserData` instance method is
+  `[MethodImpl(Synchronized)]` — they serialize on the instance monitor, and composite
+  read-modify-write sequences (`AppServices.PushHistory` dedupe-then-insert) lock the instance
+  itself for atomicity on the same monitor. The timer callback additionally carries the oracle's
+  mounted guard (a disposed flag set in `OnUnmount`), and `RunSearch` wraps its synchronous prefix
+  so a failure degrades into the error notice instead of escaping unhandled off the UI thread.
+  Pinned by `UserDataExtraTests.Concurrent_reads_and_writes_from_many_threads_do_not_throw` and the
+  structural pins of `SearchScreenTests`.
+- **Screen-owned structures stay on the UI thread.** The hit-tile cache is written by `TileOf`
+  inside `Build`, so it is pruned inside `Build` too (against the hit list that replaced the
+  previous one) and dropped wholesale when the tile inputs — translation or name profile — change;
+  a cached tile bakes the abbreviation of its build time. The background completion never names
+  the cache: the F15 lazy-build had briefly pruned it there, which raced the per-keystroke
+  enumeration of the same `Dictionary` (M2 r3 finding 1).
+- **Notice lifecycle of the oracle.** `_notice` is null until `_run` computes it
+  (search_screen.dart:109/:268), so the empty notice is gated on a completed run — a freshly
+  opened screen renders nothing of the kind, and a run that found nothing does
+  (`.empryo/tmp/search-ui/g0-fresh-search.png` vs `g1-empty-result.png` pixel proof). The no-.sb
+  path clears the hits with the notice (oracle search_screen.dart:214-225), so a stale list of
+  the previous translation never sits under it.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors. Xvfb runs
+  of the published binary with russyn.sb: query «свет» → 106 engine hits rendered with highlight;
+  the zero-result state renders its notice only after a run (the fresh screen shows none); the reference card renders for
+  «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
+
