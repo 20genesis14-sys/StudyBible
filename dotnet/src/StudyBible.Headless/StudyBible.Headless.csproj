@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AwAUI.Headless" Version="0.2.26" />
+    <PackageReference Include="AwAUI.Headless" Version="0.3.4" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
