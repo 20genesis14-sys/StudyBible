@@ -4900,15 +4900,17 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   NOT part of the contract on either side: both the Rust oracle and the .NET engine treat them as
   literal text, so the UI neither documents nor parses them. Anything else would be a promised
   feature the engine does not have.
-- **Evidence hooks.** `STUDYBIBLE_SEARCH_DEMO` (prefill the omnibox, run once on mount) is
-  compiled only in DEBUG builds (`#if DEBUG` — it can never ship in Release). `STUDYBIBLE_START_ROUTE`
-  overrides the initial location for deep links and headless evidence runs; it is a documented
-  startup hook of the router, not a behavior override. Interactive input is proven live: on the
-  NativeAOT Release binary under Xvfb, xdotool keystrokes reach the omnibox TextBox (typing
-  «свет» runs the search), chip clicks re-scope the list, a hit click opens the reading screen
-  at the verse — screenshots in `.empryo/tmp/search-ui/`. The engine/service level is pinned
-  by the unit tests; the screen composition laws (rail order, failure-before-services) are
-  pinned structurally in `SearchScreenTests`.
+- **Evidence hooks.** `STUDYBIBLE_SEARCH_DEMO` (prefill the omnibox, run once on mount) and
+  `STUDYBIBLE_START_ROUTE` (override the initial location for deep links and headless evidence
+  runs) are both compiled only in DEBUG builds (`#if DEBUG` — neither can ship in Release).
+  Interactive input is proven live on the NativeAOT Release binary under Xvfb with no env hooks
+  at all: the run reaches /search by clicking the rail item, xdotool keystrokes reach the omnibox
+  TextBox (typing «свет» repaints the field, submit renders the results), scope-chip clicks
+  re-render the list, and a hit click opens the reading screen — proven end-to-end by the ground
+  truth in userdata.db, where ui_settings.position moves from GEN:1:1 to GEN:1:3 (the first
+  «свет» hit). Pixel diffs and screenshots per step in `.empryo/tmp/search-ui/` (drive-report.txt
+  has the numbers). The engine/service level is pinned by the unit tests; the screen composition
+  laws (rail order, failure-before-services) are pinned structurally in `SearchScreenTests`.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors. Xvfb runs
   of the published binary with russyn.sb: query «свет» → 106 engine hits rendered with highlight;
   empty-query and zero-result states render their notices; the reference card renders for

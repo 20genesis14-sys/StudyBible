@@ -50,10 +50,19 @@ internal static class StudyBibleRoutes
         _ => HomePath,
     };
 
-    // The initial location is overridable for deep links and headless evidence runs:
-    // STUDYBIBLE_START_ROUTE=/search dotnet run … opens the shell on that page.
-    public static Router Create() => Router.Create(Configure,
-        new MemoryRouterHistory(Environment.GetEnvironmentVariable("STUDYBIBLE_START_ROUTE") is { Length: > 0 } start ? start : HomePath));
+    // Debug-only evidence hook: STUDYBIBLE_START_ROUTE=/search dotnet run … opens the shell on
+    // that page. Release builds ignore the variable so a stray environment cannot reroute the app.
+    public static Router Create()
+    {
+        string start = HomePath;
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_START_ROUTE") is { Length: > 0 } route)
+        {
+            start = route;
+        }
+#endif
+        return Router.Create(Configure, new MemoryRouterHistory(start));
+    }
 
     private static void Configure(RouterBuilder routes)
     {
