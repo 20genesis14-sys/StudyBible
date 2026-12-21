@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using StudyBible.Data;
 using StudyBible.UI.AwAUI;
 using Xunit;
 
@@ -54,6 +55,25 @@ public class AwAuiCatalogTests
         Assert.Contains(catalog.Modules, m => Path.GetFileName(m.Path) == "openbible-xrefs.sb");
         // A compressed module is unpacked and scanned too.
         Assert.Contains(catalog.Modules, m => Path.GetExtension(m.Path) == ".sbz");
+    }
+
+    [Fact]
+    public void Chapter_counts_are_the_chapters_the_module_carries()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var dir = BuildModulesDir();
+        var cache = Path.Combine(dir, ".sbcache");
+        var catalog = ModuleCatalog.Scan(dir, cache);
+        Assert.Contains(catalog.Modules, m => m.Id == "russyn");
+        var russyn = catalog.Modules.Single(m => m.Id == "russyn");
+        using var reader = ModuleReader.Open(russyn.Path, cache);
+        Assert.True(reader.HasChapterListing);
+        foreach (var book in russyn.Books)
+        {
+            Assert.Equal(reader.Chapters(book.Code).Count, book.ChapterCount);
+        }
+        Assert.Equal(50, russyn.Books.Single(b => b.Code == "GEN").ChapterCount);
+        Assert.Equal(28, russyn.Books.Single(b => b.Code == "MAT").ChapterCount);
     }
 
     [Fact]

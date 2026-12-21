@@ -25,11 +25,11 @@ internal sealed class ModuleRelinkSource : IRelinkModule, IDisposable
     }
 
     /// <summary>Open the module behind <paramref name="path"/>; any open failure yields null (record skipped).</summary>
-    public static ModuleRelinkSource? Open(string path, string? cacheDirectory)
+    public static ModuleRelinkSource? Open(string path, string? cacheDirectory, long? cacheBudgetBytes = null)
     {
         try
         {
-            return new ModuleRelinkSource(ModuleReader.Open(path, cacheDirectory));
+            return new ModuleRelinkSource(ModuleReader.Open(path, cacheDirectory, cacheBudgetBytes));
         }
         catch (Exception e) when (e is ModuleException or IOException or InvalidDataException
             or UnauthorizedAccessException)
@@ -136,7 +136,7 @@ public static class ModuleImporter
         string kind;
         try
         {
-            using var reader = ModuleReader.Open(staging, importCache);
+            using var reader = ModuleReader.Open(staging, importCache, services.Settings.ModuleCacheBytes);
             id = reader.Meta.Id;
             title = reader.Meta.Title.Length > 0 ? reader.Meta.Title : id;
             kind = reader.Meta.Raw.TryGetValue("kind", out var rawKind) ? rawKind : string.Empty;
@@ -168,7 +168,7 @@ public static class ModuleImporter
         {
             // A file of this name stays only when it already is this module; anything else
             // (another module, an unreadable file) is not ours to overwrite.
-            string? occupant = TryReadModuleId(target);
+            string? occupant = TryReadModuleId(target, services.Settings.ModuleCacheBytes);
             if (string.IsNullOrEmpty(occupant) || !string.Equals(occupant, id, StringComparison.Ordinal))
             {
                 Discard(staging, importCache);
@@ -315,11 +315,11 @@ public static class ModuleImporter
         return slash >= 0 ? raw.Substring(slash + 1) : raw;
     }
 
-    private static string? TryReadModuleId(string path)
+    private static string? TryReadModuleId(string path, long? cacheBudgetBytes = null)
     {
         try
         {
-            using var reader = ModuleReader.Open(path);
+            using var reader = ModuleReader.Open(path, null, cacheBudgetBytes);
             string id = reader.Meta.Id;
             return string.IsNullOrWhiteSpace(id) ? null : id;
         }

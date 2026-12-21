@@ -72,7 +72,8 @@ public sealed class AppServices : IDisposable
             : System.IO.Path.GetFullPath(userDataPath);
         var userData = UserData.Open(userDataPathResolved);
         var store = new ReaderSettingsStore(userData);
-        var catalog = ModuleCatalog.Scan(AppPaths.ModulesDirectory(data));
+        // The scan opens every module, so it already trims the unpacked cache to the stored budget.
+        var catalog = ModuleCatalog.Scan(AppPaths.ModulesDirectory(data), null, store.Load().ModuleCacheBytes);
         return new AppServices(data, userDataPathResolved, userData, store, catalog,
             shaper ?? new AwAuiTextShaper(), null, readingModuleId);
     }
@@ -129,7 +130,7 @@ public sealed class AppServices : IDisposable
         {
             return null;
         }
-        return InterlinearFeed.Open(module.Path, chapter.Book, checked((ushort)chapter.Chapter), translation, _cacheDirectory);
+        return InterlinearFeed.Open(module.Path, chapter.Book, checked((ushort)chapter.Chapter), translation, _cacheDirectory, CacheBudgetBytes);
     }
 
     /// <summary>
@@ -212,7 +213,7 @@ public sealed class AppServices : IDisposable
     {
         try
         {
-            using var reader = ModuleReader.Open(module.Path, _cacheDirectory);
+            using var reader = ModuleReader.Open(module.Path, _cacheDirectory, CacheBudgetBytes);
             return reader.HasTokens && reader.HasAlignment && HasTokenRows(reader);
         }
         catch (Exception e) when (e is ModuleException or System.IO.IOException
@@ -279,7 +280,7 @@ public sealed class AppServices : IDisposable
     /// </summary>
     public void RescanCatalog()
     {
-        Catalog = ModuleCatalog.Scan(ModulesDirectory, _cacheDirectory);
+        Catalog = ModuleCatalog.Scan(ModulesDirectory, _cacheDirectory, CacheBudgetBytes);
         _tokenisedModules = null;
         _interlinearModuleResolved = false;
         SaveOrApply(Settings, forceRebuild: true);
@@ -302,7 +303,7 @@ public sealed class AppServices : IDisposable
                 {
                     return null;
                 }
-                var source = ModuleRelinkSource.Open(module.Path, _cacheDirectory);
+                var source = ModuleRelinkSource.Open(module.Path, _cacheDirectory, CacheBudgetBytes);
                 if (source is not null)
                 {
                     opened.Add(source);
@@ -392,11 +393,14 @@ public sealed class AppServices : IDisposable
         {
             return null;
         }
-        return ModuleReader.Open(module.Path, _cacheDirectory);
+        return ModuleReader.Open(module.Path, _cacheDirectory, CacheBudgetBytes);
     }
 
+    /// <summary>Disk budget the settings allow the unpacked-module cache (moduleCacheMb).</summary>
+    private long CacheBudgetBytes => Settings.ModuleCacheBytes;
+
     /// <summary>Trim the unpacked-module cache to the budget the settings carry (moduleCacheMb).</summary>
-    private void ApplyCacheBudget() => ModuleCache.Evict(CacheDirectory, Settings.ModuleCacheBytes);
+    private void ApplyCacheBudget() => ModuleCache.Evict(CacheDirectory, CacheBudgetBytes);
 }
 
 /// <summary>Stable layer typeIds (eternal: saved layouts reference them).</summary>
