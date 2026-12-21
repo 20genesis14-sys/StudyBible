@@ -19,7 +19,6 @@ public sealed record XrefTarget(ushort Verse, VerseKey To, VerseKey? End, long V
 /// </summary>
 public sealed class XrefReader
 {
-    private const byte EndFlag = 1;
     private readonly ModuleReader _module;
 
     public XrefReader(ModuleReader module)
@@ -67,11 +66,11 @@ public sealed class XrefReader
         {
             var verse = U16(reader.GetValue(0), "xrefs_pack.verse");
             var blob = reader.GetValue(1) as byte[] ?? throw ModuleException.BadFormat("xrefs_pack.blob is not bytes");
-            foreach (var entry in DecodeXrefs(blob))
+            foreach (var entry in PackReader.DecodeXrefs(blob))
             {
-                var to = Point(entry.ToBook, entry.ToChapter, entry.ToVerse, entry.ToSeg);
+                var to = Point(entry.ToBook, entry.ToChapter, entry.ToVerse, entry.ToSegment);
                 VerseKey? end = null;
-                if (entry.EndBook is string eb && entry.EndChapter is ushort ec && entry.EndVerse is ushort ev && entry.EndSeg is byte es)
+                if (entry.EndBook is string eb && entry.EndChapter is ushort ec && entry.EndVerse is ushort ev && entry.EndSegment is byte es)
                 {
                     // Deliberate oracle asymmetry (module.rs:1465-1471): the range end binds
                     // the Option directly — an invalid end book code is not an error, the
@@ -219,74 +218,6 @@ public sealed class XrefReader
             text += (char)('a' + key.Segment - 1);
         }
         return text;
-    }
-
-    /// <summary>One decoded entry of an xrefs_pack blob before book-code validation.</summary>
-    public readonly struct PackedXrefEntry
-    {
-        public string ToBook { get; init; }
-        public ushort ToChapter { get; init; }
-        public ushort ToVerse { get; init; }
-        public byte ToSeg { get; init; }
-        public string? EndBook { get; init; }
-        public ushort? EndChapter { get; init; }
-        public ushort? EndVerse { get; init; }
-        public byte? EndSeg { get; init; }
-        public long Votes { get; init; }
-    }
-
-    /// <summary>
-    /// Decode an xrefs_pack blob (pack.rs decode_xrefs): string pool, entry count,
-    /// then per entry a flags byte, target coordinates through the pool and optional
-    /// range end when flag 1 is set. Same failure modes as the Rust decoder.
-    /// TEMPORARY INTEGRATION DUPLICATE — the M1 lane owns PackReader.DecodeXrefs
-    /// (mito/stage2-module-store) with Rust-golden tests for this exact format.
-    /// At branch integration this method must be replaced by the PackReader contract;
-    /// the adapter is confined to this one method, so the swap is mechanical.
-    /// Tracked in архив: plans/DOTNET-STAGE2-LAYERS-INDEX-XREF-2026-12-20.md.
-    /// </summary>
-    public static List<PackedXrefEntry> DecodeXrefs(byte[] blob)
-    {
-        var r = new PackVarintReader(blob);
-        var pool = r.Pool();
-        var count = r.Varint();
-        if (count > 100_000)
-        {
-            throw new InvalidDataException("pack: entry count oversized");
-        }
-        var entries = new List<PackedXrefEntry>((int)count);
-        for (var i = 0; i < (int)count; i++)
-        {
-            var flags = r.Byte();
-            var toBook = r.PoolAt(pool, r.Varint());
-            var toChapter = (ushort)r.Varint();
-            var toVerse = (ushort)r.Varint();
-            var toSeg = (byte)r.Varint();
-            string? endBook = null;
-            ushort? endChapter = null;
-            ushort? endVerse = null;
-            byte? endSeg = null;
-            if ((flags & EndFlag) != 0)
-            {
-                endBook = r.PoolAt(pool, r.Varint());
-                endChapter = (ushort)r.Varint();
-                endVerse = (ushort)r.Varint();
-                endSeg = (byte)r.Varint();
-            }
-            entries.Add(new PackedXrefEntry
-            {
-                ToBook = toBook,
-                ToChapter = toChapter,
-                ToVerse = toVerse,
-                ToSeg = toSeg,
-                EndBook = endBook,
-                EndChapter = endChapter,
-                EndVerse = endVerse,
-                EndSeg = endSeg,
-                Votes = (long)r.Varint(),
-            });
-        }
-        return entries;
     }
 
     private static ushort U16(object value, string field)

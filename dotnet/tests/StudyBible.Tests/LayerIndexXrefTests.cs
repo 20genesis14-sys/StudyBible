@@ -379,26 +379,26 @@ CREATE INDEX links_extra_strong ON links_extra(strong);
     [Fact]
     public void Xref_pack_blob_decodes_golden_bytes()
     {
-        var entries = XrefReader.DecodeXrefs(GoldenXrefBlob());
+        var entries = PackReader.DecodeXrefs(GoldenXrefBlob());
         Assert.Equal(2, entries.Count);
         Assert.Equal("PSA", entries[0].ToBook);
         Assert.Equal((ushort)22, entries[0].ToChapter);
         Assert.Equal((ushort)16, entries[0].ToVerse);
-        Assert.Equal((byte)2, entries[0].ToSeg);
+        Assert.Equal((byte)2, entries[0].ToSegment);
         Assert.Null(entries[0].EndBook);
         Assert.Equal(3, entries[0].Votes);
         Assert.Equal("MAL", entries[1].ToBook);
         Assert.Equal((ushort)4, entries[1].EndChapter);
         Assert.Equal((ushort)2, entries[1].EndVerse);
-        Assert.Equal((byte)0, entries[1].EndSeg);
+        Assert.Equal((byte)0, entries[1].EndSegment);
         Assert.Equal(5, entries[1].Votes);
     }
 
     [Fact]
     public void Xref_pack_malformed_blobs_are_errors()
     {
-        Assert.Throws<InvalidDataException>(() => XrefReader.DecodeXrefs(new byte[] { 0x80 })); // truncated varint
-        Assert.Throws<InvalidDataException>(() => XrefReader.DecodeXrefs(Array.Empty<byte>())); // empty
+        Assert.Throws<InvalidDataException>(() => PackReader.DecodeXrefs(new byte[] { 0x80 })); // truncated varint
+        Assert.Throws<InvalidDataException>(() => PackReader.DecodeXrefs(Array.Empty<byte>())); // empty
         // Pool index beyond the pool.
         var bad = new List<byte>();
         bad.AddRange(VarintBytes(1, 3));
@@ -406,7 +406,7 @@ CREATE INDEX links_extra_strong ON links_extra(strong);
         bad.AddRange(VarintBytes(1));
         bad.Add(0x00);
         bad.AddRange(VarintBytes(7, 22, 16, 0, 1));
-        Assert.Throws<InvalidDataException>(() => XrefReader.DecodeXrefs(bad.ToArray()));
+        Assert.Throws<InvalidDataException>(() => PackReader.DecodeXrefs(bad.ToArray()));
     }
 
     private string CreateXrefLayer(byte[][] blobs, bool withTable = true, bool fillRows = true, string extraSchema = "")
