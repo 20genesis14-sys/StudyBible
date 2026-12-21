@@ -4925,7 +4925,12 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
     `IsLanguageAvailable` gate, 0.45 × rate, 0.6–1.6 rate clamped once more; the result of
     the `Speak` call is checked — anything other than `OperationResult.Success` ends the
     phrase at once, as the Flutter `SystemVoiceBackend` turns `r == 0` into a reject — and an
-    utterance watchdog gives up a phrase after 60 s without any progress callback),
+    utterance watchdog `TtsScript.UtteranceTimeoutMs(chars, rate)` gives a phrase three times
+    the time it needs to sound — chars / (22.2 × EngineRate(rate)), never under 60 s and
+    never over 10 min — without a single progress callback: the 391-character Est. 8:9 verse
+    gets 117 s at rate 1.0 and 195 s at 0.6. When the watchdog fires the phrase counts as
+    rejected: the queue retries it once after 250 ms (the Flush of the retry cuts a phrase
+    that is still sounding), and a second failure ends the run with the rejected-verse notice)
     `TtsMediaService` (foreground service of type
     mediaPlayback, MediaSession with metadata + playback state, notification on the Flutter
     channel id `dev.studybible.tts` with previous / pause-play / next / stop actions,
@@ -4941,10 +4946,10 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `userdata.db` readable. The desktop host keeps a no-engine platform, so the reader
   shows the honest "Speech synthesis unavailable…" notice instead of a dead button.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
-  `dotnet test dotnet/StudyBible.slnx -c Release`: 558 passed, 0 failed (dev baseline 511
-  plus the 47 new TTS tests: `TtsQueueTests` 19, `TtsScriptTests` 8, `TtsReadAloudTests` 6,
-  `TtsAndroidPinsTests` 3, `AwAuiSettingsTests` 11). `dotnet publish
-  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 26 653 536 B binary, 0 IL2xxx/
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 560 passed, 0 failed (dev baseline 511
+  plus the 49 new TTS tests: `TtsQueueTests` 19, `TtsScriptTests` 9, `TtsReadAloudTests` 6,
+  `TtsAndroidPinsTests` 4, `AwAuiSettingsTests` 11). `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 26 649 440 B binary, 0 IL2xxx/
   IL3xxx (log in `.empryo/tmp/tts/linux-publish.log`, ends with the binary size and date);
   under Xvfb `--software` it opens the reading screen, the «Читать вслух» pill shows the
   missing-engine notice, the process stays up, and the settings page persists
@@ -5012,4 +5017,14 @@ lane (branch `mito/lane-4`, the commit that added this section). Numbers are the
   `A_cancel_that_lands_while_the_previous_voice_is_disposed_wins` and
   `A_chapter_switch_while_the_previous_voice_is_disposed_never_speaks_the_old_chapter`.
   No lock is held across an await or across a voice call.
+- **Review r4 (Devin SWE-2.1 Medium) fixes, r4b (same day).** F1: the flat 60 s utterance
+  watchdog cut the longest verses read slowly (Est. 8:9, 391 chars, sounds 65 s at rate 0.6), so
+  the limit is now `TtsScript.UtteranceTimeoutMs(chars, rate)` — three times the expected
+  phrase, floor 60 s, ceiling 10 min — with a test of the numbers and a pin in
+  `TtsAndroidPinsTests`; what a timeout does (one retry after 250 ms, then the rejected-verse
+  notice) is described above. F2: `TtsReadAloud.VerseRequested` was a public event with no
+  subscriber and a doc-comment promising a scroll the screen does not do — the event, its
+  forward from `TtsQueue.VerseChanged` and the comment are gone (the missing scroll stays
+  OPEN-QUESTIONS 119). The trash of the r1 evidence is `.empryo/tmp/trash/tts-r1/` in both
+  checkouts, with the same files and `MANIFEST.md`.
 

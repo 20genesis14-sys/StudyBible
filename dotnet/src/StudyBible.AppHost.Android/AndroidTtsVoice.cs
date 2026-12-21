@@ -20,15 +20,13 @@ internal sealed class AndroidTtsVoice : ITtsVoice
 {
     private const string Tag = "StudyBibleTts";
 
-    /// <summary>A phrase longer than this without a progress callback counts as failed.</summary>
-    private const int UtteranceTimeoutMs = 60000;
-
     private readonly Context _context;
     private readonly TaskCompletionSource<bool> _init = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TextToSpeech? _engine;
     private TaskCompletionSource<bool>? _utterance;
     private string _utteranceId = string.Empty;
     private int _sequence;
+    private double _rate = TtsVoiceDefaults.Rate;
     private bool _disposed;
 
     public AndroidTtsVoice(Context context)
@@ -79,7 +77,8 @@ internal sealed class AndroidTtsVoice : ITtsVoice
                 return false;
             }
             _engine.SetLanguage(locale);
-            _engine.SetSpeechRate((float)TtsScript.EngineRate(TtsScript.ClampRate(rate)));
+            _rate = TtsScript.ClampRate(rate);
+            _engine.SetSpeechRate((float)TtsScript.EngineRate(_rate));
             _engine.SetPitch(1.0f);
             _engine.SetOnUtteranceProgressListener(new ProgressListener(this));
             return true;
@@ -121,17 +120,19 @@ internal sealed class AndroidTtsVoice : ITtsVoice
             done.TrySetResult(false);
             return done.Task;
         }
-        _ = WatchUtteranceAsync(done, id);
+        _ = WatchUtteranceAsync(done, id, TtsScript.UtteranceTimeoutMs(text.Length, _rate));
         return done.Task;
     }
 
     /// <summary>An engine that never reports the end of a phrase (nor an error) must not stall
-    /// the queue in Playing: a phrase that outlives the watchdog counts as rejected.</summary>
-    private static async Task WatchUtteranceAsync(TaskCompletionSource<bool> done, string id)
+    /// the queue in Playing: a phrase that outlives its watchdog counts as rejected. The limit
+    /// scales with the length of the phrase and the speech rate, so a long verse read slowly is
+    /// never cut off as if the engine had failed.</summary>
+    private static async Task WatchUtteranceAsync(TaskCompletionSource<bool> done, string id, int timeoutMs)
     {
         try
         {
-            await Task.Delay(UtteranceTimeoutMs).ConfigureAwait(false);
+            await Task.Delay(timeoutMs).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -139,7 +140,7 @@ internal sealed class AndroidTtsVoice : ITtsVoice
         }
         if (done.TrySetResult(false))
         {
-            global::Android.Util.Log.Warn(Tag, "utterance " + id + " timed out after " + UtteranceTimeoutMs + " ms");
+            global::Android.Util.Log.Warn(Tag, "utterance " + id + " timed out after " + timeoutMs + " ms");
         }
     }
 

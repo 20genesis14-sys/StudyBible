@@ -170,6 +170,29 @@ public class TtsScriptTests
     }
 
     [Fact]
+    public void The_utterance_watchdog_scales_with_the_length_of_the_phrase_and_the_rate()
+    {
+        // 150 chars -> 15.2 s at rate 1.0 in the PKJ110 log (22.2 chars/s at engine rate 0.45):
+        // the watchdog gives three times the expected phrase plus a floor of a minute.
+        Assert.Equal(60000, TtsScript.UtteranceTimeoutMs(12, 1.0));
+        Assert.Equal(60000, TtsScript.UtteranceTimeoutMs(150, 1.0));
+        Assert.Equal(117418, TtsScript.UtteranceTimeoutMs(391, 1.0));
+
+        // The longest verse of the Russian canon (Est. 8:9, 391 chars) at the slow end of the
+        // slider sounds 65 s — the flat 60 s watchdog used to reject it; now it gets 195 s.
+        int estherSlow = TtsScript.UtteranceTimeoutMs(391, 0.6);
+        Assert.Equal(195696, estherSlow);
+        Assert.True(estherSlow > 60000);
+        Assert.True(TtsScript.UtteranceTimeoutMs(391, 0.6) > TtsScript.UtteranceTimeoutMs(391, 1.0));
+        Assert.True(TtsScript.UtteranceTimeoutMs(391, 1.0) > TtsScript.UtteranceTimeoutMs(150, 1.0));
+
+        // Never under a minute, never over ten, and a nonsense rate falls back to the default.
+        Assert.Equal(60000, TtsScript.UtteranceTimeoutMs(0, 1.0));
+        Assert.Equal(60000, TtsScript.UtteranceTimeoutMs(50, double.NaN));
+        Assert.Equal(600000, TtsScript.UtteranceTimeoutMs(100000, 1.6));
+    }
+
+    [Fact]
     public void Engine_rate_is_the_stored_multiplier_over_045_and_stays_in_range()
     {
         Assert.Equal(0.45, TtsScript.EngineRate(1.0), 3);

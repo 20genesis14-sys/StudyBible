@@ -24,9 +24,21 @@ public class TtsAndroidPinsTests
         string voice = AndroidSource("AndroidTtsVoice.cs");
         Assert.Contains("OperationResult result = engine.Speak(", voice, StringComparison.Ordinal);
         Assert.Contains("if (result != OperationResult.Success)", voice, StringComparison.Ordinal);
-        Assert.Contains("WatchUtteranceAsync(done, id)", voice, StringComparison.Ordinal);
+        Assert.Contains("WatchUtteranceAsync(done, id, TtsScript.UtteranceTimeoutMs(text.Length, _rate))", voice, StringComparison.Ordinal);
         Assert.Contains("if (done.TrySetResult(false))", voice, StringComparison.Ordinal);
-        Assert.Contains("private const int UtteranceTimeoutMs = 60000;", voice, StringComparison.Ordinal);
+        // The watchdog follows the length of the phrase and the stored rate (the flat 60 s
+        // constant was gone after review r4 F1: it cut off the longest verses read slowly).
+        Assert.Contains("_rate = TtsScript.ClampRate(rate);", voice, StringComparison.Ordinal);
+        Assert.DoesNotContain("private const int UtteranceTimeoutMs", voice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_voice_watchdog_limit_is_derived_from_the_core_formula()
+    {
+        string voice = AndroidSource("AndroidTtsVoice.cs");
+        Assert.Contains("private double _rate = TtsVoiceDefaults.Rate;", voice, StringComparison.Ordinal);
+        Assert.Contains("TtsScript.UtteranceTimeoutMs(text.Length, _rate)", voice, StringComparison.Ordinal);
+        Assert.Contains("Task.Delay(timeoutMs)", voice, StringComparison.Ordinal);
     }
 
     [Fact]

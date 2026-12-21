@@ -93,6 +93,32 @@ public static class TtsScript
     /// (lib/voice/voice_system.dart setSpeechRate), inside the engine range 0.1–1.0.</summary>
     public static double EngineRate(double rate) =>
         Math.Clamp(0.45 * ClampRate(rate), 0.1, 1.0);
+
+    /// <summary>Characters per second the Russian system voice speaks at the engine rate 1.0
+    /// (the PKJ110 voice speaks about 10 characters a second at 0.45).</summary>
+    public const double CharsPerSecondPerRate = 22.2;
+
+    /// <summary>The watchdog never gives a phrase less than this.</summary>
+    public const int MinimumUtteranceTimeoutMs = 60000;
+
+    /// <summary>The watchdog never waits longer than this.</summary>
+    public const int MaximumUtteranceTimeoutMs = 600000;
+
+    /// <summary>
+    /// Longest a phrase may stay without any progress callback before the voice counts it as
+    /// rejected (the Flutter SystemVoiceBackend has no such limit; this is the guard against an
+    /// engine that never answers). A phrase of <paramref name="chars"/> characters is expected
+    /// to sound <c>chars / (22.2 × EngineRate(rate))</c> seconds — the Est. 8:9 verse of 391
+    /// characters takes 39 s at rate 1.0 and 65 s at rate 0.6 — so the limit is three times that
+    /// expectation, never under a minute and never over ten minutes.
+    /// </summary>
+    public static int UtteranceTimeoutMs(int chars, double rate)
+    {
+        double charsPerSecond = CharsPerSecondPerRate * EngineRate(rate);
+        double expected = Math.Max(0, chars) / charsPerSecond;
+        double ms = expected * 3.0 * 1000.0;
+        return (int)Math.Min(MaximumUtteranceTimeoutMs, Math.Max(MinimumUtteranceTimeoutMs, Math.Ceiling(ms)));
+    }
 }
 
 /// <summary>Shared bounds of the read-aloud voice settings (oracle state.dart voiceRate).</summary>

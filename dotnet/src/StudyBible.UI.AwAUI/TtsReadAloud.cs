@@ -46,16 +46,12 @@ public sealed class TtsReadAloud : IDisposable
     public TtsReadAloud()
     {
         _queue.Changed += Publish;
-        _queue.VerseChanged += verse => VerseRequested?.Invoke(verse);
         _queue.Media += state => TtsHost.Platform.UpdateMedia(_title, state.Index, state.Total, state.Verse, state.Playing);
         _queue.MediaCleared += () => TtsHost.Platform.ClearMedia();
     }
 
     /// <summary>Player state; the bar subscribes by reading it during a build.</summary>
     public State<TtsView> View { get; } = new(TtsView.Idle);
-
-    /// <summary>Verse being read: the reading screen scrolls to it.</summary>
-    public event Action<ushort>? VerseRequested;
 
     /// <summary>The queue the player is walking (empty while idle).</summary>
     public TtsQueue Queue => _queue;
