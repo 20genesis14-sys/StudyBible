@@ -5222,8 +5222,10 @@ the 121–123 numbering. Post-fix runs: build 0/0, tests 579/579, NativeAOT publ
 **Review round 2 (2026-12-22, GLM — FAIL with 1 minor, fixed in the same branch):**
 `SifWeight`, `VecTermBlob` and `VecTmplBlob` now catch `SqliteException` and degrade to null
 exactly like the oracle — a semantic-vec module missing `sif_w` defaults every term weight to 200
-(`query_row(...).ok()`, semantic.rs:368-372), missing `vec_term`/`vec_tmpl` turns the dense
-channel off while A/FTS/T/X keep ranking (`prepare(...).ok()?`, semantic.rs:958-960, 971-973).
+(`query_row(...).ok()`, semantic.rs:368-372). The dense-channel part of this entry was imprecise
+and is superseded by the round-3 note below: missing `vec_term`/`vec_tmpl` does not degrade
+per-row — the oracle's upfront `prepare(...).ok()?` drops the WHOLE query vector when either
+table is absent (semantic.rs:958-960, 971-973).
 Pinned by `MissingSifTableDefaultsWeightsTo200`, `MissingVecTermTableDisablesDenseChannelButSearchContinues`
 and `MissingVecTmplTableDoesNotThrow` on the synthetic module with real DROP TABLE, plus a live probe
 on the unpacked 95 MB combat semantic-vec with `sif_w` dropped: no throw, top hit MAT 6 for
@@ -5237,4 +5239,20 @@ engages — for a single-token query the channel normalizations cancel the unifo
 directly: `MatchTerms(idx, "peace")` on the dropped-table module must yield 201.0 (the intact 101.0
 is pinned in `MatchTermsExactWeightAndSif`); mutation-proven (`?? 200` → `?? 100` fails the pin,
 reverted). Only the test file changed — production code identical to round 2.
+
+**Review round 3, second reviewer (2026-12-22, deepseek-v4.1-flash — FAIL with 2 minor, both fixed
+in the same branch):** (1) `QueryVector` now reproduces the oracle's all-or-nothing dense channel:
+`TopicIndexReader.VecTablesPresent` probes both vec tables once per query (the upfront
+`prepare(...).ok()?\n` pair of semantic.rs:958-960/971-973) and a missing `vec_term` OR `vec_tmpl`
+nulls the whole query vector even when the other table is intact — previously a surviving table
+kept contributing in the cross-cases. The per-accessor catches of round 2 were removed as dead code:
+a missing row still reads as null/continue exactly like the oracle, a missing table is gated upfront.
+(2) `MissingVecTmplTableDoesNotThrow` was vacuous on the query "peace" (no template match — vec_tmpl
+never queried); it now runs on "what about peace" with a setup proof that the intact module matches
+the template and builds a query vector. New cross-case pins: `MissingVecTmplDisablesTheWholeDenseChannelEvenWithTermHits`,
+`MissingVecTermDisablesTheWholeDenseChannelEvenWithTemplateHits` and the control
+`IntactVecTablesBuildTheQueryVector`. Mutations run by the author: gating that skips the vec_tmpl
+probe fails 2 tests; a rethrowing probe fails 4 tests (search throws on the dropped module);
+both reverted. Post-fix runs: build 0/0, tests 585/585, publish byte-identical (the engine is not
+yet reachable from AppHost — no UI — so the trimmed binary does not change).
 

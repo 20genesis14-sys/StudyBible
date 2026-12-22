@@ -268,6 +268,13 @@ public static class TopicRanker
     /// <summary>query_vector: Σ w·vec_term + Σ 150·vec_tmpl, divided by total weight, L2-normed (semantic.rs:954-1000).</summary>
     public static float[]? QueryVector(TopicIndexReader idx, int dim, TopicMatches matches)
     {
+        // The oracle prepares both vec selects upfront with .ok()? — a missing vec_term
+        // OR vec_tmpl table drops the whole query vector even when the other table is
+        // intact (semantic.rs:958-960, 971-973). Not per-row: the dense channel is all or nothing.
+        if (!idx.VecTablesPresent())
+        {
+            return null;
+        }
         var acc = new float[dim];
         var total = 0.0f;
         foreach (var (vid, w) in matches.Terms)

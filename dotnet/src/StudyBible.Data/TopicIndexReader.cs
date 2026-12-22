@@ -163,37 +163,32 @@ public sealed class TopicIndexReader : IDisposable
     }
 
     /// <summary>
-    /// int8 vector blob of a term; null also when the table is missing — the oracle's
-    /// prepare(...).ok()? then drops the whole query vector and the ranking continues
-    /// on the A/FTS/T/X channels (semantic.rs:958-960).
+    /// True when both dense-channel tables prepare — the oracle takes
+    /// prepare("SELECT blob FROM vec_term …").ok()? and prepare("… vec_tmpl …").ok()?
+    /// before the accumulation loops, so a missing table on EITHER side drops the whole
+    /// query vector (semantic.rs:958-960, 971-973). Checked once per query by QueryVector.
     /// </summary>
-    public byte[]? VecTermBlob(long vid)
+    public bool VecTablesPresent()
     {
         try
         {
-            return Blob("SELECT blob FROM vec_term WHERE vid=?1", vid);
+            using var cterm = _idx.CreateQuery("SELECT blob FROM vec_term WHERE vid=?1", -1L);
+            cterm.ExecuteScalar();
+            using var ctmpl = _idx.CreateQuery("SELECT blob FROM vec_tmpl WHERE vid=?1", -1L);
+            ctmpl.ExecuteScalar();
+            return true;
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            return null;
+            return false;
         }
     }
 
-    /// <summary>
-    /// int8 vector blob of a question template; null also when the table is missing,
-    /// like the oracle's prepare(...).ok()? (semantic.rs:971-973).
-    /// </summary>
-    public byte[]? VecTmplBlob(long vid)
-    {
-        try
-        {
-            return Blob("SELECT blob FROM vec_tmpl WHERE vid=?1", vid);
-        }
-        catch (Microsoft.Data.Sqlite.SqliteException)
-        {
-            return null;
-        }
-    }
+    /// <summary>int8 vector blob of a term, null when the row is absent (semantic.rs:959). A missing table is gated once per query by <see cref="VecTablesPresent"/>.</summary>
+    public byte[]? VecTermBlob(long vid) => Blob("SELECT blob FROM vec_term WHERE vid=?1", vid);
+
+    /// <summary>int8 vector blob of a question template, null when the row is absent (semantic.rs:972). A missing table is gated once per query by <see cref="VecTablesPresent"/>.</summary>
+    public byte[]? VecTmplBlob(long vid) => Blob("SELECT blob FROM vec_tmpl WHERE vid=?1", vid);
 
     /// <summary>Verse row of one vid: book_id, chapter, verse, vector blob (semantic.rs:1448).</summary>
     public (long BookId, long Chapter, long Verse, byte[] Blob)? VecVerse(long vid)

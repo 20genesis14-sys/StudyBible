@@ -526,10 +526,59 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
     public void MissingVecTmplTableDoesNotThrow()
     {
         CreateSemanticModule(out var dir);
-        DropTable(Path.Combine(dir, "modules", "semantic-vec.sb"), "vec_tmpl");
+        var semPath = Path.Combine(dir, "modules", "semantic-vec.sb");
+        // Setup proof: the query must actually exercise vec_tmpl — "what about peace"
+        // matches the "what about " template (slot "peace"), so matches.Tmpl is non-empty
+        // and an intact module builds a query vector. A bare "peace" query never touches
+        // vec_tmpl at all (review round 3 finding: the pin was vacuous).
+        using (var intact = new TopicIndexReader(ModuleReader.Open(semPath), owns: true))
+        {
+            var matches = TopicRanker.MatchTerms(intact, "what about peace");
+            Assert.NotEmpty(matches.Tmpl);
+            Assert.NotNull(TopicRanker.QueryVector(intact, 2, matches));
+        }
+        DropTable(semPath, "vec_tmpl");
         using var engine = OpenSynthetic(dir);
-        var hits = engine.Search("peace", 5);
+        var hits = engine.Search("what about peace", 5);
         Assert.NotEmpty(hits);
+    }
+
+    [Fact]
+    public void MissingVecTmplDisablesTheWholeDenseChannelEvenWithTermHits()
+    {
+        CreateSemanticModule(out var dir);
+        var semPath = Path.Combine(dir, "modules", "semantic-vec.sb");
+        DropTable(semPath, "vec_tmpl");
+        using var idx = new TopicIndexReader(ModuleReader.Open(semPath), owns: true);
+        // Oracle: prepare(...).ok()? for BOTH vec tables upfront — vec_tmpl missing drops
+        // the entire query vector even though vec_term is intact and a term matched
+        // (semantic.rs:958-960, 971-973). Cross-case of review round 3.
+        var matches = TopicRanker.MatchTerms(idx, "peace");
+        Assert.NotEmpty(matches.Terms);
+        Assert.Null(TopicRanker.QueryVector(idx, 2, matches));
+    }
+
+    [Fact]
+    public void MissingVecTermDisablesTheWholeDenseChannelEvenWithTemplateHits()
+    {
+        CreateSemanticModule(out var dir);
+        var semPath = Path.Combine(dir, "modules", "semantic-vec.sb");
+        DropTable(semPath, "vec_term");
+        using var idx = new TopicIndexReader(ModuleReader.Open(semPath), owns: true);
+        var matches = TopicRanker.MatchTerms(idx, "what about peace");
+        Assert.NotEmpty(matches.Tmpl);
+        Assert.Null(TopicRanker.QueryVector(idx, 2, matches));
+    }
+
+    [Fact]
+    public void IntactVecTablesBuildTheQueryVector()
+    {
+        CreateSemanticModule(out var dir);
+        var semPath = Path.Combine(dir, "modules", "semantic-vec.sb");
+        using var idx = new TopicIndexReader(ModuleReader.Open(semPath), owns: true);
+        // Control for the cross-cases: same matches, intact tables -> dense channel on.
+        var matches = TopicRanker.MatchTerms(idx, "what about peace");
+        Assert.NotNull(TopicRanker.QueryVector(idx, 2, matches));
     }
 }
 
