@@ -168,6 +168,47 @@ public class ModuleStorePackTests
     }
 
     [Fact]
+    public void Pack_rejects_oversized_narrowed_varints()
+    {
+        // Span seq 65536 does not fit u16: strict narrowing must refuse, not truncate.
+        var span = new List<byte>();
+        span.AddRange(Varint(1, 1));
+        span.Add((byte)'a');
+        span.AddRange(Varint(1)); // one entry
+        span.Add(0x00); // flags: no verse, no slice, no text
+        span.AddRange(Varint(65536, 0, 0)); // seq 65536, style pool[0], attrs pool[0]
+        var e = Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(span.ToArray()));
+        Assert.Equal("pack: value 65536 exceeds u16", e.Message);
+
+        // Align block 70000 exceeds u16.
+        var align = new List<byte>();
+        align.AddRange(Varint(0, 1)); // empty pool, one entry
+        align.AddRange(Varint(1, 70000, 2));
+        var ea = Assert.Throws<InvalidDataException>(() => PackReader.DecodeAlign(align.ToArray()));
+        Assert.Equal("pack: value 70000 exceeds u16", ea.Message);
+
+        // Xref segment 256 exceeds u8.
+        var xref = new List<byte>();
+        xref.AddRange(Varint(1, 1));
+        xref.Add((byte)'a');
+        xref.AddRange(Varint(1)); // one entry
+        xref.Add(0x00); // flags: no range end
+        xref.AddRange(Varint(0, 1, 1, 256, 0)); // book pool[0], ch 1, v 1, segment 256, votes 0
+        var ex = Assert.Throws<InvalidDataException>(() => PackReader.DecodeXrefs(xref.ToArray()));
+        Assert.Equal("pack: value 256 exceeds u8", ex.Message);
+
+        // Span slice start past u32.
+        var slice = new List<byte>();
+        slice.AddRange(Varint(1, 1));
+        slice.Add((byte)'a');
+        slice.AddRange(Varint(1));
+        slice.Add(0x02); // flags: slice, no verse, no text
+        slice.AddRange(Varint(1, 1, (ulong)uint.MaxValue + 1, 3, 0, 0)); // seq, start, len, style, attrs
+        var es = Assert.Throws<InvalidDataException>(() => PackReader.DecodeSpans(slice.ToArray()));
+        Assert.Equal("pack: value " + ((ulong)uint.MaxValue + 1) + " exceeds u32", es.Message);
+    }
+
+    [Fact]
     public void Pack_pool_strings_are_normalized_to_nfc()
     {
         var nfd = Encoding.UTF8.GetBytes("e\u0301");

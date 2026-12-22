@@ -97,6 +97,36 @@ public static class PackReader
             }
         }
 
+        public byte U8()
+        {
+            var v = Varint();
+            if (v > byte.MaxValue)
+            {
+                throw new InvalidDataException($"pack: value {v} exceeds u8");
+            }
+            return (byte)v;
+        }
+
+        public ushort U16()
+        {
+            var v = Varint();
+            if (v > ushort.MaxValue)
+            {
+                throw new InvalidDataException($"pack: value {v} exceeds u16");
+            }
+            return (ushort)v;
+        }
+
+        public uint U32()
+        {
+            var v = Varint();
+            if (v > uint.MaxValue)
+            {
+                throw new InvalidDataException($"pack: value {v} exceeds u32");
+            }
+            return (uint)v;
+        }
+
         public byte Byte()
         {
             if (Pos >= _buf.Length)
@@ -166,18 +196,18 @@ public static class PackReader
         for (var i = 0; i < (int)entryCount; i++)
         {
             var flags = r.Byte();
-            var seq = (ushort)r.Varint();
+            var seq = r.U16();
             ushort? verse = null;
             uint? start = null;
             uint? len = null;
             if ((flags & VerseFlag) != 0)
             {
-                verse = (ushort)r.Varint();
+                verse = r.U16();
             }
             if ((flags & SliceFlag) != 0)
             {
-                start = (uint)r.Varint();
-                len = (uint)r.Varint();
+                start = r.U32();
+                len = r.U32();
             }
             var style = PoolAt(pool, r.Varint());
             var attrs = PoolAt(pool, r.Varint());
@@ -204,7 +234,7 @@ public static class PackReader
         {
             entries.Add(new PackedToken
             {
-                Seq = (ushort)r.Varint(),
+                Seq = r.U16(),
                 Surface = PoolAt(pool, r.Varint()),
                 Lemma = PoolAt(pool, r.Varint()),
                 Strong = PoolAt(pool, r.Varint()),
@@ -228,9 +258,9 @@ public static class PackReader
         {
             entries.Add(new PackedAlign
             {
-                TokenSeq = (ushort)r.Varint(),
-                Block = (ushort)r.Varint(),
-                Span = (ushort)r.Varint(),
+                TokenSeq = r.U16(),
+                Block = r.U16(),
+                Span = r.U16(),
             });
         }
         return entries;
@@ -249,9 +279,9 @@ public static class PackReader
         {
             var flags = r.Byte();
             var toBook = PoolAt(pool, r.Varint());
-            var toChapter = (ushort)r.Varint();
-            var toVerse = (ushort)r.Varint();
-            var toSegment = (byte)r.Varint();
+            var toChapter = r.U16();
+            var toVerse = r.U16();
+            var toSegment = r.U8();
             string? endBook = null;
             ushort? endChapter = null;
             ushort? endVerse = null;
@@ -259,9 +289,9 @@ public static class PackReader
             if ((flags & XrefEndFlag) != 0)
             {
                 endBook = PoolAt(pool, r.Varint());
-                endChapter = (ushort)r.Varint();
-                endVerse = (ushort)r.Varint();
-                endSegment = (byte)r.Varint();
+                endChapter = r.U16();
+                endVerse = r.U16();
+                endSegment = r.U8();
             }
             entries.Add(new PackedXref
             {

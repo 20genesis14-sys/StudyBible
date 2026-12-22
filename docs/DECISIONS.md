@@ -6294,3 +6294,32 @@ md5 on all seven frames of `.empryo/tmp/strongs-ui/` (stale copies in
 blockers. Cosmetic notes stand (`drive-report.txt:48–49`): `e2-card-zoom.png` is absent from the
 retaken directory, and the zooms are called «copies» while they are crops of different sizes.
 Details in the M4 part 2 entry above.
+
+### Boolean query syntax and strict varint narrowing in the .NET port (2026-12-22, owner decisions OQ 112/OQ 78)
+
+Search query language of the .NET port (both the FTS5-index path and the scan path, one
+shared parser `SearchQuery.ParseBoolean` in Core): space-separated words are ANDed,
+`AND`/`OR`/`NOT` are operators, a leading `-` negates a word, phrase or group, parentheses
+group, `"quoted text"` is an exact phrase — inside the quotes OR/NOT/`-`/parentheses are
+ordinary words and `\"` embeds a quote character (the JW Library behavior). The FTS5 path
+compiles the tree into a fully parenthesized MATCH expression with `(positive) NOT (excluded)`
+chains; trees FTS5 cannot express (globs, pure-negative conjunctions, negation under OR)
+fall back to the scan, which evaluates the same tree against the same token law. Snippets
+mark positive terms only. Syntax errors — unbalanced parenthesis, unterminated quote,
+dangling operator, empty parentheses — answer with an empty result, never throw; the UI
+accepts the syntax unchanged. The Rust/Flutter oracle is untouched by the owner decision:
+the divergence (operator words are plain lexemes there) is deliberate.
+
+Pack decoder: every LEB128 varint narrowed to u8/u16/u32 in `PackReader` is range-checked
+(`U8`/`U16`/`U32` helpers); an oversized value throws `InvalidDataException`
+(«pack: value N exceeds u16») instead of silently truncating, extending the existing
+«pack: varint over 64 bits» taxonomy. Audit of the other readers of the format
+(`XrefReader`, `StrongLayerReader`, `OriginalIndexReader`, `TopicBlob`) found no other
+unchecked narrowing.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 855 passed, 0 failed (new `BoolSearchTests`:
+parser shape, quoted operators, escaped quotes, FTS5-vs-scan parity per query, pure-negative
+and glob fallbacks, syntax-error tolerance; new oversized-narrowing pins in
+`ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
+clean.
