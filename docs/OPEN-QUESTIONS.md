@@ -350,3 +350,15 @@ plan file `.empryo/tmp/oq95/plan.md` (local-only, not a GitHub issue).
 | # | Question | When to resolve |
 |---|---|---|
 | 150 | OQ 95 follow-up (M7): the missing public `ScrollToIndex` on `ItemsRepeater` is confirmed on AwAUI 0.3.4 — `Virtualizer.GetOffsetForIndex`/`VirtualizerScrolling.ScrollToIndex` are public but `ItemsRepeater` hides its virtualizer (`VirtualizerHost` internal, reflection probe over `~/.nuget/packages/awaui*/0.3.4/lib/net10.0/`), and the only element-based `ScrollController.ScrollIntoView` cannot reach an un-realized off-screen row. This does not block a fix: the Flutter oracle v1.1.2 itself does not use an index scroll either — `_seekVerseChapter` (`lib/reader/reader_controller.dart:529-620`) is the same iterative estimate-then-jump loop the .NET tree already implements for pane 1 (`ReaderPaneView.SeekStep`, `ReadingScreen.PaneOneSeekStep`). The remaining work is porting that loop to the main pane: today `SeekMainToVerse` (`ReadingScreen.cs:1681-1693`) tries once after `JumpTo(0, 0)` and silently leaves any verse beyond the first screen at the chapter top — opening at the stored position, a link/xref into another chapter and history back/forward all diverge from the oracle (table in the plan file); TTS scrolling stays under OQ 119 | With the main-pane seek port; after it lands OQ 95 closes |
+
+## .NET migration — questions opened in Stage 4 Exit checklist (M10, 2026-12-22)
+
+The Exit checklist of Stage 4 (see [DECISIONS.md](DECISIONS.md) "Stage 4 — Exit checklist
+(M10)"). Numbers follow 150; the unmerged M4 part 2 branch (`mito/strong-s-2`) claims
+151–152, so this section starts at 153.
+
+| # | Question | When to resolve |
+|---|---|---|
+| 153 | Stage 4 device pass is partial: on PKJ110 the TTS session (.empryo/tmp/tts/pkj110/) and the touch-selection / inline-span proof (.empryo/tmp/oq89-100/android-*) exist, and a launch smoke today showed the installed dev.studybible.reader (1.0, 2026-12-22 01:52) resuming its MainActivity with no FATAL lines; the Stage 4 UI of the search screen, notes/history/plan screens, two panes, thematic UI and the Strong's card was only proven on Xvfb/desktop. A per-feature device pass for those five surfaces is outstanding | With the Stage 4 device pass before Exit |
+| 154 | Perf backlog items (b) one frame clock per window, (c) lazy hidden panels and (d) C# 15/NativeAOT [Union] event queue and [with(capacity)] hot paths are not done (ROADMAP Stage 4 unchecked items); item (a) glyph-run cache landed with before/after evidence. The stand (.empryo/tmp/perf-stage4/) is ready for (b)-(d), and the plain reading feed is covered by AwAUI 0.3.4 with two public-API asks recorded in DECISIONS. Whether (b)-(d) block Stage 4 Exit or move to Stage 5 is the owner's call | At the Stage 4 Exit review |
+| 155 | Stage 4 Exit has two open code items outside this checklist branch: M4 part 2 Strong's UI is ready on mito/strong-s-2 (unmerged, OQ 151-152) and the OQ 95 saved-verse restore is a plan only (outcome B, no code; OQ 150). Decide whether Exit closes with them as tracked "in work" or waits for both | At the Stage 4 Exit review |

@@ -5999,4 +5999,181 @@ build 0/0, tests 748/748, publish 30 991 136 B byte-identical.
   (`ItemsRepeater.ScrollToIndex`) stays the ideal later replacement; OQ 95
   keeps it recorded.
 
+## Stage 4 — Exit checklist (M10, 2026-12-22)
+
+The Exit review of Stage 4 ("study, search, notes, TTS — parity with Flutter v1.1.2") over the
+`dev` tree at `2583bf2` (M11 part 2 `cc6cbc6` + the OQ 95 plan `2583bf2`). Branch
+`mito/exit-stage4`. This is the owner's feature-parity checklist: each goal line of Stage 4
+with its status in `dev`, its evidence and its oracle/golden parity. Open items are tracked
+as OQ 153-155 (this section) or in the existing OQ rows named per line.
+
+### 1. OQ 94 tails — plan screen, reading history, arbitrary plan start (DONE in dev)
+
+- Reading plan screen on `/plan` (picker, progress, streak, week strip, today's passages, day
+  marks), full history screen on `/history`, arbitrary strict yyyy-mm-dd plan start with the
+  canonical `planStart` — in dev since the OQ 94 tails merge (DECISIONS "Stage 4 — OQ 94
+  tails", M1 review r1 fixes). Evidence: `.empryo/tmp/oq94-tails/` (shots r1/r2,
+  short-names-oracle). Oracle parity: short book names 66/66 in both profiles; plan/history
+  tests in `ReadingPlanHomeTests`/M1 suite.
+- Tail still open (recorded in OQ 94): the reading screen does not mark a chapter read on
+  open, and the plan screen has no "reading map" block.
+
+### 2. Search UI — FTS5, omnibox, scopes, notes, deep link (DONE in dev)
+
+- FTS5 lexical engine + search screen (M2, in dev): omnibox with reference / Strong / word
+  modes, scope chips All/OT/NT/This book, notes scan, verse cards with match highlight,
+  counters, click-through to the verse, ru/en strings (DECISIONS "Stage 4 — search UI").
+  Evidence: `.empryo/tmp/search-ui/` (g0 fresh vs g1 empty notice frames, drive reports).
+  Golden/oracle: `SearchContractTests`, `SearchTokenTests`, `FtsSearchTests`.
+- `?q=` deep link now read by the search screen and the omnibox Strong card opening the
+  dictionary card: M4 part 2 (ready on `mito/strong-s-2`, OQ 136 closed there). FTS5 boolean
+  operators are not part of either side's query language (OQ 112). Open tails: OQ 111 (topic
+  pilot gate), OQ 113 (notes scan misses the external xref layer).
+
+### 3. Perf backlog — before/after on one stand (item (a) done; (b)-(d) open)
+
+- Stand and method: `.empryo/tmp/perf-stage4/` (`baseline.md` method + baseline, `after.md`
+  numbers and traps, `tools/`, `raw/`); published NativeAOT binaries under Xvfb, randomised
+  paired A/B, fresh scene copy per run.
+- **(a) glyph-run cache — done** with in-process, deterministic counters + paint time
+  (`raw/inprocess-r3.txt`, recomputed by `tools/recount.py`): warm repaint of 30 verses of
+  oshb PSA 119 lays out **0** word forms with 575 hits vs 366 laid out cold; paint median
+  **0.691 vs 5.137 ms** (6.9-9.8x warmer in every best-of-5 row); chapter switch first paint
+  lays out 94 of 125 forms warm vs 125 cold, switched screen **0.193 vs 1.431 ms**; retune to
+  the 328 px line 0.44 ms (word misses unchanged 208); ugnt JHN 1 20 verses 296 hits / 347
+  misses. Stand A/B (8 randomised pairs per scene): scroll CPU **0.23 vs 0.23 s** (inter-he),
+  0.21 vs 0.23 s (inter-gr), 0.26 vs 0.26 s (control longrun); frame intervals on the 60 Hz
+  Xvfb ceiling in both (16.64-16.79 ms); PSS 53.7 vs 53.6 MiB; cold-start median 88.0 vs
+  67.0 ms (after not slower; bimodal box). The stand shows **no CPU difference** — the
+  withdrawn -31/-32 % scroll-CPU claim stays withdrawn; the proof is the counters + the
+  in-process paint time. The plain reading feed is covered by AwAUI 0.3.4 (two public-API
+  asks recorded there).
+- **(b) one frame clock per window, (c) lazy hidden panels, (d) C# 15/NativeAOT `[Union]`
+  event queue and `[with(capacity)]` hot paths — NOT DONE** (ROADMAP unchecked; no
+  measurement exists). Whether they block Exit is OQ 154.
+
+### 4. Notes / highlights / bookmarks / history UI + plans/map (M3 DONE in dev; map open)
+
+- M3 in dev: highlights with frag selectors, verse notes with titles/tags, bookmarks, the
+  combined entries screen and the mixed history tape (DECISIONS "Stage 4 — notes, highlights,
+  bookmarks and history UI (M3)" + "M3 review round 1"). Evidence: the M3 Xvfb frames in the
+  main-checkout `.empryo/tmp/` and the review records in `.empryo/tmp/review-stage4/`.
+  Golden/oracle: `UserDataFlutterOracleTests` (userdata formats against the Flutter oracle
+  zip, see the golden inventory below), `UserEntriesTests`. Open tails: OQ 133-138
+  (attachments, multi-verse split, foreign entries, orphans, free notes).
+- Reading map: not built (OQ 94 tail).
+
+### 5. Strong's dictionary EN/RU/LXX + all occurrences + UI (part 1 in dev; part 2 ready to merge)
+
+- Part 1 is in dev (`d1512e8`): embedded EN base + RU overlay with the oracle merge law, the
+  `strongs-step`/`strongs-step-ru` lexicon reader (exact -> pad4 -> lex_base, `lex_def`,
+  `lex_lxx` LXX equivalents, `morph`), the occurrences facade over the reverse-Strong scan
+  and the cross-module merge; services `StrongDictionaryService`/`StrongOccurrencesService`.
+  Golden/oracle: `.empryo/tmp/strongs/oracle-golden.json` + `oracle-step-dump.json`,
+  pinned in `StrongDictTests`/`StrongOccurrencesTests` (G3056 313 verses first MAT 5:32 word
+  11; H430 2224 first GEN 1:1; step G3056 14 defs; H430 -> H0430G 12 defs + 12 LXX top G2316
+  n=1988; morph N-NSM; 14 298 embedded keys).
+- **Part 2 (Strong card UI + entries) is READY but NOT merged**: branch `mito/strong-s-2` at
+  `8b8eca3` (r1 fixes done, 815 tests on that branch, Xvfb chain `.empryo/tmp/strongs-ui/`
+  with 7 distinct md5 frames, 26 StrongUiTests). OQ 124-127 (part 1), OQ 151-152 (part 2).
+
+### 6. TTS — system speech, dictionary accents, Android MediaSession/service (M5 DONE in dev)
+
+- In dev: Core `TtsScript`/`TtsQueue` (verse queue without headings/notes/superscription;
+  `PronounceDict` + `DictAccentor` on Russian; the oracle language table he/hbo/arc->he-IL,
+  grc/el->el-GR, en->en-US, 0.45 x rate), shell `TtsHost`/`TtsReadAloud`, `TtsPlayerChrome`
+  mini player, Settings "Read aloud" card, `ui_settings` `voiceEngine`/`voiceRate`, Android
+  system TextToSpeech + foreground `mediaPlayback` service + MediaSession and the
+  notification on channel `dev.studybible.tts` (DECISIONS "Stage 4 — TTS"). Evidence:
+  `.empryo/tmp/tts/pkj110/` (session logcat, media session PLAYING/PAUSED/RESUMED/NEXT/PREV,
+  notification id 4201 with 4 actions, services) and `.empryo/tmp/tts/desktop/` (the honest
+  no-engine notice under Xvfb). Open: OQ 116-120. No cross-app TTS golden fixture exists —
+  parity is behavioral tests + the device session log. iOS `AVSpeechSynthesizer`: NOT ported
+  (iOS/macOS is out of scope for this stage, Stage 5 "iOS on a real device").
+
+### 7. OQ 89 touch selection on PKJ110 (M6 DONE in dev)
+
+- Wired to the Study bubble on AwAUI 0.3.4: long-press selection, handles, colour/Copy/Delete
+  on the selection snapshot, tap -> panel kept (DECISIONS "Stage 4 — OQ 89 and OQ 100").
+  Device evidence: `.empryo/tmp/oq89-100/android-36-selection-bubble2.png`,
+  `android-37-swatch-tap.png` and the android-10..20 frames in the same folder.
+
+### 8. OQ 100 inline study spans (M6 DONE in dev)
+
+- Clickable xref labels in Parallels, superscript footnote markers, clickable references in
+  note bodies, selected footnote-card tint; single Click channel with propagation stopped.
+  Desktop Xvfb proof (`.empryo/tmp/oq89-100/desktop-13/14*.png`, `live-f1-r2.txt`); Android
+  xref touch hit-testing is not claimed (both sides share the Span.OnClick path).
+
+### 9. OQ 95 saved-verse restore — decision B, plan only (not coded)
+
+- Outcome (B) recorded in dev (`2583bf2`): port the pane-1 seek loop to the main pane; no
+  AwAUI change needed; plan `.empryo/tmp/oq95/plan.md`, DECISIONS "Stage 4 — OQ 95
+  saved-verse restore: plan (M7)". OQ 95 remains open until the port lands (OQ 150, OQ 155).
+
+### 10. Two panes + ReaderWorkspace (M9 DONE in dev)
+
+- Two logical panes, synchronized scrolling, 250-entry workspace stack (DECISIONS "Stage 4 —
+  two panes and ReaderWorkspace"); tests `ReaderWorkspaceTests` 13 + `PaneSyncTests` 9 = 22;
+  Xvfb evidence `.empryo/tmp/panes/` (`panes-00..04`, `narrow-01..04`). Open tails:
+  OQ 139-144 (pane-owned TTS, verse-anchored sync, split restore, read-only pane 1, narrow
+  header, debug hooks). No PKJ110 frame for the panes (part of OQ 153).
+
+### 11. Thematic search — engine (part 1) + UI (part 2) (M11 DONE in dev)
+
+- Part 1 (engine) in dev: Snowball stemmer (57 558/57 558 pairs of `fixtures/stems_rust.tsv`
+  with 0 mismatches), ranking constants/formulas, FTS `.idx` sidecar, gate-B frozen 70
+  queries hit@5 **0.457**, hit@10 0.529 pinned as a >= 0.25 tripwire; `TopicBlob`,
+  `TopicRanker`, `TopicSearchEngine` (DECISIONS "Stage 4 — thematic search engine (M11
+  part 1)"). Part 2 (UI) in dev (`cc6cbc6`): `TopicSearchScreen`, the «Текст / По теме»
+  toggle in the search screen, 6 `TopicSearchUiTests`, Xvfb frames `.empryo/tmp/topic-ui/`
+  (05 hint, 06 hits, 07 empty, 08/09 no-index). Open: OQ 121 (no row-by-row top-K oracle
+  golden), OQ 122, 123, 145-149 (part 2 UI), OQ 111 (pilot gate).
+
+### Golden / oracle parity inventory (where it is, and the gaps)
+
+- **Strong's**: `.empryo/tmp/strongs/oracle-golden.json`, `oracle-step-dump.json` — pinned
+  in `StrongDictTests`/`StrongOccurrencesTests` (numbers above); part 2 adds the card data
+  tests (`StrongUiTests`, 26 on that branch).
+- **Stemmer**: `dotnet/tests/StudyBible.Tests/fixtures/stems_rust.tsv` (57 558 rust-stemmers
+  pairs, 0 mismatches; `StemmerTests`).
+- **Gate-B topical**: `tools/strongs/semantic/eval_user_queries_gateb.json` as an embedded
+  resource + the frozen metric in DECISIONS; no Rust top-K dump -> OQ 121.
+- **Userdata formats (hist/note/hl/mark/plan)**: `UserDataFlutterOracleTests` against the
+  Flutter oracle export (`.empryo/tmp/userdata-work/rust-export.zip`). This fixture is
+  untracked — a fresh clone without the oracle zip fails that test (ROADMAP Stage 2 debt,
+  recipe in the archived handoff).
+- **Versification**: `vrs_golden.json`, `references.tsv`, `versification.tsv`
+  (`VrsGoldenTests`); **BLAKE3**: `blake3_test_vectors.json`; **Tier composer**:
+  `crates/studybible-text/tests/golden/` (`ShapeGoldenTests`); **plans**: the oracle
+  `plans.json` embedded resource; **search contract**: `SearchContractTests`.
+- Gaps: M11 top-K row-by-row golden (OQ 121); TTS has no cross-app golden fixture (device
+  session log only); the Gate-B quality gate itself stays OQ 68.
+
+### Device pass (PKJ110 `b2656e6b`, Android 17, 1440x3168, connected today)
+
+- Existing device evidence: TTS session `.empryo/tmp/tts/pkj110/`; touch selection + inline
+  spans `.empryo/tmp/oq89-100/android-*.png`; Stage 2 scan-search budget measured on the
+  device (ROADMAP Stage 2 debts).
+- Smoke today (2026-12-22): launched the installed `dev.studybible.reader` (versionName 1.0,
+  lastUpdateTime 2026-12-22 01:52): `topResumedActivity` is its MainActivity, logcat 2073
+  lines with 0 FATAL/AndroidRuntime crash lines; screenshot
+  `.empryo/tmp/exit-stage4/device-smoke-2026-12-22.png` (349 436 B). The device carries many
+  lane test packages (dev.studybible.*, 15 packages).
+- Missing: a per-feature device pass for the search UI, notes/history/plan screens, two
+  panes, thematic UI and the Strong's card — proven on Xvfb/desktop only -> OQ 153.
+
+### Exit verdict
+
+- Feature parity against Flutter v1.1.2: 8 of the 11 goal items are in dev; 2 are open beyond
+  dev (M4 part 2 Strong UI ready on `mito/strong-s-2`; OQ 95 restore plan only) and 1 is
+  partly done (perf backlog item (a) done, (b)-(d) open). Open OQs by item: 94 tails,
+  111-113, 115/151, 116-120, 121-123, 124-127, 133-144, 145-149, 150, 153-155. Full device
+  pass and the Exit decision itself are owner actions (OQ 153-155).
+- Checks on this branch: `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0
+  errors. `STUDYBIBLE_DATA=... dotnet test dotnet/StudyBible.slnx -c Release`: 796 passed,
+  0 failed. `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0
+  IL2xxx/IL3xxx, binary 31 186 480 B.
+
+
 
