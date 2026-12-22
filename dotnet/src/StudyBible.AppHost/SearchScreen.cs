@@ -63,6 +63,10 @@ internal sealed class SearchScreen : Component
     private int _strongOffset;
     private Timer? _strongAuto;
     private Router? _router;
+    // The Strong dictionary card the omnibox card opens (M4 part 2) and the query the ?q=
+    // route parameter last applied, so a repeated navigation with the same query re-runs once.
+    private readonly State<StrongCardReq?> _strongCard = new(default(StrongCardReq));
+    private string? _appliedQuery;
     private volatile bool _disposed;
 
     // Hit-tile node cache (F15): the tiles are the expensive part of Build (several nodes per
@@ -103,6 +107,8 @@ internal sealed class SearchScreen : Component
     {
         Router router = this.UseRouter();
         _router = router;
+        string queryParam = this.UseQueryParams().GetString("q", string.Empty) ?? string.Empty;
+        UseEffect(() => ApplyQueryParam(queryParam), queryParam);
         string query = _query.Value;
         bool busy = _busy.Value;
         var scope = (SearchScope)_scope.Value;
@@ -165,7 +171,7 @@ internal sealed class SearchScreen : Component
             PruneTileCache(allHits);
         }
 
-        var page = new Div { Class = "sb-page" };
+        var page = new Div { Class = "sb-page", Style = "position:relative;" };
         page.Children.Add(ScreenChrome.Header(
             ScreenChrome.UpButton(router, StudyBibleRoutes.SearchName, currentBook, translation,
                 AppSettings.Chapter.Value, Localization.Tr("Назад", "Back")),
@@ -272,6 +278,10 @@ internal sealed class SearchScreen : Component
                         Style = "flex:1;font-weight:600;color:var(--sb-text);font-size:14px;",
                     },
                 },
+                // Oracle _openStrong (search_screen.dart:191): the tap touches the dictionary
+                // history and opens the card; the occurrences stay in the list, so no
+                // «All occurrences» button is offered here.
+                OnClick = _ => OpenStrongCard(strongNumber, strongNumber),
             };
             if (allHits.Count > 0)
             {
@@ -348,7 +358,47 @@ internal sealed class SearchScreen : Component
             ? BooksView(router, module, hits, strongMore)
             : FlatView(router, module, hits, strongMore);
         page.Children.Add(list);
+        if (_strongCard.Value is { } cardReq)
+        {
+            page.Children.Add(new StrongCardOverlay
+            {
+                Strong = cardReq.Strong,
+                Word = cardReq.Word,
+                Extended = true,
+                AllowFindVerses = false,
+                OnClose = () => _strongCard.Value = null,
+            });
+        }
         return page;
+    }
+
+    // Oracle _openStrong (search_screen.dart:191-198): touch the dictionary history, then
+    // open the card. The card offers no occurrences button from here — the list below the
+    // omnibox already shows the verses of this number.
+    private void OpenStrongCard(string strong, string word)
+    {
+        ReaderSession.Services?.TouchDictHistory(strong, word);
+        _strongCard.Value = new StrongCardReq(strong, word, string.Empty);
+    }
+
+    // Oracle initialQuery: a navigation to /search?q=… (a history row, the card of the
+    // dictionary) prefills the omnibox and runs the search once per distinct value.
+    private Action? ApplyQueryParam(string q)
+    {
+        if (q.Length == 0 || string.Equals(q, _appliedQuery, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        _appliedQuery = q;
+        if (!string.Equals(_query.Value, q, StringComparison.Ordinal))
+        {
+            _query.Value = q;
+        }
+        if (_router is { } router)
+        {
+            RunSearch(router, fromSubmit: false);
+        }
+        return null;
     }
 
     // TextChanged of the oracle's onChanged: the rebuild happens through the state write; the

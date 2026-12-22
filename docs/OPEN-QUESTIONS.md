@@ -311,7 +311,7 @@ bookmarks, the combined entries screen and the mixed history tape. See
 | 133 | Note attachments (photos, audio) of the oracle's NoteDialog are not ported: the editor carries the title, the body and the verse tags, nothing else. The oracle stores attachments outside userdata.db in its own files table, so the record format is unaffected | With the attachments subsystem |
 | 134 | A selection spanning several verses writes one highlight record for the anchor verse only (the fragment located in it, or the whole verse). The oracle splits the selection per verse and writes a batch sharing one `created`; the batching itself is fully supported in the store, the entries screen and the delete path | With a structured multi-verse selection in AwAUI |
 | 135 | The "foreign entries" surface (records of other translations at the same verse, oracle в.12 этап А) is not in the note dialog; `UserData.EntriesForeign` exists in the store and the canon range binding is already written with every record | With the relink/foreign UI step |
-| 136 | A `hist:search` row of the history screen opens /search with the query in the URL, but the search screen (M2) does not read query parameters yet, so the tape lands on an empty omnibox; `hist:dict` rows are informational until the Strong's card (M4) exists | With the search-screen deep link and the M4 merge |
+| 136 | RESOLVED 2026-12-22 (M4 part 2): the search screen now reads the `q` route parameter (prefills the omnibox once per distinct value and auto-runs), so a hist:search row lands on a live result list, and the hist:dict row opens the Strong card instead of staying informational — the live chain is the Xvfb evidence of DECISIONS "Strong's dictionary UI (M4 part 2)" | closed |
 | 137 | The entries screen has no orphans ("Потерянные") section: relink is a service call without a UI trigger, so orphan ids never appear | With the relink UI |
 | 138 | Free notes (no verse anchor) write the oracle row shape module '', book '', 0:0 through the default BookCode; the native Flutter path cannot write them at all (its BookCode requires exactly 3 letters), so cross-app parity of free notes is verified only against the web oracle's row shape, not against a native-written row | When the oracle's native free-note path is fixed or specified |
 
@@ -331,3 +331,13 @@ The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037.
 | 142 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
 | 143 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
 | 144 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |
+
+
+## .NET migration — questions opened in Stage 4 M4 Strong's dictionary part 2 (2026-12-22)
+
+Numbers continue from 144 (M3 owns 133–138, M9 owns 139–144, M4 part 1 owns 124–127).
+
+| # | Question | When to resolve |
+|---|---|---|
+| 145 | The entity and context-sense sections of the oracle card (query_lex_and_entity: the step-orig-idx originals-index entity and the verse-context sense) are not ported — the .NET card shows the step-lexicon entries, morphology, the classic article and the LXX equivalents, never the entity/context blocks. They need the originals-index reader (ADR 0032) wired to the card, which is also the dependency of the oracle's originals occurrences mode (OQ 115 tail) | With the originals-index milestone |
+| 146 | The oracle reader opens the Strong card from the reading text itself (chapter_renderer spans carrying dStrong markup); the .NET translation text has no strong spans, so the reading entry is the interlinear word card's Strong row only. Parity gap is deliberate (the markup lives in the interlinear/originals surface, not the translation text); revisit only if the reading screen ever renders original-text spans | When the reader gains original-text span taps |

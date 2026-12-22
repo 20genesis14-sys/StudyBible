@@ -22,6 +22,7 @@
     <Compile Include="..\..\src\StudyBible.AppHost\Localization.cs" Link="AppHost\Localization.cs" />
     <Compile Include="..\..\src\StudyBible.AppHost\ReadingStudyPanel.cs" Link="AppHost\ReadingStudyPanel.cs" />
     <Compile Include="..\..\src\StudyBible.AppHost\StudyInteractionGuards.cs" Link="AppHost\StudyInteractionGuards.cs" />
+  <Compile Include="..\..\src\StudyBible.AppHost\StrongCards.cs" Link="AppHost\StrongCards.cs" />
     <Compile Include="..\..\src\StudyBible.AppHost\WorkspaceRestore.cs" Link="AppHost\WorkspaceRestore.cs" />
   </ItemGroup>
   <ItemGroup>

@@ -80,6 +80,8 @@ internal sealed class ReadingScreen : Component
     private readonly State<string> _studyNotice = new(string.Empty);
     private readonly State<bool> _popupOpen = new(false);
     private readonly State<int> _popupColor = new(0);
+    // The Strong dictionary card (M4 part 2): request set by the Strong row of the word card.
+    private readonly State<StrongCardReq?> _strongCard = new(default(StrongCardReq));
     private readonly PanGestureRecognizer _pan = new()
     {
         Axis = PanAxis.X,
@@ -352,6 +354,7 @@ internal sealed class ReadingScreen : Component
         screen.Children.Add(BuildSelectionBubble(narrow, bookName, chapter));
         screen.Children.Add(BuildNoteEditor(bookName, chapter));
         screen.Children.Add(BuildColorPicker());
+        screen.Children.Add(BuildStrongCardOverlay());
         // The player bar goes last so it paints above the verse feed it overlaps.
         screen.Children.Add(TtsPlayerChrome.Build(_tts));
         return screen;
@@ -630,8 +633,48 @@ internal sealed class ReadingScreen : Component
             Children =
             {
                 ReadingInterlinear.WordCard(VerseReference(bookName, chapter, verse), _wordBox, _word,
-                    translation, fontScale, ClearWordCard),
+                    translation, fontScale, ClearWordCard, OpenStrongCardFromWord),
             },
+        };
+    }
+
+    // ------------------------------------------------------------ Strong card (M4 part 2)
+
+    // Oracle chapter_renderer._showStrong (536-561): the tap of a word with a Strong number
+    // touches the dictionary history and opens the card with the step-lexicon sections and
+    // the «All occurrences» button.
+    private void OpenStrongCardFromWord()
+    {
+        if (_wordBox.Strong.Length == 0)
+        {
+            return;
+        }
+        bool hebrew = _word is not null ? _word.Lang == AlignLang.Heb : _wordBox.Rtl;
+        string strong = ReadingInterlinear.StrongLabel(_wordBox.Strong, hebrew);
+        string lemma = _word?.Lemma ?? _wordBox.Lemma;
+        string morph = _word?.Morph ?? _wordBox.Morph;
+        string attrs =
+            (lemma.Length > 0 ? "lemma=\"" + lemma + "\"" : string.Empty)
+            + (lemma.Length > 0 && morph.Length > 0 ? " " : string.Empty)
+            + (morph.Length > 0 ? "morph=\"" + morph + "\"" : string.Empty);
+        ReaderSession.Services?.TouchDictHistory(strong, _wordBox.Text);
+        _strongCard.Value = new StrongCardReq(strong, _wordBox.Text, attrs);
+    }
+
+    private Node BuildStrongCardOverlay()
+    {
+        if (_strongCard.Value is not { } req)
+        {
+            return new Div { Class = "sb-strong-overlay closed" };
+        }
+        return new StrongCardOverlay
+        {
+            Strong = req.Strong,
+            Word = req.Word,
+            Attrs = req.Attrs,
+            Extended = true,
+            AllowFindVerses = true,
+            OnClose = () => _strongCard.Value = null,
         };
     }
 
