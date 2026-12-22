@@ -18,21 +18,22 @@ public sealed record FtsHit(string Book, ushort Chapter, ushort Verse, string Sn
 /// </summary>
 public static class FtsSearch
 {
-    /// <summary>Search one opened module; empty query or missing terms yield no hits.</summary>
+    /// <summary>Search one opened module; empty query, syntax error or missing terms yield no hits.</summary>
     public static List<FtsHit> Search(ModuleReader module, string query, int limit)
     {
-        var terms = SearchQuery.Parse(query);
-        if (terms.Count == 0 || limit <= 0)
+        var parsed = SearchQuery.ParseBoolean(query);
+        if (!parsed.Ok || limit <= 0)
         {
             return new List<FtsHit>();
         }
+        var root = parsed.Root!;
         var normVersion = module.Meta.Raw.TryGetValue("norm_version", out var v) ? v : "1";
         var useFts = module.HasEmbeddedFts && normVersion == SearchQuery.NormVersion;
-        if (!useFts || HasGlob(terms))
+        var ftsQuery = useFts ? SearchQuery.FtsCompile(root) : null;
+        if (ftsQuery == null)
         {
-            return Scan(module, terms, limit);
+            return Scan(module, root, limit);
         }
-        var ftsQuery = SearchQuery.FtsQuery(terms);
         var hits = new List<FtsHit>();
         using var command = module.CreateQuery(
             "SELECT CAST(book AS BLOB), chapter, verse, snippet(fts, 3, '[', ']', '\u2026', 8) " +
@@ -52,12 +53,12 @@ public static class FtsSearch
     /// <summary>Scan oracle: every verse of the module in canonical order, matched in managed code.</summary>
     public static List<FtsHit> ScanOracle(ModuleReader module, string query, int limit)
     {
-        var terms = SearchQuery.Parse(query);
-        if (terms.Count == 0 || limit <= 0)
+        var parsed = SearchQuery.ParseBoolean(query);
+        if (!parsed.Ok || limit <= 0)
         {
             return new List<FtsHit>();
         }
-        return Scan(module, terms, limit);
+        return Scan(module, parsed.Root!, limit);
     }
 
     /// <summary>
@@ -69,11 +70,12 @@ public static class FtsSearch
     /// </summary>
     public static List<FtsHit> SearchNotes(ModuleReader module, string query, int limit)
     {
-        var terms = SearchQuery.Parse(query);
-        if (terms.Count == 0 || limit <= 0)
+        var parsed = SearchQuery.ParseBoolean(query);
+        if (!parsed.Ok || limit <= 0)
         {
             return new List<FtsHit>();
         }
+        var root = parsed.Root!;
         var hits = new List<FtsHit>();
         using var command = module.CreateQuery(
             "SELECT b.code, s.chapter, s.verse, CAST(s.text AS BLOB) " +
@@ -84,7 +86,7 @@ public static class FtsSearch
         while (reader.Read())
         {
             var norm = Normalize.ForSearch(TextTools.CollapseSpaces(ModuleReader.Utf8(reader.GetValue(3), "spans.text")));
-            if (SearchQuery.ScanMatch(norm, terms) is { } snippet)
+            if (SearchQuery.ScanMatch(norm, root) is { } snippet)
             {
                 var verse = reader.IsDBNull(2) ? (ushort)1 : Math.Max((ushort)1, checked((ushort)reader.GetInt64(2)));
                 hits.Add(new FtsHit(reader.GetString(0), checked((ushort)reader.GetInt64(1)), verse, snippet));
@@ -100,14 +102,14 @@ public static class FtsSearch
     /// <summary>Exact scan match behind a conservative UTF-8 prefilter: uncommon or
     /// invalid bytes always take the strict decode/normalize path; a negative answer is
     /// emitted only for one-to-one ASCII/Cyrillic text where the required literal is absent.</summary>
-    private static string? ScanSnippet(object? value, List<SearchTerm> terms, string?[] needles)
+    private static string? ScanSnippet(object? value, SearchQuery.BoolNode root, string?[] needles)
     {
-        if (value is byte[] bytes && !CouldMatchSimpleUtf8(bytes, needles))
+        if (needles.Length > 0 && value is byte[] bytes && !CouldMatchSimpleUtf8(bytes, needles))
         {
             return null;
         }
         var norm = Normalize.ForSearch(TextTools.CollapseSpaces(ModuleReader.Utf8(value, "verses.text")));
-        return SearchQuery.ScanMatch(norm, terms);
+        return SearchQuery.ScanMatch(norm, root);
     }
 
     private static string?[] PrefilterNeedles(List<SearchTerm> terms)
@@ -310,22 +312,10 @@ public static class FtsSearch
         }
     }
 
-    private static bool HasGlob(List<SearchTerm> terms)
-    {
-        foreach (var t in terms)
-        {
-            if (t.Kind == SearchTermKind.Glob)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static List<FtsHit> Scan(ModuleReader module, List<SearchTerm> terms, int limit)
+    private static List<FtsHit> Scan(ModuleReader module, SearchQuery.BoolNode root, int limit)
     {
         var hits = new List<FtsHit>();
-        var needles = PrefilterNeedles(terms);
+        var needles = PrefilterNeedles(SearchQuery.RequiredTerms(root));
         var bookIdsInCanonicalOrder = true;
         for (var i = 1; i < module.Books.Count; i++)
         {
@@ -358,7 +348,7 @@ public static class FtsSearch
                 {
                     continue; // the join form drops orphan verse rows
                 }
-                var snippet = ScanSnippet(fastReader.GetValue(3), terms, needles);
+                var snippet = ScanSnippet(fastReader.GetValue(3), root, needles);
                 if (snippet == null)
                 {
                     continue;
@@ -383,7 +373,7 @@ public static class FtsSearch
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            var snippet = ScanSnippet(reader.GetValue(3), terms, needles);
+            var snippet = ScanSnippet(reader.GetValue(3), root, needles);
             if (snippet != null)
             {
                 hits.Add(new FtsHit(
