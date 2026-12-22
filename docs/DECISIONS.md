@@ -6302,9 +6302,11 @@ shared parser `SearchQuery.ParseBoolean` in Core): space-separated words are AND
 `AND`/`OR`/`NOT` are operators, a leading `-` negates a word, phrase or group, parentheses
 group, `"quoted text"` is an exact phrase — inside the quotes OR/NOT/`-`/parentheses are
 ordinary words and `\"` embeds a quote character (the JW Library behavior). The FTS5 path
-compiles the tree into a fully parenthesized MATCH expression with `(positive) NOT (excluded)`
-chains; trees FTS5 cannot express (globs, pure-negative conjunctions, negation under OR)
-fall back to the scan, which evaluates the same tree against the same token law. Snippets
+compiles the tree into a fully parenthesized MATCH expression — every AND conjunct and every OR
+branch in its own parentheses, negations as `(positive) NOT (excluded)` chains — so FTS5
+operator precedence never reshapes the tree; trees FTS5 cannot express (globs, pure-negative
+conjunctions, negation under OR) fall back to the scan, which evaluates the same tree against
+the same token law. Snippets
 mark positive terms only. Syntax errors — unbalanced parenthesis, unterminated quote,
 dangling operator, empty parentheses — answer with an empty result, never throw; the UI
 accepts the syntax unchanged. The Rust/Flutter oracle is untouched by the owner decision:
@@ -6318,8 +6320,10 @@ Pack decoder: every LEB128 varint narrowed to u8/u16/u32 in `PackReader` is rang
 unchecked narrowing.
 
 Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
-`dotnet test dotnet/StudyBible.slnx -c Release` 855 passed, 0 failed (new `BoolSearchTests`:
-parser shape, quoted operators, escaped quotes, FTS5-vs-scan parity per query, pure-negative
-and glob fallbacks, syntax-error tolerance; new oversized-narrowing pins in
+`dotnet test dotnet/StudyBible.slnx -c Release` 857 passed, 0 failed (new `BoolSearchTests`:
+parser shape, quoted operators, escaped quotes, FTS5-vs-scan parity per query — including
+`(light OR darkness) heaven`, where only per-conjunct parentheses keep FTS5 on the scan's
+answer — leading-operator error text, pure-negative and glob fallbacks, syntax-error
+tolerance; new oversized-narrowing pins in
 `ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
 clean.

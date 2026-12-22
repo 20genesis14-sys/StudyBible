@@ -172,7 +172,13 @@ public static partial class SearchQuery
         }
         if (pos < tokens.Count)
         {
-            return new BoolQuery(null, "search: unexpected closing parenthesis");
+            return new BoolQuery(null, tokens[pos].Kind switch
+            {
+                BoolTokKind.RParen => "search: unexpected closing parenthesis",
+                BoolTokKind.And => "search: unexpected AND",
+                BoolTokKind.Or => "search: unexpected OR",
+                _ => "search: unexpected operator",
+            });
         }
         if (node == null)
         {
@@ -434,7 +440,7 @@ public static partial class SearchQuery
                 {
                     return null; // FTS5 has no pure-negative rowset
                 }
-                var result = "(" + string.Join(" AND ", positive) + ")";
+                var result = "(" + string.Join(" AND ", positive.ConvertAll(p => "(" + p + ")")) + ")";
                 foreach (var neg in negative)
                 {
                     result += " NOT (" + neg + ")";

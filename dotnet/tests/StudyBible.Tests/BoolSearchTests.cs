@@ -103,6 +103,14 @@ public class BoolSearchTests
     }
 
     [Fact]
+    public void Leading_operator_reports_the_operator_not_a_parenthesis()
+    {
+        Assert.Equal("search: unexpected OR", SearchQuery.ParseBoolean("OR b").Error);
+        Assert.Equal("search: unexpected AND", SearchQuery.ParseBoolean("AND x").Error);
+        Assert.Equal("search: unexpected closing parenthesis", SearchQuery.ParseBoolean("a )").Error);
+    }
+
+    [Fact]
     public void Fts_compile_covers_positive_logic_and_skips_globs_and_pure_negation()
     {
         Assert.NotNull(SearchQuery.FtsCompile(SearchQuery.ParseBoolean("a b").Root!));
@@ -188,6 +196,10 @@ CREATE VIRTUAL TABLE fts USING fts5(book UNINDEXED, chapter UNINDEXED, verse UNI
         { "light -(darkness OR deep)", new[] { "GEN 1:3" } },
         // parentheses group the OR before the implicit AND
         { "(light OR darkness) god", new[] { "GEN 1:3", "GEN 1:4" } },
+        // OR under AND where the OR branches alone hit rows without the AND term:
+        // FTS5 must read it as (light OR darkness) AND heaven — no verse has heaven
+        // together with light or darkness; a flat join reads light OR (darkness AND heaven).
+        { "(light OR darkness) heaven", Array.Empty<string>() },
         // exact phrase
         { "\"let there be light\"", new[] { "GEN 1:3" } },
         // phrase whose words are operator keywords
