@@ -195,8 +195,21 @@ internal static class ReaderSession
         if (record)
         {
             RecordTransition(position);
+            TouchChapterHistory(position);
         }
         return position;
+    }
+
+    // Chapter-history write of the oracle's history.touch (state.dart:840): fired on a chapter
+    // open or change the user navigated to — never on a scroll (the verse save of SaveVerse
+    // does not reach here) and never on a back/forward step or a pane follow, matching the
+    // oracle where the touch lands on the reading screen boot and the active-pane chapter change.
+    private static void TouchChapterHistory(ReadingPosition position)
+    {
+        if (_services is not null && position.Module.Length > 0 && position.Book.Length > 0)
+        {
+            _services.TouchChapterHistory(position.Module, position.Book, position.Chapter, position.Verse);
+        }
     }
 
     /// <summary>
@@ -215,6 +228,7 @@ internal static class ReaderSession
         var position = State.OpenChapter(book, chapter, verse);
         WorkspaceRestore.ApplyPosition(position);
         RecordTransition(position);
+        TouchChapterHistory(position);
         return position;
     }
 
@@ -268,6 +282,7 @@ internal static class ReaderSession
         if (moved)
         {
             RecordTransition(position);
+            TouchChapterHistory(position);
         }
         return position;
     }

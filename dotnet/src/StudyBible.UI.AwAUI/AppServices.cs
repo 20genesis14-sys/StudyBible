@@ -489,6 +489,24 @@ public sealed class AppServices : IDisposable
     public string HistoryEntryModule(string? entryModule) =>
         TranslationModuleId(entryModule) ?? ReadingModuleId ?? string.Empty;
 
+    /// <summary>
+    /// Port of the oracle's history.touch (state.dart:840): one hist record per
+    /// (module, book, chapter) — the real chapter and the verse the chapter opened at,
+    /// an empty context. A repeat opening of the same chapter replaces the older record,
+    /// so the fresh copy lands newest and ReadingHistory stays a recency list.
+    /// </summary>
+    public void TouchChapterHistory(string module, string book, int chapter, int verse = 0)
+    {
+        if (string.IsNullOrEmpty(module) || !BookCode.TryCreate(book, out _) || chapter < 1 || chapter > ushort.MaxValue)
+        {
+            return;
+        }
+        PushHistory(module, book, "hist", string.Empty,
+            e => e.Text == "hist" && e.Module == module && e.Book == book && e.Chapter == chapter,
+            chapter, Math.Clamp(verse, 0, ushort.MaxValue));
+    }
+
+    /// <summary>
     /// Port of the oracle's history.touchSearch (state.dart:863): one hist:search record per
     /// distinct query — module "search", book SRH, chapter/verse 0, the query in context.
     /// An earlier record of the same query is replaced so the fresh copy lands newest.
@@ -523,7 +541,8 @@ public sealed class AppServices : IDisposable
 
     // Shared replace-then-insert of the oracle's ReadingHistory._push: same-kind records that
     // match are deleted first, then the fresh entry goes in with the current timestamp.
-    private void PushHistory(string module, string book, string text, string context, Func<UserEntry, bool> same)
+    private void PushHistory(string module, string book, string text, string context, Func<UserEntry, bool> same,
+        int chapter = 0, int verse = 0)
     {
         // Composite read-modify-write: UserData methods serialize on the instance monitor
         // (MethodImpl Synchronized — the search debounce timer touches history off the UI
@@ -539,7 +558,7 @@ public sealed class AppServices : IDisposable
                     _userData.Remove(entry.Id);
                 }
             }
-            _userData.Add(UserKind.History, module, BookCode.Create(book), 0, 0, text, context);
+            _userData.Add(UserKind.History, module, BookCode.Create(book), (ushort)chapter, (ushort)verse, text, context);
         }
     }
 

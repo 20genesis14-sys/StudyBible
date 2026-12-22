@@ -8,8 +8,8 @@ namespace StudyBible.AppHost;
 
 // Home (Stage 3 M3): real reading position and the installed translations. The Continue card
 // resumes the last chapter stored in the settings, the translations block switches the active
-// translation, and the tool tiles lead to Modules and Settings. The search row is a stub —
-// AwAUI 0.2.26 has no SearchBox and the search screen is a later milestone.
+// translation, and the tool tiles lead to Search, History, Modules and Settings. The search
+// row opens the search screen, as the oracle's _searchField does.
 internal sealed class HomeScreen : Component
 {
     protected override Node Build()
@@ -21,13 +21,18 @@ internal sealed class HomeScreen : Component
             Class = "sb-topbar",
             Children =
             {
+                // Oracle home_screen _searchField: the row is a tap target that opens the
+                // search screen — on a phone it is the main entrance into search, because
+                // the narrow bottom navigation carries no Search item (oracle main.dart _items).
                 new Div
                 {
                     Class = "sb-search",
+                    Style = "cursor:pointer;",
                     Children = new NodeList
                     {
                         new Text(Localization.Tr("Поиск по Библии", "Search the Bible")) { Class = "sb-search-text" },
                     },
+                    OnClick = ev => { _ = router.GoAsync(StudyBibleRoutes.SearchPath); },
                 },
                 ScreenChrome.SettingsButton(router, Localization.Tr("Настройки", "Settings")),
             },
@@ -316,6 +321,12 @@ internal sealed class HomeScreen : Component
                 Class = "sb-tools",
                 Children =
                 {
+                    ToolTile(Localization.Tr("Поиск", "Search"),
+                        Localization.Tr("Поиск по тексту", "Search the text"),
+                        ev => { _ = router.GoAsync(StudyBibleRoutes.SearchPath); }),
+                    ToolTile(Localization.Tr("История", "History"),
+                        Localization.Tr("Главы и стихи по всем переводам", "Chapters and verses across translations"),
+                        ev => { _ = router.GoAsync(StudyBibleRoutes.HistoryPath); }),
                     ToolTile(Localization.Tr("Модули", "Modules"),
                         Localization.Tr("Установленные модули", "Installed modules"),
                         ev => { _ = router.GoAsync(StudyBibleRoutes.ModulesPath); }),

@@ -123,6 +123,34 @@ public class AwAuiAppServicesTests
         Assert.Single(entries, e => e.Context == "мир");
     }
 
+    // Oracle state.dart history.touch: one hist record per (module, book, chapter) with the
+    // chapter and the opening verse, an empty context; a repeat opening of the same chapter in
+    // the same module replaces the older record, the same chapter of another module or book
+    // is a separate entry. ReadingHistory surfaces exactly these records, newest first.
+    [Fact]
+    public void TouchChapterHistory_writes_the_oracle_record_and_dedupes_per_chapter()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var (dataDir, userDataPath) = NewDataRoot();
+        using var services = AppServices.Create(dataDir, userDataPath);
+
+        services.TouchChapterHistory("russyn", "GEN", 1, 3);
+        services.TouchChapterHistory("russyn", "GEN", 2, 1);
+        services.TouchChapterHistory("russyn", "GEN", 1, 5);
+        services.TouchChapterHistory("kjv", "GEN", 1, 1);
+        services.TouchChapterHistory("russyn", "", 1, 1);
+        services.TouchChapterHistory("russyn", "GEN", 0, 1);
+
+        var entries = services.ReadingHistory(10);
+        Assert.Equal(3, entries.Count);
+        var hit = Assert.Single(entries, e => e.Module == "russyn" && e.Book == "GEN" && e.Chapter == 1);
+        Assert.Equal((ushort)5, hit.Verse);
+        Assert.Equal("hist", hit.Text);
+        Assert.Equal(string.Empty, hit.Context);
+        Assert.Single(entries, e => e.Module == "kjv" && e.Book == "GEN" && e.Chapter == 1);
+        Assert.Single(entries, e => e.Book == "GEN" && e.Chapter == 2);
+    }
+
     [Fact]
     public void TouchDictHistory_writes_the_oracle_record_keyed_on_the_strong_number()
     {
