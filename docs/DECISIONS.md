@@ -6080,12 +6080,23 @@ the location helper are covered by real tests; mutations confirmed each of them:
 the gate condition fails the gate test, changing the «Нет статьи» wording fails the notice
 test, disabling the body branch fails three render tests, dropping the first-code
 normalisation fails the location test, replacing the GoAsync call fails the wiring test.
-- **Review round 2 (3 models) was not run.** Reviewer sources had no room (Devin until 11:00,
-  GLM/Muse/DeepSeek until 00:00), so the independent second pass did not happen. Round 1
-  findings — glm-a FAIL (1 major: duplicate evidence frames; 1 minor: claimed wiring tests
-  missing), glm-b PASS with the same minor — were fixed in `e1a7517`, `6ce45a9` and
-  `8b8eca3`; the r1 PASS lines (muse, glm-b) stand; independent re-check is to be done
-  after the quota reset.
+- **Review round 2 (3 models) — PASS (2026-12-22, 08:40–09:05 MSK, dev `6995bfc`).**
+  The independent second pass ran after the first one came back without room for reviewer
+  sources, and all three lines passed. **Muse Ember 1.1 — PASS**, r1 findings closed: F1 —
+  the md5 of all seven frames in `.empryo/tmp/strongs-ui/` are distinct, the stale duplicates
+  moved to `.empryo/tmp/trash/strongs-ui-r1/` with a `MANIFEST.txt`; F2 — `StrongCard.cs` is
+  compiled into the test assembly (`Compile Include` in `StudyBible.Tests.csproj`), and
+  `StrongCardView.Build` (`StrongCard.cs:136`), `StrongCardLoadGate` (`:108`) and
+  `StrongCards.SearchLocation` are covered by real UI tests (`StrongUiTests.cs:183–312`, the
+  wiring slice `:335–371`); no new blockers. **GLM-5.3-Flash (opencode-go) — PASS**,
+  re-checked independently: md5 table, pixel probe of e2 against e3 at (600,300), the 9 UI
+  tests, and the wiring slice on three hosts (`SearchScreen.cs:370`,
+  `ReadingHistoryScreen.cs:84`, `ReadingScreen.cs:678`); cosmetic notes without effect
+  (`drive-report.txt:48–49`): `e2-card-zoom.png` is absent from the retaken directory (only an
+  old copy in trash), and the zooms are called «copies» while they are crops of different
+  sizes. **Third run (SWE-2.1 Medium, rerouted to GLM-5.3-Flash) — PASS.** The r1 findings
+  (glm-a FAIL — 1 major: duplicate evidence frames; 1 minor: claimed wiring tests missing;
+  glm-b PASS with the same minor) were fixed in `e1a7517`, `6ce45a9` and `8b8eca3`.
 
 
 ## Stage 4 — Exit checklist (M10, 2026-12-22)
@@ -6264,10 +6275,15 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
   0 failed. `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0
   IL2xxx/IL3xxx, binary 31 186 480 B.
 
-### Review caveat (same as the M4 part 2 entry)
+### M4 part 2 review round 2 — closed (PASS, 2026-12-22)
 
-M4 part 2 (merged into dev as f1bb8f5) did not get its review round 2: reviewer sources had
-no room (Devin until 11:00, GLM/Muse/DeepSeek until 00:00). Round 1 findings — glm-a FAIL
-(1 major: duplicate evidence frames; 1 minor: claimed wiring tests missing), glm-b PASS with
-the same minor — were fixed in e1a7517, 6ce45a9 and 8b8eca3; the r1 PASS lines (muse, glm-b)
-stand; an independent re-check is to be done after the quota reset.
+M4 part 2 (merged into dev as f1bb8f5) originally went into this checklist without its review
+round 2. The second pass has since run on dev `6995bfc` (2026-12-22, 08:40–09:05 MSK) and all
+three lines passed: Muse Ember 1.1 PASS, GLM-5.3-Flash (opencode-go) PASS, and the third run
+(SWE-2.1 Medium, rerouted to GLM-5.3-Flash) PASS. Round 1 findings are closed — F1 distinct
+md5 on all seven frames of `.empryo/tmp/strongs-ui/` (stale copies in
+`.empryo/tmp/trash/strongs-ui-r1/` with a `MANIFEST.txt`), F2 `StrongCard.cs` linked into
+`StudyBible.Tests.csproj` with real view, gate and location tests plus the wiring slice; no new
+blockers. Cosmetic notes stand (`drive-report.txt:48–49`): `e2-card-zoom.png` is absent from the
+retaken directory, and the zooms are called «copies» while they are crops of different sizes.
+Details in the M4 part 2 entry above.
