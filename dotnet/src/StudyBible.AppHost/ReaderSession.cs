@@ -20,12 +20,21 @@ internal static class ReaderSession
 {
     private static ReaderShellState? _state;
     private static AppServices? _services;
+    private static ReaderWorkspace? _workspace;
     private static bool _forceDark;
 
     public static AppServices Services => _services
         ?? throw new InvalidOperationException("ReaderSession.Start() has not run");
 
     public static ReaderShellState State => _state
+        ?? throw new InvalidOperationException("ReaderSession.Start() has not run");
+
+    /// <summary>
+    /// The reading workspace of the process (ADR 0034/0037): the bounded back/forward stack
+    /// and the two logical panes. One instance for the whole shell, outside the widget tree;
+    /// every mutation persists into userdata.db so the next launch opens the same stack.
+    /// </summary>
+    public static ReaderWorkspace Workspace => _workspace
         ?? throw new InvalidOperationException("ReaderSession.Start() has not run");
 
     // Name profile of the book tiles: Synodal names for the Russian interface, English otherwise.
@@ -50,6 +59,8 @@ internal static class ReaderSession
             return;
         }
         _state = new ReaderShellState(_services);
+        _workspace = _services.LoadWorkspace();
+        _workspace.Changed += static () => SaveWorkspace();
         _forceDark = forceDark;
         // Read-aloud (Stage 4 M5): the shell plays through the platform voice, with the
         // pronunciation dictionary and the dictionary stresses of a Russian chapter.
@@ -90,6 +101,46 @@ internal static class ReaderSession
         ReadingInterlinear.Enabled.Value = settings.Interlinear;
         AppSettings.ModuleCacheMb.Value = settings.ModuleCacheMb;
         AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
+    }
+
+    /// <summary>Persist the workspace document (one userdata meta key, separate from ui_settings).</summary>
+    public static void SaveWorkspace()
+    {
+        if (_services is not null && _workspace is not null)
+        {
+            _services.SaveWorkspace(_workspace);
+        }
+    }
+
+    /// <summary>
+    /// Record a reading transition in the workspace stack (oracle workspace.go): the stack
+    /// is the short transition memory bounded to 250 entries, a duplicate of the current
+    /// position refreshes its pane snapshot instead of writing a transition.
+    /// </summary>
+    public static void RecordTransition(ReadingPosition position, IReadOnlyDictionary<string, string>? pane = null)
+    {
+        if (_workspace is null || position.Module.Length == 0 || position.Book.Length == 0)
+        {
+            return;
+        }
+        Workspace.Go(WorkspaceLocation.OfVerse(position.Module, position.Book, position.Chapter, position.Verse,
+            pane ?? SnapshotOf(_workspace)));
+    }
+
+    // Pane snapshot carried by a stack entry (oracle Location.pane): split mode, ratio and the
+    // position of the other pane travel with the transition so a returned entry restores the
+    // comparison layout of the workspace.
+    private static IReadOnlyDictionary<string, string> SnapshotOf(ReaderWorkspace workspace)
+    {
+        var pane = workspace.Panes[1];
+        return new Dictionary<string, string>
+        {
+            ["split"] = workspace.Split ? "true" : "false",
+            ["ratio"] = workspace.SplitRatio.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+            ["other"] = string.Join("|", pane.Module, pane.Book,
+                pane.Chapter.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pane.Verse.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        };
     }
 
     /// <summary>After a catalog rescan (module import): pick up the reading module and refresh the cells.</summary>
@@ -134,10 +185,17 @@ internal static class ReaderSession
     }
 
     // Persist a chapter open and keep the shell cells in step with the stored position.
-    public static ReadingPosition OpenChapter(string book, int chapter, int verse = 1)
+    // A user navigation is a workspace transition (ADR 0019/0034, oracle workspace.go); a
+    // back/forward step or a synchronized follow of the other pane passes record: false so
+    // the cursor move or the follower writes no history entry.
+    public static ReadingPosition OpenChapter(string book, int chapter, int verse = 1, bool record = true)
     {
         var position = State.OpenChapter(book, chapter, verse);
-        ApplyPosition(position);
+        WorkspaceRestore.ApplyPosition(position);
+        if (record)
+        {
+            RecordTransition(position);
+        }
         return position;
     }
 
@@ -155,7 +213,8 @@ internal static class ReaderSession
             State.SelectTranslation(resolved);
         }
         var position = State.OpenChapter(book, chapter, verse);
-        ApplyPosition(position);
+        WorkspaceRestore.ApplyPosition(position);
+        RecordTransition(position);
         return position;
     }
 
@@ -200,8 +259,16 @@ internal static class ReaderSession
 
     public static ReadingPosition SelectTranslation(string moduleId)
     {
+        var before = State.Position;
         var position = State.SelectTranslation(moduleId);
-        ApplyPosition(position);
+        WorkspaceRestore.ApplyPosition(position);
+        bool moved = !string.Equals(position.Module, before.Module, StringComparison.Ordinal)
+            || !string.Equals(position.Book, before.Book, StringComparison.Ordinal)
+            || position.Chapter != before.Chapter;
+        if (moved)
+        {
+            RecordTransition(position);
+        }
         return position;
     }
 
@@ -340,13 +407,4 @@ internal static class ReaderSession
 
     public static void ToggleTheme() => SetTheme(!AppSettings.IsDark.Value);
 
-    private static void ApplyPosition(ReadingPosition position)
-    {
-        if (position.Module.Length > 0)
-        {
-            AppSettings.Translation.Value = position.Module;
-        }
-        AppSettings.Book.Value = position.Book;
-        AppSettings.Chapter.Value = position.Chapter;
-    }
 }

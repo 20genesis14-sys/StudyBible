@@ -1165,5 +1165,118 @@ internal static class ShellStyles
             background: var(--sb-surface);
             color: var(--sb-text);
         }
+        /* Two panes (Stage 4 M9, ADR 0034): side by side on a wide window, one visible pane
+           plus the selector on a narrow one. Each column owns a compact header with the module
+           and passage identity (ADR 0037), and the feed fills what the header leaves. */
+        .sb-panes-row {
+            display: flex;
+            flex-direction: row;
+            flex: 1;
+            min-height: 0;
+            height: calc(var(--sb-vh, 100vh) - var(--sb-bar, 0px) - env(safe-area-inset-top, 0px)
+                - env(safe-area-inset-bottom, 0px) - 56px);
+        }
+        .sb-pane-slot {
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .sb-pane-column {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+        }
+        .sb-reading.split .sb-pane-column .sb-swipe,
+        .sb-reading.split .sb-pane-column .sb-pane-body {
+            height: auto;
+            flex: 1;
+            min-height: 0;
+        }
+        .sb-pane-header {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            min-height: 36px;
+            box-sizing: border-box;
+            border-bottom: 1px solid var(--sb-border);
+            background: var(--sb-surface);
+            color: var(--sb-text);
+            flex-shrink: 0;
+        }
+        .sb-pane-header.compact {
+            padding: 4px 12px;
+            min-height: 32px;
+        }
+        .sb-pane-header.active {
+            border-bottom-color: var(--sb-accent);
+        }
+        .sb-pane-module {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--sb-accent);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-pane-passage {
+            flex: 1;
+            min-width: 0;
+            font-size: 13px;
+            color: var(--sb-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-pane-controls {
+            display: flex;
+            flex-direction: row;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .sb-split-divider {
+            width: 1px;
+            flex-shrink: 0;
+            background: var(--sb-border);
+        }
+        .sb-pane-selector {
+            display: flex;
+            flex-direction: row;
+            gap: 8px;
+            padding: 8px 12px;
+            box-sizing: border-box;
+            background: var(--sb-bg);
+            border-bottom: 1px solid var(--sb-border);
+            flex-shrink: 0;
+        }
+        .sb-pane-selector .pill {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 50%;
+        }
+        .sb-pane-notice {
+            padding: 8px 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            color: var(--sb-accent-text);
+            background: var(--sb-accent);
+            flex-shrink: 0;
+        }
+        .sb-history-nav {
+            display: flex;
+            flex-direction: row;
+            gap: 4px;
+            margin-left: 6px;
+            flex-shrink: 0;
+        }
+        .sb-history-nav .pill.off {
+            color: var(--sb-muted);
+        }
         """;
 }

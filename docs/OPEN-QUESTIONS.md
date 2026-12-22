@@ -316,3 +316,18 @@ bookmarks, the combined entries screen and the mixed history tape. See
 | 138 | Free notes (no verse anchor) write the oracle row shape module '', book '', 0:0 through the default BookCode; the native Flutter path cannot write them at all (its BookCode requires exactly 3 letters), so cross-app parity of free notes is verified only against the web oracle's row shape, not against a native-written row | When the oracle's native free-note path is fixed or specified |
 
 
+
+
+## .NET migration — questions opened in Stage 4 M9 (two panes and ReaderWorkspace, 2026-12-22)
+
+The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037. See
+[DECISIONS.md](DECISIONS.md) "Stage 4 — two panes and ReaderWorkspace".
+
+| # | Question | When to resolve |
+|---|---|---|
+| 139 | Read-aloud is one per process and belongs to the reading screen: the second pane has no TTS bar of its own (pane-owned TTS of OQ 66 / the oracle's per-pane hooks are not ported). Starting a reading from the main pane only; a pane-1 chapter is not spoken | With pane-owned TTS |
+| 140 | Synchronized scrolling is verse-anchored only: the follower seeks its mapped verse to the top of the feed (no sub-verse fraction inside a long verse, no tail clamp of the oracle's `_isTail`); the active pane's tap/selection does not drive the other pane. The 700 ms quiet window after a programmatic scroll suppresses the follower's echo — a very fast user scroll inside that window is ignored | With interlinear/scroll polish |
+| 141 | Split state restore from a stack entry is not implemented: the pane snapshot travels with the entry (`split`, `ratio`, `other`), but going back to an entry written before a split does not reopen the split (the oracle's `_restoreSplit`) and the stored ratio cannot be dragged yet (no divider pointer handler; the ratio is persisted and clamped 0.25–0.75) | With the split divider drag |
+| 142 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
+| 143 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
+| 144 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |
