@@ -278,3 +278,21 @@ as they already are in Flutter v1.1.2 (its settings screen shows a stored `neura
 | 119 | Reading a chapter aloud does not scroll the feed to the verse being read, and a chapter switch stops the reading instead of resuming from the target verse (`_ttsResumeChapter` in the Flutter screen); `TtsQueue` already carries `VerseChanged` and `Slide` for both | With the reader-scroll work |
 | 120 | The mini player of the AwAUI reader has no progress slider: previous / pause-resume / next / stop and the "verse N · sys" label only (the Flutter player also drags across verses; `TtsQueue.Slide` is ready for it) | With the player polish |
 
+
+## .NET migration — questions opened in Stage 4 M3 (notes, highlights, bookmarks and history UI, 2026-12-22)
+
+The user-records milestone (branch `mito/lane-11`) ports the verse records of Flutter v1.1.2
+to the AwAUI reader: highlights with frag selectors, verse notes with titles and tags,
+bookmarks, the combined entries screen and the mixed history tape. See
+[DECISIONS.md](DECISIONS.md) "Stage 4 — notes, highlights, bookmarks and history UI (M3)".
+
+| # | Question | When to resolve |
+|---|---|---|
+| 127 | Note attachments (photos, audio) of the oracle's NoteDialog are not ported: the editor carries the title, the body and the verse tags, nothing else. The oracle stores attachments outside userdata.db in its own files table, so the record format is unaffected | With the attachments subsystem |
+| 128 | A selection spanning several verses writes one highlight record for the anchor verse only (the fragment located in it, or the whole verse). The oracle splits the selection per verse and writes a batch sharing one `created`; the batching itself is fully supported in the store, the entries screen and the delete path | With a structured multi-verse selection in AwAUI |
+| 129 | The "foreign entries" surface (records of other translations at the same verse, oracle в.12 этап А) is not in the note dialog; `UserData.EntriesForeign` exists in the store and the canon range binding is already written with every record | With the relink/foreign UI step |
+| 130 | A `hist:search` row of the history screen opens /search with the query in the URL, but the search screen (M2) does not read query parameters yet, so the tape lands on an empty omnibox; `hist:dict` rows are informational until the Strong's card (M4) exists | With the search-screen deep link and the M4 merge |
+| 131 | The entries screen has no orphans ("Потерянные") section: relink is a service call without a UI trigger, so orphan ids never appear | With the relink UI |
+| 132 | Free notes (no verse anchor) write the oracle row shape module '', book '', 0:0 through the default BookCode; the native Flutter path cannot write them at all (its BookCode requires exactly 3 letters), so cross-app parity of free notes is verified only against the web oracle's row shape, not against a native-written row | When the oracle's native free-note path is fixed or specified |
+
+

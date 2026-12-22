@@ -5366,3 +5366,55 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   OPEN-QUESTIONS 119). The trash of the r1 evidence is `.empryo/tmp/trash/tts-r1/` in both
   checkouts, with the same files and `MANIFEST.md`.
 
+
+
+## Stage 4 — notes, highlights, bookmarks and history UI (M3), 2026-12-22
+
+Branch `mito/lane-11`. Parity target: Flutter v1.1.2 verse records — the selection bubble
+writes, the note dialog, the combined bookmarks/tags screen and the mixed history tape.
+The store itself (userdata.db schema 4, kinds note/mark/hl/tag/hist, frag selectors, canon
+binding, tombstones) was already the oracle's byte for byte since the data milestones; this
+milestone is the UI and service wiring over it.
+
+Formats pinned against the oracle (tests `UserEntriesTests`):
+
+- note text packs title and body as `title\x1Fbody` (state.dart splitNote/joinNote — a bare
+  body without the separator is the legacy shape and stays readable);
+- highlight colour is the record text, one of the six oracle names yellow/green/blue/pink/
+  purple/orange with the oracle hex table (kHighlightColors), unknown names read as yellow;
+- frag selectors serialise byte-identically to Dart's `jsonEncode({'exact','pre','post'})` —
+  key order, no spaces, non-ASCII unescaped, the Dart control-character shortcuts
+  (`FragJson_is_byte_identical_with_the_dart_encoder`);
+- highlight planning follows the oracle's chapter_renderer: a selection equal to the verse
+  writes a whole-verse record (empty frag), a located fragment is re-anchored verbatim with a
+  30-character pre/post window, a fragment the verse does not carry writes nothing, and a
+  clashing overlap is refused with a notice instead of writing over the existing paint;
+- bookmark is kind `mark` with an empty caption, tag is one record per verse with the
+  comma-joined names (no spaces) — both with the first-40-characters context fragment;
+- every anchored write carries the module binding (versification, module version, canonical
+  org range) exactly like the oracle's entry_add, so a later relink can re-anchor the records.
+
+Wiring decisions:
+
+- The selection bubble works in both reader modes (the Stage 3 shell had it in Study only) and
+  acts on the anchor verse: colours persist the highlight, «Заметка» opens the note editor with
+  the selection's frag, «Закладка» toggles the mark, «Удалить» drops the overlapping records
+  and the selection. A tap on a painted fragment reopens the same bubble on that record —
+  colours recolor it, delete drops the whole gesture batch (same created + colour + module),
+  as the oracle's _fragMenu does.
+- The note editor is one overlay dialog for the verse: title, body and the verse tags in one
+  save, delete for an existing note; an empty title-and-body save deletes, as the oracle does.
+- The entries screen (`/entries`, rail «Записи», oracle «Закладки и теги») lists notes first
+  with a search field over title+body, then highlight batches glued by the shared created of
+  one gesture, then bookmarks — grouped by module, newest first inside, tag chips filtering
+  the page. Free notes (module '', book '', 0:0) are created and edited there; every row opens
+  its verse in the record's own translation. The rail pin test gains the `entries` section.
+- The history screen is the oracle's mixed tape: every live hist* record newest-update-first —
+  chapter rows navigate to their module, hist:search rows reopen search, hist:dict rows wait
+  for the M4 Strong's card (OQ 130).
+- Record state is process-local per screen: chapter records reload lazily on a key change and
+  after every mutation, and the feed rows carry the entries tick in their keys so a write
+  repaints the exact rows it touched.
+
+Known deviations are filed as open questions 127–132 (attachments, multi-verse batches,
+foreign entries, the hist:search deep link, orphans, native free-note parity).

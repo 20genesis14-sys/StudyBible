@@ -11,6 +11,8 @@ using StudyBible.App;
 using StudyBible.App.Interlinear;
 using StudyBible.Core;
 using StudyBible.UI.AwAUI;
+using UserEntry = StudyBible.Data.UserEntry;
+using UserKind = StudyBible.Data.UserKind;
 
 namespace StudyBible.AppHost;
 
@@ -102,6 +104,28 @@ internal sealed class ReadingScreen : Component
     private bool _swipeSuppressed;
     private ushort _selectionVerse;
     private string _selectionText = string.Empty;
+    // User records of the open chapter (Stage 4 M3): the hl/note/mark/tag rows of userdata.db
+    // for this module and chapter, indexed per verse. _entriesKey tracks the chapter they
+    // belong to; every mutation reloads them and bumps the tick so the feed repaints.
+    private readonly State<int> _entriesTick = new(0);
+    private string _entriesKey = string.Empty;
+    private Dictionary<ushort, List<UserEntry>> _verseHighlights = new();
+    private readonly Dictionary<ushort, List<UserEntry>> _verseNotes = new();
+    private readonly Dictionary<ushort, UserEntry> _verseMarks = new();
+    private readonly Dictionary<ushort, UserEntry> _verseTags = new();
+    // Highlight record the bubble edits when it was opened from a painted fragment rather
+    // than a fresh selection (oracle _fragMenu): colours recolor it, Delete drops its batch.
+    private UserEntry? _fragEntry;
+    // Note editor overlay state: the verse it writes to, the frag of a fragment note and the
+    // three fields (oracle NoteDialog: title + body + the tags of the verse in one dialog).
+    private bool _noteOpen;
+    private ushort _noteVerse;
+    private string _noteFrag = string.Empty;
+    private string _noteTitle = string.Empty;
+    private string _noteBody = string.Empty;
+    private string _noteTags = string.Empty;
+    // Whole-verse colour picker of the Study Verse tab (oracle verse menu "Выделить").
+    private bool _colorPickOpen;
     private double _downX;
     private double _downY;
     private bool _pressDown;
@@ -189,6 +213,12 @@ internal sealed class ReadingScreen : Component
         // The interlinear bumps this tick when a read or layout fault appears on a scroll row,
         // so the notice and the plain-text fallback show without waiting for another rebuild.
         _ = _interlinearTick.Value;
+        // The user records of the chapter (M3) repaint rows on every mutation.
+        _ = _entriesTick.Value;
+        if (ReaderSession.Failure is null)
+        {
+            EnsureChapterEntries();
+        }
         double fontScale = ReaderSession.Failure is null
             ? Math.Clamp(AppSettings.FontScale.Value, ReaderSettings.MinFontScale, ReaderSettings.MaxFontScale)
             : ReaderSettings.DefaultFontScale;
@@ -227,7 +257,6 @@ internal sealed class ReadingScreen : Component
         if (study)
         {
             screen.Children.Add(BuildStudyBody(narrow, fontScale, bookName, chapter, rows, bodyHeight));
-            screen.Children.Add(BuildSelectionBubble(narrow, bookName, chapter));
         }
         else
         {
@@ -241,6 +270,11 @@ internal sealed class ReadingScreen : Component
                 screen.Children.Add(BuildWordCard(bookName, chapter, fontScale));
             }
         }
+        // The selection bubble and the user-record overlays belong to both modes (M3): the
+        // oracle shows the same actions on a selection in reading and in study.
+        screen.Children.Add(BuildSelectionBubble(narrow, bookName, chapter));
+        screen.Children.Add(BuildNoteEditor(bookName, chapter));
+        screen.Children.Add(BuildColorPicker());
         // The player bar goes last so it paints above the verse feed it overlaps.
         screen.Children.Add(TtsPlayerChrome.Build(_tts));
         return screen;
@@ -591,11 +625,15 @@ internal sealed class ReadingScreen : Component
                 () => CopyText(VerseText(verse)),
                 () => _studyNotice.Value = Localization.Tr(
                     "На десктопе поделиться нечем: копируйте стих в буфер", "Nothing to share on the desktop: copy the verse instead"),
-                () => _studyNotice.Value = Localization.Tr(
-                    "Заметки появятся в Stage 4", "Notes arrive in Stage 4"),
-                () => _studyNotice.Value = Localization.Tr(
-                    "Подсветка стиха появится в Stage 4", "Verse highlights arrive in Stage 4"),
-                _studyNotice.Value),
+                () => OpenNoteEditor(verse, string.Empty),
+                  () =>
+                {
+                    _colorPickOpen = true;
+                      _entriesTick.Value = _entriesTick.Value + 1;
+                },
+                _studyNotice.Value,
+                () => ToggleBookmark(verse),
+                _verseMarks.ContainsKey(verse)),
         });
         return panel;
     }
@@ -823,11 +861,11 @@ internal sealed class ReadingScreen : Component
             Children =
             {
                 ReadingStudyPanel.SelectionBubble(_popupColor.Value,
-                    index => _popupColor.Value = index,
-                    () => _studyNotice.Value = Localization.Tr(
-                        "Заметки появятся в Stage 4", "Notes arrive in Stage 4"),
-                    CopySelection,
-                    DeleteSelection),
+                    SaveSelectionHighlight,
+                    () => OpenNoteEditor(BubbleVerse(), BubbleNoteFrag()),
+                      CopySelection,
+                    DeleteSelectionHighlight,
+                    () => ToggleBookmark(BubbleVerse())),
             },
         };
     }
@@ -883,15 +921,6 @@ internal sealed class ReadingScreen : Component
         {
             // A host without a clipboard keeps the text in the field instead of failing the screen.
         }
-    }
-
-    // The Delete action of the bubble drops the selection itself: saving highlights and notes
-    // is Stage 4, so there is no stored mark to remove yet.
-    private void DeleteSelection()
-    {
-        ClearSelection();
-        _selectionText = string.Empty;
-        _popupOpen.Value = false;
     }
 
     private void ClearSelection()
@@ -997,6 +1026,103 @@ internal sealed class ReadingScreen : Component
         return _cacheRows;
     }
 
+    // Verse text with the stored highlights of the chapter painted in (M3): every hl record of
+    // the verse becomes one or more tinted fragments — the whole verse when the record carries
+    // no frag selector, the ranges of its selector otherwise. A tap on a painted fragment opens
+    // the bubble on that record (oracle _fragMenu). Without records the row is the plain text
+    // it always was.
+    private Text BuildVerseTextNode(ReadingRow row, double fontScale, ushort verse)
+    {
+        string verseText = row.Text;
+        if (!_verseHighlights.TryGetValue(verse, out var entries) || entries.Count == 0
+            || verseText.Trim().Length == 0)
+        {
+            return new Text(row.Text)
+            {
+                Class = "sb-verse-text",
+                Style = VerseTextStyle(fontScale),
+            };
+        }
+        string trimmed = verseText.Trim();
+        int lead = verseText.Length - verseText.TrimStart().Length;
+        var spans = new List<(int Start, int End, string Hex, UserEntry Entry)>();
+        bool dark = AppSettings.IsDark.Value;
+        foreach (var entry in entries)
+        {
+            string hex = UserEntries.HighlightTint(UserEntries.HighlightHex(entry.Text), dark);
+            if (entry.Frag.Length == 0)
+            {
+                spans.Add((0, trimmed.Length, hex, entry));
+                continue;
+            }
+            foreach (var range in UserEntries.FragRanges(trimmed, entry.Frag))
+            {
+                spans.Add((range.Start, range.End, hex, entry));
+            }
+        }
+        spans.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        var node = new Text(string.Empty)
+        {
+            Class = "sb-verse-text",
+            Style = VerseTextStyle(fontScale),
+        };
+        int pos = 0;
+        foreach (var span in spans)
+        {
+            if (span.Start < pos || span.End <= span.Start)
+            {
+                continue; // overlapping fragments keep the first colour, as the clash test promises
+            }
+            if (span.Start > pos)
+            {
+                node.Children.Add(new Text(trimmed.Substring(pos, span.Start - pos)));
+            }
+            var entry = span.Entry;
+            node.Children.Add(new Text(trimmed.Substring(span.Start, span.End - span.Start))
+            {
+                Class = "sb-hl-frag",
+                Style = "background-color:" + span.Hex + ";",
+                OnClick = ev => OpenFragMenu(entry, ev),
+            });
+            pos = span.End;
+        }
+        if (pos < trimmed.Length)
+        {
+            node.Children.Add(new Text(trimmed.Substring(pos)));
+        }
+        // Rows of the feed are trimmed already, so the lead the trim dropped is empty in
+        // practice and the fragments keep the line shape on their own.
+        _ = lead;
+        return node;
+    }
+
+    // User-record flags of the verse (oracle chapter_renderer icons): a note marker opens the
+    // note editor, the bookmark flag shows the verse carries a mark. Nothing — an empty shell
+    // of a node, so the row shape never depends on the records.
+    private Node VerseFlags(ushort verse)
+    {
+        var flags = new Div { Class = "sb-verse-flags" };
+        if (verse > 0 && _verseNotes.TryGetValue(verse, out var notes) && notes.Count > 0)
+        {
+            ushort v = verse;
+            flags.Children.Add(new Text("✎")
+            {
+                Class = "sb-verse-flag note",
+                AriaLabel = Localization.Tr("Заметка стиха", "Verse note"),
+                OnClick = ev =>
+                {
+                    ev.StopPropagation();
+                    OpenNoteEditor(v, notes[0].Frag);
+                },
+            });
+        }
+        if (verse > 0 && _verseMarks.ContainsKey(verse))
+        {
+            flags.Children.Add(new Text("⚑") { Class = "sb-verse-flag mark" });
+        }
+        return flags;
+    }
+
     private Node BuildRow(ReadingRow row, string lineClass, double fontScale, string bookName, int chapter, bool study)
     {
         if (row.Kind == ReadingRowKind.ChapterHeading)
@@ -1034,11 +1160,7 @@ internal sealed class ReadingScreen : Component
         {
             return interlinearRow;
         }
-        var text = new Text(row.Text)
-        {
-            Class = "sb-verse-text",
-            Style = VerseTextStyle(fontScale),
-        };
+        var text = BuildVerseTextNode(row, fontScale, verse);
         if (study)
         {
             // Footnote markers of the chapter model ride at the end of the verse text; the
@@ -1072,6 +1194,7 @@ internal sealed class ReadingScreen : Component
                         {
                             Class = "sb-verse-num",
                         },
+                        VerseFlags(verse),
                         text,
                     },
                 },
@@ -1119,16 +1242,20 @@ internal sealed class ReadingScreen : Component
     private object RowKey(ReadingRow row, bool study)
     {
         int key = ChapterReadingFeed.KeyOf(row);
+        // The user records of the verse (M3) repaint with the row: the entries tick joins every
+        // key, so a write in any verse re-realizes the feed instead of keeping the old tint.
+        string entriesKey = ":u" + _entriesTick.Value.ToString(CultureInfo.InvariantCulture);
         if (study)
         {
             var notes = StudyChapterNotes.Of(_notes, row.Verse);
             return "study:" + key.ToString(CultureInfo.InvariantCulture)
                 + ":" + notes.Notes.Count.ToString(CultureInfo.InvariantCulture)
-                + (_studyVerse.Value == row.Verse ? ":active" : string.Empty);
+                + (_studyVerse.Value == row.Verse ? ":active" : string.Empty)
+                + entriesKey;
         }
         if (_feeds.Source is not { } source)
         {
-            return key;
+            return key.ToString(CultureInfo.InvariantCulture) + entriesKey;
         }
         return "interlinear:" + source.Generation.ToString(CultureInfo.InvariantCulture)
             + ":" + key.ToString(CultureInfo.InvariantCulture)
@@ -1410,6 +1537,586 @@ internal sealed class ReadingScreen : Component
         }
     }
 
+    // ------------------------------------------------------------ user records (Stage 4 M3)
+
+    // The records of the open chapter load lazily inside Build: key = module/book/chapter of
+    // the feed on screen. ChapterEntries is one indexed SQLite read, so a build-time probe is
+    // cheap and never leaves the chapter without its highlights after navigation.
+    private void EnsureChapterEntries()
+    {
+        string moduleId = EntriesModuleId();
+        string key = moduleId + "/" + _book + "/" + _chapter.ToString(CultureInfo.InvariantCulture);
+        if (string.Equals(_entriesKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _entriesKey = key;
+        ReloadEntries();
+    }
+
+    private string EntriesModuleId() =>
+        _moduleId.Length > 0 ? _moduleId
+        : ReaderSession.Failure is null ? ReaderSession.State.ModuleId : string.Empty;
+
+    // Re-read the chapter records and rebuild the per-verse index; the tick bump repaints the feed.
+    private void ReloadEntries()
+    {
+        _verseHighlights = new Dictionary<ushort, List<UserEntry>>();
+        _verseNotes.Clear();
+        _verseMarks.Clear();
+        _verseTags.Clear();
+        if (ReaderSession.Failure is null)
+        {
+            foreach (var entry in ReaderSession.Services.ChapterEntries(EntriesModuleId(), _book, _chapter))
+            {
+                switch (entry.Kind)
+                {
+                    case UserKind.Highlight:
+                        if (!_verseHighlights.TryGetValue(entry.Verse, out var hls))
+                        {
+                            hls = new List<UserEntry>();
+                            _verseHighlights[entry.Verse] = hls;
+                        }
+                        hls.Add(entry);
+                        break;
+                    case UserKind.Note:
+                        if (!_verseNotes.TryGetValue(entry.Verse, out var notes))
+                        {
+                            notes = new List<UserEntry>();
+                            _verseNotes[entry.Verse] = notes;
+                        }
+                        notes.Add(entry);
+                        break;
+                    case UserKind.Mark:
+                        if (!_verseMarks.ContainsKey(entry.Verse))
+                        {
+                            _verseMarks[entry.Verse] = entry;
+                        }
+                        break;
+                    case UserKind.Tag:
+                        if (!_verseTags.ContainsKey(entry.Verse))
+                        {
+                            _verseTags[entry.Verse] = entry;
+                        }
+                        break;
+                }
+            }
+        }
+        _entriesTick.Value = _entriesTick.Value + 1;
+    }
+
+    private string ContextOfVerse(ushort verse) => UserEntries.ContextOf(VerseText(verse));
+
+    // Persisted highlight of the selection (oracle chapter_renderer highlight): the colour name
+    // is the record text, the frag selector pins the fragment inside the verse; a selection that
+    // covers the verse (or cannot be told apart) writes a whole-verse record. A fragment the
+    // verse does not carry writes nothing — silently painting the wrong verse whole is worse.
+    private void SaveSelectionHighlight(int colorIndex)
+    {
+        if (_fragEntry is not null)
+        {
+            // Recolour of an existing record opened from its painted fragment (oracle _fragMenu).
+            ReaderSession.Services.UpdateUserEntry(_fragEntry.Id, UserEntries.HighlightColors[colorIndex].Name);
+            _fragEntry = null;
+            _popupOpen.Value = false;
+            ReloadEntries();
+            return;
+        }
+        ushort verse = BubbleVerse();
+        if (verse == 0 || colorIndex < 0 || colorIndex >= UserEntries.HighlightColors.Count)
+        {
+            return;
+        }
+        string verseText = VerseText(verse);
+        string? frag = UserEntries.PlanHighlightFrag(verseText, _selectionText, out _);
+        if (frag is null)
+        {
+            _studyNotice.Value = Localization.Tr(
+                "Не удалось найти выделенный текст в стихе", "Could not locate the selected text in the verse");
+            _popupOpen.Value = false;
+            ClearSelection();
+            return;
+        }
+        if (HighlightClashes(verse, verseText, frag))
+        {
+            _studyNotice.Value = Localization.Tr(
+                "Часть текста уже выделена — сначала снимите выделение", "Part of the text is already highlighted");
+            _popupOpen.Value = false;
+            ClearSelection();
+            return;
+        }
+        ReaderSession.Services.AddUserEntry(UserKind.Highlight, EntriesModuleId(), _book, _chapter, verse,
+            UserEntries.HighlightColors[colorIndex].Name, ContextOfVerse(verse), frag);
+        _popupOpen.Value = false;
+        _selectionText = string.Empty;
+        ClearSelection();
+        ReloadEntries();
+    }
+
+    // Oracle clash test: the new range must not overlap any record of the verse — a whole-verse
+    // record covers everything, a fragment is compared by painted ranges.
+    private bool HighlightClashes(ushort verse, string verseText, string frag)
+    {
+        if (!_verseHighlights.TryGetValue(verse, out var entries) || entries.Count == 0)
+        {
+            return false;
+        }
+        int s = 0, e = verseText.Trim().Length;
+        if (frag.Length > 0)
+        {
+            var ranges = UserEntries.FragRanges(verseText.Trim(), frag);
+            if (ranges.Count == 0)
+            {
+                return true;
+            }
+            s = ranges[0].Start;
+            e = ranges[0].End;
+        }
+        string trimmed = verseText.Trim();
+        foreach (var entry in entries)
+        {
+            if (entry.Frag.Length == 0)
+            {
+                return true;
+            }
+            foreach (var r in UserEntries.FragRanges(trimmed, entry.Frag))
+            {
+                if (r.Start < e && r.End > s)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // The verse the bubble acts on: the verse the selection started in, else the panel verse.
+    private ushort BubbleVerse() => _selectionVerse > 0
+        ? _selectionVerse
+        : _studyVerse.Value > 0 ? _studyVerse.Value : (ushort)Math.Max(0, _savedVerse);
+
+    // Frag the note of this bubble writes to: the selector of the fragment record the bubble
+    // edits, the planned selector of the fresh selection, or empty for a whole-verse note.
+    private string BubbleNoteFrag()
+    {
+        if (_fragEntry is not null)
+        {
+            return _fragEntry.Frag;
+        }
+        ushort verse = BubbleVerse();
+        if (verse == 0 || _selectionText.Length == 0)
+        {
+            return string.Empty;
+        }
+        return UserEntries.PlanHighlightFrag(VerseText(verse), _selectionText, out _) ?? string.Empty;
+    }
+
+    // Delete of the bubble: an opened fragment record drops its whole gesture batch (oracle
+    // _fragMenu: same created + colour + module); a fresh selection drops every record of the
+    // verse it overlaps, then the selection itself.
+    private void DeleteSelectionHighlight()
+    {
+        bool removed = false;
+        if (_fragEntry is { } fragEntry)
+        {
+            foreach (var list in _verseHighlights.Values)
+            {
+                foreach (var entry in list)
+                {
+                    if (entry.Created == fragEntry.Created
+                        && string.Equals(entry.Text, fragEntry.Text, StringComparison.Ordinal)
+                        && string.Equals(entry.Module, fragEntry.Module, StringComparison.Ordinal))
+                    {
+                        ReaderSession.Services.RemoveUserEntry(entry.Id);
+                        removed = true;
+                    }
+                }
+            }
+            if (!removed)
+            {
+                ReaderSession.Services.RemoveUserEntry(fragEntry.Id);
+            }
+            _fragEntry = null;
+        }
+        else
+        {
+            ushort verse = BubbleVerse();
+            if (verse > 0 && _verseHighlights.TryGetValue(verse, out var entries))
+            {
+                string verseText = VerseText(verse).Trim();
+                string? frag = UserEntries.PlanHighlightFrag(verseText, _selectionText, out bool whole);
+                int s = 0, e = verseText.Length;
+                if (!whole && frag is { Length: > 0 })
+                {
+                    var ranges = UserEntries.FragRanges(verseText, frag);
+                    if (ranges.Count > 0)
+                    {
+                        s = ranges[0].Start;
+                        e = ranges[0].End;
+                    }
+                }
+                foreach (var entry in entries)
+                {
+                    bool overlap = entry.Frag.Length == 0 || whole;
+                    if (!overlap)
+                    {
+                        foreach (var r in UserEntries.FragRanges(verseText, entry.Frag))
+                        {
+                            if (r.Start < e && r.End > s)
+                            {
+                                overlap = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (overlap)
+                    {
+                        ReaderSession.Services.RemoveUserEntry(entry.Id);
+                    }
+                }
+            }
+        }
+        _selectionText = string.Empty;
+        _popupOpen.Value = false;
+        ClearSelection();
+        ReloadEntries();
+    }
+
+    // Bookmark of the bubble/verse actions (oracle _toggleMark): kind mark, empty caption, the
+    // control fragment of the verse in context; a second action removes the record.
+    private void ToggleBookmark(ushort verse)
+    {
+        if (verse == 0 || ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        if (_verseMarks.TryGetValue(verse, out var existing))
+        {
+            ReaderSession.Services.RemoveUserEntry(existing.Id);
+        }
+        else
+        {
+            ReaderSession.Services.AddUserEntry(UserKind.Mark, EntriesModuleId(), _book, _chapter, verse,
+                string.Empty, ContextOfVerse(verse));
+        }
+        ReloadEntries();
+    }
+
+    // A tap on a painted highlight fragment opens the bubble on that record: colours recolor
+    // it, Delete drops the batch, Note writes the fragment note of the same selector.
+    private void OpenFragMenu(UserEntry entry, PointerEvent e)
+    {
+        e.StopPropagation();
+        _fragEntry = entry;
+        _selectionVerse = entry.Verse;
+        for (int i = 0; i < UserEntries.HighlightColors.Count; i++)
+        {
+            if (string.Equals(UserEntries.HighlightColors[i].Name, entry.Text, StringComparison.Ordinal))
+            {
+                _popupColor.Value = i;
+                break;
+            }
+        }
+        _popupOpen.Value = true;
+    }
+
+    // ------------------------------------------------------------ note editor (oracle NoteDialog)
+
+    // Open the editor for a verse: an existing note of the same frag is edited, otherwise the
+    // fields start empty; the tags of the verse ride in the same dialog, as in the oracle.
+    private void OpenNoteEditor(ushort verse, string frag)
+    {
+        if (verse == 0 || ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        UserEntry? existing = null;
+        if (_verseNotes.TryGetValue(verse, out var notes))
+        {
+            foreach (var note in notes)
+            {
+                if (string.Equals(note.Frag, frag, StringComparison.Ordinal))
+                {
+                    existing = note;
+                    break;
+                }
+            }
+            if (existing is null && frag.Length == 0 && notes.Count > 0)
+            {
+                existing = notes[0];
+            }
+        }
+        var (title, body) = UserEntries.SplitNote(existing?.Text);
+        _noteTitle = title;
+        _noteBody = body;
+        _noteTags = _verseTags.TryGetValue(verse, out var tagEntry)
+            ? string.Join(", ", UserEntries.TagNames(tagEntry.Text))
+            : string.Empty;
+        _noteVerse = verse;
+        _noteFrag = existing?.Frag ?? frag;
+        _noteOpen = true;
+        _popupOpen.Value = false;
+        _fragEntry = null;
+        ClearSelection();
+        _entriesTick.Value = _entriesTick.Value + 1;
+    }
+
+    private void CloseNoteEditor()
+    {
+        _noteOpen = false;
+        _entriesTick.Value = _entriesTick.Value + 1;
+    }
+
+    private UserEntry? NoteEntryOf(ushort verse, string frag)
+    {
+        if (_verseNotes.TryGetValue(verse, out var notes))
+        {
+            foreach (var note in notes)
+            {
+                if (string.Equals(note.Frag, frag, StringComparison.Ordinal))
+                {
+                    return note;
+                }
+            }
+        }
+        return null;
+    }
+
+    // Save of the dialog (oracle NoteDialog save): title and body pack into the record text;
+    // both empty means no note — an existing record is deleted. The tags write back to the one
+    // tag record of the verse (created, updated or removed).
+    private void SaveNoteEditor()
+    {
+        if (ReaderSession.Failure is not null)
+        {
+            CloseNoteEditor();
+            return;
+        }
+        string title = _noteTitle.Trim();
+        string body = _noteBody.Trim();
+        ushort verse = _noteVerse;
+        var existing = NoteEntryOf(verse, _noteFrag);
+        var services = ReaderSession.Services;
+        if (title.Length == 0 && body.Length == 0)
+        {
+            if (existing is not null)
+            {
+                services.RemoveUserEntry(existing.Id);
+            }
+        }
+        else if (existing is not null)
+        {
+            services.UpdateUserEntry(existing.Id, UserEntries.JoinNote(title, body));
+        }
+        else
+        {
+            services.AddUserEntry(UserKind.Note, EntriesModuleId(), _book, _chapter, verse,
+                UserEntries.JoinNote(title, body), ContextOfVerse(verse), _noteFrag);
+        }
+        string tags = UserEntries.JoinTags(_noteTags);
+        if (_verseTags.TryGetValue(verse, out var tagEntry))
+        {
+            if (tags.Length == 0)
+            {
+                services.RemoveUserEntry(tagEntry.Id);
+            }
+            else
+            {
+                services.UpdateUserEntry(tagEntry.Id, tags);
+            }
+        }
+        else if (tags.Length > 0)
+        {
+            services.AddUserEntry(UserKind.Tag, EntriesModuleId(), _book, _chapter, verse,
+                tags, ContextOfVerse(verse));
+        }
+        CloseNoteEditor();
+        ReloadEntries();
+    }
+
+    private void DeleteNoteEditor()
+    {
+        if (NoteEntryOf(_noteVerse, _noteFrag) is { } existing && ReaderSession.Failure is null)
+        {
+            ReaderSession.Services.RemoveUserEntry(existing.Id);
+        }
+        CloseNoteEditor();
+        ReloadEntries();
+    }
+
+    private Node BuildNoteEditor(string bookName, int chapter)
+    {
+        if (!_noteOpen)
+        {
+            return new Div { Class = "sb-note-overlay closed" };
+        }
+        string reference = VerseReference(bookName, chapter, _noteVerse);
+        bool existing = NoteEntryOf(_noteVerse, _noteFrag) is not null;
+        var card = new Div
+        {
+            Class = "sb-note-card",
+            OnClick = ev => ev.StopPropagation(),
+        };
+        card.Children.Add(new Div
+        {
+            Class = "sb-study-head",
+            Children =
+            {
+                new Text(Localization.Tr("Заметка", "Note") + " — " + reference) { Class = "sb-study-ref" },
+                new Div
+                {
+                    Class = "sb-study-close",
+                    AriaLabel = Localization.Tr("Закрыть", "Close"),
+                    Children = new NodeList { new Text("×") },
+                    OnClick = _ => CloseNoteEditor(),
+                },
+            },
+        });
+        card.Children.Add(new TextBox
+        {
+            Text = _noteTitle,
+            Watermark = Localization.Tr("Заголовок", "Title"),
+            AriaLabel = Localization.Tr("Заголовок заметки", "Note title"),
+            Class = "sb-note-title",
+            TextChanged = value => _noteTitle = value ?? string.Empty,
+        });
+        card.Children.Add(new TextBox
+        {
+            Text = _noteBody,
+            Watermark = Localization.Tr("Текст заметки…", "Note text…"),
+            AriaLabel = Localization.Tr("Текст заметки", "Note text"),
+            Class = "sb-note-body",
+            AcceptsReturn = true,
+            TextChanged = value => _noteBody = value ?? string.Empty,
+        });
+        card.Children.Add(new TextBox
+        {
+            Text = _noteTags,
+            Watermark = Localization.Tr("теги через запятую…", "tags, comma-separated…"),
+            AriaLabel = Localization.Tr("Теги стиха", "Verse tags"),
+            Class = "sb-note-tags",
+            TextChanged = value => _noteTags = value ?? string.Empty,
+        });
+        var actions = new Div { Class = "sb-note-actions" };
+        actions.Children.Add(NoteAction(Localization.Tr("Отмена", "Cancel"), CloseNoteEditor));
+        if (existing)
+        {
+            actions.Children.Add(NoteAction(Localization.Tr("Удалить", "Delete"), DeleteNoteEditor));
+        }
+        actions.Children.Add(NoteAction(Localization.Tr("Сохранить", "Save"), SaveNoteEditor, primary: true));
+        card.Children.Add(actions);
+        return new Div
+        {
+            Class = "sb-note-overlay",
+            Children = { card },
+            OnClick = ev =>
+            {
+                // A tap on the dimmed ring around the card closes the dialog; taps inside the
+                // card are stopped by the card's own handler below.
+                CloseNoteEditor();
+            },
+        };
+        static Node NoteAction(string label, Action action, bool primary = false) => new Div
+        {
+            Class = primary ? "sb-study-action primary" : "sb-study-action",
+            Children = new NodeList { new Text(label) },
+            OnClick = ev =>
+            {
+                ev.StopPropagation();
+                action();
+            },
+        };
+    }
+
+    // ------------------------------------------------------------ whole-verse colour picker
+
+    // The "Цвет" action of the Study Verse tab: the oracle colours the whole verse (all its
+    // highlight records are replaced by one), a second pick of the same colour recolours and
+    // "Убрать" drops every record of the verse.
+    private void SetWholeVerseHighlight(ushort verse, int colorIndex)
+    {
+        if (verse == 0 || ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        var services = ReaderSession.Services;
+        if (_verseHighlights.TryGetValue(verse, out var existing))
+        {
+            foreach (var entry in existing)
+            {
+                services.RemoveUserEntry(entry.Id);
+            }
+        }
+        if (colorIndex >= 0 && colorIndex < UserEntries.HighlightColors.Count)
+        {
+            services.AddUserEntry(UserKind.Highlight, EntriesModuleId(), _book, _chapter, verse,
+                UserEntries.HighlightColors[colorIndex].Name, ContextOfVerse(verse));
+        }
+        _colorPickOpen = false;
+        ReloadEntries();
+    }
+
+    private Node BuildColorPicker()
+    {
+        if (!_colorPickOpen || _studyVerse.Value == 0)
+        {
+            return new Div { Class = "sb-colorpick closed" };
+        }
+        ushort verse = _studyVerse.Value;
+        var row = new Div { Class = "sb-sel-colors" };
+        for (int i = 0; i < UserEntries.HighlightColors.Count; i++)
+        {
+            int index = i;
+            row.Children.Add(new Div
+            {
+                Class = "sb-sel-swatch",
+                Style = "background-color:" + UserEntries.HighlightColors[i].Hex + ";",
+                AriaLabel = UserEntries.HighlightColors[i].Name,
+                OnClick = ev =>
+                {
+                    ev.StopPropagation();
+                    SetWholeVerseHighlight(verse, index);
+                },
+            });
+        }
+        var card = new Div { Class = "sb-colorpick-card" };
+        card.Children.Add(row);
+        if (_verseHighlights.ContainsKey(verse))
+        {
+            card.Children.Add(new Div
+            {
+                Class = "sb-study-action",
+                Children = new NodeList { new Text(Localization.Tr("Убрать", "Remove")) },
+                OnClick = ev =>
+                {
+                    ev.StopPropagation();
+                    SetWholeVerseHighlight(verse, -1);
+                },
+            });
+        }
+        card.Children.Add(new Div
+        {
+            Class = "sb-study-action",
+            Children = new NodeList { new Text(Localization.Tr("Отмена", "Cancel")) },
+            OnClick = ev =>
+            {
+                ev.StopPropagation();
+                _colorPickOpen = false;
+                _entriesTick.Value = _entriesTick.Value + 1;
+            },
+        });
+        return new Div
+        {
+            Class = "sb-colorpick",
+            Children = { card },
+            OnClick = _ =>
+            {
+                _colorPickOpen = false;
+                _entriesTick.Value = _entriesTick.Value + 1;
+            },
+        };
+    }
+
     // ------------------------------------------------------------ swipe between chapters
 
     // One recognizer travels with the screen while the panel element changes with the mode:
@@ -1504,6 +2211,12 @@ internal sealed class ReadingScreen : Component
         bool selected = Root?.Selection?.HasSelection == true;
         _selectionText = selected ? Root?.Selection?.SelectedText?.Trim() ?? string.Empty : string.Empty;
         bool open = selected && _selectionText.Length > 0;
+        if (open)
+        {
+            // A fresh selection opens the bubble in write mode; the frag editing of a painted
+            // fragment only comes from the fragment's own click.
+            _fragEntry = null;
+        }
         if (open != _popupOpen.Value)
         {
             _popupOpen.Value = open;

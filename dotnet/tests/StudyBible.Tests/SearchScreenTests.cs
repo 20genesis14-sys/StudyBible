@@ -306,7 +306,7 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         // The composition the shell builds the rail from (F1 regression: a duplicated «Search»
         // item shipped in the first M2 revision).
         Assert.Equal(
-            new[] { "home", "books", "chapters", "reading", "search", "library", "settings" },
+            new[] { "home", "books", "chapters", "reading", "search", "entries", "library", "settings" },
             ReaderShell.RailSections.ToArray());
         Assert.Equal(ReaderShell.RailSections.Count, ReaderShell.RailSections.Distinct().Count());
     }
