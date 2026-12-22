@@ -5416,5 +5416,346 @@ Wiring decisions:
   after every mutation, and the feed rows carry the entries tick in their keys so a write
   repaints the exact rows it touched.
 
-Known deviations are filed as open questions 127–132 (attachments, multi-verse batches,
+Known deviations are filed as open questions 133–138 (attachments, multi-verse batches,
 foreign entries, the hist:search deep link, orphans, native free-note parity).
+## Stage 4 — OQ 89 and OQ 100: touch selection and inline spans (2026-12-22)
+
+- **OQ 89 — Android touch selection uses the 0.3.4 selection owner.** The verse text in Study mode keeps
+  `user-select:text`; the pan gate suppresses the chapter swipe only for mouse/pen drags that start on
+  selectable text, while touch first belongs to AwAUI's long-press selection and loses to a real pan through
+  the library arena. The reading screen subscribes to root `SelectionChanged` and keeps the pointer-up path
+  for desktop drags. Both paths snapshot the selected text plus the endpoint element ranges before the bubble
+  is shown; the snapshot also reads `Element.TextContent`, because a Study verse is inline spans and
+  `SelectedText` can be empty even while the selection is visible. Colour, Copy and Delete use that snapshot:
+  the bubble press itself clears the live selection before the click, so reading the live selection inside the
+  action is too late. Highlighting is painted through `Text.HighlightSpans`; Delete clears the ephemeral
+  highlights and the selection. Note remains the M3 extension point and only reports its Stage-4 notice.
+- **OQ 89 proof.** PKJ110 (`b2656e6b`, Android 17), Release NativeAOT APK: a 900 ms long press on a verse
+  selected a word with the platform blue selection; the bubble appeared with the four colour swatches
+  (`.empryo/tmp/oq89-100/android-36-selection-bubble2.png`). Tapping the green swatch repainted the selected
+  word green (`android-37-swatch-tap.png`), and tapping Copy closed the bubble
+  (`android-38-copy-tap.png`; Android 17 exposes no shell clipboard readback for a release package, so the
+  clipboard bytes are not independently asserted). A separate verse tap still opened the Study panel
+  (`android-39-panel-current.png`). Device/log evidence: `android-device.txt`,
+  `android-logcat-final.txt`.
+- **OQ 100 — inline references and note markers.** The semicolon-merged xref layer string is scanned with
+  `InlineRefs.FindRefs` after localization. Every Parallels label is a hit-tested `Span` inside a small
+  touch-sized box; both the span and the box navigate through `OpenInlineRef`, which opens the target in the
+  current translation and resets the panel selection. Note bodies use the same scanner, so references inside a
+  footnote are inline clickable spans. Study verse text is built from `StudyChapterNotes.InlineParts`: plain
+  pieces must reproduce the reading row exactly, otherwise the row falls back to plain text; note positions
+  become superscript `sb-note-mark` spans. A marker tap opens the verse panel on the Footnotes tab and stores
+  the note index, and the matching card carries `selected-note` tint.
+- **OQ 100 proof.** Desktop linux-x64 NativeAOT under Xvfb :117: superscript accent markers are visible in the
+  reading flow (`desktop-10-reading-current.png`); the Parallels tab renders each xref label in accent with
+  per-label underlines (`desktop-13-parallels-correct.png`); clicking the first label closed the panel and
+  navigated the reader (`desktop-14-xref-click-current.png`). Android xref touch hit-testing was exercised but
+  is not claimed as proven: the panel and labels render, while the exact touch target on the density-scaled
+  surface still needs a device-side hit-test investigation. Desktop uses the same `Span.OnClick` path and is
+  the parity proof for OQ 100.
+- **Checks.** `dotnet build dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -c Release --no-restore`:
+  0 warnings, 0 errors. `dotnet test dotnet/StudyBible.slnx -c Release --no-restore`: 517 passed, 0 failed.
+  Release publishes completed for linux-x64 and android-arm64. Unit coverage: xref labels are individual
+  clickable spans, footnote references are spans and the selected note card is tinted, semicolon-joined layer
+  xrefs remain separate navigation targets.
+
+## Stage 4 — M6 review r1 fixes: single click channel and behavioural pins (2026-12-22)
+
+- **F1 — duplicate click/tap dispatch removed.** AwAUI 0.3.4 raises the pointer Click path before the gesture
+  Tap path, and `PreventDefault` stops neither bubbling nor the second dispatch; the interactive study nodes now
+  use Click only. The inner xref/reference/action node calls `StopPropagation`, while its touch-sized parent
+  remains a fallback for padding hits, so one physical tap invokes the action once. The note marker uses the same
+  single-channel pattern. The desktop proof is `.empryo/tmp/oq89-100/live-f1-r2.txt`: one click on the first
+  Parallels label produced exactly one `inline-ref-nav PSA 119:64` trace and navigated the reader
+  (`desktop-r2-5-parallels-correct.png` -> `desktop-r2-6-xref-click.png`, 349 080 changed px).
+  `STUDYBIBLE_TRACE_INLINE_REF=1` is an opt-in diagnostic trace used for that count.
+- **F2 — behaviour pinned instead of source strings.** `InlineFlowTests` now mounts the real panel nodes in a
+  `UIRoot` and dispatches Click: the xref span opens exactly its parsed `InlineRef` once, a footnote reference
+  does the same, and a nested bubble action fires once. `StudyInteractionGuards` carries the pure
+  selection/reference rules; tests cover the empty-`SelectedText` TextContent fallback, the snapshot path after
+  the bubble press has cleared the live selection, out-of-range note indices and non-positive chapter/verse
+  references.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release`: 0
+  IL2xxx/IL3xxx lines, 26 624 704 B binary. Android was not republished for r2 because the production change is
+  limited to shared event handlers and guards; the Android build consumes the same Click path, so the device
+  behaviour is not expected to regress.
+
+## Stage 4 — M6 review r2 fix: the inline-ref trace is Debug-only (2026-12-22)
+
+- **N1 — diagnostic env hook leaves the Release binary.** The `STUDYBIBLE_TRACE_INLINE_REF` trace in
+  `OpenInlineRef` (`ReadingScreen.cs`) is now wrapped in `#if DEBUG`, following the factory convention for env
+  hooks. The recorded r2 proof stays valid as written — it was captured on the r2 binary while the hook shipped in
+  Release; future one-navigation counts come from a Debug build, where the hook compiles.
+- **Proof.** `.empryo/tmp/oq89-100/strings-proof-r3.txt`: the r3 linux-x64 Release publish (26 620 608 B) carries
+  zero occurrences of `STUDYBIBLE_TRACE_INLINE_REF` and `inline-ref-nav` by `strings`; the positive control Debug
+  build carries one of each.
+- **Checks after the fix.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 620 608 B binary.
+
+## Stage 4 — M6 review r4 fixes: refs never dropped, latin marker letters (2026-12-22)
+
+Review round 4 (opencode-go/deepseek-v4.1-flash, verdict file
+`.empryo/tmp/review-stage4/M6-r4-deepseek-v4-1-flash.md`) closed N1, F1 and F2 and returned six minors; all six are
+fixed in this revision.
+
+- **Finding 1 — Parallels dropped refs the parser misses.** `InlineRefs.RuBooks` now maps the synodal "есф" to EST,
+  the missing deuterocanonical codes (TOB, JDT, WIS, SIR, BAR, 1MA–3MA, 1ES–2ES) are covered for both locales
+  (corrected in the r5 revision: this note also claimed MAN/LJE coverage — those entries could never match the
+  scanner pattern and were removed; see the r5 section),
+  and `XrefFlow` renders every unparsed residue of the xref line as plain text instead of discarding it, so a
+  reference string can degrade but never disappear (r1 behaviour for the unparsed part). Tests pin the synodal EST
+  round-trip through `LocalizeRefs`+`FindRefs` and the plain-text fallback. Live proof: `live-r4.txt` proof A —
+  NEH 1:1 renders five xref labels (Dan 8:2, Zech 7:1, Есф 1:2, Ezra 4:9, Neh 5:14), five underline clusters on the
+  accent row; before the fix the Esther label was silently missing.
+- **Finding 2 — auto-letter footnote markers were cyrillic.** `StudyNotes.Letters` now uses the oracle alphabet
+  `abcdefghjkmnpqrstuvwxyz` (no i/l/o) exactly as `reader/chapter_renderer.dart` does for a note without an
+  explicit caller or with the `+`/`*` placeholders; caller rules re-checked against the oracle — explicit callers
+  pass through unchanged in both. Test renamed and re-pinned to a/b/c. Live proof: `live-r4.txt` proof B — engbsb
+  GEN 17:5 (three `+`-caller footnotes) shows superscripts whose third glyph is an open latin "c", which the
+  cyrillic third letter "в" cannot produce.
+- **Finding 3 — orphaned XML doc** on `StudyVerseInlinePart` moved back onto `StudyVerseNotes`; the inline-part
+  record keeps exactly one summary.
+- **Finding 4 — dead `_downPointerType` field** removed from `ReadingScreen.cs`; the gate reads
+  `e.PointerType` directly.
+- **Finding 5 — CSS formatting** of the new study blocks in `ShellStyles.cs` aligned to the file's two-space
+  convention; no rule changed.
+- **Finding 6 — evidence hygiene.** `app-linux-r2.log` in the main checkout copy now carries the same trace line as
+  the worktree original, the empty `app-linux.log` is no longer cited, and `strings-proof-r3.txt` documents the
+  method honestly: the Release check is `strings -el` for UTF-16 literals, because plain `strings` finds zero even
+  in the Debug DLL.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 524 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B binary.
+
+## Stage 4 — M6 review r5 fixes: honest ref coverage, CSS indent for real (2026-12-22)
+
+Review round 5 (opencode-go/deepseek-v4.1-flash, verdict file
+`.empryo/tmp/review-stage4/M6-r5-deepseek-v4-1-flash.md`) confirmed r4 findings 1/2/3/4/6 closed and returned
+three minors; all three are fixed in this revision.
+
+- **Finding 1 — the r4 CSS indentation fix was claimed but never landed** (only the comment reflowed). The two
+  cited blocks are now aligned to the file convention (selector 8, declaration 12, brace 8) and the comment
+  continuation lines to 8/11 — whitespace only, no rule or value changed. Proof: `css-indent-r5.txt` — the awk
+  before/after dump of lines 530-545/660-680/840-870 plus a full-file scan showing zero residual 6/10/14/18-space
+  indents.
+- **Finding 2 — MAN/LJE entries could never match.** Resolution option (b), because option (a) is impossible:
+  the oracle `refs.dart` pattern is character-identical (`[A-ZА-ЯЁ][a-zа-яё.]*` — one capital followed by
+  lowercase), so widening the .NET pattern to CamelCase would break oracle parity. Removed the unreachable entries
+  (молман, epistle of jeremiah, prayer of manasseh, wisdom of solomon, epjer, prman). What is honestly covered:
+  «Мол ман» with a space parses to MAN; every other realistic form of MAN/LJE is CamelCase (МолМан, PrMan, EpJer,
+  ПослИер in `data/profiles/books.tsv`) and does not parse — the text still renders as plain in the Parallels row,
+  so nothing is lost. Known deviation, pre-M6 and oracle-shared: «EpJer 6:1»/«ПослИер 6:1» parse the tail as
+  JER. Pinned by `CamelCase_abbreviations_are_outside_the_scanner_and_the_tail_deviation_is_pinned`.
+- **Finding 3 — date typo in the live proof.** `live-r4.txt` now says 2026-12-22 (both copies); the same scan
+  found no other 2025-12 occurrences in evidence or docs. The unreproducible «1182 red px» figure in the same file
+  is restated with the exact methodology (418 px at tolerance 0, 1369 by the wide reddish mask) — the substantive
+  content (five labels, five underline clusters on exact x) was reproduced by the reviewer to the pixel.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 525 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B
+  binary. No visual change (CSS edit is whitespace-only, removed parser entries were unreachable), so the r4
+  frames stand unretaken.
+
+## Stage 4 — Strong's dictionary (M4 part 1, 2026-12-22)
+
+Data and service layer of the Strong dictionary milestone, no UI screens (the card, the
+«all occurrences» surface and the reading-screen entry points are part 2, after the M6/M5/M11
+merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Flutter side,
+`query_lex_and_entity`/`find_lex_module`/`search_strong_window` on the Rust side.
+
+- **Three dictionary sources, exactly the oracle's.** (a) The classic English base
+  (Open Scriptures strongs, public domain / CC-BY-SA) is app-bundled: the same file the oracle
+  ships at `apps/studybible-flutter/assets/data/strongs.json` is linked into StudyBible.Core as
+  an embedded resource — linked, never copied, the single-source pattern of the voice assets.
+  (b) The Russian overlay stays user data at `{data}/dictionaries/strongs_ru.json` and merges
+  with the oracle's field-level law: ru replaces lemma/xlit/pron/expl/kjv only where it carries
+  them; defs bullets, derivation and pos always stay English. (c) The extended step lexicon is
+  the installed module pair `strongs-step`/`strongs-step-ru` (tables lex/lex_def/lex_base/
+  lex_lxx/morph); the LXX equivalents are the additive `lex_lxx` rows of Hebrew bases
+  ((src & 6) DESC, n DESC), each resolved through the same exact → pad4 → lex_base chain.
+- **One lexicon module per language, never mixed.** The oracle `find_lex_module` picks
+  strongs-step-ru first for a non-English UI and strongs-step first otherwise, each falling back
+  to the other only when its own module is absent — entries of two languages never combine in
+  one answer (`StrongDictionaryService.LexiconFor`).
+- **Lookup chains are the oracle's.** Classic card: exact key, then one trailing ASCII
+  uppercase letter stripped (`StrongDictionaryLookup.FindCardArticle` — the strip of a padded
+  dStrong base like «H0029» does not reach the unpadded classical key «H29», replicated as-is,
+  OQ 124). Step lexicon: exact key → pad4 → first lex_base key of the classical base, per code
+  of a whitespace list; defs are LEX_DEF_QUERY (own key, plus the base's rows of the four full
+  sources); a missing table (old dictionaries without lex_lxx) is an empty list, never an error.
+- **Memory law.** The classic parse is lazy and one-time (~14.3k entries, the only bounded
+  cache); step lookups are per-query SQL against the leased module reader, no result caching —
+  the service owns the readers and serializes access because one ModuleReader is one SQLite
+  connection. A lexicon file that exists but fails to open is neither fatal nor forgotten:
+  like the oracle's open_cached, it keeps answering empty on every call — a broken
+  strongs-step-ru never falls back to the English lexicon, so the two languages are never
+  mixed into one answer; a layer/module that cannot open inside the cross-module scan is
+  skipped for that query.
+- **«All occurrences» is the existing reverse-Strong scan.** M2 already ported
+  `search_strong_window` with the uW/suffix fallback chain into `StrongLayerReader`; M4 adds
+  the occurrence-shaped facade (`StrongOccurrences`: module id + book/chapter/verse/words/
+  snippet, pages of 500 under the 30000 cap) and the cross-module merge of the milestone
+  (`StrongOccurrencesService.InAllModules`) — modules in catalog order, occurrences inside a
+  module never reordered, the scan stops once the window plus one lookahead row is filled.
+  The oracle itself searches one module only; the cross-module enumeration is additive (OQ 125).
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed at the first cut (606 of dev + 17 new); 625 after review round 1; 627 after review round 2; 629 after review round 3 — see the review-round bullet below.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx,
+  binary 30 654 432 B with the embedded dictionary verified inside (resource name + Greek
+  content). Golden parity pins in `StrongDictTests`/`StrongOccurrencesTests` are captured
+  from the oracle tables by the python probe — engbsb G3056: 313 verses, first MAT 5:32 word
+  index 11; H430: 2224 verses, first GEN 1:1; step lexicon G3056: 14 defs; H430 → H0430G,
+  12 LXX rows, top G2316 θεός n=1988. Dumps in `.empryo/tmp/strongs/` (copied to the main
+  checkout).
+- **Review round 1 (Muse Ember 1.1) — one minor, fixed in the same branch.** N1: a corrupt or
+  truncated `dictionaries/strongs_ru.json` crashed the classic dictionary on the first lookup
+  (unchecked `File.ReadAllText`, unchecked `ParseJson`). The oracle (lexicon_ru_io) catches
+  every overlay read/parse error and stays English; the fix wraps both steps the same way,
+  drops the whole overlay on any failure (never a partial merge) and makes `HasRussian`
+  report the actually applied overlay. Two tests pin truncated/invalid/wrong-shape/empty
+  overlay strings and missing/corrupt/empty files on disk. Review round 2 (deepseek-v4.1-flash)
+  sharpened the edge: a valid but empty overlay `{}` parses fine yet merges nothing, so
+  `HasRussian` follows lexicon.dart exactly (`ru != null && ru.isNotEmpty`); and a broken
+  strongs-step-ru file must stay broken forever — the service now remembers the failed open
+  instead of nulling the path, so every non-English call answers empty like the oracle instead
+  of leaking English entries from the second call on. Review round 3 (Muse Ember 1.1) found
+  the mirror hole on the English side: an installed-but-broken strongs-step made the English
+  UI fall through to the Russian lexicon, because the fallback tested nullability of the
+  reader instead of the installation of the file. LexiconFor now decides by file existence
+  first — the file of the UI language exists → its lexicon or empty, never the other language;
+  absent (path null or no file) → the oracle's or_else picks the other language. Symmetric
+  tests pin a broken English module answering empty on the first and second call while the
+  Russian UI reads its intact module, and the absent-file control falling back to Russian.
+  After the fixes: 629 passed, 0 failed (623 of the first run + 2 N1 + 2 r2 + 2 r3 tests),
+  publish byte-identical at 30 654 432 B.
+
+## Stage 4 — thematic search engine (M11 part 1, 2026-12-21)
+
+**Scope.** .NET port of the Flutter v1.1.2 topical (semantic) search, engine only, no UI
+(S6 waits for the M2 search lane merge). Oracle: apps/studybible-flutter/rust/src/api/semantic.rs,
+crates/studybible-store/src/search.rs, api/module.rs, api/orig_idx.rs (read-only).
+
+**Files.** `dotnet/src/StudyBible.Core/SnowballStemmer.cs` (EN Porter2 + RU snowball),
+`ITopicSearchEngine.cs`; `dotnet/src/StudyBible.Data/TopicBlob.cs` (LEB128 Δid+u8 postings,
+f32le-scale/127 int8 vectors — semantic.rs:35-112), `TopicIndexReader.cs` (semantic-vec tables +
+find_aux_module walk, module.rs:803-827), `TopicRanker.cs` (full ranking port),
+`TopicFtsIndex.cs` (translation FTS sidecar), `TopicSearchEngine.cs`;
+tests `SnowballStemmerTests.cs`, `TopicSearchTests.cs` + `fixtures/stems_rust.tsv` (57 558 pairs,
+verbatim copy of the rust-stemmers dump) + the frozen gate-B json as an embedded resource.
+
+**Stemmer parity (the main risk, closed).** Snowball EN/RU ported 1:1 from the generated
+rust-stemmers 1.2.0 code, including two non-obvious semantics proved against the dump:
+(a) snowball among is longest-match-only within the backward limit — a failed region test never
+falls back to a shorter suffix (`agreement` keeps `ement` untested-R2 and never retries `ent`);
+(b) Russian step-1/2/4 matching is confined by limit_backward = pV, so suffixes and the а/я
+preceding test that cross before pV do not match at all (`ана`→`ан`, `бей`→`бе`).
+Verification: all 57 558 word→stem pairs of stems_rust.tsv reproduced with **0 mismatches**
+(the file covers the real dictionary vocabulary, EN+RU).
+
+**Ranking constants and formulas** (each cites the oracle line in the code): MAX_TERMS 12,
+MAX_CANDIDATES 800 (semantic.rs:31-32); STOP/FN_EXTRA/BOILERPLATE verbatim (:396-791);
+term weight (sif_w or 200)+1 × factor (:364-374); pos_w 1.0/0.75, stem ×0.6, exact-stem top-2
+×0.5, prefix LIMIT 2 (:847-913); query vector Σ w·vec_term + Σ 150·vec_tmpl over total, L2-normed
+(:954-1000); channels A (post_sem of terms and all expand_sem neighbors /max), T (post_topic own
++ top-3 neighbors ×0.3 /max), X (post_xref own /max) (:1012-1084); FTS RRF wq/(60+rank) then
+(rr·60).min(1) — phrase 1.0, word 0.8, prefix w* 0.5 at |w|≥4, LIMIT 150 (:1085-1180);
+pool 0.25a+0.25f+0.2t+0.05x → 800 (:1201-1205); final legacy
+0.20·(0.5d+0.5)+0.10a+0.20f+0.45t+0.05x (:1487); pericope bonus +0.04 at ≥2 top-150 candidates
+within ±3 of the same chapter (:1499-1518); empty-result threshold on content anchor + templates +
+content FTS hit (:1442-1444); limit clamp 1..500 (:1217). All arithmetic f32.
+
+**Deviations, recorded:** (1) candidate/score ties break by vno — the oracle's HashMap iteration
+makes tie order nondeterministic, this port chooses determinism; parity comparisons must tolerate
+ties. (2) The harrier branch (dim 640 + ONNX dense scan, :114-348) is out of scope: the live
+semantic-vec v0.2.0 is dim 256, so only the legacy SIF path is ported. (3) `translated_verse`
+takes the first verse row like the oracle (orig_idx.rs:300-340).
+
+**S4 — FTS sidecar choice.** Ported the oracle's own design instead of an in-memory index:
+`<module>.idx` (Path.ChangeExtension, same as Rust `with_extension("idx")`) is a SQLite fts5
+cache keyed `content_hash:2` (search.rs:282-395), opened read-write and rebuilt in place when the
+key mismatches; when the file or the rebuild is not writable the FTS channel degrades to empty —
+never an error, exactly the oracle's `if let Ok(sidx)`. Reasons: byte-identical cache files with
+the Flutter oracle (a module shared by both apps keeps one cache), fts5 bm25 ranking for free,
+no scan cost at query time. The already shipped engbsb.idx/russyn.idx open without a rebuild.
+
+**Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings 0 errors;
+`dotnet test`: **575/575 passed** (dev baseline 537 + 38 new); `dotnet publish
+dotnet/src/StudyBible.AppHost -r linux-x64 -c Release` clean, no IL2xxx/IL3xxx. Live evidence
+(STUDYBIBLE_DATA=/home/ged300/StudyBible-data): oracle empty-state probe — all 8 garbage queries
+empty, all 16 content queries non-empty (semantic.rs:1711-1758); semantic probe sanity —
+"anxiety over tomorrow" top hit MAT 6:34, «завет» GEN 17:7, «тревожусь» MAT 6:25;
+synthetic module: SIF weights, template slot, fused order and threshold verified by hand-computed
+numbers; gate-B frozen 70 queries: hit@5 = **0.457**, hit@10 = 0.529 (oracle reference ≈ 0.30),
+pinned as a ≥0.25 regression tripwire (quality gate itself stays with OQ 68).
+
+**Left for part 2:** UI (S6) after the M2 lane merges; strict top-K oracle parity against a
+Rust-generated golden dump (probes + gate B) — current parity is behavioral (empty/nonempty,
+probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
+on Android read-only module dirs (OQ 122).
+
+**Review round 1 (2026-12-22, Muse Ember 1.1 — FAIL with 3 minor, all fixed in the same branch):**
+N1 — the translation reader created inside `TopicSearchEngine.Open` leaked its connection on
+Dispose; the engine now carries an ownership flag (constructor path caller-owned, Open path
+engine-owned) and closes the reader it owns, pinned by
+`OpenPathDisposeClosesTheTranslationConnection`/`CtorPathLeavesTheCallerOwnedReaderOpen`.
+N2 — `VectorDim` now rejects negative/non-numeric `semantic_dim` exactly like the oracle's
+usize parse (fallback 256, no OverflowException), pinned by `CorruptSemanticDimFallsBackTo256`.
+N3 — the interface comment and the lane ROADMAP were aligned with the clamp/oracle behavior and
+the 121–123 numbering. Post-fix runs: build 0/0, tests 579/579, NativeAOT publish clean.
+
+**Review round 2 (2026-12-22, GLM — FAIL with 1 minor, fixed in the same branch):**
+`SifWeight`, `VecTermBlob` and `VecTmplBlob` now catch `SqliteException` and degrade to null
+exactly like the oracle — a semantic-vec module missing `sif_w` defaults every term weight to 200
+(`query_row(...).ok()`, semantic.rs:368-372). The dense-channel part of this entry was imprecise
+and is superseded by the round-3 note below: missing `vec_term`/`vec_tmpl` does not degrade
+per-row — the oracle's upfront `prepare(...).ok()?` drops the WHOLE query vector when either
+table is absent (semantic.rs:958-960, 971-973).
+Pinned by `MissingSifTableDefaultsWeightsTo200`, `MissingVecTermTableDisablesDenseChannelButSearchContinues`
+and `MissingVecTmplTableDoesNotThrow` on the synthetic module with real DROP TABLE, plus a live probe
+on the unpacked 95 MB combat semantic-vec with `sif_w` dropped: no throw, top hit MAT 6 for
+"anxiety over tomorrow" (probe test file kept in .empryo/tmp/trash, module copy in
+.empryo/tmp/topic-search/probe-live). Post-fix runs: build 0/0, tests 582/582, publish clean.
+
+**Review round 3 (2026-12-22, GLM — FAIL with 1 minor test-quality finding, fixed in the same branch):**
+the fused-score assertion of `MissingSifTableDefaultsWeightsTo200` could not prove the 200 default
+engages — for a single-token query the channel normalizations cancel the uniform weight scale exactly
+(measured: intact and dropped module both score 0.9900 for "peace"). The test now pins the weight
+directly: `MatchTerms(idx, "peace")` on the dropped-table module must yield 201.0 (the intact 101.0
+is pinned in `MatchTermsExactWeightAndSif`); mutation-proven (`?? 200` → `?? 100` fails the pin,
+reverted). Only the test file changed — production code identical to round 2.
+
+**Review round 3, second reviewer (2026-12-22, deepseek-v4.1-flash — FAIL with 2 minor, both fixed
+in the same branch):** (1) `QueryVector` now reproduces the oracle's all-or-nothing dense channel:
+`TopicIndexReader.VecTablesPresent` probes both vec tables once per query (the upfront
+`prepare(...).ok()?` pair of semantic.rs:958-960/971-973) and a missing `vec_term` OR `vec_tmpl`
+nulls the whole query vector even when the other table is intact — previously a surviving table
+kept contributing in the cross-cases. The per-accessor catches of round 2 were removed as dead code:
+a missing row still reads as null/continue exactly like the oracle, a missing table is gated upfront.
+(2) `MissingVecTmplTableDoesNotThrow` was vacuous on the query "peace" (no template match — vec_tmpl
+never queried); it now runs on "what about peace" with a setup proof that the intact module matches
+the template and builds a query vector. New cross-case pins: `MissingVecTmplDisablesTheWholeDenseChannelEvenWithTermHits`,
+`MissingVecTermDisablesTheWholeDenseChannelEvenWithTemplateHits` and the control
+`IntactVecTablesBuildTheQueryVector`. Mutations run by the author: gating that skips the vec_tmpl
+probe fails 2 tests; a rethrowing probe fails 4 tests (search throws on the dropped module);
+both reverted. Post-fix runs: build 0/0, tests 585/585, publish byte-identical (the engine is not
+yet reachable from AppHost — no UI — so the trimmed binary does not change).
+
+**Review round 4 (2026-12-22, deepseek-v4.1-flash — FAIL with 1 minor, fixed in the same branch):**
+`VecVerse` hard-cast the row (`(byte[])GetValue(3)`), so a foreign-typed value in
+`vec_verse.blob` (TEXT written into the BLOB-affinity column) threw `InvalidCastException` out of
+`Search` where the oracle's per-row `query_row(...).ok()` read skips the row
+(semantic.rs:1447-1462). The accessor now type-checks all four columns with `is`-patterns and
+returns null for any mismatch — a skipped candidate, never an error, exactly like the oracle.
+Pinned by `TextInVecVerseBlobSkipsTheRowInsteadOfThrowing` (corrupt vid1 skipped, the second
+posting of the query still hits); mutation-proven (restoring the hard cast fails the test with the
+exact InvalidCastException the reviewer measured). The NULL-blob variant cannot exist — the schema
+declares the column NOT NULL — so no test pins it. Audit of the remaining accessors for the same
+class: the single-value `Blob`/`ScalarLong` helpers were already soft (`as byte[]`/`is long`
+yield null on foreign types), which matches the oracle's per-row `.ok()` on every posting read
+(post_sem/post_topic/post_xref/expand_sem, semantic.rs:1029-1070); the multi-row scans
+(term_norm/term_stem/prefix vids, tmpl_match, off_verse, books) stay hard because the oracle reads
+them with statement-level `?` — a corrupt row there is a hard error in both implementations.
+
