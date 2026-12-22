@@ -8,7 +8,7 @@ namespace StudyBible.Data;
 /// One occurrence of a Strong number: the module it was found in, the verse coordinates,
 /// the w1 word indexes carrying the number (empty when the source cannot mark words) and the
 /// normalized verse snippet with [ ] around the marked words — the row shape of the oracle
-/// reverse Strong search extended with the module id for the cross-module enumeration.
+/// reverse Strong search.
 /// </summary>
 public sealed record StrongOccurrence(
     string ModuleId,
@@ -19,12 +19,11 @@ public sealed record StrongOccurrence(
     string Snippet);
 
 /// <summary>
-/// «All occurrences» of a Strong number (Stage 4 M4): per module the windowed reverse search
-/// of <see cref="StrongLayerReader"/> — canonical (book_id, chapter, verse, word) order with
-/// the exact uW/suffix fallback chain of the oracle — merged across modules in the order the
-/// caller passes them (the catalog order of the installed translations). The oracle itself
-/// searches inside ONE module (the current translation); the cross-module enumeration is the
-/// milestone's additive extension and never reorders within a module.
+/// «All occurrences» of a Strong number (Stage 4 M4): the windowed reverse search
+/// of <see cref="StrongLayerReader"/> inside ONE translation — canonical (book_id, chapter,
+/// verse, word) order with the exact uW/suffix fallback chain of the oracle. Owner decision
+/// 2026-12-22 (OQ 125): the scope is the current translation only, exactly like the oracle;
+/// a cross-module enumeration is a later separate surface, not part of this path.
 /// </summary>
 public static class StrongOccurrences
 {
@@ -49,24 +48,6 @@ public static class StrongOccurrences
             result.Add(new StrongOccurrence(module.Meta.Id, hit.Book, hit.Chapter, hit.Verse, hit.Words, hit.Snippet));
         }
         return result;
-    }
-
-    /// <summary>
-    /// Merge per-module occurrence streams into one paginated sequence: modules in the order
-    /// given, occurrences inside a module in the order the module source yields them
-    /// (canonical for the layer scan). The sequence is lazy — a caller taking the first page
-    /// never pays for the tail of the corpus.
-    /// </summary>
-    public static IEnumerable<StrongOccurrence> Merge(
-        IEnumerable<(string ModuleId, IEnumerable<StrongOccurrence> Hits)> modules)
-    {
-        foreach (var (_, hits) in modules)
-        {
-            foreach (var hit in hits)
-            {
-                yield return hit;
-            }
-        }
     }
 
     /// <summary>

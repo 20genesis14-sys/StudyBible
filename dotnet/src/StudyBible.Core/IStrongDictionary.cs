@@ -45,23 +45,75 @@ public interface IStrongDictionary
 public static class StrongDictionaryLookup
 {
     /// <summary>
-    /// Card lookup of reader_dialogs.dart: the exact key first, then the key with ONE
-    /// trailing ASCII uppercase letter stripped (a dStrong variant «H0029G» falls back to
-    /// its base article). Null when neither form is in the dictionary — the oracle shows
-    /// «Нет статьи … в словаре» then.
+    /// Card lookup of reader_dialogs.dart with the owner-confirmed oracle-bug fix
+    /// (OQ 124, 2026-12-22): the exact key first, then the key with ONE trailing ASCII
+    /// letter stripped — and after the strip the leading zeros of the digits are removed,
+    /// because the classical dictionary keys are unpadded («H0029G» → «H0029» → «H29»);
+    /// a padded code without a letter tries the unpadded form as well («H0029» → «H29»).
+    /// Null when no variant is in the dictionary — the oracle shows «Нет статьи … в словаре» then.
     /// </summary>
     public static StrongArticle? FindCardArticle(this IStrongDictionary dict, string key)
     {
+        key = key.ToUpperInvariant();
         var hit = dict.Find(key);
         if (hit is not null)
         {
             return hit;
         }
-        if (key.Length > 1 && key[^1] is >= 'A' and <= 'Z')
+        var unpadded = UnpadStrongKey(key);
+        if (unpadded is not null)
         {
-            return dict.Find(key.Substring(0, key.Length - 1));
+            hit = dict.Find(unpadded);
+            if (hit is not null)
+            {
+                return hit;
+            }
+        }
+        if (key.Length > 1 && key[^1] is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+        {
+            var stripped = key.Substring(0, key.Length - 1);
+            hit = dict.Find(stripped);
+            if (hit is not null)
+            {
+                return hit;
+            }
+            unpadded = UnpadStrongKey(stripped);
+            if (unpadded is not null)
+            {
+                return dict.Find(unpadded);
+            }
         }
         return null;
+    }
+
+    /// <summary>
+    /// «H0029» → «H29»: the leading zeros of the digit run of a letter-plus-digits key are
+    /// removed (at least one digit always remains). Null when the key is not a padded
+    /// letter-plus-digits form or has nothing to unpad.
+    /// </summary>
+    private static string? UnpadStrongKey(string key)
+    {
+        if (key.Length < 3 || key[0] is not (>= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+        {
+            return null;
+        }
+        var i = 1;
+        while (i < key.Length && key[i] == '0')
+        {
+            i++;
+        }
+        if (i == 1 || i >= key.Length)
+        {
+            return null;
+        }
+        for (var j = i; j < key.Length; j++)
+        {
+            if (key[j] is < '0' or > '9')
+            {
+                return null;
+            }
+        }
+        return key.Substring(0, 1) + key.Substring(i);
     }
 }
 

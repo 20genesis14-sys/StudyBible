@@ -139,6 +139,21 @@ public class StrongDictTests
     }
 
     [Fact]
+    public void Card_fallback_unpads_after_the_letter_strip()
+    {
+        var lex = new ClassicStrongLexicon(EnJson, null);
+        // OQ 124 (owner 2026-12-22): a padded dStrong reaches the unpadded classical key.
+        Assert.Equal("father of worship", lex.FindCardArticle("H0029G")!.Expl);
+        Assert.Equal("father of worship", lex.FindCardArticle("H29G")!.Expl);
+        Assert.Equal("father of worship", lex.FindCardArticle("h29g")!.Expl);
+        // A padded code without a letter unpads too.
+        Assert.Equal("father of worship", lex.FindCardArticle("H0029")!.Expl);
+        // No unpadded article → still null; unpadded exact keys are untouched.
+        Assert.Null(lex.FindCardArticle("H9999G"));
+        Assert.NotNull(lex.FindCardArticle("H29"));
+    }
+
+    [Fact]
     public void PadStrong4_matrix()
     {
         Assert.Equal("H0430", StrongStepLexicon.PadStrong4("H430"));
