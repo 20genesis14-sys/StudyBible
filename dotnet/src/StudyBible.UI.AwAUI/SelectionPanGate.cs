@@ -6,22 +6,22 @@ using AwAUI.UI;
 namespace StudyBible.UI.AwAUI;
 
 /// <summary>
-/// Pan / text-selection gate of the reading screen (Stage 3 M5, owner decision D-1 and open
-/// question 89): in AwAUI 0.2.26 <c>TextSelection.PointerDown</c> returns early on
-/// <see cref="PointerType.Touch"/> (no selection on Android) and <c>Selection.PointerDown</c>
-/// runs before the pointer enters the gesture arena, so one horizontal mouse drag across verse
-/// text would start a selection and a chapter swipe at once. The screen therefore drops the
-/// swipe for a drag that began on verse text with a mouse or a pen and keeps it for everything
-/// else — touch (nothing to select there), the panel margins, the verse number column and the
-/// chapter heading. The rule is pure so the four cases are pinned by tests.
+/// Pan / text-selection gate of the reading screen (owner decision D-1 and open question 89):
+/// AwAUI 0.3.4 implements touch selection itself, but its selection pointer-down still runs
+/// before the gesture arena. A horizontal touch drag must therefore stay free for the chapter
+/// swipe (the stationary long press is what starts a touch selection), while one horizontal
+/// mouse drag across verse text would start a selection and a chapter swipe at once. The screen
+/// drops the swipe for a drag that began on verse text with a mouse or a pen and keeps it for
+/// everything else — touch, the panel margins, the verse number column and the chapter heading.
 /// </summary>
 public static class SelectionPanGate
 {
     /// <summary>
-    /// True when a pan must not move the chapter: the drag started on verse text, the pointer
-    /// is one AwAUI selects text with (mouse or pen, never touch), and the screen currently
-    /// offers a selection there — the Study mode of Stage 3 M5. Reading mode has no selection
-    /// (its text keeps user-select: none), so the swipe over verse text stays exactly as M4.
+    /// True when a pan must not move the chapter: the drag started on verse text, the pointer is
+    /// one a drag selection belongs to (mouse or pen; touch selection starts from the long press),
+    /// and the screen currently offers a selection there — the Study mode of Stage 3 M5. Reading
+    /// mode has no selection (its text keeps user-select: none), so the swipe over verse text stays
+    /// exactly as M4.
     /// </summary>
     public static bool SuppressesSwipe(PointerType pointerType, bool startedOnVerseText, bool selectionEnabled = true) =>
         selectionEnabled && startedOnVerseText && pointerType != PointerType.Touch;
