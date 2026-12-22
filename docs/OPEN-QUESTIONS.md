@@ -156,18 +156,20 @@ expectation is not what the app costs).
 
 M11 part 1 (the thematic search engine port, branch `mito/lane-10`) opened these;
 numbers continue from 120: the M2 search lane owns 111–113 and 115, M1 owns 114,
-M5 (TTS, `mito/tts`) owns 116–120.
+M5 (TTS, `mito/tts`) owns 116–120. M11 part 2 (thematic search UI) appended
+145–149, renumbered at the dev merge because 128–132 collided with M9's rows
+(139–144) — the M9 merge itself had renumbered M9's 128–133 into 139–144.
 
 | # | Question | When to resolve |
 |---|---|---|
 | 121 | Strict row-by-row oracle parity of the topical ranking is not yet pinned: the M11 part-1 tests prove behavioral parity (oracle empty-state probes, probe sanity, gate-B hit@5 0.457 vs the frozen ≈0.30 reference, 57 558/57 558 stemmer pairs) but no Rust-generated golden top-K dump exists for the probe and gate-B query sets. The blocker is the cost of building the flutter-rust bridge (ort/tokenizers) for a one-off dump; ties also need a tolerance because the oracle iterates HashMaps. Recommended: extend the Rust `semantic_probe` or the CLI to emit JSON once, track it as a fixture and compare top-50 with a tie-tolerant diff in M11 part 2 | During M11 part 2 (UI + live-data parity) |
 | 122 | The topical FTS sidecar `<module>.idx` rebuilds in place when the key mismatches, exactly like the Rust oracle; on Android the modules directory may be read-only, so the rebuild fails and the FTS channel silently degrades to empty (the ranking still works, the lexical channel is lost). Options: redirect the cache into AppServices.CacheDirectory with the same keying (deviation from the oracle path), ship prebuilt .idx files with the modules, or accept the degradation. Note the live engbsb.idx/russyn.idx already open without a rebuild, so this only bites freshly imported or updated modules | Before the Android topical pilot ships |
 | 123 | The harrier branch of the oracle (dim 640 + ONNX dense scan, semantic.rs:114-348) is not ported: the live semantic-vec v0.2.0 is dim 256. If the index is ever rebuilt at dim 640 the .NET engine silently stays on the legacy SIF path the oracle itself calls uncalibrated for harrier indexes. Decision needed only when a dim-640 index appears | When a harrier (dim 640) semantic-vec build is planned |
-| 128 | M11 part 2 UI parity is behavioral, not UI-automated: TopicSearchUiTests cover the engine states (hits / empty / no index / corrupt blob) and the live top hit, and the Xvfb screenshots show the screen states, but there is no widget-harness test for the tap → reading screen transition (verified by code path only, the same M2 router pattern). Confirm on device / review | At M11 part 2 review |
-| 129 | The «Текст / По теме» toggle is a per-screen state (stateful widget equivalent) and is not persisted in userdata settings: reopening /search returns to text mode, exactly like the oracle. Persist the chosen mode? | With the search UI polish, owner's call |
-| 130 | TopicSearchEngine is opened per search run and disposed right after (like the M2 lexical search opens the module per run); the cost is one translation ModuleReader open + the find_aux_module walk per query. Cache the engine across runs only if the latency shows on a device | If search latency is reported |
-| 131 | The topic mode lives only under SearchScreen's toggle — there is no standalone topic route (same as the oracle, which embeds TopicSearchScreen in search_screen.dart). If deep-linking to topical search is wanted, add a route or a query parameter | If a deep link or shortcut is requested |
-| 132 | The Xvfb evidence used the debug build harness (STUDYBIBLE_START_ROUTE=/search, LIBGL_ALWAYS_SOFTWARE=1) because xdotool typing into the omnibox is unreliable; the release publish binary boots and reaches the search screen but the full device acceptance (Android PKJ110) is still pending | At the device/acceptance pass |
+| 145 | M11 part 2 UI parity is behavioral, not UI-automated: TopicSearchUiTests cover the engine states (hits / empty / no index / corrupt blob) and the live top hit, and the Xvfb screenshots show the screen states, but there is no widget-harness test for the tap → reading screen transition (verified by code path only, the same M2 router pattern). Confirm on device / review | At M11 part 2 review |
+| 146 | The «Текст / По теме» toggle is a per-screen state (stateful widget equivalent) and is not persisted in userdata settings: reopening /search returns to text mode, exactly like the oracle. Persist the chosen mode? | With the search UI polish, owner's call |
+| 147 | TopicSearchEngine is opened per search run and disposed right after (like the M2 lexical search opens the module per run); the cost is one translation ModuleReader open + the find_aux_module walk per query. Cache the engine across runs only if the latency shows on a device | If search latency is reported |
+| 148 | The topic mode lives only under SearchScreen's toggle — there is no standalone topic route (same as the oracle, which embeds TopicSearchScreen in search_screen.dart). If deep-linking to topical search is wanted, add a route or a query parameter | If a deep link or shortcut is requested |
+| 149 | The Xvfb evidence used the debug build harness (STUDYBIBLE_START_ROUTE=/search, LIBGL_ALWAYS_SOFTWARE=1) because xdotool typing into the omnibox is unreliable; the release publish binary boots and reaches the search screen but the full device acceptance (Android PKJ110) is still pending | At the device/acceptance pass |
 
 ## Existing questions and recorded resolutions
 
@@ -303,3 +305,36 @@ as they already are in Flutter v1.1.2 (its settings screen shows a stored `neura
 | 119 | Reading a chapter aloud does not scroll the feed to the verse being read, and a chapter switch stops the reading instead of resuming from the target verse (`_ttsResumeChapter` in the Flutter screen); `TtsQueue` already carries `VerseChanged` and `Slide` for both | With the reader-scroll work |
 | 120 | The mini player of the AwAUI reader has no progress slider: previous / pause-resume / next / stop and the "verse N · sys" label only (the Flutter player also drags across verses; `TtsQueue.Slide` is ready for it) | With the player polish |
 
+
+## .NET migration — questions opened in Stage 4 M3 (notes, highlights, bookmarks and history UI, 2026-12-22)
+
+The user-records milestone (branch `mito/lane-11`) ports the verse records of Flutter v1.1.2
+to the AwAUI reader: highlights with frag selectors, verse notes with titles and tags,
+bookmarks, the combined entries screen and the mixed history tape. See
+[DECISIONS.md](DECISIONS.md) "Stage 4 — notes, highlights, bookmarks and history UI (M3)".
+
+| # | Question | When to resolve |
+|---|---|---|
+| 133 | Note attachments (photos, audio) of the oracle's NoteDialog are not ported: the editor carries the title, the body and the verse tags, nothing else. The oracle stores attachments outside userdata.db in its own files table, so the record format is unaffected | With the attachments subsystem |
+| 134 | A selection spanning several verses writes one highlight record for the anchor verse only (the fragment located in it, or the whole verse). The oracle splits the selection per verse and writes a batch sharing one `created`; the batching itself is fully supported in the store, the entries screen and the delete path | With a structured multi-verse selection in AwAUI |
+| 135 | The "foreign entries" surface (records of other translations at the same verse, oracle в.12 этап А) is not in the note dialog; `UserData.EntriesForeign` exists in the store and the canon range binding is already written with every record | With the relink/foreign UI step |
+| 136 | A `hist:search` row of the history screen opens /search with the query in the URL, but the search screen (M2) does not read query parameters yet, so the tape lands on an empty omnibox; `hist:dict` rows are informational until the Strong's card (M4) exists | With the search-screen deep link and the M4 merge |
+| 137 | The entries screen has no orphans ("Потерянные") section: relink is a service call without a UI trigger, so orphan ids never appear | With the relink UI |
+| 138 | Free notes (no verse anchor) write the oracle row shape module '', book '', 0:0 through the default BookCode; the native Flutter path cannot write them at all (its BookCode requires exactly 3 letters), so cross-app parity of free notes is verified only against the web oracle's row shape, not against a native-written row | When the oracle's native free-note path is fixed or specified |
+
+
+
+
+## .NET migration — questions opened in Stage 4 M9 (two panes and ReaderWorkspace, 2026-12-22)
+
+The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037. See
+[DECISIONS.md](DECISIONS.md) "Stage 4 — two panes and ReaderWorkspace".
+
+| # | Question | When to resolve |
+|---|---|---|
+| 139 | Read-aloud is one per process and belongs to the reading screen: the second pane has no TTS bar of its own (pane-owned TTS of OQ 66 / the oracle's per-pane hooks are not ported). Starting a reading from the main pane only; a pane-1 chapter is not spoken | With pane-owned TTS |
+| 140 | Synchronized scrolling is verse-anchored only: the follower seeks its mapped verse to the top of the feed (no sub-verse fraction inside a long verse, no tail clamp of the oracle's `_isTail`); the active pane's tap/selection does not drive the other pane. The 700 ms quiet window after a programmatic scroll suppresses the follower's echo — a very fast user scroll inside that window is ignored | With interlinear/scroll polish |
+| 141 | Split state restore from a stack entry is not implemented: the pane snapshot travels with the entry (`split`, `ratio`, `other`), but going back to an entry written before a split does not reopen the split (the oracle's `_restoreSplit`) and the stored ratio cannot be dragged yet (no divider pointer handler; the ratio is persisted and clamped 0.25–0.75) | With the split divider drag |
+| 142 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
+| 143 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
+| 144 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |

@@ -106,6 +106,27 @@ public sealed class AppServices : IDisposable
     /// <summary>Layer typeIds enabled by the current settings, in registration order.</summary>
     public IReadOnlyList<string> ActiveLayerIds { get; private set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// Meta key of the reading workspace document in userdata.db (ADR 0034/0037, oracle
+    /// parity: the Flutter oracle keeps the workspace stack under its own record, separate
+    /// from the settings document, so no settings key changes shape).
+    /// </summary>
+    public const string WorkspaceMetaKey = "reader_workspace";
+
+    /// <summary>Load the reading workspace document (empty workspace when absent or broken).</summary>
+    public ReaderWorkspace LoadWorkspace() =>
+        ReaderWorkspace.Deserialize(_userData.MetaGet(WorkspaceMetaKey));
+
+    /// <summary>Persist the reading workspace document.</summary>
+    public void SaveWorkspace(ReaderWorkspace workspace)
+    {
+        if (workspace is null)
+        {
+            throw new ArgumentNullException(nameof(workspace));
+        }
+        _userData.MetaSet(WorkspaceMetaKey, workspace.Serialize());
+    }
+
     /// <summary>Snapshot of the stored settings; the UI state reads this.</summary>
     public ReaderSettings Settings { get; private set; } = ReaderSettings.Default;
 
@@ -550,6 +571,107 @@ public sealed class AppServices : IDisposable
     /// <summary>Load one chapter with an explicit layer list (a saved layout or a preview).</summary>
     public Task<ChapterData> LoadChapterAsync(ChapterRef chapter, IReadOnlyList<string> layerIds, CancellationToken ct) =>
         Pipeline.LoadAsync(chapter, layerIds, ChapterSource, ct);
+
+
+    // ------------------------------------------------------------ user records (Stage 4 M3)
+
+    /// <summary>
+    /// Live user records (hl, note, mark, tag) of one chapter in one module — the read side
+    /// of the oracle's entries_chapter (userdata.rs): highlight painting, verse markers and
+    /// the note dialog all read through here, never straight at UserData.
+    /// </summary>
+    public IReadOnlyList<UserEntry> ChapterEntries(string module, string book, int chapter)
+    {
+        if (string.IsNullOrEmpty(module) || !BookCode.TryCreate(book, out var code) || chapter < 1 || chapter > ushort.MaxValue)
+        {
+            return Array.Empty<UserEntry>();
+        }
+        return _userData.EntriesForChapter(module, code, (ushort)chapter);
+    }
+
+    /// <summary>User-facing records of one kind across all modules (oracle entries_list + the real() filter of bookmarks_screen).</summary>
+    public IReadOnlyList<UserEntry> UserEntriesOf(UserKind kind)
+    {
+        var list = new List<UserEntry>();
+        foreach (var entry in _userData.Entries(kind))
+        {
+            if (UserEntries.IsUserEntry(entry))
+            {
+                list.Add(entry);
+            }
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Write a user record the way the oracle's entry_add does (userdata.rs): the anchor verse
+    /// carries the versification and module identity of the writing module plus the canonical
+    /// org range, so a later relink can re-anchor the record after a module update. Records of
+    /// pseudo-modules and free notes (empty module or book) skip the binding, exactly like the
+    /// oracle's skip_bind. Returns the record id; empty when the book code is not a book.
+    /// </summary>
+    public string AddUserEntry(UserKind kind, string module, string book, int chapter, int verse,
+        string text, string context, string frag = "", long? created = null)
+    {
+        // Free records of the oracle (module '', book '' — free notes of the entries screen)
+        // anchor nowhere: the default BookCode writes the empty book the oracle rows carry,
+        // while a present book must still be a real code.
+        bool freeAnchor = string.IsNullOrEmpty(book);
+        BookCode code = default;
+        if (!freeAnchor)
+        {
+            string bookCode = book.Length >= 3 ? book.Substring(0, 3) : book;
+            if (!BookCode.TryCreate(bookCode, out code))
+            {
+                return string.Empty;
+            }
+        }
+        var bind = new UserBind();
+        bool free = string.IsNullOrEmpty(module) || string.IsNullOrEmpty(book)
+            || string.Equals(module, "*", StringComparison.Ordinal)
+            || string.Equals(module, "settings", StringComparison.Ordinal);
+        if (!free && Catalog.Find(module) is { } m)
+        {
+            bind.Vrs = m.Versification ?? string.Empty;
+            bind.ModuleVer = m.Version ?? string.Empty;
+            if (m.Versification is { Length: > 0 } vrsName && Versification.Builtin(vrsName) is { } vrs
+                && chapter >= 1 && verse >= 1
+                && UserData.CanonRange(vrs, new VerseKey(code, (ushort)chapter, (ushort)verse)) is { } range)
+            {
+                bind.CanonFrom = range.From;
+                bind.CanonTo = range.To;
+            }
+        }
+        return _userData.AddFrag(kind, module ?? string.Empty, code,
+            (ushort)Math.Clamp(chapter, 0, ushort.MaxValue), (ushort)Math.Clamp(verse, 0, ushort.MaxValue),
+            text ?? string.Empty, context ?? string.Empty, frag ?? string.Empty, bind, created);
+    }
+
+    /// <summary>Update the text of a user record (note body, bookmark caption, highlight colour).</summary>
+    public bool UpdateUserEntry(string id, string text) =>
+        id.Length > 0 && _userData.Update(id, text ?? string.Empty);
+
+    /// <summary>Tombstone a user record; the row stays for archive merge, like the oracle.</summary>
+    public bool RemoveUserEntry(string id) => id.Length > 0 && _userData.Remove(id);
+
+    /// <summary>
+    /// Cross-cutting history feed of the oracle's history_screen (state.dart ReadingHistory.load):
+    /// every live hist-kind record whose text starts with "hist" — chapters, Strong's lookups and
+    /// search queries in one tape, newest update first.
+    /// </summary>
+    public IReadOnlyList<UserEntry> HistoryFeed()
+    {
+        var list = new List<UserEntry>();
+        foreach (var entry in _userData.Entries(UserKind.History))
+        {
+            if (entry.Text.StartsWith("hist", StringComparison.Ordinal))
+            {
+                list.Add(entry);
+            }
+        }
+        list.Sort(static (a, b) => b.Updated.CompareTo(a.Updated));
+        return list;
+    }
 
     public void Dispose()
     {
