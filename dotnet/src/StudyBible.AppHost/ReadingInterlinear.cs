@@ -433,7 +433,13 @@ internal sealed class ReadingInterlinearSource : IDisposable
         try
         {
             var verses = _feed.Verses;
-            if (verses.Count > 0 && Layout(verses[0]) is null && Fault is null)
+            if (!_feed.HasOriginals)
+            {
+                SetFault(Localization.Tr(
+                    "в модуле " + _feed.ModuleId + " нет оригинального текста для этой главы — выберите другой модуль интерлинеара в настройках",
+                    "module " + _feed.ModuleId + " has no original text for this chapter — pick another interlinear module in Settings"));
+            }
+            else if (verses.Count > 0 && Layout(verses[0]) is null && Fault is null)
             {
                 SetFault(Localization.Tr("Стих не раскладывается", "The verse cannot be laid out"));
             }
