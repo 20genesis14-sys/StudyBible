@@ -130,6 +130,25 @@ public sealed class InterlinearFeed : IDisposable
     public bool RightToLeft => string.Equals(_module.Meta.Direction, "rtl", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The chapter carries at least one verse with original-language token rows in the module:
+    /// false when the module does not cover this book or chapter, so the feed has no originals
+    /// to draw (a translation-only row would look like the plain verse text and hide the gap).
+    /// Triggers the one verse listing read and no token or alignment read.
+    /// </summary>
+    public bool HasOriginals
+    {
+        get
+        {
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+                EnsureLoaded();
+                return _tokenVerses.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>
     /// Verses of the chapter with words or translation text, ascending. Triggers the one
     /// listing read (verse numbers only) and no token or alignment read.
     /// </summary>

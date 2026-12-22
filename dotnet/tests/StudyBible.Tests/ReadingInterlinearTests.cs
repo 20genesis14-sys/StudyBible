@@ -407,6 +407,36 @@ public class ReadingInterlinearTests
     }
 
     [Fact]
+    public void A_chapter_the_originals_module_does_not_cover_says_so_instead_of_drawing_plain_text()
+    {
+        // ru_rlob carries token_pack rows for 31 books only (no ISA, no REV); on the phone it
+        // is the only tokenised module, so the auto probe picks it and an uncovered chapter
+        // used to draw the translation line alone with no notice (OQ 153 (a))
+        string data = DataFolder("ru_rlob.sb", "engbsb.sb");
+        using var services = Services(data, "engbsb");
+        Assert.Equal("ru_rlob", services.InterlinearModuleId);
+
+        var uncoveredChapter = LoadChapter(services, "ISA", 53);
+        using var uncoveredFeeds = new ReadingInterlinearFeeds();
+        var uncovered = uncoveredFeeds.Sync(services, "ru_rlob", "engbsb", "ISA", 53, uncoveredChapter,
+            ReadingInterlinear.ChapterDataKey("engbsb", "ISA", 53), Options(WideWidth), new InterlinearStyle(), null);
+        Assert.NotNull(uncovered);
+        uncovered!.Prepare();
+        Assert.Contains("ru_rlob", uncovered.Fault ?? string.Empty);
+        Assert.Null(uncovered.Layout(1));
+
+        var coveredChapter = LoadChapter(services, "GEN", 50);
+        using var coveredFeeds = new ReadingInterlinearFeeds();
+        var covered = coveredFeeds.Sync(services, "ru_rlob", "engbsb", "GEN", 50, coveredChapter,
+            ReadingInterlinear.ChapterDataKey("engbsb", "GEN", 50), Options(WideWidth), new InterlinearStyle(), null);
+        Assert.NotNull(covered);
+        covered!.Prepare();
+        Assert.Null(covered.Fault);
+        Assert.NotNull(covered.Layout(1));
+        _output.WriteLine("uncovered fault: " + uncovered.Fault);
+    }
+
+    [Fact]
     public void A_fault_raised_while_a_row_is_laid_out_reports_at_once_and_switches_rows_to_text()
     {
         // the module handle is closed under the feed: the row layout fails, the source raises
