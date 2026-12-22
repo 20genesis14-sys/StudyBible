@@ -5260,7 +5260,7 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   module never reordered, the scan stops once the window plus one lookahead row is filled.
   The oracle itself searches one module only; the cross-module enumeration is additive (OQ 125).
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
-  `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed at the first cut (606 of dev + 17 new); 625 after review round 1; 627 after review round 2 — see the review-round bullet below.
+  `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed at the first cut (606 of dev + 17 new); 625 after review round 1; 627 after review round 2; 629 after review round 3 — see the review-round bullet below.
   `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx,
   binary 30 654 432 B with the embedded dictionary verified inside (resource name + Greek
   content). Golden parity pins in `StrongDictTests`/`StrongOccurrencesTests` are captured
@@ -5279,5 +5279,13 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   `HasRussian` follows lexicon.dart exactly (`ru != null && ru.isNotEmpty`); and a broken
   strongs-step-ru file must stay broken forever — the service now remembers the failed open
   instead of nulling the path, so every non-English call answers empty like the oracle instead
-  of leaking English entries from the second call on. After the fixes: 627 passed, 0 failed
-  (623 of the first run + 2 N1 + 2 r2 tests), publish byte-identical at 30 654 432 B.
+  of leaking English entries from the second call on. Review round 3 (Muse Ember 1.1) found
+  the mirror hole on the English side: an installed-but-broken strongs-step made the English
+  UI fall through to the Russian lexicon, because the fallback tested nullability of the
+  reader instead of the installation of the file. LexiconFor now decides by file existence
+  first — the file of the UI language exists → its lexicon or empty, never the other language;
+  absent (path null or no file) → the oracle's or_else picks the other language. Symmetric
+  tests pin a broken English module answering empty on the first and second call while the
+  Russian UI reads its intact module, and the absent-file control falling back to Russian.
+  After the fixes: 629 passed, 0 failed (623 of the first run + 2 N1 + 2 r2 + 2 r3 tests),
+  publish byte-identical at 30 654 432 B.

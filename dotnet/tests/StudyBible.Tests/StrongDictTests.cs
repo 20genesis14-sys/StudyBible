@@ -323,4 +323,48 @@ public class StrongDictTests
             }
         }
     }
+
+    [Fact]
+    public void Service_broken_en_module_stays_empty_never_falls_back_to_russian()
+    {
+        // Mirror of the broken-ru rule: strongs-step exists but fails to open — the oracle's
+        // open_cached fails on every call and the answer is empty, never the Russian entries.
+        var stepRu = AwAuiTestData.Require(StepModule("strongs-step-ru"), "strongs-step-ru module");
+        var dir = Path.Combine(Path.GetTempPath(), "sb-strongs-r4-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var broken = Path.Combine(dir, "strongs-step.sbz");
+            File.WriteAllText(broken, "this is not a module archive, just garbage bytes");
+            using var service = new StrongDictionaryService(null, broken, stepRu);
+            // First and second call alike: the installed-but-broken file must not fall back
+            // to the Russian lexicon — before the fix the second path leaked Russian entries.
+            Assert.Empty(service.LexEntries("G3056", "en"));
+            Assert.Empty(service.LexEntries("G3056", "en"));
+            Assert.Empty(service.LexEntries("H430", "en"));
+            // Russian UI still reads the intact Russian module — the pick is per language.
+            Assert.Equal("слово, выражение, изречение; слова", service.LexEntries("G3056", "ru")[0].Gloss);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Service_en_module_absent_falls_back_to_russian_like_the_oracle()
+    {
+        // The oracle's or_else: when the file of the UI language does not exist at all
+        // (module not installed), the other language's file is picked instead.
+        var stepRu = AwAuiTestData.Require(StepModule("strongs-step-ru"), "strongs-step-ru module");
+        var missing = Path.Combine(Path.GetTempPath(), "sb-strongs-no-such-" + Guid.NewGuid().ToString("N"), "strongs-step.sbz");
+        using var service = new StrongDictionaryService(null, missing, stepRu);
+        Assert.Equal("слово, выражение, изречение; слова", service.LexEntries("G3056", "en")[0].Gloss);
+        // Null path is the same «not installed» case.
+        using var service2 = new StrongDictionaryService(null, null, stepRu);
+        Assert.Equal("слово, выражение, изречение; слова", service2.LexEntries("G3056", "en")[0].Gloss);
+    }
 }

@@ -123,20 +123,30 @@ public sealed class StrongDictionaryService : IDisposable
 
     /// <summary>
     /// The ONE lexicon module of the oracle find_lex_module: non-English UI takes
-    /// strongs-step-ru when installed (never mixing definitions of two languages into one
-    /// answer), English takes strongs-step; each falls back to the other only when its own
-    /// module is absent.
+    /// strongs-step-ru when installed, English takes strongs-step (never mixing definitions
+    /// of two languages into one answer); each falls back to the other ONLY when its own
+    /// module is absent — a file that exists but fails to open answers empty forever,
+    /// exactly like the oracle's open_cached failing on every call.
     /// </summary>
     private StrongStepLexicon? LexiconFor(string lang)
     {
         lock (_gate)
         {
             ThrowIfDisposed();
-            if (!string.Equals(lang, "en", StringComparison.Ordinal) && _stepRuPath is not null)
+            var ruInstalled = _stepRuPath is not null && File.Exists(_stepRuPath);
+            var enInstalled = _stepPath is not null && File.Exists(_stepPath);
+            var wantRu = !string.Equals(lang, "en", StringComparison.Ordinal);
+            if (wantRu && ruInstalled)
             {
                 return RuLexicon();
             }
-            return EnLexicon() ?? RuLexicon();
+            if (!wantRu && enInstalled)
+            {
+                return EnLexicon();
+            }
+            // The module of the UI language is not installed — the oracle's or_else picks
+            // the other language's file then, broken or not.
+            return wantRu ? EnLexicon() ?? RuLexicon() : RuLexicon() ?? EnLexicon();
         }
     }
 
