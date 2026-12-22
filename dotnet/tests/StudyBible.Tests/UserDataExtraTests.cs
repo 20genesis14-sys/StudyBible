@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -67,4 +69,56 @@ public class UserDataExtraTests
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public void Concurrent_reads_and_writes_from_many_threads_do_not_throw()
+    {
+        // F-new-2 (M2 r2): the search debounce timer touches history off the UI thread while
+        // the UI thread reads and writes the same database — SqliteConnection is not
+        // thread-safe, so every UserData method serializes on the instance monitor. The test
+        // hammers one database from several threads with the access mix of the search screen
+        // (history add + entries scan + meta write) and requires a clean finish.
+        var dir = Path.Combine(AwAuiTestData.NewTempDir(), "ud-test-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var gen = BookCode.Create("GEN");
+            using var db = UserData.Open(Path.Combine(dir, "u.db"));
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+            var threads = new List<Thread>();
+            for (var t = 0; t < 4; t++)
+            {
+                var lane = t;
+                threads.Add(new Thread(() =>
+                {
+                    try
+                    {
+                        for (var i = 0; i < 200; i++)
+                        {
+                            switch ((lane + i) % 4)
+                            {
+                                case 0: db.Add(UserKind.History, "search", BookCode.Create("SRH"), 0, 0, "hist:search", "q" + lane); break;
+                                case 1: _ = db.Entries(UserKind.History); break;
+                                case 2: db.MetaSet("settings", "{}" + i); break;
+                                default: _ = db.MetaGet("settings"); break;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Enqueue(ex);
+                    }
+                }));
+            }
+            foreach (var thread in threads) thread.Start();
+            foreach (var thread in threads) Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "a worker thread hung");
+            Assert.True(errors.IsEmpty, errors.TryPeek(out var first) ? first.ToString() : "no details");
+            Assert.True(db.Entries(UserKind.History).Count > 0);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
 }
+

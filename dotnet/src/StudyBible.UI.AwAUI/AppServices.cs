@@ -376,6 +376,153 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>
+    /// Pseudo-module of the read-progress records (oracle: apps/studybible-flutter/rust
+    /// src/api/userdata.rs PROGRESS_MODULE): the records live in userdata.db next to real
+    /// bookmarks and carry the chapter mark the Flutter app writes.
+    /// </summary>
+    public const string ProgressModule = "*";
+
+    /// <summary>Text of a "chapter read" record of the progress pseudo-module.</summary>
+    public const string ReadTag = "read";
+
+    /// <summary>
+    /// Chapters marked read in userdata.db (OQ 94 tails; oracle: progress_load): the "read"
+    /// highlight records of the pseudo-module "*" as "BOOK:chapter" keys. A verse-0 record is a
+    /// whole chapter; the last-verse records of the same module are not chapter marks.
+    /// </summary>
+    public IReadOnlySet<string> ReadChapters()
+    {
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in _userData.Entries(UserKind.Highlight, ProgressModule))
+        {
+            if (entry.Verse == 0 && entry.Book.Length > 0
+                && string.Equals(entry.Text, ReadTag, StringComparison.Ordinal))
+            {
+                read.Add(PlanProgress.ChapterKey(entry.Book, entry.Chapter));
+            }
+        }
+        return read;
+    }
+
+    /// <summary>
+    /// Mark one chapter read (oracle: progress_mark_read); a second mark of the same chapter
+    /// writes nothing. Returns true when a record was added.
+    /// </summary>
+    public bool MarkChapterRead(string book, int chapter)
+    {
+        if (book.Length == 0 || chapter < 1 || chapter > ushort.MaxValue
+            || !BookCode.TryCreate(book, out var code))
+        {
+            return false;
+        }
+        if (ReadChapters().Contains(PlanProgress.ChapterKey(book, chapter)))
+        {
+            return false;
+        }
+        _userData.Add(UserKind.Highlight, ProgressModule, code, (ushort)chapter, 0, ReadTag, string.Empty);
+        return true;
+    }
+
+    /// <summary>Mark every chapter of a plan day read; returns how many records were new.</summary>
+    public int MarkChaptersRead(IReadOnlyList<PlanReading> day)
+    {
+        int marked = 0;
+        foreach (var reading in day)
+        {
+            for (int chapter = reading.From; chapter <= reading.To; chapter++)
+            {
+                if (MarkChapterRead(reading.Book, chapter))
+                {
+                    marked++;
+                }
+            }
+        }
+        return marked;
+    }
+
+    /// <summary>Every chapter-history entry of userdata.db, newest first (the full history screen).</summary>
+    public IReadOnlyList<UserEntry> ReadingHistory() => ReadingHistory(int.MaxValue);
+
+    /// <summary>
+    /// Installed readable translation with this id, null when the catalog does not carry it or
+    /// it is not a bible module with books (the same test <see cref="ReaderShell.Translations"/>
+    /// applies, so a layer or dictionary module never counts as a translation).
+    /// </summary>
+    public string? TranslationModuleId(string? moduleId)
+    {
+        if (string.IsNullOrEmpty(moduleId) || Catalog.Find(moduleId) is not { } module)
+        {
+            return null;
+        }
+        return string.Equals(module.Kind, ReaderShell.BibleKind, StringComparison.Ordinal) && module.Books.Count > 0
+            ? module.Id
+            : null;
+    }
+
+    /// <summary>
+    /// Module a history row opens in (oracle: history_screen.dart passes `e.module` to the
+    /// reading screen): the module the entry was recorded in when that translation is installed,
+    /// else the current reading module — a history entry of a removed translation still opens its
+    /// chapter in what the reader has now instead of leaving the screen broken.
+    /// </summary>
+    public string HistoryEntryModule(string? entryModule) =>
+        TranslationModuleId(entryModule) ?? ReadingModuleId ?? string.Empty;
+
+    /// Port of the oracle's history.touchSearch (state.dart:863): one hist:search record per
+    /// distinct query — module "search", book SRH, chapter/verse 0, the query in context.
+    /// An earlier record of the same query is replaced so the fresh copy lands newest.
+    /// </summary>
+    public void TouchSearchHistory(string query)
+    {
+        var q = (query ?? string.Empty).Trim();
+        if (q.Length == 0)
+        {
+            return;
+        }
+        PushHistory("search", "SRH", "hist:search", q,
+            e => e.Text == "hist:search" && e.Context == q);
+    }
+
+    /// <summary>
+    /// Port of the oracle's history.touchDict (state.dart:852): module "lexicon", book LEX,
+    /// context "{strong}|{word}"; dedupe keyed on the strong number alone, like the oracle.
+    /// </summary>
+    public void TouchDictHistory(string strong, string word)
+    {
+        if (string.IsNullOrEmpty(strong))
+        {
+            return;
+        }
+        PushHistory("lexicon", "LEX", "hist:dict", strong + "|" + (word ?? string.Empty),
+            e => e.Text == "hist:dict" && e.Context.Split('|')[0] == strong);
+    }
+
+    /// <summary>All live history-kind records, unfiltered — the raw surface the touch writes land in.</summary>
+    public IReadOnlyList<UserEntry> HistoryEntries() => _userData.Entries(UserKind.History);
+
+    // Shared replace-then-insert of the oracle's ReadingHistory._push: same-kind records that
+    // match are deleted first, then the fresh entry goes in with the current timestamp.
+    private void PushHistory(string module, string book, string text, string context, Func<UserEntry, bool> same)
+    {
+        // Composite read-modify-write: UserData methods serialize on the instance monitor
+        // (MethodImpl Synchronized — the search debounce timer touches history off the UI
+        // thread), so locking the instance itself keeps the dedupe-then-insert atomic
+        // against concurrent touches on the same monitor.
+        lock (_userData)
+        {
+            var entries = _userData.Entries(UserKind.History);
+            foreach (var entry in entries)
+            {
+                if (same(entry))
+                {
+                    _userData.Remove(entry.Id);
+                }
+            }
+            _userData.Add(UserKind.History, module, BookCode.Create(book), 0, 0, text, context);
+        }
+    }
+
+    /// <summary>
     /// Most recent chapter-history entries of userdata.db (OQ 94): kind hist with the chapter
     /// payload the Flutter app writes (text "hist"), newest first. The SQL ordering of
     /// UserData.Entries is positional, so the recency sort happens here.

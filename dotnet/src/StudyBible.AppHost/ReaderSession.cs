@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -50,6 +51,13 @@ internal static class ReaderSession
         }
         _state = new ReaderShellState(_services);
         _forceDark = forceDark;
+        // Read-aloud (Stage 4 M5): the shell plays through the platform voice, with the
+        // pronunciation dictionary and the dictionary stresses of a Russian chapter.
+        TtsHost.Accentor = static () => DictAccentor.Builtin;
+        TtsHost.Dictionary = static () => PronounceDict.Base;
+        TtsHost.Preferences = static () => _services is null
+            ? (ReaderSettings.VoiceEngineAuto, TtsVoiceDefaults.Rate)
+            : (_services.Settings.VoiceEngine, _services.Settings.VoiceRate);
         var settings = _services.Settings;
         if (!firstRun)
         {
@@ -128,6 +136,24 @@ internal static class ReaderSession
     // Persist a chapter open and keep the shell cells in step with the stored position.
     public static ReadingPosition OpenChapter(string book, int chapter, int verse = 1)
     {
+        var position = State.OpenChapter(book, chapter, verse);
+        ApplyPosition(position);
+        return position;
+    }
+
+    /// <summary>
+    /// Open a chapter in the translation a history row was recorded in (OQ 94 tails, oracle:
+    /// history_screen.dart passes `e.module`): the reading flow switches to that translation when
+    /// it is installed and else stays in the current one, then the chapter opens and the position
+    /// is stored (<see cref="AppServices.HistoryEntryModule"/> makes the choice).
+    /// </summary>
+    public static ReadingPosition OpenChapterIn(string? moduleId, string book, int chapter, int verse = 1)
+    {
+        string resolved = Services.HistoryEntryModule(moduleId);
+        if (resolved.Length > 0 && !string.Equals(resolved, Services.ReadingModuleId, StringComparison.Ordinal))
+        {
+            State.SelectTranslation(resolved);
+        }
         var position = State.OpenChapter(book, chapter, verse);
         ApplyPosition(position);
         return position;
@@ -246,14 +272,53 @@ internal static class ReaderSession
     /// the day index of the Home card is the calendar distance from this date, and picking
     /// another plan or the same one again restarts the count, as the Flutter plan screen does.
     /// </summary>
-    public static void SetActivePlan(string planId)
+    public static void SetActivePlan(string planId) => SetActivePlan(planId, null);
+
+    /// <summary>
+    /// Pick the active reading plan starting on <paramref name="startDate"/> (OQ 94 tails): a
+    /// strict yyyy-mm-dd date starts the count on that day, an empty or broken date starts it
+    /// today, as the Flutter plan screen does. Empty id clears the plan and its start date.
+    /// </summary>
+    public static void SetActivePlan(string planId, string? startDate)
     {
         string id = planId ?? string.Empty;
         string start = id.Length == 0
             ? string.Empty
-            : DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            : PlanLibrary.StartDateFor(startDate?.Trim(), DateOnly.FromDateTime(DateTime.Now));
         Save(s => s with { ActivePlan = id, PlanStart = start });
     }
+
+    /// <summary>
+    /// Move the start date of the active plan (OQ 94 tails). The canonical planStart key takes
+    /// only a strict yyyy-mm-dd calendar date (PlanLibrary.IsValidPlanStartDate); a broken date
+    /// rolls back to the stored one, the way ReaderSettings.Normalized never lets the document
+    /// hold an invalid value.
+    /// </summary>
+    public static void SetPlanStart(string? date)
+    {
+        string stored = Services.Settings.PlanStart;
+        string next = PlanLibrary.PlanStartAfter(date, stored);
+        if (string.Equals(next, stored, StringComparison.Ordinal))
+        {
+            TouchUi();
+            return;
+        }
+        Save(s => s with { PlanStart = next });
+    }
+
+    /// <summary>
+    /// Mark a plan day read (OQ 94 tails, oracle: "Отметить день прочитанным"): every chapter of
+    /// the day's passages becomes a read record of userdata.db. The settings revision bumps so
+    /// screens holding the plan rebuild with the new marks.
+    /// </summary>
+    public static void MarkDayRead(IReadOnlyList<PlanReading> day)
+    {
+        Services.MarkChaptersRead(day);
+        TouchUi();
+    }
+
+    /// <summary>Bump the settings revision so every subscribed screen rebuilds on a screen-local change.</summary>
+    public static void TouchUi() => AppSettings.SettingsRevision.Value = AppSettings.SettingsRevision.Value + 1;
 
     /// <summary>Original-text module of the interlinear; empty runs the automatic probe (OQ 102).</summary>
     public static void SetInterlinearModule(string moduleId) =>
@@ -262,6 +327,14 @@ internal static class ReaderSession
     /// <summary>Disk budget of the unpacked-module cache in MiB (clamped to the settings range).</summary>
     public static void SetModuleCacheMb(int megabytes) =>
         Save(s => s with { ModuleCacheMb = ReaderSettings.ClampModuleCacheMb(megabytes) });
+
+    /// <summary>Read-aloud engine of the stored settings ("auto" | "system", oracle voiceEngine).</summary>
+    public static void SetTtsEngine(string engine) =>
+        Save(s => s with { VoiceEngine = ReaderSettings.NormalizeVoiceEngine(engine) });
+
+    /// <summary>Read-aloud speed multiplier, clamped to the oracle range 0.6–1.6 (voiceRate).</summary>
+    public static void SetTtsRate(double rate) =>
+        Save(s => s with { VoiceRate = ReaderSettings.ClampVoiceRate(rate) });
 
     public static void ToggleLanguage() => SetLanguage(AppSettings.Language.Value == "ru" ? "en" : "ru");
 

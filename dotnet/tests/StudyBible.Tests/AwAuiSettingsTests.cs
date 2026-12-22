@@ -240,8 +240,49 @@ public class AwAuiSettingsTests
             "\"xrefModule\":\"\",\"interlinearModule\":\"\",\"interlinear\":false," +
             "\"compareModule\":\"\",\"studyPaneRatio\":0.5,\"moduleCacheMb\":400," +
             "\"position\":{\"module\":\"\",\"book\":\"GEN\",\"chapter\":1,\"verse\":1}," +
-            "\"uiLang\":\"ru\",\"activePlan\":\"\",\"planStart\":\"\"}",
+            "\"uiLang\":\"ru\",\"activePlan\":\"\",\"planStart\":\"\"," +
+            "\"voiceEngine\":\"auto\",\"voiceRate\":1}",
             ReaderSettingsStore.Serialize(ReaderSettings.Default));
+    }
+
+    [Theory]
+    [InlineData("auto", 1.0, "auto", 1.0)]
+    [InlineData("system", 0.6, "system", 0.6)]
+    [InlineData("system", 1.6, "system", 1.6)]
+    [InlineData("SYSTEM", 1.0, "system", 1.0)]
+    [InlineData("neural", 0.8, "auto", 0.8)]
+    [InlineData("", 1.0, "auto", 1.0)]
+    [InlineData(null, 1.0, "auto", 1.0)]
+    [InlineData("auto", 0.2, "auto", 0.6)]
+    [InlineData("auto", 5.0, "auto", 1.6)]
+    [InlineData("auto", double.NaN, "auto", 1.0)]
+    public void Read_aloud_engine_and_rate_follow_the_oracle_values_and_roll_back_when_invalid(
+        string? engine, double rate, string expectedEngine, double expectedRate)
+    {
+        string json = "{\"voiceEngine\":" + System.Text.Json.JsonSerializer.Serialize(engine)
+            + ",\"voiceRate\":" + rate.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "}";
+        var parsed = ReaderSettingsStore.Parse(json);
+        Assert.Equal(expectedEngine, parsed.VoiceEngine);
+        Assert.Equal(expectedRate, parsed.VoiceRate, 2);
+
+        var normalized = new ReaderSettings { VoiceEngine = engine!, VoiceRate = rate }.Normalized();
+        Assert.Equal(expectedEngine, normalized.VoiceEngine);
+        Assert.Equal(expectedRate, normalized.VoiceRate, 2);
+
+        var roundTrip = ReaderSettingsStore.Parse(ReaderSettingsStore.Serialize(parsed));
+        Assert.Equal(parsed.VoiceEngine, roundTrip.VoiceEngine);
+        Assert.Equal(parsed.VoiceRate, roundTrip.VoiceRate, 2);
+    }
+
+    [Fact]
+    public void Read_aloud_keys_keep_the_oracle_order_after_the_existing_ones()
+    {
+        string json = ReaderSettingsStore.Serialize(ReaderSettings.Default with { VoiceEngine = "system", VoiceRate = 1.25 });
+        int planStart = json.IndexOf("\"planStart\"", StringComparison.Ordinal);
+        int engine = json.IndexOf("\"voiceEngine\":\"system\"", StringComparison.Ordinal);
+        int rate = json.IndexOf("\"voiceRate\":1.25", StringComparison.Ordinal);
+        Assert.True(planStart >= 0 && engine > planStart && rate > engine);
+        Assert.EndsWith("}", json);
     }
 
     [Theory]

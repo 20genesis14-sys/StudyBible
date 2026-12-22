@@ -121,6 +121,7 @@ internal sealed class ReadingScreen : Component
     private string _translation = AppSettings.TranslationDefault;
     private string _moduleId = string.Empty;
     private readonly ReadingInterlinearFeeds _feeds = new();
+    private readonly TtsReadAloud _tts = new();
     private readonly State<int> _interlinearTick = new(0);
     private Chapter? _chapterData;
     private string _chapterDataKey = string.Empty;
@@ -148,6 +149,7 @@ internal sealed class ReadingScreen : Component
         _selection = null;
         DetachPan();
         CloseInterlinear();
+        _tts.Dispose();
     }
 
     private static bool StudyMode => AppSettings.ReaderMode.Value == ReaderMode.Study;
@@ -220,6 +222,12 @@ internal sealed class ReadingScreen : Component
         {
             CloseInterlinear();
         }
+        // Read-aloud (Stage 4 M5): the player bar is an absolute node of this screen, so the
+        // feed and the Study split heights stay as they are when it appears.
+        _tts.SetChapter(book, chapter, translation,
+            bookName + " " + chapter.ToString(CultureInfo.InvariantCulture),
+            ReaderSession.Failure is null ? ReaderSession.State.ActiveModule?.Language : null,
+            _chapterData);
         var screen = new Div { Class = study ? "sb-reading study" : "sb-reading", Ref = _screenRef };
         screen.Children.Add(BuildHeader(router, book, chapter, translation, study, narrow, interlinearAvailable));
         if (study)
@@ -239,6 +247,8 @@ internal sealed class ReadingScreen : Component
                 screen.Children.Add(BuildWordCard(bookName, chapter, fontScale));
             }
         }
+        // The player bar goes last so it paints above the verse feed it overlaps.
+        screen.Children.Add(TtsPlayerChrome.Build(_tts));
         return screen;
     }
 

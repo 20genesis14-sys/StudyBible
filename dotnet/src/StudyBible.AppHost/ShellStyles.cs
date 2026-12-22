@@ -936,5 +936,145 @@ internal static class ShellStyles
             color: var(--sb-accent);
             font-weight: 600;
         }
+        /* Search (Stage 4 M2): omnibox reference card, hit list rows. */
+        .sb-omnibox-card {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--sb-accent);
+            background: var(--sb-surface);
+            cursor: pointer;
+            color: var(--sb-accent);
+        }
+        .sb-search-list {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .sb-search-hit {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .sb-search-hit:hover {
+            background: var(--sb-surface);
+        }
+        /* Read-aloud player (Stage 4 M5): the mini player of the reading screen, an absolute
+           node at the bottom like the word card, so the verse feed and the Study heights never
+           change when it appears. The bar holds the verse controls of the running session; the
+           start pill and the missing-engine notice share the same anchor. */
+        .sb-tts-anchor {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 12px;
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            box-sizing: border-box;
+            padding: 0 12px;
+        }
+        .sb-tts-bar {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 2px;
+            width: 100%;
+            max-width: 520px;
+            box-sizing: border-box;
+            padding: 2px 6px;
+            border-radius: 24px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+        }
+        .sb-tts-start {
+            min-height: 44px;
+            box-sizing: border-box;
+            padding: 0 16px;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            border-radius: 24px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .sb-tts-btn {
+            width: 44px;
+            height: 44px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 22px;
+            color: var(--sb-text);
+            cursor: pointer;
+        }
+        .sb-tts-btn.primary {
+            color: var(--sb-accent);
+        }
+        .sb-tts-btn.off {
+            color: var(--sb-muted);
+        }
+        .sb-tts-label {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            font-size: 13px;
+            color: var(--sb-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-tts-notice {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 520px;
+            box-sizing: border-box;
+            padding: 8px 8px 8px 14px;
+            border-radius: 16px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+        }
+        .sb-tts-notice-text {
+            flex: 1;
+            min-width: 0;
+            font-size: 13px;
+            line-height: 1.35;
+            color: var(--sb-text);
+        }
+        .sb-tts-notice-action {
+            min-height: 40px;
+            box-sizing: border-box;
+            padding: 0 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            border: 1px solid var(--sb-border);
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+            font-size: 13px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .sb-tts-notice-action.plain {
+            background: var(--sb-surface);
+            color: var(--sb-text);
+        }
         """;
 }
