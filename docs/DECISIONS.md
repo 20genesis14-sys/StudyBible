@@ -6150,7 +6150,7 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
   asks recorded there).
 - **(b) one frame clock per window, (c) lazy hidden panels, (d) C# 15/NativeAOT `[Union]`
   event queue and `[with(capacity)]` hot paths — NOT DONE** (ROADMAP unchecked; no
-  measurement exists). Whether they block Exit is OQ 154.
+  measurement exists). Whether they block Exit is OQ 154 — owner decision 2026-12-22: (b)-(d) move to Stage 5 and do not block the Exit.
 
 ### 4. Notes / highlights / bookmarks / history UI + plans/map (M3 DONE in dev; map open)
 
@@ -6176,6 +6176,8 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
 - **Part 2 (Strong card UI + entries) is READY but NOT merged**: branch `mito/strong-s-2` at
   `8b8eca3` (r1 fixes done, 815 tests on that branch, Xvfb chain `.empryo/tmp/strongs-ui/`
   with 7 distinct md5 frames, 26 StrongUiTests). OQ 124-127 (part 1), OQ 151-152 (part 2).
+  Superseded the same day: merged into dev as `f1bb8f5`, review round 2 PASS recorded in
+  `7f4c030`.
 
 ### 6. TTS — system speech, dictionary accents, Android MediaSession/service (M5 DONE in dev)
 
@@ -6270,6 +6272,11 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
   partly done (perf backlog item (a) done, (b)-(d) open). Open OQs by item: 94 tails,
   111-113, 115/151, 116-120, 121-123, 124-127, 133-144, 145-149, 150, 153-155. Full device
   pass and the Exit decision itself are owner actions (OQ 153-155).
+  Owner decisions 2026-12-22: the Exit closes (OQ 155) — M4 part 2 is merged in dev
+  (`f1bb8f5`) and passed review round 2 (PASS, `7f4c030`), and the OQ 95 saved-verse restore
+  is tracked as its own item (OQ 150); the perf backlog items (b)-(d) move to Stage 5
+  (OQ 154); the per-feature PKJ110 pass of the five surfaces is done before the Exit, in
+  work (OQ 153).
 - Checks on this branch: `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0
   errors. `STUDYBIBLE_DATA=... dotnet test dotnet/StudyBible.slnx -c Release`: 796 passed,
   0 failed. `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0
