@@ -17,10 +17,10 @@ namespace StudyBible.AppHost;
 // a reference («Ин 3:16», «JHN 3:16» — the card below the field offers the jump), a Strong
 // number («G3056» — reverse search over the module markup or the fitting «{id}-strongs»
 // overlay layer, auto-searched 350 ms after the typing stops) and a plain query in the engine
-// language: whitespace-ANDed words, "quoted phrases", trailing-star prefixes, * / ? globs.
-// FTS5 boolean syntax (OR/NOT/parentheses) is NOT part of the contract on either side (the
-// lexer treats it as literal characters in both implementations — the parenthesis nuance is
-// in OPEN-QUESTIONS 112). Scope chips (All/OT/NT/This book) filter the fetched page exactly
+// language (OQ 112, closed 22 Dec): whitespace-ANDed words, AND/OR/NOT operators, a leading
+// '-' negating a term or group, parentheses, "quoted phrases", trailing-star prefixes,
+// * / ? globs — one shared SearchQuery.ParseBoolean of FtsSearch/SearchUiService over both
+// the FTS5-index path and the scan fallback. Scope chips (All/OT/NT/This book) filter the fetched page exactly
 // like the oracle and recompute the empty notice with them; the notes chip switches the scan
 // to footnote/cross-reference spans. Results render as a flat list or the by-books accordion
 // of the oracle (canon-ordered groups with count pills). The Strong-article tap of the

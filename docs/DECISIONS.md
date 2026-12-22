@@ -5175,10 +5175,11 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
 - **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
   words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
   set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`
-  green on both sides). FTS5-native boolean syntax (`OR`, `NOT`, parentheses, unary `-`) is
-  NOT part of the contract on either side: both the Rust oracle and the .NET engine treat them as
-  literal text, so the UI neither documents nor parses them. Anything else would be a promised
-  feature the engine does not have.
+  green on both sides). Since the owner decision of 22 Dec (OQ 112, see "Boolean query syntax"
+  below) the .NET engine parses the full boolean syntax — `AND`/`OR`/`NOT`, a leading
+  `-` negating a word, phrase or group, parentheses — in one shared parser of both execution
+  paths; the Rust/Flutter oracle still treats operator words as plain lexemes, a deliberate
+  divergence. This paragraph otherwise describes the pre-OQ-112 contract verification.
 - **Evidence hooks.** `STUDYBIBLE_SEARCH_DEMO` (prefill the omnibox, run once on mount) and
   `STUDYBIBLE_START_ROUTE` (override the initial location for deep links and headless evidence
   runs) are both compiled only in DEBUG builds (`#if DEBUG` — neither can ship in Release).
@@ -6311,7 +6312,7 @@ conjunctions, negation under OR) fall back to the scan, which evaluates the same
 the same token law. Snippets
 mark positive terms only. Syntax errors — unbalanced parenthesis, unterminated quote,
 dangling operator, empty parentheses — answer with an empty result, never throw; the UI
-accepts the syntax unchanged. Nesting is capped at 128 levels of parentheses/NOT steps
+accepts the syntax unchanged. Nesting is capped at 128 levels of parentheses and NOT/`-` steps
 (`MaxBoolDepth`): deeper queries are the same kind of syntax error («search: query nested too
 deeply»), so a pathological input can never kill the process with a stack overflow — the cap
 also bounds the recursive tree walks of the FTS5 compile and the scan eval. The Rust/Flutter
