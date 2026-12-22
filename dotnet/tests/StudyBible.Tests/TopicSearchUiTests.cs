@@ -243,11 +243,43 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
         // Oracle topic_search_screen.dart:119 — every run writes the query into the search
         // history (hist:search), the same record the text mode writes. The screen is a thin
         // component over AppServices, so the pin is the source contract: RunSearch must call
-        // TouchSearchHistory before the background run starts.
-        var source = File.ReadAllText(
+        // TouchSearchHistory before the background run starts. Only live (non-comment) code
+        // counts: a commented-out call must fail this pin (review r2, muse N1).
+        var lines = File.ReadAllLines(
             Path.Combine(AppContext.BaseDirectory,
                 "..", "..", "..", "..", "..", "src", "StudyBible.AppHost", "TopicSearchScreen.cs"));
-        Assert.Contains("TouchSearchHistory(q)", source);
-        Assert.Contains("topic_search_screen.dart:119", source);
+        Assert.Contains("topic_search_screen.dart:119",
+            string.Join(Environment.NewLine, lines), StringComparison.Ordinal);
+        // Only live code counts: strip // line comments and /* … */ blocks, so a
+        // commented-out call cannot satisfy the pin (review r2, muse N1).
+        var live = new System.Text.StringBuilder();
+        var inBlock = false;
+        foreach (var line in lines)
+        {
+            var i = 0;
+            while (i < line.Length)
+            {
+                if (!inBlock && i + 1 < line.Length && line[i] == '/' && line[i + 1] == '*')
+                {
+                    inBlock = true;
+                    i += 2;
+                    continue;
+                }
+                if (inBlock && i + 1 < line.Length && line[i] == '*' && line[i + 1] == '/')
+                {
+                    inBlock = false;
+                    i += 2;
+                    continue;
+                }
+                if (!inBlock && i + 1 < line.Length && line[i] == '/' && line[i + 1] == '/')
+                {
+                    break;
+                }
+                live.Append(line[i]);
+                i++;
+            }
+            live.Append('\n');
+        }
+        Assert.Contains("TouchSearchHistory(q)", live.ToString(), StringComparison.Ordinal);
     }
 }

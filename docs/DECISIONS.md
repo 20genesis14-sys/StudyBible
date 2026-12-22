@@ -5773,4 +5773,14 @@ switch), and the error text keeps the richer «Поиск не удался: » 
 improvement over the oracle's generic retry line). Post-fix runs: build 0/0, tests 748/748,
 publish 30 991 136 B (byte-identical).
 
+**Review round 2 (2026-12-22, glm-5.3-flash PASS r2-a; muse FAIL r2-b with 1 minor, fixed in the
+same branch):** the source-contract pin
+`Screen_run_touches_the_search_history_like_the_oracle` was satisfied by a commented-out call —
+muse's `// TouchSearchHistory(q)` mutation kept it green while removing the call failed it. The
+pin now matches only live code: the test reads the screen source, strips `//` line comments and
+`/* … */` blocks, and asserts the `TouchSearchHistory(q)` invocation in the comment-stripped
+text; the oracle citation still pins against the raw source. Mutation-checked: comment-disable
+fails the pin, call removal fails the pin, both reverted (production code unchanged). Runs:
+build 0/0, tests 748/748, publish 30 991 136 B byte-identical.
+
 
