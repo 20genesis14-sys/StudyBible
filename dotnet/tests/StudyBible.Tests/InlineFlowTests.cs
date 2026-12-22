@@ -61,18 +61,20 @@ public class InlineFlowTests
     public void Selection_bubble_action_click_fires_once_from_the_nested_text()
     {
         int note = 0;
+        int bookmark = 0;
         int copy = 0;
         int delete = 0;
-        var node = ReadingStudyPanel.SelectionBubble(-1, _ => { }, () => note++, () => copy++, () => delete++);
+        var node = ReadingStudyPanel.SelectionBubble(-1, _ => { }, () => note++, () => copy++, () => delete++, () => bookmark++);
         var root = new UIRoot();
         root.Mount(node);
 
         var actions = Walk(root.RootElement).Where(e => HasClass(e, "sb-study-action")).ToList();
-        Assert.Equal(3, actions.Count);
-        var copyText = actions[1].Children.Single();
+        Assert.Equal(4, actions.Count);
+        var copyText = actions[2].Children.Single();
         root.Input.DispatchClick(copyText);
 
         Assert.Equal(0, note);
+        Assert.Equal(0, bookmark);
         Assert.Equal(1, copy);
         Assert.Equal(0, delete);
     }
@@ -87,7 +89,7 @@ public class InlineFlowTests
         {
             new StudyBible.UI.AwAUI.StudyNote('f', "а", "Быт 1:1"),
         }, 1.0, openRef: _ => { });
-        var bubble = ReadingStudyPanel.SelectionBubble(-1, _ => { }, () => { }, () => { }, () => { });
+        var bubble = ReadingStudyPanel.SelectionBubble(-1, _ => { }, () => { }, () => { }, () => { }, () => { });
 
         foreach (var node in new[] { parallels, notes, bubble })
         {

@@ -916,6 +916,95 @@ internal static class ShellStyles
         .sb-sel-swatch.on {
             border: 2px solid var(--sb-text);
         }
+        /* User records (Stage 4 M3): painted highlight fragments, verse flags, the note
+           editor overlay and the whole-verse colour picker. */
+        .sb-hl-frag {
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .sb-verse-flags {
+            display: flex;
+            flex-direction: row;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .sb-verse-flags:empty {
+            display: none;
+        }
+        .sb-verse-flag {
+            font-size: 11px;
+            color: var(--sb-accent);
+            cursor: pointer;
+        }
+        .sb-verse-flag.mark {
+            color: var(--sb-muted);
+            cursor: default;
+        }
+        .sb-note-overlay {
+            position: absolute;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.32);
+            z-index: 30;
+        }
+        .sb-note-overlay.closed {
+            display: none;
+        }
+        .sb-note-card {
+            width: 420px;
+            max-width: 92%;
+            box-sizing: border-box;
+            padding: 14px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+        }
+        .sb-note-body {
+            min-height: 96px;
+        }
+        .sb-note-actions {
+            display: flex;
+            flex-direction: row;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .sb-study-action.primary {
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+            border-color: var(--sb-accent);
+        }
+        .sb-colorpick {
+            position: absolute;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.32);
+            z-index: 30;
+        }
+        .sb-colorpick.closed {
+            display: none;
+        }
+        .sb-colorpick-card {
+            padding: 14px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+        }
 
         .sb-chips {
             display: flex;

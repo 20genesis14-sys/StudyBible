@@ -19,5 +19,7 @@
     <!-- Voice dictionary assets; canonical copies stay in the Flutter app assets until the app migrates. -->
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\voice\ru\yo_words.tsv" LogicalName="StudyBible.Data.yo_words.tsv" />
     <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\voice\ru\lexicon.tsv" LogicalName="StudyBible.Data.lexicon.tsv" />
+    <!-- English Strong dictionary (Open Scriptures): the same file the oracle bundles, linked not copied. -->
+    <EmbeddedResource Include="..\..\..\apps\studybible-flutter\assets\data\strongs.json" LogicalName="StudyBible.Data.strongs.json" />
   </ItemGroup>
 </Project>

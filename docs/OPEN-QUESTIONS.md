@@ -144,6 +144,26 @@ expectation is not what the app costs).
 | 113 | Notes search covers only the module's own footnote/cross-reference spans (`f`/`n`/`x` kinds, M2); the Rust oracle additionally scans the external xref layer with eng→target-versification conversion. The .NET side already has both ingredients (`XrefReader`, `Versification.Convert`); what is missing is the wiring of that pass into `SearchNotes` and the oracle-faithful merge ordering | Stage 4 tail |
 | 115 | The Strong article screen and the «all occurrences» originals mode of the oracle are not ported: (a) the oracle's omnibox Strong card opens a dictionary article (`showStrongCard`); the .NET card is informational and the reverse-Strong result list serves as the lookup surface (DECISIONS, M2 recorded deviations); (b) `initialOrigField`/`initialOrigValue` (search_screen.dart:31-50, opened from the reading screen's word card, ADR 0032) searches the thin step-orig-idx originals index by strong/lemma/morph — the .NET side has neither that index reader nor the word-card entry point, so the whole mode waits on the originals-index infrastructure | With the originals-index / Strong-article milestone |
 
+## .NET migration — questions opened in Stage 4 M4 Strong's dictionary part 1 (2026-12-22)
+
+| # | Question | When to resolve |
+|---|---|---|
+| 124 | The oracle classic-card lookup strips ONE trailing ASCII uppercase letter from a dStrong code («H0029G» → «H0029»), but the classical dictionary keys are unpadded («H29») — so the strip of a padded base never reaches the classical article and the card shows «Нет статьи» where the base article exists. Replicated exactly in `StrongDictionaryLookup.FindCardArticle`; whether this is an oracle bug worth deviating from (pad-strip-then-unpad chain) is the owner's call | With the part 2 card UI — the deviation is one line once decided |
+| 125 | The cross-module «all occurrences» enumeration (`StrongOccurrencesService.InAllModules`) is additive over the oracle, which searches inside one translation only: modules in catalog order, per-module canonical order kept, the merged page is a flat window without per-module grouping or counts. Whether the part 2 surface wants grouping (per-module sections, totals, or the oracle's single-module scope exactly) is a product decision | Part 2 UI design |
+| 126 | The step lexicon is picked as ONE module per UI language (find_lex_module): a Russian UI never sees an English-only entry even when strongs-step-ru lacks it — no per-entry language fallback. Today both modules carry the same 22 772 lex keys so the case is theoretical, but a future partial overlay would silently hide base entries | If the lexicon modules ever diverge in coverage |
+| 127 | The oracle find_aux_module also probes work/strongs/lexicon/ and parent directories for the lexicon modules; the .NET service resolves them only through the installed catalog (modules/). The extra probe paths are build-time workspace locations that never exist on a user device, so the deviation is deliberate — confirm none of them ships inside packaged user data | Once, at part 2 integration |
+## .NET migration — questions opened in Stage 4 (2026-12-21)
+
+M11 part 1 (the thematic search engine port, branch `mito/lane-10`) opened these;
+numbers continue from 120: the M2 search lane owns 111–113 and 115, M1 owns 114,
+M5 (TTS, `mito/tts`) owns 116–120.
+
+| # | Question | When to resolve |
+|---|---|---|
+| 121 | Strict row-by-row oracle parity of the topical ranking is not yet pinned: the M11 part-1 tests prove behavioral parity (oracle empty-state probes, probe sanity, gate-B hit@5 0.457 vs the frozen ≈0.30 reference, 57 558/57 558 stemmer pairs) but no Rust-generated golden top-K dump exists for the probe and gate-B query sets. The blocker is the cost of building the flutter-rust bridge (ort/tokenizers) for a one-off dump; ties also need a tolerance because the oracle iterates HashMaps. Recommended: extend the Rust `semantic_probe` or the CLI to emit JSON once, track it as a fixture and compare top-50 with a tie-tolerant diff in M11 part 2 | During M11 part 2 (UI + live-data parity) |
+| 122 | The topical FTS sidecar `<module>.idx` rebuilds in place when the key mismatches, exactly like the Rust oracle; on Android the modules directory may be read-only, so the rebuild fails and the FTS channel silently degrades to empty (the ranking still works, the lexical channel is lost). Options: redirect the cache into AppServices.CacheDirectory with the same keying (deviation from the oracle path), ship prebuilt .idx files with the modules, or accept the degradation. Note the live engbsb.idx/russyn.idx already open without a rebuild, so this only bites freshly imported or updated modules | Before the Android topical pilot ships |
+| 123 | The harrier branch of the oracle (dim 640 + ONNX dense scan, semantic.rs:114-348) is not ported: the live semantic-vec v0.2.0 is dim 256. If the index is ever rebuilt at dim 640 the .NET engine silently stays on the legacy SIF path the oracle itself calls uncalibrated for harrier indexes. Decision needed only when a dim-640 index appears | When a harrier (dim 640) semantic-vec build is planned |
+
 ## Existing questions and recorded resolutions
 
 Dependency advisories (2026-11-19): with a working advisory DB `cargo deny`
@@ -279,6 +299,25 @@ as they already are in Flutter v1.1.2 (its settings screen shows a stored `neura
 | 120 | The mini player of the AwAUI reader has no progress slider: previous / pause-resume / next / stop and the "verse N · sys" label only (the Flutter player also drags across verses; `TtsQueue.Slide` is ready for it) | With the player polish |
 
 
+## .NET migration — questions opened in Stage 4 M3 (notes, highlights, bookmarks and history UI, 2026-12-22)
+
+The user-records milestone (branch `mito/lane-11`) ports the verse records of Flutter v1.1.2
+to the AwAUI reader: highlights with frag selectors, verse notes with titles and tags,
+bookmarks, the combined entries screen and the mixed history tape. See
+[DECISIONS.md](DECISIONS.md) "Stage 4 — notes, highlights, bookmarks and history UI (M3)".
+
+| # | Question | When to resolve |
+|---|---|---|
+| 133 | Note attachments (photos, audio) of the oracle's NoteDialog are not ported: the editor carries the title, the body and the verse tags, nothing else. The oracle stores attachments outside userdata.db in its own files table, so the record format is unaffected | With the attachments subsystem |
+| 134 | A selection spanning several verses writes one highlight record for the anchor verse only (the fragment located in it, or the whole verse). The oracle splits the selection per verse and writes a batch sharing one `created`; the batching itself is fully supported in the store, the entries screen and the delete path | With a structured multi-verse selection in AwAUI |
+| 135 | The "foreign entries" surface (records of other translations at the same verse, oracle в.12 этап А) is not in the note dialog; `UserData.EntriesForeign` exists in the store and the canon range binding is already written with every record | With the relink/foreign UI step |
+| 136 | A `hist:search` row of the history screen opens /search with the query in the URL, but the search screen (M2) does not read query parameters yet, so the tape lands on an empty omnibox; `hist:dict` rows are informational until the Strong's card (M4) exists | With the search-screen deep link and the M4 merge |
+| 137 | The entries screen has no orphans ("Потерянные") section: relink is a service call without a UI trigger, so orphan ids never appear | With the relink UI |
+| 138 | Free notes (no verse anchor) write the oracle row shape module '', book '', 0:0 through the default BookCode; the native Flutter path cannot write them at all (its BookCode requires exactly 3 letters), so cross-app parity of free notes is verified only against the web oracle's row shape, not against a native-written row | When the oracle's native free-note path is fixed or specified |
+
+
+
+
 ## .NET migration — questions opened in Stage 4 M9 (two panes and ReaderWorkspace, 2026-12-22)
 
 The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037. See
@@ -286,9 +325,9 @@ The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037.
 
 | # | Question | When to resolve |
 |---|---|---|
-| 128 | Read-aloud is one per process and belongs to the reading screen: the second pane has no TTS bar of its own (pane-owned TTS of OQ 66 / the oracle's per-pane hooks are not ported). Starting a reading from the main pane only; a pane-1 chapter is not spoken | With pane-owned TTS |
-| 129 | Synchronized scrolling is verse-anchored only: the follower seeks its mapped verse to the top of the feed (no sub-verse fraction inside a long verse, no tail clamp of the oracle's `_isTail`); the active pane's tap/selection does not drive the other pane. The 700 ms quiet window after a programmatic scroll suppresses the follower's echo — a very fast user scroll inside that window is ignored | With interlinear/scroll polish |
-| 130 | Split state restore from a stack entry is not implemented: the pane snapshot travels with the entry (`split`, `ratio`, `other`), but going back to an entry written before a split does not reopen the split (the oracle's `_restoreSplit`) and the stored ratio cannot be dragged yet (no divider pointer handler; the ratio is persisted and clamped 0.25–0.75) | With the split divider drag |
-| 131 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
-| 132 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
-| 133 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |
+| 139 | Read-aloud is one per process and belongs to the reading screen: the second pane has no TTS bar of its own (pane-owned TTS of OQ 66 / the oracle's per-pane hooks are not ported). Starting a reading from the main pane only; a pane-1 chapter is not spoken | With pane-owned TTS |
+| 140 | Synchronized scrolling is verse-anchored only: the follower seeks its mapped verse to the top of the feed (no sub-verse fraction inside a long verse, no tail clamp of the oracle's `_isTail`); the active pane's tap/selection does not drive the other pane. The 700 ms quiet window after a programmatic scroll suppresses the follower's echo — a very fast user scroll inside that window is ignored | With interlinear/scroll polish |
+| 141 | Split state restore from a stack entry is not implemented: the pane snapshot travels with the entry (`split`, `ratio`, `other`), but going back to an entry written before a split does not reopen the split (the oracle's `_restoreSplit`) and the stored ratio cannot be dragged yet (no divider pointer handler; the ratio is persisted and clamped 0.25–0.75) | With the split divider drag |
+| 142 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
+| 143 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
+| 144 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |
