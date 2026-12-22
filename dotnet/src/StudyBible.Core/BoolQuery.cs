@@ -165,7 +165,7 @@ public static partial class SearchQuery
             return new BoolQuery(null, null);
         }
         var pos = 0;
-        var node = ParseOr(tokens, ref pos, out error);
+        var node = ParseOr(tokens, ref pos, 0, out error);
         if (error != null)
         {
             return new BoolQuery(null, error);
@@ -187,9 +187,14 @@ public static partial class SearchQuery
         return new BoolQuery(node, null);
     }
 
-    private static BoolNode? ParseOr(List<BoolTok> tokens, ref int pos, out string? error)
+    /// <summary>Depth cap of the boolean parser: nesting past it is a syntax error, never
+    /// a stack overflow — every parenthesis or NOT/`-` step consumes one level, so the tree
+    /// stays shallow enough for the recursive compile/eval walks.</summary>
+    private const int MaxBoolDepth = 128;
+
+    private static BoolNode? ParseOr(List<BoolTok> tokens, ref int pos, int depth, out string? error)
     {
-        var left = ParseAnd(tokens, ref pos, out error);
+        var left = ParseAnd(tokens, ref pos, depth, out error);
         if (error != null || left == null)
         {
             return null;
@@ -198,7 +203,7 @@ public static partial class SearchQuery
         while (pos < tokens.Count && tokens[pos].Kind == BoolTokKind.Or)
         {
             pos++;
-            var right = ParseAnd(tokens, ref pos, out error);
+            var right = ParseAnd(tokens, ref pos, depth, out error);
             if (error != null)
             {
                 return null;
@@ -216,7 +221,7 @@ public static partial class SearchQuery
     private static bool StartsUnary(BoolTokKind kind) =>
         kind is BoolTokKind.Word or BoolTokKind.Phrase or BoolTokKind.Minus or BoolTokKind.Not or BoolTokKind.LParen;
 
-    private static BoolNode? ParseAnd(List<BoolTok> tokens, ref int pos, out string? error)
+    private static BoolNode? ParseAnd(List<BoolTok> tokens, ref int pos, int depth, out string? error)
     {
         error = null;
         var parts = new List<BoolNode>();
@@ -226,7 +231,7 @@ public static partial class SearchQuery
             {
                 break;
             }
-            var node = ParseUnary(tokens, ref pos, out error);
+            var node = ParseUnary(tokens, ref pos, depth, out error);
             if (error != null)
             {
                 return null;
@@ -253,13 +258,18 @@ public static partial class SearchQuery
         return parts.Count == 1 ? parts[0] : BoolNode.AndOf(parts);
     }
 
-    private static BoolNode? ParseUnary(List<BoolTok> tokens, ref int pos, out string? error)
+    private static BoolNode? ParseUnary(List<BoolTok> tokens, ref int pos, int depth, out string? error)
     {
         error = null;
         if (pos < tokens.Count && tokens[pos].Kind is BoolTokKind.Not or BoolTokKind.Minus)
         {
+            if (depth >= MaxBoolDepth)
+            {
+                error = "search: query nested too deeply";
+                return null;
+            }
             pos++;
-            var inner = ParseUnary(tokens, ref pos, out error);
+            var inner = ParseUnary(tokens, ref pos, depth + 1, out error);
             if (error != null)
             {
                 return null;
@@ -271,10 +281,10 @@ public static partial class SearchQuery
             }
             return BoolNode.Negate(inner);
         }
-        return ParsePrimary(tokens, ref pos, out error);
+        return ParsePrimary(tokens, ref pos, depth, out error);
     }
 
-    private static BoolNode? ParsePrimary(List<BoolTok> tokens, ref int pos, out string? error)
+    private static BoolNode? ParsePrimary(List<BoolTok> tokens, ref int pos, int depth, out string? error)
     {
         error = null;
         if (pos >= tokens.Count)
@@ -290,7 +300,12 @@ public static partial class SearchQuery
                 error = "search: empty parentheses";
                 return null;
             }
-            var inner = ParseOr(tokens, ref pos, out error);
+            if (depth >= MaxBoolDepth)
+            {
+                error = "search: query nested too deeply";
+                return null;
+            }
+            var inner = ParseOr(tokens, ref pos, depth + 1, out error);
             if (error != null)
             {
                 return null;
