@@ -6081,3 +6081,9 @@ the location helper are covered by real tests; mutations confirmed each of them:
 the gate condition fails the gate test, changing the «Нет статьи» wording fails the notice
 test, disabling the body branch fails three render tests, dropping the first-code
 normalisation fails the location test, replacing the GoAsync call fails the wiring test.
+- **Review round 2 (3 models) was not run.** Reviewer sources had no room (Devin until 11:00,
+  GLM/Muse/DeepSeek until 00:00), so the independent second pass did not happen. Round 1
+  findings — glm-a FAIL (1 major: duplicate evidence frames; 1 minor: claimed wiring tests
+  missing), glm-b PASS with the same minor — were fixed in `e1a7517`, `6ce45a9` and
+  `8b8eca3`; the r1 PASS lines (muse, glm-b) stand; independent re-check is to be done
+  after the quota reset.
