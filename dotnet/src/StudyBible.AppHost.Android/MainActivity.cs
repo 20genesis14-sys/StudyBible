@@ -10,6 +10,7 @@ using AwAUI.Text;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
 using StudyBible.UI.AwAUI;
+using StudyBible.AppHost.Android;
 using Bundle = Android.OS.Bundle;
 
 namespace StudyBible.AppHost;
@@ -57,6 +58,9 @@ public sealed class MainActivity : AwAUIAndroidActivity
         ReleasePreviousSession();
         PrepareDataDirectory();
         StartReaderSession();
+        // Read-aloud (Stage 4 M5): the system TextToSpeech voice and the media session
+        // service. Without this the shell keeps the no-engine platform of the desktop host.
+        TtsHost.Platform = new AndroidTtsPlatform(this);
 
         RenderBackend renderer = GlesRenderer.Create(preferGpu: true);
         var fonts = new FontCollection { SystemFonts = SystemFonts.Default };

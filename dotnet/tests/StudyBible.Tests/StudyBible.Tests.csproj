@@ -20,6 +20,8 @@
     <Compile Include="..\..\src\StudyBible.AppHost\ReadingInterlinear.cs" Link="AppHost\ReadingInterlinear.cs" />
     <Compile Include="..\..\src\StudyBible.AppHost\AppSettings.cs" Link="AppHost\AppSettings.cs" />
     <Compile Include="..\..\src\StudyBible.AppHost\Localization.cs" Link="AppHost\Localization.cs" />
+    <Compile Include="..\..\src\StudyBible.AppHost\ReadingStudyPanel.cs" Link="AppHost\ReadingStudyPanel.cs" />
+    <Compile Include="..\..\src\StudyBible.AppHost\StudyInteractionGuards.cs" Link="AppHost\StudyInteractionGuards.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />

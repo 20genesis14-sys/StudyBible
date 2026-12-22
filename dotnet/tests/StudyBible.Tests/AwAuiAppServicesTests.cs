@@ -98,6 +98,50 @@ public class AwAuiAppServicesTests
         Assert.IsType<Chapter>(data.Layers[LayerIds.Chapter][ChapterLayer.NeedChapter]);
     }
 
+    // Oracle state.dart touchSearch/touchDict: hist:search carries the query in context under
+    // module "search"/book SRH, hist:dict "{strong}|{word}" under "lexicon"/LEX, chapter/verse 0;
+    // a repeat of the same query or strong number replaces the older record instead of duplicating.
+    [Fact]
+    public void TouchSearchHistory_writes_the_oracle_record_and_dedupes()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var (dataDir, userDataPath) = NewDataRoot();
+        using var services = AppServices.Create(dataDir, userDataPath);
+
+        services.TouchSearchHistory("свет");
+        services.TouchSearchHistory("мир");
+        services.TouchSearchHistory("свет");
+        services.TouchSearchHistory("   ");
+
+        var entries = services.HistoryEntries().Where(e => e.Text == "hist:search").ToList();
+        Assert.Equal(2, entries.Count);
+        var hit = Assert.Single(entries, e => e.Context == "свет");
+        Assert.Equal("search", hit.Module);
+        Assert.Equal("SRH", hit.Book);
+        Assert.Equal((ushort)0, hit.Chapter);
+        Assert.Equal((ushort)0, hit.Verse);
+        Assert.Single(entries, e => e.Context == "мир");
+    }
+
+    [Fact]
+    public void TouchDictHistory_writes_the_oracle_record_keyed_on_the_strong_number()
+    {
+        AwAuiTestData.RequireDataDirectory();
+        var (dataDir, userDataPath) = NewDataRoot();
+        using var services = AppServices.Create(dataDir, userDataPath);
+
+        services.TouchDictHistory("G3056", "λογος");
+        services.TouchDictHistory("G3056", "λόγος");
+        services.TouchDictHistory("H1234", "דבר");
+
+        var entries = services.HistoryEntries().Where(e => e.Text == "hist:dict").ToList();
+        Assert.Equal(2, entries.Count);
+        var hit = Assert.Single(entries, e => e.Context == "G3056|λόγος");
+        Assert.Equal("lexicon", hit.Module);
+        Assert.Equal("LEX", hit.Book);
+        Assert.Equal((ushort)0, hit.Chapter);
+    }
+
     [Fact]
     public void Layer_ids_follow_the_enabled_layers_only()
     {
