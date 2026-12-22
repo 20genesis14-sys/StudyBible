@@ -5865,6 +5865,139 @@ wide/compact headers). No Rust, no Flutter and no data-layer change; nothing pus
   structural pin that the screen keeps calling the non-recording glue (mutation-checked:
   restoring the recording call fails it). The r1 record's test counts are corrected to
   `ReaderWorkspaceTests` 13 + `PaneSyncTests` 9 = 22.
+## Stage 4 — thematic search UI (M11 part 2)
+
+Thematic search UI of the .NET reader (branch `mito/lane-10`), ported from
+apps/studybible-flutter/lib/screens/topic_search_screen.dart and search_screen.dart:449-478.
+New files: dotnet/src/StudyBible.AppHost/TopicSearchScreen.cs (the screen component) and
+dotnet/tests/StudyBible.Tests/TopicSearchUiTests.cs (engine-state tests). Touched:
+dotnet/src/StudyBible.AppHost/SearchScreen.cs (the «Текст / По теме» mode toggle and the topic
+body branch), docs/OPEN-QUESTIONS.md (145–149), docs/ROADMAP.md (local).
+
+Screen (TopicSearchScreen : Component): query TextBox with the oracle watermark
+«Тема: «прощение», «wisdom», «надежда в скорби»…» (ru/en via Localization.Tr), «Найти» button
+(accent, disabled while busy or when the index is absent), Enter = search, a hit tile per
+TopicSearchHit (rank number, book abbreviation + chapter:verse in accent, snippet), tap opens
+the verse through ReaderSession.OpenChapter + router.GoAsync(StudyBibleRoutes.Reading(...)) —
+the M2 navigation pattern, never a bare Navigator. States: hits («Найдено: N» counter and the
+list), empty («Ничего не найдено. Попробуйте переформулировать — поиск тематический, точные
+слова не обязательны.»), index not installed (the oracle card «Тематический индекс не
+установлен» + «Положите модуль semantic-vec.sbz в каталог modules данных приложения и
+перезапустите поиск.»), and the intro hint «Ищет стихи по смыслу…» before the first search.
+The index-installed test is TopicIndexReader.FindAuxModule(module.Path) != null — the same
+find_aux_module walk the engine uses (mirror of semanticVecInstalled). Search runs on a
+background thread with a monotonic request counter and a gate; the engine is opened per run
+(TopicSearchEngine.Open, disposed after — the same lifecycle as the M2 lexical search), so the
+translation reader never leaks. The topic screen renders without its own header under the
+SearchScreen header (the oracle's TopicSearchScreen has none either).
+
+Mode toggle in SearchScreen: the row «Режим [Текст] [По теме]» right under the page header
+(PillBase + PillActive/PillIdle styles already in the file); «По теме» sets _topicMode = true
+and the page body becomes TopicSearchScreen.Render(router); text mode is unchanged (omnibox,
+scope chips, notes, Strong cards, hit list). Every string goes through Localization.Tr (ru/en),
+handlers are OnClick/TextChanged only (no OnTap), no new CSS classes were needed.
+
+Tests (TopicSearchUiTests, 6 cases): engine states over a synthetic semantic-vec module —
+hits for a topic query, empty for an unknown topic, empty when no index module exists
+(HasIndex false), corrupt vec_verse blob skipped without throwing; live-data probes (no-op
+without STUDYBIBLE_DATA) — "anxiety over tomorrow" top hit MAT 6:34, garbage query empty.
+Runs: build dotnet/StudyBible.slnx -c Release 0 warnings / 0 errors; STUDYBIBLE_DATA=…
+dotnet test -c Release 747 passed / 0 failed (741 + 6); dotnet publish StudyBible.AppHost
+-r linux-x64 -c Release 0 IL2xxx/IL3xxx, 30 991 136 B (the engine is now reachable from
+AppHost, so the trimmed binary is larger than part 1's 26.7 MB).
+
+Live evidence (Xvfb :99 with LIBGL_ALWAYS_SOFTWARE=1, 1280x800, debug host started with
+STUDYBIBLE_START_ROUTE=/search; screenshots and EVIDENCE.md in .empryo/tmp/topic-ui/, copied
+into the main checkout): topic mode hint + query field (05), hits for "anxiety over tomorrow"
+(06), "qwfp zxcvbnm" empty notice (07), and the no-index state over a data dir without
+semantic-vec (08/09); the mode toggle is proven by SearchScreen.cs:177-213 and by the accent
+pill position in 05 (the dedicated debug frame came out blank under Xvfb and was moved to
+.empryo/tmp/trash). The omnibox was unreliable under xdotool, so the topic field was typed
+directly. The lane ROADMAP.md is local-only (gitignored) and is not part of the commit.
+
+**Review round 1 (2026-12-22, glm-5.3-flash — PASS with 3 minor, all fixed in the same branch):**
+N1 — the Xvfb frame 04-search-debug.png was a blank 263 B capture while EVIDENCE.md described the
+mode toggle in it; the file moved to .empryo/tmp/trash and EVIDENCE.md now states the toggle is
+proven by SearchScreen.cs:177-213 plus 05-topic-mode.png. N2 — the main-checkout copy of
+.empryo/tmp/topic-ui/ was incomplete; every file EVIDENCE.md mentions (01, 02, 05–09, app.log,
+app-noindex.log) is copied and the two lists match. N3 — the topical run now touches the query
+into the search history exactly like the oracle (topic_search_screen.dart:119 →
+AppServices.TouchSearchHistory, the same hist:search record the text mode writes), pinned by the
+source-contract test Screen_run_touches_the_search_history_like_the_oracle. Cheap observations
+taken: a run without the index answers with the «Тематический индекс не установлен» notice
+instead of a silent empty search (the oracle disables the input; the .NET TextBox has no enabled
+switch), and the error text keeps the richer «Поиск не удался: » + reason form (a deliberate
+improvement over the oracle's generic retry line). Post-fix runs: build 0/0, tests 748/748,
+publish 30 991 136 B (byte-identical).
+
+**Review round 2 (2026-12-22, glm-5.3-flash PASS r2-a; muse FAIL r2-b with 1 minor, fixed in the
+same branch):** the source-contract pin
+`Screen_run_touches_the_search_history_like_the_oracle` was satisfied by a commented-out call —
+muse's `// TouchSearchHistory(q)` mutation kept it green while removing the call failed it. The
+pin now matches only live code: the test reads the screen source, strips `//` line comments and
+`/* … */` blocks, and asserts the `TouchSearchHistory(q)` invocation in the comment-stripped
+text; the oracle citation still pins against the raw source. Mutation-checked: comment-disable
+fails the pin, call removal fails the pin, both reverted (production code unchanged). Runs:
+build 0/0, tests 748/748, publish 30 991 136 B byte-identical.
+
+## Stage 4 — OQ 95 saved-verse restore: plan (M7, 2026-12-22)
+
+- **Outcome: solvable now (B).** No code changed in the M7 pass — this is the
+  decision and the plan only (a separate lane implements it; plan file
+  `.empryo/tmp/oq95/plan.md`, local-only). OQ 150 records the follow-up; OQ 95
+  closes when the main-pane seek lands. No upstream issue filed.
+- **AwAUI 0.3.4 has no public index-based scroll.** Reflection probe over
+  `~/.nuget/packages/awaui*/0.3.4/lib/net10.0/`: `ItemsRepeater` exposes only
+  `ScrollController { get; set; }` plus `ItemsSource`/`ItemKey`/
+  `EstimatedItemHeight`; `AwAUI.UI.ScrollController` gives `JumpTo`, `ScrollTo`
+  and the element-based `ScrollIntoView(Element, ScrollAlignment)`; `Virtualizer`
+  (`GetOffsetForIndex(index, alignment)`, `GetItem(index) → VirtualItem{Start}`,
+  `GetIndexAtOffset`) and `VirtualizerScrolling.ScrollToIndex(virtualizer,
+  controller, index, alignment, animation)` are public but need the repeater's
+  virtualizer instance, and `AwAUI.Controls.Primitives.VirtualizerHost` is
+  internal — the exact-gap record of OQ 95 confirmed. No public
+  `BringIntoView`/`EnsureVisible`/`ScrollToElement` exists anywhere.
+- **The oracle itself does not use an index scroll.** Flutter v1.1.2
+  (`apps/studybible-flutter/lib/reader/reader_controller.dart:495-620`): the
+  retired ScrollablePositionedList variant is gone (no `itemScrollController`/
+  `initialScrollIndex` in v1.1.2); `_scrollToVerse` → `_seekVerseChapter` is an
+  iterative estimate-then-jump loop over a plain ScrollController (up to 40
+  frames, exact jump into the 10–60 % comfort band once the verse anchor is
+  built), and restore is to verse, not pixel (`reading_screen.dart:993`,
+  ADR 0019). So the .NET side can match the oracle without an upstream API.
+- **Current .NET behaviour.** `ReadingScreen.BeginChapterLoad`
+  (2355-2417) always `JumpTo(0, 0)`; the stored position is one global
+  (module/book/chapter/verse) through `ReaderSession.SaveVerse`
+  (`ReaderSession.cs:223`, the `ui_settings` document) — the oracle's
+  per-chapter `progress.lastVerse` map has no .NET equivalent. After the load,
+  `SeekMainToVerse` (1681-1693) tries once and scrolls only when the verse row
+  is already realized; after the top reset that is only the first screen.
+  Consequences: opening at the stored position, a link/xref into another
+  chapter, and workspace back/forward all open the chapter at the top;
+  a same-chapter inline ref scrolls when the row is realized (948-951); the
+  return from the Study panel keeps the scroll (parity); TTS does not scroll
+  (OQ 119, rides this work later).
+- **The safe workaround is already in the tree.** Pane 1 of the split view
+  seeks exactly this way: `ReaderPaneView.SeekStep`
+  (`dotnet/src/StudyBible.AppHost/ReaderPaneView.cs:196-227`) — one step per
+  UI tick; if the target row is realized, `ScrollIntoView(element,
+  ScrollAlignment.Start)`; otherwise jump toward it by the measured height of
+  the nearest rendered row (fallback `ChapterReadingFeed.EstimatedRowHeight`,
+  `ChapterFeed.cs:33`), driven by `ReadingScreen.PaneOneSeekStep`
+  (1643-1663) with a ≤ 16 attempt cap. No AwAUI changes, no new public API,
+  virtualization untouched (a jump only moves the offset; rows realize as the
+  viewport moves).
+- **The plan.** Port that loop to the main pane: a `_mainSeekTick` state plus
+  `SeekMainSeekStep` mirroring `PaneOneSeekStep`, replace the single
+  `SeekMainToVerse` call in `SeekMainAfterLoad` (1674-1677) with the loop
+  start, factor the nearest-visible scan out of `OnVerseScrollEnd`
+  (2460-2495). Prove on Xvfb (`LIBGL_ALWAYS_SOFTWARE=1`: PSA 118 stored verse
+  51 reopened at verse 51; a cross-chapter link lands on its verse; history
+  back returns to the stored verse) and on PKJ110 (cold open, chapter pick,
+  history-back). Regression: virtualization holds (~16-20 rows realized),
+  swipe and `OnVerseScrollEnd` unchanged. The upstream ask
+  (`ItemsRepeater.ScrollToIndex`) stays the ideal later replacement; OQ 95
+  keeps it recorded.
 
 
 ## Stage 4 — Strong's dictionary UI (M4 part 2, 2026-12-22)

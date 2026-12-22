@@ -156,13 +156,20 @@ expectation is not what the app costs).
 
 M11 part 1 (the thematic search engine port, branch `mito/lane-10`) opened these;
 numbers continue from 120: the M2 search lane owns 111–113 and 115, M1 owns 114,
-M5 (TTS, `mito/tts`) owns 116–120.
+M5 (TTS, `mito/tts`) owns 116–120. M11 part 2 (thematic search UI) appended
+145–149, renumbered at the dev merge because 128–132 collided with M9's rows
+(139–144) — the M9 merge itself had renumbered M9's 128–133 into 139–144.
 
 | # | Question | When to resolve |
 |---|---|---|
 | 121 | Strict row-by-row oracle parity of the topical ranking is not yet pinned: the M11 part-1 tests prove behavioral parity (oracle empty-state probes, probe sanity, gate-B hit@5 0.457 vs the frozen ≈0.30 reference, 57 558/57 558 stemmer pairs) but no Rust-generated golden top-K dump exists for the probe and gate-B query sets. The blocker is the cost of building the flutter-rust bridge (ort/tokenizers) for a one-off dump; ties also need a tolerance because the oracle iterates HashMaps. Recommended: extend the Rust `semantic_probe` or the CLI to emit JSON once, track it as a fixture and compare top-50 with a tie-tolerant diff in M11 part 2 | During M11 part 2 (UI + live-data parity) |
 | 122 | The topical FTS sidecar `<module>.idx` rebuilds in place when the key mismatches, exactly like the Rust oracle; on Android the modules directory may be read-only, so the rebuild fails and the FTS channel silently degrades to empty (the ranking still works, the lexical channel is lost). Options: redirect the cache into AppServices.CacheDirectory with the same keying (deviation from the oracle path), ship prebuilt .idx files with the modules, or accept the degradation. Note the live engbsb.idx/russyn.idx already open without a rebuild, so this only bites freshly imported or updated modules | Before the Android topical pilot ships |
 | 123 | The harrier branch of the oracle (dim 640 + ONNX dense scan, semantic.rs:114-348) is not ported: the live semantic-vec v0.2.0 is dim 256. If the index is ever rebuilt at dim 640 the .NET engine silently stays on the legacy SIF path the oracle itself calls uncalibrated for harrier indexes. Decision needed only when a dim-640 index appears | When a harrier (dim 640) semantic-vec build is planned |
+| 145 | M11 part 2 UI parity is behavioral, not UI-automated: TopicSearchUiTests cover the engine states (hits / empty / no index / corrupt blob) and the live top hit, and the Xvfb screenshots show the screen states, but there is no widget-harness test for the tap → reading screen transition (verified by code path only, the same M2 router pattern). Confirm on device / review | At M11 part 2 review |
+| 146 | The «Текст / По теме» toggle is a per-screen state (stateful widget equivalent) and is not persisted in userdata settings: reopening /search returns to text mode, exactly like the oracle. Persist the chosen mode? | With the search UI polish, owner's call |
+| 147 | TopicSearchEngine is opened per search run and disposed right after (like the M2 lexical search opens the module per run); the cost is one translation ModuleReader open + the find_aux_module walk per query. Cache the engine across runs only if the latency shows on a device | If search latency is reported |
+| 148 | The topic mode lives only under SearchScreen's toggle — there is no standalone topic route (same as the oracle, which embeds TopicSearchScreen in search_screen.dart). If deep-linking to topical search is wanted, add a route or a query parameter | If a deep link or shortcut is requested |
+| 149 | The Xvfb evidence used the debug build harness (STUDYBIBLE_START_ROUTE=/search, LIBGL_ALWAYS_SOFTWARE=1) because xdotool typing into the omnibox is unreliable; the release publish binary boots and reaches the search screen but the full device acceptance (Android PKJ110) is still pending | At the device/acceptance pass |
 
 ## Existing questions and recorded resolutions
 
@@ -331,6 +338,18 @@ The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037.
 | 142 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
 | 143 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
 | 144 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |
+
+## .NET migration — questions opened in Stage 4 M7 (saved-verse restore, 2026-12-22)
+
+The M7 pass investigated OQ 95 ("reading starts a chapter at the top; the stored verse
+is not scrolled to") with an API probe of AwAUI 0.3.4, a re-read of the Flutter oracle
+and of the current reading screen. Outcome: solvable now — see
+[DECISIONS.md](DECISIONS.md) "Stage 4 — OQ 95 saved-verse restore: plan (M7)" and the
+plan file `.empryo/tmp/oq95/plan.md` (local-only, not a GitHub issue).
+
+| # | Question | When to resolve |
+|---|---|---|
+| 150 | OQ 95 follow-up (M7): the missing public `ScrollToIndex` on `ItemsRepeater` is confirmed on AwAUI 0.3.4 — `Virtualizer.GetOffsetForIndex`/`VirtualizerScrolling.ScrollToIndex` are public but `ItemsRepeater` hides its virtualizer (`VirtualizerHost` internal, reflection probe over `~/.nuget/packages/awaui*/0.3.4/lib/net10.0/`), and the only element-based `ScrollController.ScrollIntoView` cannot reach an un-realized off-screen row. This does not block a fix: the Flutter oracle v1.1.2 itself does not use an index scroll either — `_seekVerseChapter` (`lib/reader/reader_controller.dart:529-620`) is the same iterative estimate-then-jump loop the .NET tree already implements for pane 1 (`ReaderPaneView.SeekStep`, `ReadingScreen.PaneOneSeekStep`). The remaining work is porting that loop to the main pane: today `SeekMainToVerse` (`ReadingScreen.cs:1681-1693`) tries once after `JumpTo(0, 0)` and silently leaves any verse beyond the first screen at the chapter top — opening at the stored position, a link/xref into another chapter and history back/forward all diverge from the oracle (table in the plan file); TTS scrolling stays under OQ 119 | With the main-pane seek port; after it lands OQ 95 closes |
 
 
 ## .NET migration — questions opened in Stage 4 M4 Strong's dictionary part 2 (2026-12-22)

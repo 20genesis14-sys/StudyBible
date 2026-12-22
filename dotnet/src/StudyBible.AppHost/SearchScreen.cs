@@ -49,6 +49,8 @@ internal sealed class SearchScreen : Component
     private readonly State<int> _view = new(ViewList);
     private readonly State<int> _runRevision = new(0);
     private readonly State<bool> _searched = new(false);
+    private readonly State<bool> _topicMode = new(false);
+    private readonly TopicSearchScreen _topicScreen = new();
 
     // Transient notice slots of one search run — the empty-result notice itself is computed in
     // Build against the scoped hits (oracle _emptyNotice reads _hits, not _allHits), so a scope
@@ -177,6 +179,48 @@ internal sealed class SearchScreen : Component
                 AppSettings.Chapter.Value, Localization.Tr("Назад", "Back")),
             Localization.Tr("Поиск", "Search"),
             ReaderShell.TranslationTitle(services!.Catalog, translation)));
+
+        // Mode toggle of the oracle: «Текст / По теме» (TopicSearchScreen, M11 part 2).
+        var modeToggle = new Div
+        {
+            Class = "row",
+            Style = "flex-direction:row;align-items:center;gap:6px;margin-bottom:8px;",
+            Children = new NodeList
+            {
+                new Text(Localization.Tr("Режим", "Mode")) { Style = "font-size:12px;color:var(--sb-muted);min-width:44px;" },
+                new Div
+                {
+                    Class = "pill",
+                    Style = PillBase + (!_topicMode.Value ? PillActive : PillIdle),
+                    AriaLabel = Localization.Tr("Текст", "Text"),
+                    Children = new NodeList
+                    {
+                        new Text(Localization.Tr("Текст", "Text"))
+                        { Style = "font-size:12px;color:" + (!_topicMode.Value ? "var(--sb-accent-text)" : "var(--sb-text)") + ";" },
+                    },
+                    OnClick = _ => { _topicMode.Value = false; },
+                },
+                new Div
+                {
+                    Class = "pill",
+                    Style = PillBase + (_topicMode.Value ? PillActive : PillIdle),
+                    AriaLabel = Localization.Tr("По теме", "Topic"),
+                    Children = new NodeList
+                    {
+                        new Text(Localization.Tr("По теме", "Topic"))
+                        { Style = "font-size:12px;color:" + (_topicMode.Value ? "var(--sb-accent-text)" : "var(--sb-text)") + ";" },
+                    },
+                    OnClick = _ => { _topicMode.Value = true; },
+                },
+            },
+        };
+        page.Children.Add(modeToggle);
+
+        if (_topicMode.Value)
+        {
+            page.Children.Add(_topicScreen.Render(router));
+            return page;
+        }
 
         // The omnibox row: the query field (reference / Strong / words) and the Search button.
         var box = new TextBox
