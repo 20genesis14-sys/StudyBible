@@ -31,17 +31,17 @@ public sealed class OnnxAccentor : IAccentor, IDisposable
     private readonly Dictionary<string, string> _lexicon;
     private bool _disposed;
 
-    public OnnxAccentor(byte[] modelOnnx, string vocab, string? yoWordsTsv = null, string? lexiconTsv = null)
+    public OnnxAccentor(byte[] modelOrt, string vocab, string? yoWordsTsv = null, string? lexiconTsv = null)
     {
-        if (modelOnnx is null || modelOnnx.Length == 0)
+        if (modelOrt is null || modelOrt.Length == 0)
         {
-            throw new ArgumentException("ONNX model bytes are empty", nameof(modelOnnx));
+            throw new ArgumentException("ORT model bytes are empty", nameof(modelOrt));
         }
         _vocab = ParseVocab(vocab);
         _bos = RequiredToken("[bos]");
         _eos = RequiredToken("[eos]");
         _unk = RequiredToken("[unk]");
-        _session = new InferenceSession(modelOnnx);
+        _session = new InferenceSession(modelOrt);
         _inputNames = _session.InputMetadata.Keys.ToArray();
         _yo = ParseTsv(yoWordsTsv);
         _lexicon = ParseTsv(lexiconTsv);

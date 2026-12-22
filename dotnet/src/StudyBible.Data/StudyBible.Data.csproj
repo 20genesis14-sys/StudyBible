@@ -30,6 +30,12 @@
       <OnnxNativeRid Condition="'$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'linux-x64'">linux-x64</OnnxNativeRid>
       <OnnxNativeRid Condition="$(RuntimeIdentifier.StartsWith('linux-bionic')) or $(RuntimeIdentifier.StartsWith('android'))">android-arm64</OnnxNativeRid>
     </PropertyGroup>
+    <!-- No silent miss: a RID outside the two we ship the minimal build for must fail the
+         build instead of producing a runtime without libonnxruntime.so. -->
+    <Target Name="OnnxNativeRidGuard" BeforeTargets="ResolveReferences"
+            Condition="'$(RuntimeIdentifier)' != '' and '$(OnnxNativeRid)' == ''">
+      <Error Text="no minimal onnxruntime native build for RID '$(RuntimeIdentifier)'; supported: linux-x64, linux-bionic-arm64, android-arm64 (see native/required_operators.config for the rebuild recipe in docs/DECISIONS.md)" />
+    </Target>
     <ItemGroup Condition="'$(OnnxNativeRid)' != ''">
       <None Update="native\$(OnnxNativeRid)\libonnxruntime.so" Link="libonnxruntime.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
