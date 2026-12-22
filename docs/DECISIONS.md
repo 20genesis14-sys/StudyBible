@@ -6518,4 +6518,23 @@ were not exercised end to end in the headless run (both funnel through the prove
 `OpenChapter` + seek path), and PKJ110 is unverified (the phone is on another lane).
 `MainSeekPlannerTests` 13 tests, full suite 887/887.
 
+## OQ 153 re-pass on PKJ110 — search and history proven, interlinear probe still picks ru_rlob (2026-12-22)
+
+Second device pass over OQ 153 with a fresh android-arm64 AOT APK of dev `508bf26`
+(14 733 825 B, 0 IL warnings, `pm install -r`, launch OK, `logcat` 0 FATAL/AndroidRuntime).
+The walk was driven on the live phone: AwAUI renders to a SurfaceView, so `uiautomator` sees
+nothing — every screen was located by band analysis of `screencap` PNGs and its text read back
+by rendering glyph crops as ASCII art, with `userdata.db` as ground truth. Text input could only
+go through the phone's own Russian keyboard (calibrated key by key through the stored search
+history); `adb shell input text` never reaches an AwAUI field.
+
+Proven: (c) the Home «Поиск по Библии» row opens /search, the query «свет» returns hits and a hit
+tap opens GEN 1:3; (d) chapter opens write `hist`, Home shows «Недавно читали», the Tools
+«История» tile opens the history list with chapter and search rows. (a) presents as a notice
+instead of silent plain text, but the notice is triggered on GEN as well: after pushing
+`oshb.sbz` and `ugnt.sbz` (the catalog picked both up, `.sbcache` proves it) the reading screen
+still resolves the ru_rlob interlinear module, so the interlinear never draws and the Strong's
+word card stays unreached. OQ 153 stays open with that bug, (b) at ISA 53, topic and the boolean
+query still unverified. Evidence: `.empryo/tmp/device-pass-153/repass/EVIDENCE.md`.
+
 
