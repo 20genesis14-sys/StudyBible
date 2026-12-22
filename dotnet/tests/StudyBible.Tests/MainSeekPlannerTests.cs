@@ -67,9 +67,38 @@ public class MainSeekPlannerTests
     }
 
     [Fact]
-    public void Attempt_cap_matches_the_pane_one_bound()
+    public void Verse_inside_the_comfort_zone_does_not_move_the_feed()
     {
-        Assert.Equal(16, MainSeekPlanner.AttemptCap);
+        // Oracle lines 555–559: a row already in the top 10–60 % band is accepted as-is —
+        // this is what keeps a chapter opened at verse 1 exactly where it always was.
+        Assert.Null(MainSeekPlanner.CorrectionTarget(0, 100, viewportHeight: 704, maxOffsetY: 20000));
+        Assert.Null(MainSeekPlanner.CorrectionTarget(0, 704 * 0.6, 704, 20000));
+        Assert.Null(MainSeekPlanner.CorrectionTarget(0, 704 * 0.1, 704, 20000));
+    }
+
+    [Fact]
+    public void Verse_below_the_comfort_zone_is_lifted_to_the_reading_line()
+    {
+        // Oracle target: pos.pixels + y - readingLine, readingLine = 15 % of the viewport.
+        double? target = MainSeekPlanner.CorrectionTarget(1000, 600, viewportHeight: 704, maxOffsetY: 20000);
+        Assert.NotNull(target);
+        Assert.Equal(1000 + 600 - 704 * 0.15, target.Value, 6);
+    }
+
+    [Fact]
+    public void Verse_above_the_viewport_is_pulled_back_down()
+    {
+        double? target = MainSeekPlanner.CorrectionTarget(5000, -300, viewportHeight: 704, maxOffsetY: 20000);
+        Assert.NotNull(target);
+        Assert.Equal(5000 - 300 - 704 * 0.15, target.Value, 6);
+    }
+
+    [Fact]
+    public void Correction_clamps_at_the_chapter_start()
+    {
+        double? target = MainSeekPlanner.CorrectionTarget(50, -300, viewportHeight: 704, maxOffsetY: 20000);
+        Assert.NotNull(target);
+        Assert.Equal(0, target.Value);
     }
 
     [Fact]

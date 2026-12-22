@@ -12,8 +12,43 @@ namespace StudyBible.UI.AwAUI;
 /// </summary>
 public static class MainSeekPlanner
 {
-    /// <summary>Attempt cap of one seek, the pane-1 bound of ReaderPaneView.SeekStep.</summary>
+    /// <summary>
+    /// Attempt cap of one seek: the effective bound the pane-1 loop already lives with
+    /// (ReadingScreen.PaneOneSeekStep gives up after 16), tighter than the oracle 40 —
+    /// scaled jumps converge in a handful of steps, so 16 is generous.
+    /// </summary>
     public const int AttemptCap = 16;
+
+    /// <summary>Top edge of the oracle comfort zone: a verse inside it is not scrolled at all.</summary>
+    public const double ComfortTopFraction = 0.10;
+
+    /// <summary>Bottom edge of the oracle comfort zone (60 % of the viewport).</summary>
+    public const double ComfortBottomFraction = 0.60;
+
+    /// <summary>Reading line of the oracle: a verse outside the zone is scrolled here (15 %).</summary>
+    public const double ReadingLineFraction = 0.15;
+
+    /// <summary>
+    /// Correction of one realized seek step (oracle _seekVerseChapter lines 553–570): the verse
+    /// row sits <paramref name="rowY"/> pixels below the viewport top. Inside the comfort zone
+    /// (10–60 % of the viewport height) the feed does not move at all and the result is null —
+    /// this is what keeps a chapter opened at verse 1 exactly where it always was, heading and
+    /// all. Outside the zone the target puts the row on the reading line (15 %), clamped into
+    /// the scroll range.
+    /// </summary>
+    public static double? CorrectionTarget(double offsetY, double rowY, double viewportHeight, double maxOffsetY)
+    {
+        if (viewportHeight <= 0)
+        {
+            return null;
+        }
+        if (rowY >= viewportHeight * ComfortTopFraction && rowY <= viewportHeight * ComfortBottomFraction)
+        {
+            return null;
+        }
+        double max = Math.Max(0, maxOffsetY);
+        return Math.Clamp(offsetY + rowY - viewportHeight * ReadingLineFraction, 0, max);
+    }
 
     /// <summary>
     /// Extra half-screen of the oracle jump (<c>+ 0.5</c>): the estimate deliberately overshoots

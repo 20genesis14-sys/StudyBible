@@ -6478,9 +6478,15 @@ scroll range), and `ReadingScreen.MainSeekStep` runs one step per tick through a
 `State<int>` re-fire, capped at 16 attempts like the pane-1 bound. Two deviations from a
 naive port were forced by measurement: a clamped-to-zero jump while the content is not
 measured yet is a retry, not a chapter edge; and once the wanted row is realized the loop
-keeps making exact pixel corrections until the row sits at the viewport top, because rows
+applies the oracle comfort-zone rule — a verse already inside the top 10–60 % band of the
+viewport is left exactly where it is (a chapter opened at verse 1 keeps its heading),
+otherwise exact instant corrections put it on the oracle reading line (15 %), because rows
 above re-measure while the feed settles and a single `ScrollIntoView` lands off the verse
-(measured: top verse 54 instead of 60 before the correction pass). While the seek is active
+(measured: top verse 54 instead of 60 before the correction pass). Review round two added
+the clamp of a wanted verse beyond the chapter end, the resting-position record on attempt
+exhaustion, and the same-chapter shortcut of the workspace back/forward (a return into the
+chapter on screen never re-runs the route, so the pending verse is applied directly instead
+of arming a stale one). While the seek is active
 `OnVerseScrollEnd` is silent, so intermediate jumps never overwrite the stored position nor
 drag the linked pane; when it finishes the resting position is recorded once. Every entry
 path funnels through the same start — saved-position restore (Home Continue), xref into

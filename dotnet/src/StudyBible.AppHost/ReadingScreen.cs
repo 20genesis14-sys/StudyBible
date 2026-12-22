@@ -162,6 +162,8 @@ internal sealed class ReadingScreen : Component
     private readonly PaneSyncGate _syncGate = new();
     private DateTime _syncSuppressUntil;
     private ushort _pendingMainVerse;
+    private string _pendingMainBook = string.Empty;
+    private int _pendingMainChapter;
     private bool _seekAfterLoad;
     private int _seekAttempts;
     // Main-panel verse seek (ADR 0037, oracle _seekVerseChapter): the same iterate-and-correct
@@ -1679,8 +1681,26 @@ internal sealed class ReadingScreen : Component
         // the entry is applied through the non-recording restore - a recording switch here
         // appended a spurious stack entry after the cursor had moved and looped the next step.
         WorkspaceRestore.Location(ReaderSession.State, location);
-        _pendingMainVerse = (ushort)Math.Max(0, location.Verse);
         _syncSuppressUntil = DateTime.UtcNow.AddMilliseconds(PaneSyncQuietMs);
+        // A back/forward into the chapter already on screen does not change the route, so
+        // BeginChapterLoad never re-runs and a pending verse would stay armed — clobbering
+        // the saved verse of the NEXT unrelated load. Apply it right here instead.
+        if (string.Equals(location.Book, _book, StringComparison.Ordinal) && location.Chapter == _chapter
+            && _rows.Peek().Count > 0)
+        {
+            _pendingMainVerse = 0;
+            _pendingMainBook = string.Empty;
+            _pendingMainChapter = 0;
+            _savedVerse = Math.Max(0, location.Verse);
+            if (!SeekMainToVerse((ushort)Math.Max(1, location.Verse)))
+            {
+                StartMainSeek(location.Verse);
+            }
+            return;
+        }
+        _pendingMainVerse = (ushort)Math.Max(0, location.Verse);
+        _pendingMainBook = location.Book;
+        _pendingMainChapter = location.Chapter;
         if (_router is null)
         {
             return;
@@ -1804,7 +1824,22 @@ internal sealed class ReadingScreen : Component
             }
 #endif
             _mainSeekActive = false;
+            // The invariant of the completed seek holds here too: the resting position is
+            // recorded once — the jumps ran under the scroll-end silence.
+            OnVerseScrollEnd();
             return null;
+        }
+        var seekRows = _rows.Peek();
+        if (seekRows.Count > 0)
+        {
+            // A verse beyond the chapter end (a xref of another versification, a stale stack
+            // entry) can never be realized: clamp to the last verse of the chapter, which the
+            // comfort zone then settles in one step, instead of burning every attempt.
+            int maxVerse = seekRows[seekRows.Count - 1].Verse;
+            if (maxVerse > 0 && _mainWantVerse > maxVerse)
+            {
+                _mainWantVerse = (ushort)maxVerse;
+            }
         }
         // Rows or the scroll viewport can lag the first ticks of a cold load: both are a
         // retry, not the end of the seek — the attempt cap above is the only give-up.
@@ -1843,37 +1878,42 @@ internal sealed class ReadingScreen : Component
         if (_verseRefs.TryGetValue(_mainWantVerse, out var wanted)
             && wanted.Current is { IsRendered: true } element)
         {
-            // The row is realized: exact correction instead of a blind ScrollIntoView — the
-            // rows above re-measure while the feed settles (estimates shrink into real
-            // heights) and an animated scroll lands off the verse, so the loop keeps
-            // correcting until the row sits at the viewport top (oracle comfort-zone check).
-            double realizedDelta = element.BoundingRect.Top - _scroll.Element.BoundingRect.Top;
-            if (Math.Abs(realizedDelta) <= 2)
+            // The row is realized, the oracle comfort-zone rule: a verse already inside the
+            // top 10–60 % band of the viewport is left exactly where it is — a chapter opened
+            // at verse 1 keeps its heading, a shallow restore does not jump. Outside the band
+            // the correction puts the row on the reading line (15 %) with exact instant
+            // jumps: the rows above re-measure while the feed settles and an animated scroll
+            // lands off the verse, so the loop corrects until the row rests inside the zone.
+            double viewportHeightNow = _scroll.Element.BoundingRect.Height;
+            double rowY = element.BoundingRect.Top - _scroll.Element.BoundingRect.Top;
+            double? correction = MainSeekPlanner.CorrectionTarget(_scroll.OffsetY, rowY, viewportHeightNow, _scroll.MaxOffset.Y);
+            if (correction is null)
             {
 #if DEBUG
                 if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
                 {
                     Console.Error.WriteLine("main-seek realized verse=" + _mainWantVerse.ToString(CultureInfo.InvariantCulture)
                         + " attempts=" + _mainSeekAttempts.ToString(CultureInfo.InvariantCulture)
-                        + " delta=" + realizedDelta.ToString("0.#", CultureInfo.InvariantCulture));
+                        + " rowy=" + rowY.ToString("0.#", CultureInfo.InvariantCulture)
+                        + " zone=in");
                 }
 #endif
                 return true;
             }
-            double exactTarget = Math.Clamp(_scroll.OffsetY + realizedDelta, 0, Math.Max(0, _scroll.MaxOffset.Y));
-            if (Math.Abs(exactTarget - _scroll.OffsetY) < 1)
+            if (Math.Abs(correction.Value - _scroll.OffsetY) < 1)
             {
-                // End of the feed: the verse cannot reach the top but it is on screen.
+                // End of the feed: the verse cannot reach the reading line but it is on screen.
                 return true;
             }
 #if DEBUG
             if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
             {
-                Console.Error.WriteLine("main-seek correct delta=" + realizedDelta.ToString("0.#", CultureInfo.InvariantCulture)
-                    + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture));
+                Console.Error.WriteLine("main-seek correct rowy=" + rowY.ToString("0.#", CultureInfo.InvariantCulture)
+                    + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+                    + " -> " + correction.Value.ToString("0.#", CultureInfo.InvariantCulture));
             }
 #endif
-            _scroll.JumpTo(_scroll.OffsetX, exactTarget);
+            _scroll.JumpTo(_scroll.OffsetX, correction.Value);
             return false;
         }
         double viewportHeight = _scroll.Element.BoundingRect.Height;
@@ -2064,6 +2104,8 @@ internal sealed class ReadingScreen : Component
             return;
         }
         _pendingMainVerse = (ushort)Math.Max(0, target.Verse);
+        _pendingMainBook = target.Book;
+        _pendingMainChapter = target.Chapter;
         ReaderSession.OpenChapter(target.Book, target.Chapter, Math.Max(1, target.Verse), record: false);
         if (_router is not null)
         {
@@ -2715,16 +2757,21 @@ internal sealed class ReadingScreen : Component
         }
         // An incoming position wins over the saved focus (ADR 0037): a verse the navigation
         // asked for is revealed after the chapter lands.
-        if (_pendingMainVerse > 0)
+        if (_pendingMainVerse > 0 && string.Equals(_pendingMainBook, book, StringComparison.Ordinal)
+            && _pendingMainChapter == targetChapter)
         {
             _savedVerse = _pendingMainVerse;
-            _pendingMainVerse = 0;
             _seekAfterLoad = true;
         }
         else if (_savedVerse > 0)
         {
             _seekAfterLoad = true;
         }
+        // Armed or not, the pending dies with this load: a stale one belongs to the location
+        // that never arrived and must not win over the saved verse of an unrelated chapter.
+        _pendingMainVerse = 0;
+        _pendingMainBook = string.Empty;
+        _pendingMainChapter = 0;
         var reference = new ChapterRef(book, targetChapter);
         _error.Value = null;
         _studyVerse.Value = 0;
