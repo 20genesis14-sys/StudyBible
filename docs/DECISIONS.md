@@ -6328,9 +6328,12 @@ tolerance; new oversized-narrowing pins in
 `ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
 clean.
 
-### AwAUI 0.3.5 → 0.3.6 (2026-12-22)
+### AwAUI 0.3.4 → 0.3.6 (2026-12-22)
 
-Patch release upstream (v0.3.6, 2026-12-22 07:48Z): CSS/render/binding hot-path performance
+The bump crosses two upstream patch releases: every project sat on 0.3.4 before it (0.3.5 was
+never referenced), so the 0.3.5 fixes — iOS 18+ Chinese/emoji glyphs, iOS tap failure, iOS
+simulator crash, the Android default font drifting to an unrelated family — came along with the
+jump. Patch release upstream (v0.3.6, 2026-12-22 07:48Z): CSS/render/binding hot-path performance
 (container-query resize ~20x, nested pseudo-element prefiltering, attribute-selector indexing,
 software image/text raster up to 28x, GPU large-path VRAM retention), NativeAOT size cuts
 (HelloWorld osx-arm64 9.40 → 8.97 MB, SingleInstance linked on demand, macOS no longer force-links
@@ -6343,7 +6346,7 @@ release notes and changelog do not mention it; still waiting.
 One upstream publish gap shaped the bump: `AwAUI.Desktop.Linux` 0.3.6 never landed on nuget.org
 (the publish workflow is green and every sibling — X11, Wayland, Rhi.Gles, Rhi.Vulkan, Desktop —
 is indexed at 0.3.6; even `AwAUI.Desktop.App` 0.3.6 depends on the missing package). Instead of
-holding the host at 0.3.5, `StudyBible.AppHost` now references the metapackage's parts directly
+holding the host at 0.3.4, `StudyBible.AppHost` now references the metapackage's parts directly
 (`AwAUI.Desktop`, `AwAUI.X11`, `AwAUI.Wayland`, `AwAUI.Rhi.Gles`, `AwAUI.Rhi.Vulkan` at
 0.3.6) and carries a vendored copy of the backend registration in
 `dotnet/src/StudyBible.AppHost/LinuxDesktopBackend.cs` — a faithful port of upstream's
