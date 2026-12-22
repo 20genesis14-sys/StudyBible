@@ -257,10 +257,59 @@ public static class InterlinearLayout
     /// </summary>
     public static List<string> TranslationWords(string text)
     {
+        var tokens = TranslationTokens(text);
         var words = new List<string>();
+        foreach (var (start, end, glued) in tokens)
+        {
+            // glued punctuation joins the word before it without the whitespace between
+            if (glued && words.Count > 0)
+            {
+                words[words.Count - 1] += text.Substring(start, end - start);
+            }
+            else
+            {
+                words.Add(text.Substring(start, end - start));
+            }
+        }
+        return words;
+    }
+
+    /// <summary>
+    /// Character ranges of the words of a translation verse text (end exclusive) — the
+    /// splitting of <see cref="TranslationWords"/> with the offsets a fragment lookup needs:
+    /// punctuation standing alone extends the range of the word before it instead of opening
+    /// a word of its own. The one implementation of the glue both the layout and the
+    /// highlight mapping split by, so their word ordinals always correspond.
+    /// </summary>
+    public static List<(int Start, int End)> TranslationWordRanges(string text)
+    {
+        var tokens = TranslationTokens(text);
+        var ranges = new List<(int Start, int End)>();
+        foreach (var (start, end, glued) in tokens)
+        {
+            // a lookup range is contiguous in the text, so glued punctuation extends the
+            // range of the word before it over the whitespace between them
+            if (glued && ranges.Count > 0)
+            {
+                ranges[ranges.Count - 1] = (ranges[ranges.Count - 1].Start, end);
+            }
+            else
+            {
+                ranges.Add((start, end));
+            }
+        }
+        return ranges;
+    }
+
+    // Raw whitespace-split tokens of a translation text with the glue decision of each:
+    // punctuation standing alone glues to the word before it. The one scan both public
+    // splittings map over, so the layout and the highlight lookup never drift apart.
+    private static List<(int Start, int End, bool Glued)> TranslationTokens(string text)
+    {
+        var tokens = new List<(int Start, int End, bool Glued)>();
         if (string.IsNullOrEmpty(text))
         {
-            return words;
+            return tokens;
         }
         int i = 0;
         while (i < text.Length)
@@ -278,17 +327,10 @@ public static class InterlinearLayout
             {
                 break;
             }
-            string word = text.Substring(start, i - start);
-            if (words.Count > 0 && IsPunctuationOnly(word))
-            {
-                words[words.Count - 1] += word;
-            }
-            else
-            {
-                words.Add(word);
-            }
+            bool glued = tokens.Count > 0 && IsPunctuationOnly(text.Substring(start, i - start));
+            tokens.Add((start, i, glued));
         }
-        return words;
+        return tokens;
     }
 
     /// <summary>
