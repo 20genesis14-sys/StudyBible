@@ -212,6 +212,30 @@ public static class InterlinearHighlights
     }
 
     /// <summary>
+    /// The overlap rule of the text rows: spans sorted by their start and walked with a
+    /// cursor — a span that starts before the cursor drops whole, its tail never paints, so
+    /// overlapping fragments keep the first colour. The tag rides along so the caller knows
+    /// which entry — which colour — each surviving span belongs to.
+    /// </summary>
+    public static List<(Utf16Range Range, T Tag)> FirstColourSpans<T>(IEnumerable<(Utf16Range Range, T Tag)> spans)
+    {
+        var sorted = new List<(Utf16Range Range, T Tag)>(spans);
+        sorted.Sort(static (a, b) => a.Range.Start.CompareTo(b.Range.Start));
+        var kept = new List<(Utf16Range Range, T Tag)>(sorted.Count);
+        int pos = 0;
+        foreach (var span in sorted)
+        {
+            if (span.Range.Start < pos || span.Range.End <= span.Range.Start)
+            {
+                continue;
+            }
+            kept.Add(span);
+            pos = span.Range.End;
+        }
+        return kept;
+    }
+
+    /// <summary>
     /// One-call mapping of a fragment already resolved to ranges in the lookup text: covered
     /// words → their pairs → the box indices to paint.
     /// </summary>

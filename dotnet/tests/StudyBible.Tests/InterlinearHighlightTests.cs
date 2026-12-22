@@ -218,4 +218,45 @@ public class InterlinearHighlightTests
         var parts = words.Select(w => text.Substring(w.Start, w.End - w.Start)).ToList();
         Assert.Equal(new[] { "light ,", "and", "darkness ." }, parts);
     }
+
+    [Fact]
+    public void Overlapping_fragments_keep_the_first_colour_and_drop_the_tail_whole()
+    {
+        // The rule of the text rows: spans sort by their start, a span that opens inside an
+        // earlier one drops whole — even the part reaching past it never paints.
+        var layout = Layout(GlossVerse());
+        var map = InterlinearHighlights.Build(layout, string.Empty);
+        var first = Find(map.Text, "in beginning").Single();
+        var overlapping = Find(map.Text, "beginning was").Single(); // opens inside the first
+        var separate = Find(map.Text, "word").Single();
+        Assert.True(overlapping.Start > first.Start && overlapping.Start < first.End, "the second span really opens inside the first");
+        Assert.True(overlapping.End > first.End, "and its tail reaches past it");
+
+        var spans = new List<(Utf16Range Range, string Tag)>
+        {
+            (overlapping, "second"),
+            (separate, "third"),
+            (first, "first"),
+        };
+        var kept = InterlinearHighlights.FirstColourSpans(spans);
+        Assert.Equal(new[] { "first", "third" }, kept.Select(s => s.Tag).ToList());
+
+        // the surviving spans paint their pairs: "was" stays unpainted — only the dropped
+        // tail of the overlapping fragment ever covered it
+        var painted = new HashSet<int>();
+        foreach (var (range, _) in kept)
+        {
+            painted.UnionWith(InterlinearHighlights.PaintedBoxes(layout, map, new[] { range }));
+        }
+        var texts = painted.Select(i => layout.Boxes[i].Text).ToList();
+        Assert.Equal(6, painted.Count);
+        Assert.Contains("beginning", texts);
+        Assert.Contains("in", texts);
+        Assert.Contains("word", texts);
+        Assert.Contains("ἀρχῇ", texts);
+        Assert.Contains("ἐν", texts);
+        Assert.Contains("λόγος", texts);
+        Assert.DoesNotContain("was", texts);
+        Assert.DoesNotContain("ἦν", texts);
+    }
 }

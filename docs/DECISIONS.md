@@ -6324,7 +6324,13 @@ multi-pair phrase, unaligned pair, whole-word guarantee, multiword fragment, who
 range, ordinal map, a real selector resolves exact-only in a gloss pairing,
 separate-lines resolve keeps the selector context, punctuation glue; and
 Highlights_compare_by_content_so_the_same_painting_never_repaints in
-InterlinearRenderTests.cs covers SameHighlights), publish linux-x64 clean.
+InterlinearRenderTests.cs covers SameHighlights), publish linux-x64 clean. Review round 3
+(Muse Ember): the first-colour rule was entry-ordered rather than start-ordered, and the tail
+of an overlapping fragment still painted — not the rule of the text rows, as the paragraph
+above claimed. Moved into the pure layer (InterlinearHighlights.FirstColourSpans) and aligned
+with the text rows exactly: spans sort by their start, a fragment that opens inside an earlier
+one drops whole, tail and all; pinned by Overlapping_fragments_keep_the_first_colour_and_drop_the_tail_whole
+(12 tests in InterlinearHighlightTests.cs).
 ### Boolean query syntax and strict varint narrowing in the .NET port (2026-12-22, owner decisions OQ 112/OQ 78)
 
 Search query language of the .NET port (both the FTS5-index path and the scan path, one

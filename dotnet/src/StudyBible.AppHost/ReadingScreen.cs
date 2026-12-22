@@ -2214,7 +2214,7 @@ internal sealed class ReadingScreen : Component
     // reading translation, whose wording and word order are not the gloss row's — every
     // translation word it touches by any edge paints its whole pair — the original word and
     // its translation together, in both rows, every word whole. A pair without alignment
-    // paints what exists. Overlapping fragments keep the first colour, as in the text rows.
+    // paints what exists. Overlapping fragments keep the first colour, exactly as in the text rows: sorted by the start, a fragment that opens inside an earlier one drops whole — its tail never paints.
     private Dictionary<int, Color>? InterlinearHighlightsOf(ReadingInterlinearSource source, ushort verse,
         InterlinearVerseLayout layout)
     {
@@ -2228,7 +2228,7 @@ internal sealed class ReadingScreen : Component
             return null;
         }
         bool dark = AppSettings.IsDark.Value;
-        var painted = new Dictionary<int, Color>();
+        var spans = new List<(Utf16Range Range, Color Color)>();
         foreach (var entry in entries)
         {
             var ranges = entry.Frag.Length == 0
@@ -2239,7 +2239,17 @@ internal sealed class ReadingScreen : Component
                 continue;
             }
             var color = Color.Parse(UserEntries.HighlightTint(UserEntries.HighlightHex(entry.Text), dark));
-            foreach (int box in InterlinearHighlights.PaintedBoxes(layout, map, ranges))
+            foreach (var range in ranges)
+            {
+                spans.Add((range, color));
+            }
+        }
+        // the rule of the text rows: sorted by the start, a fragment that opens inside an
+        // earlier one drops whole — its tail never paints — and the first colour keeps the overlap
+        var painted = new Dictionary<int, Color>();
+        foreach (var (range, color) in InterlinearHighlights.FirstColourSpans(spans))
+        {
+            foreach (int box in InterlinearHighlights.PaintedBoxes(layout, map, new[] { range }))
             {
                 if (!painted.ContainsKey(box))
                 {
