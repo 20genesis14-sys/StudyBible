@@ -164,6 +164,14 @@ internal sealed class ReadingScreen : Component
     private ushort _pendingMainVerse;
     private bool _seekAfterLoad;
     private int _seekAttempts;
+    // Main-panel verse seek (ADR 0037, oracle _seekVerseChapter): the same iterate-and-correct
+    // loop the second pane runs — the tick state re-fires the step effect until the wanted
+    // row is realized or the attempts run out. While the seek is active the scroll-end hook
+    // stays silent, so intermediate jumps never overwrite the stored position nor the pane sync.
+    private readonly State<int> _mainSeekTick = new(0);
+    private bool _mainSeekActive;
+    private int _mainSeekAttempts;
+    private ushort _mainWantVerse;
     private Chapter? _chapterData;
     private string _chapterDataKey = string.Empty;
     private string _interlinearNotice = string.Empty;
@@ -254,6 +262,7 @@ internal sealed class ReadingScreen : Component
             workspace?.Panes[ReaderPaneView.PaneIndex].Verse ?? 0);
         UseEffect(PaneOneSeekStep, _paneOne.SeekTick.Value, split, activePane);
         UseEffect(SeekMainAfterLoad, _rows.Value);
+        UseEffect(MainSeekStep, _mainSeekTick.Value);
         double bodyHeight = BodyHeight(viewportHeight, narrow);
         // The shell cells (AppSettings) mirror the stored settings and bump SettingsRevision on
         // every saved change, so a font scale or layer change on the Settings screen rebuilds a
@@ -1324,6 +1333,27 @@ internal sealed class ReadingScreen : Component
                 + " index=" + workspace.Index.ToString(CultureInfo.InvariantCulture)
                 + " current=" + workspace.Current);
         }
+        // STUDYBIBLE_SEEK_DEMO=PSA:119:60 seeds the stored position before the chapter load,
+        // so the reading screen opens on the saved verse — the restore path of OQ 95/150.
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_DEMO") is { Length: > 0 } seekDemo)
+        {
+            var parts = seekDemo.Split(':');
+            if (parts.Length == 3
+                && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seekChapter)
+                && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seekVerse))
+            {
+                try
+                {
+                    ReaderSession.OpenChapter(parts[0], seekChapter, seekVerse, record: false);
+                    Console.Error.WriteLine("seek-demo position=" + parts[0] + " " + seekChapter.ToString(CultureInfo.InvariantCulture)
+                        + ":" + seekVerse.ToString(CultureInfo.InvariantCulture));
+                }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+                {
+                    Console.Error.WriteLine("seek-demo rejected: " + e.Message);
+                }
+            }
+        }
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_PANES_DEMO") == "1" && !workspace.Split)
         {
             var state = ReaderSession.State;
@@ -1714,12 +1744,212 @@ internal sealed class ReadingScreen : Component
         {
             return null;
         }
+        if (_rows.Peek().Count == 0)
+        {
+            // Rows arrive in two steps on a cold load (cleared, then filled): keep the flag
+            // until the real feed is on screen, or the seek would die on the empty one.
+            return null;
+        }
         _seekAfterLoad = false;
         if (_savedVerse > 0)
         {
-            SeekMainToVerse((ushort)_savedVerse);
+            StartMainSeek(_savedVerse);
         }
         return null;
+    }
+
+    // Start the iterate-and-correct seek of the reading pane (oracle _seekVerseChapter): one
+    // step per tick, each a JumpTo measured on the realized rows as the ruler, until the
+    // wanted row itself is realized and lands exactly through ScrollIntoView. Covers every
+    // path that funnels into _savedVerse — the Continue card of Home, an xref into another
+    // chapter, the back/forward of the workspace stack.
+    private void StartMainSeek(int verse)
+    {
+        if (verse <= 0)
+        {
+            return;
+        }
+        _mainWantVerse = (ushort)verse;
+        _mainSeekActive = true;
+        _mainSeekAttempts = 0;
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+        {
+            var rows = _rows.Peek();
+            Console.Error.WriteLine("main-seek start verse=" + verse.ToString(CultureInfo.InvariantCulture)
+                + " ctx=" + _moduleId + "/" + _book + "/" + _chapter.ToString(CultureInfo.InvariantCulture)
+                + " rows=" + rows.Count.ToString(CultureInfo.InvariantCulture)
+                + " lastrow-verse=" + (rows.Count > 0 ? rows[rows.Count - 1].Verse : 0).ToString(CultureInfo.InvariantCulture));
+        }
+#endif
+        _mainSeekTick.Value = _mainSeekTick.Value + 1;
+    }
+
+    // One seek step per tick on the UI thread, the port of ReaderPaneView.SeekStep with the
+    // oracle jump sizes (MainSeekPlanner): the pane-1 step crawls one row per tick, fine for
+    // the short follow hops of a linked pane but never reaching verse 60+ of a fresh chapter
+    // inside the attempt cap.
+    private Action? MainSeekStep()
+    {
+        if (!_mainSeekActive)
+        {
+            return null;
+        }
+        if (_mainSeekAttempts++ >= MainSeekPlanner.AttemptCap)
+        {
+#if DEBUG
+            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+            {
+                Console.Error.WriteLine("main-seek gave up verse=" + _mainWantVerse.ToString(CultureInfo.InvariantCulture));
+            }
+#endif
+            _mainSeekActive = false;
+            return null;
+        }
+        // Rows or the scroll viewport can lag the first ticks of a cold load: both are a
+        // retry, not the end of the seek — the attempt cap above is the only give-up.
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+        {
+            Console.Error.WriteLine("main-seek tick attempt=" + _mainSeekAttempts.ToString(CultureInfo.InvariantCulture)
+                + " rows=" + _rows.Peek().Count.ToString(CultureInfo.InvariantCulture)
+                + " element=" + (_scroll.Element is null ? "null" : "ok")
+                + " vpheight=" + (_scroll.Element is null ? -1 : _scroll.Element.BoundingRect.Height).ToString("0.#", CultureInfo.InvariantCulture)
+                + " maxy=" + _scroll.MaxOffset.Y.ToString("0.#", CultureInfo.InvariantCulture)
+                + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture));
+        }
+#endif
+        if (_rows.Peek().Count > 0 && MainSeekStepCore())
+        {
+            _mainSeekActive = false;
+            _mainSeekAttempts = 0;
+            // The jumps ran under the scroll-end silence, so the resting position was never
+            // recorded: do it now that the seek is done.
+            OnVerseScrollEnd();
+        }
+        else
+        {
+            _mainSeekTick.Value = _mainSeekTick.Value + 1;
+        }
+        return null;
+    }
+
+    private bool MainSeekStepCore()
+    {
+        if (_scroll.Element is null || _scroll.Element.BoundingRect.Height <= 0)
+        {
+            return false;
+        }
+        if (_verseRefs.TryGetValue(_mainWantVerse, out var wanted)
+            && wanted.Current is { IsRendered: true } element)
+        {
+            // The row is realized: exact correction instead of a blind ScrollIntoView — the
+            // rows above re-measure while the feed settles (estimates shrink into real
+            // heights) and an animated scroll lands off the verse, so the loop keeps
+            // correcting until the row sits at the viewport top (oracle comfort-zone check).
+            double realizedDelta = element.BoundingRect.Top - _scroll.Element.BoundingRect.Top;
+            if (Math.Abs(realizedDelta) <= 2)
+            {
+#if DEBUG
+                if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+                {
+                    Console.Error.WriteLine("main-seek realized verse=" + _mainWantVerse.ToString(CultureInfo.InvariantCulture)
+                        + " attempts=" + _mainSeekAttempts.ToString(CultureInfo.InvariantCulture)
+                        + " delta=" + realizedDelta.ToString("0.#", CultureInfo.InvariantCulture));
+                }
+#endif
+                return true;
+            }
+            double exactTarget = Math.Clamp(_scroll.OffsetY + realizedDelta, 0, Math.Max(0, _scroll.MaxOffset.Y));
+            if (Math.Abs(exactTarget - _scroll.OffsetY) < 1)
+            {
+                // End of the feed: the verse cannot reach the top but it is on screen.
+                return true;
+            }
+#if DEBUG
+            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+            {
+                Console.Error.WriteLine("main-seek correct delta=" + realizedDelta.ToString("0.#", CultureInfo.InvariantCulture)
+                    + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture));
+            }
+#endif
+            _scroll.JumpTo(_scroll.OffsetX, exactTarget);
+            return false;
+        }
+        double viewportHeight = _scroll.Element.BoundingRect.Height;
+        double maxOffsetY = _scroll.MaxOffset.Y;
+        int lo = 0;
+        int hi = 0;
+        foreach (var pair in _verseRefs)
+        {
+            if (pair.Key == 0 || pair.Value.Current is not { IsRendered: true } row || row.BoundingRect.Height <= 0)
+            {
+                continue;
+            }
+            if (lo == 0 || pair.Key < lo)
+            {
+                lo = pair.Key;
+            }
+            if (pair.Key > hi)
+            {
+                hi = pair.Key;
+            }
+        }
+        double next;
+        if (lo == 0)
+        {
+            if (maxOffsetY <= 0)
+            {
+                // Nothing laid out yet — try again on the next tick.
+                return false;
+            }
+            // Nothing realized: the share-of-the-feed jump of the oracle, the row index of
+            // the wanted verse over the feed length.
+            var rows = _rows.Peek();
+            int index = rows.Count;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Verse >= _mainWantVerse)
+                {
+                    index = i;
+                    break;
+                }
+            }
+            next = MainSeekPlanner.ProportionalJump(maxOffsetY, index, rows.Count);
+        }
+        else
+        {
+            next = MainSeekPlanner.ScaledJump(_scroll.OffsetY, viewportHeight, maxOffsetY, _mainWantVerse, lo, hi);
+        }
+        if (Math.Abs(next - _scroll.OffsetY) < 1 && maxOffsetY <= 0)
+        {
+            // Content not measured yet (first layout): the clamp squeezed the jump to zero,
+            // but that is not a chapter edge — retry on the next tick.
+            return false;
+        }
+        if (Math.Abs(next - _scroll.OffsetY) < 1)
+        {
+            // Clamped at a chapter edge: further jumps cannot move the feed.
+#if DEBUG
+            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+            {
+                Console.Error.WriteLine("main-seek stuck offset=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+                    + " lo=" + lo.ToString(CultureInfo.InvariantCulture) + " hi=" + hi.ToString(CultureInfo.InvariantCulture));
+            }
+#endif
+            return true;
+        }
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+        {
+            Console.Error.WriteLine("main-seek jump " + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+                + " -> " + next.ToString("0.#", CultureInfo.InvariantCulture)
+                + " lo=" + lo.ToString(CultureInfo.InvariantCulture) + " hi=" + hi.ToString(CultureInfo.InvariantCulture)
+                + " max=" + maxOffsetY.ToString("0.#", CultureInfo.InvariantCulture));
+        }
+#endif
+        _scroll.JumpTo(_scroll.OffsetX, next);
+        return false;
     }
 
     private bool SeekMainToVerse(ushort verse)
@@ -1827,7 +2057,10 @@ internal sealed class ReadingScreen : Component
         {
             _savedVerse = target.Verse;
             ReaderSession.SaveVerse(target.Verse);
-            _seekAfterLoad = !SeekMainToVerse((ushort)Math.Max(1, target.Verse));
+            if (!SeekMainToVerse((ushort)Math.Max(1, target.Verse)))
+            {
+                StartMainSeek(target.Verse);
+            }
             return;
         }
         _pendingMainVerse = (ushort)Math.Max(0, target.Verse);
@@ -2499,6 +2732,7 @@ internal sealed class ReadingScreen : Component
         _studyData.Value = null;
         _studyKey = string.Empty;
         ClearWordCard();
+        _mainSeekActive = false;
         _scroll.JumpTo(0, 0);
         var loaded = state.LoadedChapter(reference);
         if (loaded is not null)
@@ -2561,6 +2795,12 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
+        if (_mainSeekActive)
+        {
+            // Intermediate seek jumps are not the reader's position: recording them would
+            // overwrite the stored verse and drag the linked pane along (ADR 0034/0037).
+            return;
+        }
         double viewportTop = panel.BoundingRect.Top;
         ushort top = 0;
         double best = double.MaxValue;
@@ -2585,6 +2825,12 @@ internal sealed class ReadingScreen : Component
         {
             _savedVerse = top;
             ReaderSession.SaveVerse(top);
+#if DEBUG
+            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+            {
+                Console.Error.WriteLine("main-scroll-end top=" + top.ToString(CultureInfo.InvariantCulture));
+            }
+#endif
         }
         if (top > 0)
         {

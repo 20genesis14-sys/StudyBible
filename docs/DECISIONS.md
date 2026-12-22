@@ -6466,3 +6466,33 @@ Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
 `dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` clean (NativeAOT);
 Android `android-arm64` AOT publish clean.
 
+### Stage 4 — OQ 95/150: the oracle seek ported to the main reading pane (2026-12-22)
+
+Reading now opens on the stored verse instead of the chapter top. The Flutter oracle never had
+an index scroll either — `_seekVerseChapter` (`lib/reader/reader_controller.dart:529-620`) is
+an iterative estimate-then-jump loop — so the port copies the oracle, not the pane-1 stepping:
+`MainSeekPlanner` (`dotnet/src/StudyBible.UI.AwAUI/MainSeekPlanner.cs`) carries the pure jump
+math (scaled jumps measured on the realized verse span with the oracle half-screen overshoot,
+the proportional share-of-the-feed jump before anything is realized, both clamped into the
+scroll range), and `ReadingScreen.MainSeekStep` runs one step per tick through a
+`State<int>` re-fire, capped at 16 attempts like the pane-1 bound. Two deviations from a
+naive port were forced by measurement: a clamped-to-zero jump while the content is not
+measured yet is a retry, not a chapter edge; and once the wanted row is realized the loop
+keeps making exact pixel corrections until the row sits at the viewport top, because rows
+above re-measure while the feed settles and a single `ScrollIntoView` lands off the verse
+(measured: top verse 54 instead of 60 before the correction pass). While the seek is active
+`OnVerseScrollEnd` is silent, so intermediate jumps never overwrite the stored position nor
+drag the linked pane; when it finishes the resting position is recorded once. Every entry
+path funnels through the same start — saved-position restore (Home Continue), xref into
+another chapter, history back/forward through `_pendingMainVerse`, and the same-chapter
+pane follow, whose dead `_seekAfterLoad` flagging was replaced by a direct seek start.
+AwAUI 0.3.6 was re-probed by reflection: `ItemsRepeater` still exposes no index scroll and
+`ScrollController` tops out at `JumpTo`/`ScrollTo`/`ScrollIntoView(Element)`, so the
+iterate-and-correct loop is not a workaround but the oracle design. TTS scrolling is
+untouched (OQ 119).
+
+Evidence: `.empryo/tmp/seek-evidence/OQ-95-150-closure.md` — Xvfb run on russyn PSA 118:60,
+the seek converged in 5 of 16 ticks with the verse row exactly at the viewport top (delta=0),
+screenshots 2 s apart pixel-identical; `MainSeekPlannerTests` 10 tests, full suite 884/884.
+
+
