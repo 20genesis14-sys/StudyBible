@@ -279,6 +279,41 @@ CREATE VIRTUAL TABLE fts USING fts5(book UNINDEXED, chapter UNINDEXED, verse UNI
     }
 
     [Fact]
+    public void Deeply_nested_parentheses_are_an_error_not_a_stack_overflow()
+    {
+        var deep = new string('(', 10000) + "light" + new string(')', 10000);
+        var parsed = SearchQuery.ParseBoolean(deep);
+        Assert.False(parsed.Ok);
+        Assert.NotNull(parsed.Error);
+
+        var path = CreateBoolModule();
+        try
+        {
+            using var module = ModuleReader.Open(path);
+            Assert.Empty(FtsSearch.Search(module, deep, 100));
+            Assert.Empty(FtsSearch.ScanOracle(module, deep, 100));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Deeply_chained_not_is_an_error_not_a_stack_overflow()
+    {
+        var deep = string.Concat(Enumerable.Repeat("NOT ", 10000)) + "light";
+        var parsed = SearchQuery.ParseBoolean(deep);
+        Assert.False(parsed.Ok);
+        Assert.NotNull(parsed.Error);
+    }
+
+    [Fact]
+    public void Nesting_inside_the_depth_cap_still_parses()
+    {
+        var ok = new string('(', 100) + "light" + new string(')', 100);
+        var parsed = SearchQuery.ParseBoolean(ok);
+        Assert.True(parsed.Ok, parsed.Error);
+    }
+
+    [Fact]
     public void Snippet_marks_only_positive_terms()
     {
         var path = CreateBoolModule();

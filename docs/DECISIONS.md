@@ -6126,8 +6126,10 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
   Evidence: `.empryo/tmp/search-ui/` (g0 fresh vs g1 empty notice frames, drive reports).
   Golden/oracle: `SearchContractTests`, `SearchTokenTests`, `FtsSearchTests`.
 - `?q=` deep link now read by the search screen and the omnibox Strong card opening the
-  dictionary card: M4 part 2 (ready on `mito/strong-s-2`, OQ 136 closed there). FTS5 boolean
-  operators are not part of either side's query language (OQ 112). Open tails: OQ 111 (topic
+  dictionary card: M4 part 2 (ready on `mito/strong-s-2`, OQ 136 closed there). The boolean
+  query language (AND/OR/NOT, `-`, parentheses) of OQ 112 is the .NET port's contract; the
+  Rust/Flutter oracle keeps operator words as plain lexemes — the divergence is deliberate.
+  Open tails: OQ 111 (topic
   pilot gate), OQ 113 (notes scan misses the external xref layer).
 
 ### 3. Perf backlog — before/after on one stand (item (a) done; (b)-(d) open)
@@ -6309,7 +6311,11 @@ conjunctions, negation under OR) fall back to the scan, which evaluates the same
 the same token law. Snippets
 mark positive terms only. Syntax errors — unbalanced parenthesis, unterminated quote,
 dangling operator, empty parentheses — answer with an empty result, never throw; the UI
-accepts the syntax unchanged. The Rust/Flutter oracle is untouched by the owner decision:
+accepts the syntax unchanged. Nesting is capped at 128 levels of parentheses/NOT steps
+(`MaxBoolDepth`): deeper queries are the same kind of syntax error («search: query nested too
+deeply»), so a pathological input can never kill the process with a stack overflow — the cap
+also bounds the recursive tree walks of the FTS5 compile and the scan eval. The Rust/Flutter
+oracle is untouched by the owner decision:
 the divergence (operator words are plain lexemes there) is deliberate.
 
 Pack decoder: every LEB128 varint narrowed to u8/u16/u32 in `PackReader` is range-checked
@@ -6324,6 +6330,7 @@ Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
 parser shape, quoted operators, escaped quotes, FTS5-vs-scan parity per query — including
 `(light OR darkness) heaven`, where only per-conjunct parentheses keep FTS5 on the scan's
 answer — leading-operator error text, pure-negative and glob fallbacks, syntax-error
-tolerance; new oversized-narrowing pins in
+tolerance, 10 000-deep parenthesis/NOT nesting answered as an error instead of a crash;
+new oversized-narrowing pins in
 `ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
 clean.
