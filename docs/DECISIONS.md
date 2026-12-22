@@ -5725,6 +5725,11 @@ Rust-generated golden dump (probes + gate B) — current parity is behavioral (e
 probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
 on Android read-only module dirs (OQ 122).
 
+**OQ 122 closed 2026-12-22, variant (c) accept, no code.** The read-only premise did not hold:
+on PKJ110 `.../files/modules` is app-specific and writable (`drwxrws--- u0_a618 ext_data_rw`,
+`.sbcache` and `russyn.sb.idx` 11 255 808 B inside), so the module-adjacent `.idx` stays the
+oracle path; variant (a) (cache into `CacheDirectory`) is the fallback if such a medium ever appears.
+
 **Review round 1 (2026-12-22, Muse Ember 1.1 — FAIL with 3 minor, all fixed in the same branch):**
 N1 — the translation reader created inside `TopicSearchEngine.Open` leaked its connection on
 Dispose; the engine now carries an ownership flag (constructor path caller-owned, Open path
