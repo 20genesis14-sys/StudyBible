@@ -5243,7 +5243,7 @@ reverted). Only the test file changed — production code identical to round 2.
 **Review round 3, second reviewer (2026-12-22, deepseek-v4.1-flash — FAIL with 2 minor, both fixed
 in the same branch):** (1) `QueryVector` now reproduces the oracle's all-or-nothing dense channel:
 `TopicIndexReader.VecTablesPresent` probes both vec tables once per query (the upfront
-`prepare(...).ok()?\n` pair of semantic.rs:958-960/971-973) and a missing `vec_term` OR `vec_tmpl`
+`prepare(...).ok()?` pair of semantic.rs:958-960/971-973) and a missing `vec_term` OR `vec_tmpl`
 nulls the whole query vector even when the other table is intact — previously a surviving table
 kept contributing in the cross-cases. The per-accessor catches of round 2 were removed as dead code:
 a missing row still reads as null/continue exactly like the oracle, a missing table is gated upfront.
