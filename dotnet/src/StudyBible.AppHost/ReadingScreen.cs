@@ -2186,6 +2186,7 @@ internal sealed class ReadingScreen : Component
         }
         var painter = source.Painter(layout);
         int? selected = _wordVerse.Value == row.Verse && _wordIndex.Value >= 0 ? _wordIndex.Value : null;
+        painter.Highlights = InterlinearHighlightsOf(source, row.Verse, layout);
         Node surface = InterlinearVerseView.Build(painter, selected);
         if (surface is DrawingSurface drawn)
         {
@@ -2205,6 +2206,46 @@ internal sealed class ReadingScreen : Component
                 },
             },
         };
+    }
+
+    // Stored highlights of one verse as the interlinear paints them (OQ 36, owner decision
+    // 2026-12-22): the fragment resolves in the translation row of the laid out verse, every
+    // translation word it touches by any edge paints its whole pair — the original word and
+    // its translation together, in both rows, every word whole. A pair without alignment
+    // paints what exists. Overlapping fragments keep the first colour, as in the text rows.
+    private Dictionary<int, Color>? InterlinearHighlightsOf(ReadingInterlinearSource source, ushort verse,
+        InterlinearVerseLayout layout)
+    {
+        if (!_verseHighlights.TryGetValue(verse, out var entries) || entries.Count == 0)
+        {
+            return null;
+        }
+        var map = InterlinearHighlights.Build(layout, source.Translation(verse));
+        if (map.IsEmpty || map.Text.Length == 0)
+        {
+            return null;
+        }
+        bool dark = AppSettings.IsDark.Value;
+        var painted = new Dictionary<int, Color>();
+        foreach (var entry in entries)
+        {
+            var ranges = entry.Frag.Length == 0
+                ? new List<Utf16Range> { new(0, map.Text.Length) }
+                : UserEntries.FragRanges(map.Text, entry.Frag);
+            if (ranges.Count == 0)
+            {
+                continue;
+            }
+            var color = Color.Parse(UserEntries.HighlightTint(UserEntries.HighlightHex(entry.Text), dark));
+            foreach (int box in InterlinearHighlights.PaintedBoxes(layout, map, ranges))
+            {
+                if (!painted.ContainsKey(box))
+                {
+                    painted[box] = color;
+                }
+            }
+        }
+        return painted.Count > 0 ? painted : null;
     }
 
     // Row identity of the feed carries the Study state the row paints (mode, footnote markers,
@@ -2233,7 +2274,8 @@ internal sealed class ReadingScreen : Component
             + ":" + key.ToString(CultureInfo.InvariantCulture)
             + (_wordVerse.Value == row.Verse && _wordIndex.Value >= 0
                 ? ":" + _wordIndex.Value.ToString(CultureInfo.InvariantCulture)
-                : string.Empty);
+                : string.Empty)
+            + entriesKey;
     }
 
     // Tap or drag: the pointer path is measured from the raw pointer events of the verse row

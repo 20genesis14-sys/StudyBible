@@ -6294,3 +6294,27 @@ md5 on all seven frames of `.empryo/tmp/strongs-ui/` (stale copies in
 blockers. Cosmetic notes stand (`drive-report.txt:48–49`): `e2-card-zoom.png` is absent from the
 retaken directory, and the zooms are called «copies» while they are crops of different sizes.
 Details in the M4 part 2 entry above.
+
+## OQ 36 — interlinear highlights paint whole pairs (2026-12-22)
+
+Owner decision of 2026-12-22 implemented (branch mito/lane-12): a stored verse highlight — a
+fragment of the translation text — paints whole interlinear pairs instead of nothing. The
+fragment resolves in the translation row of the laid out verse: the verse translation itself
+for separate-lines verses (the row is that text split by the same rules, so word ordinals
+correspond one to one) or the joined translation-row boxes for a gloss pairing. Every
+translation word the fragment touches by any edge covers its word whole; the pair of the
+covered word — the layout stack, the composer's own pairing — paints in both rows, the
+original word together with its translation. A pair without alignment paints what exists: a
+separate-lines translation word has no original under it and paints alone; originals no
+fragment can reach through the translation are not invented (the layout never pairs by
+position, OQ 105). Overlapping fragments keep the first colour, as in the text rows. Files:
+dotnet/src/StudyBible.UI.AwAUI/InterlinearHighlights.cs (pure mapping, no AwAUI/IO),
+InterlinearVerseView.cs (per-box stored-highlight fills under the word tiles, content-
+compared so a rebuild with the same painting does not repaint), ReadingScreen.cs
+(InterlinearHighlightsOf per row, the entries tick joins the interlinear row key so a
+write repaints the rows). Known limit, inherent in the data: a gloss pairing resolves only
+fragments whose wording matches the gloss row — there is no cross-language word map between
+a reading translation and the glosses of another module. Checks: build 0/0, dotnet test
+830/830 green (9 new in InterlinearHighlightTests.cs: edge-touch mid-pair, multi-pair
+phrase, unaligned pair, whole-word guarantee, multiword fragment, whole-verse range,
+ordinal map, punctuation glue), publish linux-x64 clean.
