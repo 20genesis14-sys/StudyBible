@@ -6319,6 +6319,9 @@ FAIL 1); an exact ambiguous in the row paints every occurrence, the rule of the 
 Known limit, inherent in the data: a gloss pairing resolves only fragments whose wording
 matches the gloss row — there is no cross-language word map between a reading translation
 and the glosses of another module. Checks: build 0/0, dotnet test
-830/830 green (9 new in InterlinearHighlightTests.cs: edge-touch mid-pair, multi-pair
-phrase, unaligned pair, whole-word guarantee, multiword fragment, whole-verse range,
-ordinal map, punctuation glue), publish linux-x64 clean.
+833/833 green (11 in InterlinearHighlightTests.cs: whole-pair layout, edge-touch mid-pair,
+multi-pair phrase, unaligned pair, whole-word guarantee, multiword fragment, whole-verse
+range, ordinal map, a real selector resolves exact-only in a gloss pairing,
+separate-lines resolve keeps the selector context, punctuation glue; and
+Highlights_compare_by_content_so_the_same_painting_never_repaints in
+InterlinearRenderTests.cs covers SameHighlights), publish linux-x64 clean.
