@@ -183,11 +183,12 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
         Assert.NotEmpty(SearchUiService.Search(module, "\"будет свет\"", false, 100));
         Assert.NotEmpty(SearchUiService.Search(module, "свет*", false, 100));
         Assert.NotEmpty(SearchUiService.Search(module, "св?т", false, 100));
-        // FTS5 boolean syntax is not operators: «OR»/«NOT» parse as plain word lexemes
-        // (pinned in Boolean_syntax_is_literal_word_lexemes), so the ANDed query matches
-          // only verses that contain the literal word «or»/«not» — the corpus has none.
-          Assert.Empty(SearchUiService.Search(module, "свет OR тьма", false, 100));
-          Assert.Empty(SearchUiService.Search(module, "свет NOT тьма", false, 100));
+        // OQ 112: OR/NOT are boolean operators. The corpus has no «тьма»: OR still
+        // answers the свет verses, NOT excludes nothing — both non-empty, and the UI
+        // accepts the syntax without breaking.
+        Assert.NotEmpty(SearchUiService.Search(module, "свет OR тьма", false, 100));
+        Assert.NotEmpty(SearchUiService.Search(module, "свет NOT тьма", false, 100));
+        Assert.Empty(SearchUiService.Search(module, "свет -свет", false, 100));
     }
 
     [Fact]
@@ -205,36 +206,36 @@ INSERT INTO spans VALUES(1,1,0,2,'f',2,4,0,0,'','','','светильник дв
     }
 
     [Fact]
-    public void Boolean_syntax_is_literal_word_lexemes()
+    public void Boolean_syntax_operators_in_the_boolean_parser()
     {
-        // OR/NOT are plain word lexemes of the ANDed query — never operators; the FTS5 MATCH
-        // string quotes every lexeme, so the engine level cannot reinterpret them either.
-        var orTerms = SearchQuery.Parse("свет OR тьма");
-        Assert.Equal(
-            new[] { SearchTermKind.Word, SearchTermKind.Word, SearchTermKind.Word },
-            orTerms.Select(t => t.Kind).ToArray());
-        Assert.Equal(new[] { "свет", "or", "тьма" }, orTerms.Select(t => t.Value).ToArray());
-        var notTerms = SearchQuery.Parse("свет NOT тьма");
-        Assert.Equal(new[] { "свет", "not", "тьма" }, notTerms.Select(t => t.Value).ToArray());
-        var fts = SearchQuery.FtsQuery(orTerms);
-        Assert.DoesNotContain(" OR ", fts);
-        Assert.Contains("\"or\"", fts);
+        // OQ 112 (owner decision 22 Dec): OR/NOT are operators of the boolean query syntax,
+        // never plain lexemes — except inside quotes, where they stay ordinary words.
+        var orQuery = SearchQuery.ParseBoolean("свет OR тьма");
+        Assert.True(orQuery.Ok);
+        Assert.Equal(SearchQuery.BoolNodeKind.Or, orQuery.Root!.Kind);
+        var notQuery = SearchQuery.ParseBoolean("свет NOT тьма");
+        Assert.Equal(SearchQuery.BoolNodeKind.And, notQuery.Root!.Kind);
+        Assert.Equal(SearchQuery.BoolNodeKind.Not, notQuery.Root.Children[1].Kind);
+        var quoted = SearchQuery.ParseBoolean("\"OR NOT\"");
+        Assert.True(quoted.Ok);
+        Assert.Equal(new SearchTerm(SearchTermKind.Phrase, "or not"), quoted.Root!.Term);
+        // The flat legacy parser of the topic index still reads them as plain words.
+        var flat = SearchQuery.Parse("свет OR тьма");
+        Assert.Equal(new[] { "свет", "or", "тьма" }, flat.Select(t => t.Value).ToArray());
     }
 
     [Fact]
-    public void Parentheses_and_minus_stay_inside_the_literal_lexeme()
+    public void Parentheses_group_and_minus_negates_in_the_boolean_parser()
     {
-        // «(свет)» is one literal word lexeme — parentheses are not grouping syntax. On the
-        // FTS5 path the quoted string is tokenized by unicode61 down to «свет»; on the scan
-        // path it never matches. Both implementations share this exactly (OQ 112).
-        var paren = SearchQuery.Parse("(свет)");
-        var one = Assert.Single(paren);
-        Assert.Equal(SearchTermKind.Word, one.Kind);
-        Assert.Equal("(свет)", one.Value);
-        var minus = SearchQuery.Parse("-свет");
-        var m = Assert.Single(minus);
-        Assert.Equal(SearchTermKind.Word, m.Kind);
-        Assert.Equal("-свет", m.Value);
+        // OQ 112: «(свет)» is a parenthesized group, «-свет» a negation — boolean query
+        // syntax, shared by the FTS5 and scan implementations.
+        var paren = SearchQuery.ParseBoolean("(свет)");
+        Assert.True(paren.Ok);
+        Assert.Equal(SearchQuery.BoolNodeKind.Term, paren.Root!.Kind);
+        Assert.Equal(new SearchTerm(SearchTermKind.Word, "свет"), paren.Root.Term);
+        var minus = SearchQuery.ParseBoolean("-свет");
+        Assert.Equal(SearchQuery.BoolNodeKind.Not, minus.Root!.Kind);
+        Assert.Equal(new SearchTerm(SearchTermKind.Word, "свет"), minus.Root.Child!.Term);
     }
 
     [Fact]

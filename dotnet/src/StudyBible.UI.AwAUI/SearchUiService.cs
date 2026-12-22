@@ -48,9 +48,9 @@ public sealed class ResolvedStrongLayer : IDisposable
 /// Search screen service (Stage 4 M2): the lexical engine (FtsSearch over the embedded FTS5
 /// index or the scan fallback), the notes scan, the reverse Strong-number search and the
 /// canon-section filtering of the oracle search_screen.dart. The query language is exactly
-/// what SearchQuery/FtsSearch accept: whitespace-ANDed words, "quoted phrases", trailing-star
-/// prefixes and * / ? globs — FTS5 boolean operators (OR/NOT/parentheses) are NOT part of the
-/// contract in either implementation and are treated as literal text.
+/// what SearchQuery/FtsSearch accept (OQ 112, owner decision 22 Dec): whitespace-ANDed words,
+/// AND/OR/NOT operators, a leading `-` negating a term or group, parentheses, "quoted phrases",
+/// trailing-star prefixes and * / ? globs. Syntax errors never throw: the search answers empty.
 /// </summary>
 public static class SearchUiService
 {

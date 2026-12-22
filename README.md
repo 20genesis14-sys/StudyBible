@@ -29,7 +29,9 @@ The [changelog](CHANGELOG.md) contains development notes; its historical
   The newer two-pane workspace is development work, with separate acceptance
   checks; availability depends on the installed build and translations.
 - **Find a passage:** use literal search, `"exact phrase"`, `word*`, and
-  `?`/in-word `*` operators; narrow the search to a book or testament.
+  `?`/in-word `*` operators; combine words with boolean `AND`/`OR`/`NOT`,
+  a leading `-` negation and parentheses; narrow the search to a book or
+  testament.
 - **Follow a word or reference:** open Strong's entries and cross-references,
   then return to the passage. Coverage depends on installed markup and layers.
 - **Keep your study offline:** save personal notes, highlights and bookmarks

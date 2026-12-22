@@ -66,9 +66,10 @@ public class SearchContractTests
     }
 
     // Oracle: crates/studybible-store/tests/it/search.rs operators_phrase_prefix_glob —
-    // word order inside a phrase matters; an unclosed quote reads to the end as a phrase.
+    // word order inside a phrase matters. OQ 112: an unclosed quote is a syntax error of
+    // the boolean query syntax and answers empty instead of reading to the end.
     [Fact]
-    public void Phrase_order_matters_and_unclosed_quote_reads_to_end()
+    public void Phrase_order_matters_and_unclosed_quote_is_a_syntax_error()
     {
         var path = OracleModules.CreateSearchCorpusModule();
         try
@@ -78,7 +79,7 @@ public class SearchContractTests
             var hit = Assert.Single(hits);
             Assert.Equal(1, hit.Verse);
             Assert.Empty(FtsSearch.Search(module, "\"сотворил начале\"", 10));
-            Assert.Single(FtsSearch.Search(module, "\"да будет", 10));
+            Assert.Empty(FtsSearch.Search(module, "\"да будет", 10));
         }
         finally { File.Delete(path); }
     }

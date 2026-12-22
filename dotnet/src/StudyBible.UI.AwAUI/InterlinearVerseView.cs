@@ -53,6 +53,7 @@ public sealed class InterlinearPainter
     private readonly InterlinearWordLayouts? _words;
     private readonly TextLayout?[] _layouts;
     private int? _selected;
+    private IReadOnlyDictionary<int, Color>? _highlights;
 
     public InterlinearPainter(InterlinearVerseLayout verse, InterlinearStyle style,
         InterlinearWordLayouts? words = null)
@@ -74,6 +75,44 @@ public sealed class InterlinearPainter
 
     /// <summary>Version of what the surface should show; grows when the selection changes.</summary>
     public int PaintVersion { get; private set; }
+
+    /// <summary>
+    /// Stored-highlight painting of the verse (OQ 36): box index → colour of the fragment
+    /// that covers its pair, both rows of the pair painted whole. Compared by content, so a
+    /// rebuild with the same painting does not bump the paint version.
+    /// </summary>
+    public IReadOnlyDictionary<int, Color>? Highlights
+    {
+        get => _highlights;
+        set
+        {
+            if (!SameHighlights(_highlights, value))
+            {
+                _highlights = value;
+                PaintVersion++;
+            }
+        }
+    }
+
+    private static bool SameHighlights(IReadOnlyDictionary<int, Color>? a, IReadOnlyDictionary<int, Color>? b)
+    {
+        if (a is null || a.Count == 0)
+        {
+            return b is null || b.Count == 0;
+        }
+        if (b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+        foreach (var pair in a)
+        {
+            if (!b.TryGetValue(pair.Key, out var colour) || colour != pair.Value)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /// <summary>Index of the highlighted word box, null when nothing is selected.</summary>
     public int? Selected
@@ -131,6 +170,11 @@ public sealed class InterlinearPainter
             if (!rect.Intersects(tile))
             {
                 continue;
+            }
+            if (_highlights is not null && box.Tier != Tier.VerseNum
+                && _highlights.TryGetValue(i, out var stored))
+            {
+                dc.FillRect(rect.Offset(origin.X, origin.Y), stored);
             }
             if (_selected == i)
             {

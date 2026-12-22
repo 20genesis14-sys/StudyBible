@@ -17,10 +17,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AwAUI" Version="0.3.4" />
-    <PackageReference Include="AwAUI.Android" Version="0.3.4" />
-    <PackageReference Include="AwAUI.Rhi.Gles" Version="0.3.4" />
-    <PackageReference Include="AwAUI.Router" Version="0.3.4" />
+    <PackageReference Include="AwAUI" Version="0.3.6" />
+    <PackageReference Include="AwAUI.Android" Version="0.3.6" />
+    <PackageReference Include="AwAUI.Rhi.Gles" Version="0.3.6" />
+    <PackageReference Include="AwAUI.Router" Version="0.3.6" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
   <ItemGroup>
@@ -37,9 +37,9 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The reader shell is backend-agnostic: the same sources run in this host. Program.cs
-         is the AwAUI.Desktop.Linux entry point and stays out; MainActivity is the entry here. -->
+         and LinuxDesktopBackend.cs are the Linux desktop entry pieces and stay out; MainActivity is the entry here. -->
     <Compile Include="..\StudyBible.AppHost\**\*.cs"
-             Exclude="..\StudyBible.AppHost\Program.cs;..\StudyBible.AppHost\obj\**;..\StudyBible.AppHost\bin\**"
+             Exclude="..\StudyBible.AppHost\Program.cs;..\StudyBible.AppHost\LinuxDesktopBackend.cs;..\StudyBible.AppHost\obj\**;..\StudyBible.AppHost\bin\**"
              Link="Shell\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

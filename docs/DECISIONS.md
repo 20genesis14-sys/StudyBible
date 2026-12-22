@@ -5175,10 +5175,11 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
 - **Query-language contract (verified, not assumed).** The engine language is: whitespace-ANDed
   words, double-quoted phrases, trailing-star prefix (`свет*`), and `*`/`?` globs — the same
   set the Rust oracle tokenizes (`SearchTokenTests`, `SearchContractTests`, `FtsSearchTests`
-  green on both sides). FTS5-native boolean syntax (`OR`, `NOT`, parentheses, unary `-`) is
-  NOT part of the contract on either side: both the Rust oracle and the .NET engine treat them as
-  literal text, so the UI neither documents nor parses them. Anything else would be a promised
-  feature the engine does not have.
+  green on both sides). Since the owner decision of 22 Dec (OQ 112, see "Boolean query syntax"
+  below) the .NET engine parses the full boolean syntax — `AND`/`OR`/`NOT`, a leading
+  `-` negating a word, phrase or group, parentheses — in one shared parser of both execution
+  paths; the Rust/Flutter oracle still treats operator words as plain lexemes, a deliberate
+  divergence. This paragraph otherwise describes the pre-OQ-112 contract verification.
 - **Evidence hooks.** `STUDYBIBLE_SEARCH_DEMO` (prefill the omnibox, run once on mount) and
   `STUDYBIBLE_START_ROUTE` (override the initial location for deep links and headless evidence
   runs) are both compiled only in DEBUG builds (`#if DEBUG` — neither can ship in Release).
@@ -6126,8 +6127,10 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
   Evidence: `.empryo/tmp/search-ui/` (g0 fresh vs g1 empty notice frames, drive reports).
   Golden/oracle: `SearchContractTests`, `SearchTokenTests`, `FtsSearchTests`.
 - `?q=` deep link now read by the search screen and the omnibox Strong card opening the
-  dictionary card: M4 part 2 (ready on `mito/strong-s-2`, OQ 136 closed there). FTS5 boolean
-  operators are not part of either side's query language (OQ 112). Open tails: OQ 111 (topic
+  dictionary card: M4 part 2 (ready on `mito/strong-s-2`, OQ 136 closed there). The boolean
+  query language (AND/OR/NOT, `-`, parentheses) of OQ 112 is the .NET port's contract; the
+  Rust/Flutter oracle keeps operator words as plain lexemes — the divergence is deliberate.
+  Open tails: OQ 111 (topic
   pilot gate), OQ 113 (notes scan misses the external xref layer).
 
 ### 3. Perf backlog — before/after on one stand (item (a) done; (b)-(d) open)
@@ -6352,3 +6355,114 @@ accentuation model.
   and the ORT-format model. Kernel reduction is driven by the generated ops config: a model
   change with new operators requires regenerating the config, the ORT model and the native
   libraries together.
+
+## OQ 36 — interlinear highlights paint whole pairs (2026-12-22)
+
+Owner decision of 2026-12-22 implemented (branch mito/lane-12): a stored verse highlight — a
+fragment of the translation text — paints whole interlinear pairs instead of nothing. The
+fragment resolves in the translation row of the laid out verse: the verse translation itself
+for separate-lines verses (the row is that text split by the same rules, so word ordinals
+correspond one to one) or the joined translation-row boxes for a gloss pairing. Every
+translation word the fragment touches by any edge covers its word whole; the pair of the
+covered word — the layout stack, the composer's own pairing — paints in both rows, the
+original word together with its translation. A pair without alignment paints what exists: a
+separate-lines translation word has no original under it and paints alone; originals no
+fragment can reach through the translation are not invented (the layout never pairs by
+position, OQ 105). Overlapping fragments keep the first colour, as in the text rows. Files:
+dotnet/src/StudyBible.UI.AwAUI/InterlinearHighlights.cs (pure mapping, no AwAUI/IO),
+InterlinearVerseView.cs (per-box stored-highlight fills under the word tiles, content-
+compared so a rebuild with the same painting does not repaint), ReadingScreen.cs
+(InterlinearHighlightsOf per row, the entries tick joins the interlinear row key so a
+write repaints the rows). A gloss pairing resolves exact-only: the pre/post context of a
+stored selector is written from the reading translation, whose wording and word order are
+not the joined gloss row's, so requiring the context matched nothing at all (review round 1,
+FAIL 1); an exact ambiguous in the row paints every occurrence, the rule of the text rows.
+Known limit, inherent in the data: a gloss pairing resolves only fragments whose wording
+matches the gloss row — there is no cross-language word map between a reading translation
+and the glosses of another module. Checks of the round-2 commit d2aab21: build 0/0, dotnet test
+833/833 green (11 [Fact] in InterlinearHighlightTests.cs: whole-pair layout, edge-touch mid-pair,
+multi-pair phrase, unaligned pair, whole-word guarantee, multiword fragment, whole-verse
+range, ordinal map, a real selector resolves exact-only in a gloss pairing,
+separate-lines resolve keeps the selector context, punctuation glue; and
+Highlights_compare_by_content_so_the_same_painting_never_repaints in
+InterlinearRenderTests.cs covers SameHighlights), publish linux-x64 clean. Review round 3
+(Muse Ember): the first-colour rule was entry-ordered rather than start-ordered, and the tail
+of an overlapping fragment still painted — not the rule of the text rows, as the paragraph
+above claimed. Moved into the pure layer (InterlinearHighlights.FirstColourSpans) and aligned
+with the text rows exactly: spans sort by their start, a fragment that opens inside an earlier
+one drops whole, tail and all; pinned by Overlapping_fragments_keep_the_first_colour_and_drop_the_tail_whole in the round-3
+commit 2dba653 — 12 [Fact] in InterlinearHighlightTests.cs. After the merge into dev (f2d9918,
+together with the boolean fix 5dc8e4e): dotnet build slnx -c Release 0 warnings/0 errors,
+dotnet test 874/874 passed, dotnet publish AppHost -c Release -r linux-x64 clean.
+### Boolean query syntax and strict varint narrowing in the .NET port (2026-12-22, owner decisions OQ 112/OQ 78)
+
+Search query language of the .NET port (both the FTS5-index path and the scan path, one
+shared parser `SearchQuery.ParseBoolean` in Core): space-separated words are ANDed,
+`AND`/`OR`/`NOT` are operators, a leading `-` negates a word, phrase or group, parentheses
+group, `"quoted text"` is an exact phrase — inside the quotes OR/NOT/`-`/parentheses are
+ordinary words and `\"` embeds a quote character (the JW Library behavior). The FTS5 path
+compiles the tree into a fully parenthesized MATCH expression — every AND conjunct and every OR
+branch in its own parentheses, negations as `(positive) NOT (excluded)` chains — so FTS5
+operator precedence never reshapes the tree; trees FTS5 cannot express (globs, pure-negative
+conjunctions, negation under OR) fall back to the scan, which evaluates the same tree against
+the same token law. Snippets
+mark positive terms only. Syntax errors — unbalanced parenthesis, unterminated quote,
+dangling operator, empty parentheses — answer with an empty result, never throw; the UI
+accepts the syntax unchanged. Nesting is capped at 128 levels of parentheses and NOT/`-` steps
+(`MaxBoolDepth`): deeper queries are the same kind of syntax error («search: query nested too
+deeply»), so a pathological input can never kill the process with a stack overflow — the cap
+also bounds the recursive tree walks of the FTS5 compile and the scan eval. The Rust/Flutter
+oracle is untouched by the owner decision:
+the divergence (operator words are plain lexemes there) is deliberate.
+
+Pack decoder: every LEB128 varint narrowed to u8/u16/u32 in `PackReader` is range-checked
+(`U8`/`U16`/`U32` helpers); an oversized value throws `InvalidDataException`
+(«pack: value N exceeds u16») instead of silently truncating, extending the existing
+«pack: varint over 64 bits» taxonomy. Audit of the other readers of the format
+(`XrefReader`, `StrongLayerReader`, `OriginalIndexReader`, `TopicBlob`) found no other
+unchecked narrowing.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 857 passed, 0 failed (new `BoolSearchTests`:
+parser shape, quoted operators, escaped quotes, FTS5-vs-scan parity per query — including
+`(light OR darkness) heaven`, where only per-conjunct parentheses keep FTS5 on the scan's
+answer — leading-operator error text, pure-negative and glob fallbacks, syntax-error
+tolerance, 10 000-deep parenthesis/NOT nesting answered as an error instead of a crash;
+new oversized-narrowing pins in
+`ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
+clean.
+
+### AwAUI 0.3.4 → 0.3.6 (2026-12-22)
+
+The bump crosses two upstream patch releases: every project sat on 0.3.4 before it (0.3.5 was
+never referenced), so the 0.3.5 fixes — iOS 18+ Chinese/emoji glyphs, iOS tap failure, iOS
+simulator crash, the Android default font drifting to an unrelated family — came along with the
+jump. Patch release upstream (v0.3.6, 2026-12-22 07:48Z): CSS/render/binding hot-path performance
+(container-query resize ~20x, nested pseudo-element prefiltering, attribute-selector indexing,
+software image/text raster up to 28x, GPU large-path VRAM retention), NativeAOT size cuts
+(HelloWorld osx-arm64 9.40 → 8.97 MB, SingleInstance linked on demand, macOS no longer force-links
+System.Console), and fixes for Windows high-rate-mouse animation starvation, the macOS UI
+dispatcher dying after one exception, Vulkan Win32 swapchain present sync (#159), X11 maximize
+split (#158), Linux WebView dispose hang (#153) and explicitly referenced render backends being
+trimmed away at desktop publish (#160). **Vulkan Android (PR #161) is NOT in 0.3.6** — the
+release notes and changelog do not mention it; still waiting.
+
+One upstream publish gap shaped the bump: `AwAUI.Desktop.Linux` 0.3.6 never landed on nuget.org
+(the publish workflow is green and every sibling — X11, Wayland, Rhi.Gles, Rhi.Vulkan, Desktop —
+is indexed at 0.3.6; even `AwAUI.Desktop.App` 0.3.6 depends on the missing package). Instead of
+holding the host at 0.3.4, `StudyBible.AppHost` now references the metapackage's parts directly
+(`AwAUI.Desktop`, `AwAUI.X11`, `AwAUI.Wayland`, `AwAUI.Rhi.Gles`, `AwAUI.Rhi.Vulkan` at
+0.3.6) and carries a vendored copy of the backend registration in
+`dotnet/src/StudyBible.AppHost/LinuxDesktopBackend.cs` — a faithful port of upstream's
+`LinuxDesktopBackend` (Wayland-first with GNOME/XWayland decoration fallback, Vulkan/GLES/software
+renderer selection) minus the diagnostics logging. When `AwAUI.Desktop.Linux` 0.3.6 appears on
+NuGet, revert to the single metapackage reference and delete that file.
+
+Nothing in the 0.3.6 API surface broke the port: the vendored backend, the shell, the headless
+host and the Android host compile unchanged.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 856 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` clean (NativeAOT);
+Android `android-arm64` AOT publish clean.
+

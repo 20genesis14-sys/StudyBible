@@ -3,6 +3,7 @@
 // engine (tiles culled, selection highlight), the tap path from window coordinates into the
 // word box, and the painter reuse that keeps a rebuilt verse from repainting.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using AwAUI;
 using AwAUI.Graphics;
@@ -194,6 +195,42 @@ public class InterlinearRenderTests
             InterlinearLayoutTests.Options())!;
         Assert.NotSame(painter, painters.For(relaid, style));
         Assert.Equal(1, painters.Count);
+    }
+
+    [Fact]
+    public void Highlights_compare_by_content_so_the_same_painting_never_repaints()
+    {
+        var verse = Hebrew();
+        var painter = new InterlinearPainter(verse, new InterlinearStyle());
+        var yellow = Color.Parse("#FFC34D");
+        var green = Color.Parse("#66B96B");
+        int version = painter.PaintVersion;
+
+        // the first non-empty painting is a change
+        painter.Highlights = new Dictionary<int, Color> { [0] = yellow, [1] = green };
+        Assert.Equal(version + 1, painter.PaintVersion);
+
+        // the same content in a fresh dictionary is the same painting: no repaint
+        painter.Highlights = new Dictionary<int, Color> { [0] = yellow, [1] = green };
+        Assert.Equal(version + 1, painter.PaintVersion);
+
+        // a changed colour repaints, a grown painting repaints
+        painter.Highlights = new Dictionary<int, Color> { [0] = green, [1] = green };
+        Assert.Equal(version + 2, painter.PaintVersion);
+        painter.Highlights = new Dictionary<int, Color> { [0] = green, [1] = green, [2] = yellow };
+        Assert.Equal(version + 3, painter.PaintVersion);
+
+        // empty and null are the same painting — the nothing-to-paint state
+        painter.Highlights = new Dictionary<int, Color>();
+        Assert.Equal(version + 4, painter.PaintVersion);
+        painter.Highlights = null;
+        Assert.Equal(version + 4, painter.PaintVersion);
+        painter.Highlights = new Dictionary<int, Color>();
+        Assert.Equal(version + 4, painter.PaintVersion);
+
+        // a shrunk painting repaints again
+        painter.Highlights = new Dictionary<int, Color> { [2] = yellow };
+        Assert.Equal(version + 5, painter.PaintVersion);
     }
 
     [Fact]
