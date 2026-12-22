@@ -6475,3 +6475,47 @@ Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
 `dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` clean (NativeAOT);
 Android `android-arm64` AOT publish clean.
 
+### Stage 4 — OQ 95/150: the oracle seek ported to the main reading pane (2026-12-22)
+
+Reading now opens on the stored verse instead of the chapter top. The Flutter oracle never had
+an index scroll either — `_seekVerseChapter` (`lib/reader/reader_controller.dart:529-620`) is
+an iterative estimate-then-jump loop — so the port copies the oracle, not the pane-1 stepping:
+`MainSeekPlanner` (`dotnet/src/StudyBible.UI.AwAUI/MainSeekPlanner.cs`) carries the pure jump
+math (scaled jumps measured on the realized verse span with the oracle half-screen overshoot,
+the proportional share-of-the-feed jump before anything is realized, both clamped into the
+scroll range), and `ReadingScreen.MainSeekStep` runs one step per tick through a
+`State<int>` re-fire, capped at 16 attempts like the pane-1 bound. Two deviations from a
+naive port were forced by measurement: a clamped-to-zero jump while the content is not
+measured yet is a retry, not a chapter edge; and once the wanted row is realized the loop
+applies the oracle comfort-zone rule — a verse already inside the top 10–60 % band of the
+viewport is left exactly where it is (a chapter opened at verse 1 keeps its heading),
+otherwise exact instant corrections put it on the oracle reading line (15 %), because rows
+above re-measure while the feed settles and a single `ScrollIntoView` lands off the verse
+(measured: top verse 54 instead of 60 before the correction pass). Review round two added
+the clamp of a wanted verse beyond the chapter end, the resting-position record on attempt
+exhaustion, and the same-chapter shortcut of the workspace back/forward (a return into the
+chapter on screen never re-runs the route, so the pending verse is applied directly instead
+of arming a stale one). While the seek is active
+`OnVerseScrollEnd` is silent, so intermediate jumps never overwrite the stored position nor
+drag the linked pane; when it finishes the resting position is recorded once. Every entry
+path funnels through the same start — saved-position restore (Home Continue), xref into
+another chapter, history back/forward through `_pendingMainVerse`, and the same-chapter
+pane follow, whose dead `_seekAfterLoad` flagging was replaced by a direct seek start.
+AwAUI 0.3.6 was re-probed by reflection: `ItemsRepeater` still exposes no index scroll and
+`ScrollController` tops out at `JumpTo`/`ScrollTo`/`ScrollIntoView(Element)`, so the
+iterate-and-correct loop is not a workaround but the oracle design. TTS scrolling is
+untouched (OQ 119).
+
+Evidence: `.empryo/tmp/seek-evidence/OQ-95-150-closure.md` — Xvfb runs on russyn: PSA 118:60
+converges in 5 of 16 ticks with the verse row on the 15 % reading line (rowy=105 of 704),
+screenshots 2 s apart pixel-identical; the verse-1 control keeps the chapter top without a
+single jump; a wanted verse beyond the chapter end clamps and settles in one tick; history
+back through the ← pill applies the entry verse on the new chapter; wheel and swipe
+regressions clean. A completed seek records the restored verse as the position — not the
+top visible row — so the reading line does not drift the stored verse up across cold
+restores. Honest tails: an xref click in the study panel and a same-chapter back/forward
+were not exercised end to end in the headless run (both funnel through the proven
+`OpenChapter` + seek path), and PKJ110 is unverified (the phone is on another lane).
+`MainSeekPlannerTests` 13 tests, full suite 887/887.
+
+
