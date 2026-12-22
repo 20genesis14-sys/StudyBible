@@ -367,6 +367,7 @@ internal sealed class SearchScreen : Component
                 Extended = true,
                 AllowFindVerses = false,
                 OnClose = () => _strongCard.Value = null,
+                Services = () => ReaderSession.Services,
             });
         }
         return page;

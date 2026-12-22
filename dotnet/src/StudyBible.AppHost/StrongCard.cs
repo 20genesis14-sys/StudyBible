@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using AwAUI.Router;
@@ -22,7 +21,8 @@ namespace StudyBible.AppHost;
 // (lemma · xlit · pron, part of speech, definition, def bullets, derivation, KJV), and the
 // «no lexicon entry» notice when neither answers. The entity and context-sense sections of
 // the oracle need the step-orig-idx/knowledge tables and are not part of this milestone
-// (OPEN-QUESTIONS 145).
+// (OPEN-QUESTIONS 145). The pure parts — the staleness gate and the node view — sit beside
+// the component so the tests drive the same rules without mounting the shell.
 internal sealed class StrongCardOverlay : Component
 {
     /// <summary>The raw strong string of the tap, e.g. «G3056» or «H430 H1254».</summary>
@@ -43,44 +43,38 @@ internal sealed class StrongCardOverlay : Component
     /// <summary>Closes the overlay (removes it from the host screen tree).</summary>
     public Action? OnClose = null;
 
+    /// <summary>The host services (ReaderSession.Services); null degrades to the embedded classic.</summary>
+    public Func<AppServices?>? Services = null;
+
     private readonly State<bool> _loading = new(true);
     private readonly State<StrongCardData?> _data = new(default(StrongCardData));
-    private int _seq;
-    private volatile bool _alive;
+    private readonly StrongCardLoadGate _gate = new();
 
     protected override void OnMount()
     {
         base.OnMount();
-        _alive = true;
+        _gate.Mount();
         StartLoad();
     }
 
     protected override void OnUnmount()
     {
-        _alive = false;
+        _gate.Unmount();
         base.OnUnmount();
-    }
-
-    // Oracle onFindVerses: the sheet closes itself first, then the reader/search host opens
-    // the search screen with the FIRST normalized code — the reverse-Strong result list there
-    // is the «all occurrences» surface (reader_dialogs.dart:920-934).
-    private void OnFind(Router router)
-    {
-        string code = StrongCards.FirstCode(Strong) ?? Strong.Trim();
-        OnClose?.Invoke();
-        _ = router.GoAsync(StudyBibleRoutes.SearchPath + "?q=" + Uri.EscapeDataString(code));
     }
 
     // One background load per mount; a stale completion never overwrites a newer one.
     private void StartLoad()
     {
-        var seq = Interlocked.Increment(ref _seq);
+        var seq = _gate.Next();
         string strong = Strong;
         string attrs = Attrs;
+        bool extended = Extended;
+        var services = Services;
         _ = Task.Run(() =>
         {
-            StrongCardData data = StrongCards.Load(ReaderSession.Services, strong, attrs, Extended);
-            if (_alive && seq == Volatile.Read(ref _seq))
+            StrongCardData data = StrongCards.Load(services?.Invoke(), strong, attrs, extended);
+            if (_gate.IsCurrent(seq))
             {
                 _data.Value = data;
                 _loading.Value = false;
@@ -89,6 +83,60 @@ internal sealed class StrongCardOverlay : Component
     }
 
     protected override Node Build()
+    {
+        Router router = this.UseRouter();
+        return StrongCardView.Build(
+            Strong, Word, AllowFindVerses, _loading.Value, _data.Value,
+            () => OnClose?.Invoke(),
+            () => OnFind(router));
+    }
+
+    // Oracle onFindVerses: the sheet closes itself first, then the reader/search host opens
+    // the search screen with the FIRST normalized code — the reverse-Strong result list there
+    // is the «all occurrences» surface (reader_dialogs.dart:920-934).
+    private void OnFind(Router router)
+    {
+        OnClose?.Invoke();
+        _ = router.GoAsync(StrongCards.SearchLocation(Strong));
+    }
+}
+
+/// <summary>
+/// Staleness gate of the card load: only the completion of the newest load lands, and never
+/// after an unmount. Pure, so the tests pin the rule without the component runtime.
+/// </summary>
+internal sealed class StrongCardLoadGate
+{
+    private int _seq;
+    private volatile bool _alive;
+
+    public void Mount()
+    {
+        _alive = true;
+    }
+
+    public void Unmount()
+    {
+        _alive = false;
+        Interlocked.Increment(ref _seq);
+    }
+
+    /// <summary>Ticket of a new load; older tickets become stale.</summary>
+    public int Next() => Interlocked.Increment(ref _seq);
+
+    /// <summary>True when the completion of this ticket may be applied.</summary>
+    public bool IsCurrent(int seq) => _alive && seq == Volatile.Read(ref _seq);
+}
+
+/// <summary>
+/// Node view of the Strong card — the oracle showStrongCard layout: header (code, quoted
+/// word, optional «All occurrences» button) outside the loading state, then the body — a
+/// loading line, the extended entries, the classic article or the «no entry» notice.
+/// </summary>
+internal static class StrongCardView
+{
+    public static Node Build(string strong, string word, bool allowFindVerses, bool loading,
+        StrongCardData? data, Action close, Action find)
     {
         var sheet = new Div { Class = "sb-strong-sheet", OnClick = ev => ev.StopPropagation() };
         sheet.Children.Add(new Div
@@ -102,16 +150,15 @@ internal sealed class StrongCardOverlay : Component
                     Class = "sb-study-close",
                     AriaLabel = Localization.Tr("Закрыть", "Close"),
                     Children = new NodeList { new Text("×") },
-                    OnClick = _ => OnClose?.Invoke(),
+                    OnClick = _ => close(),
                 },
             },
         });
         // Header of the oracle card: the code and the word, outside the loading state — they
         // are visible immediately, before any dictionary query lands.
-        sheet.Children.Add(new Text(Strong) { Class = "sb-strong-code" });
-        sheet.Children.Add(new Text("«" + Word.Trim() + "»") { Class = "sb-strong-word" });
-        Router router = this.UseRouter();
-        if (AllowFindVerses)
+        sheet.Children.Add(new Text(strong) { Class = "sb-strong-code" });
+        sheet.Children.Add(new Text("«" + word.Trim() + "»") { Class = "sb-strong-word" });
+        if (allowFindVerses)
         {
             sheet.Children.Add(new Div
             {
@@ -121,28 +168,28 @@ internal sealed class StrongCardOverlay : Component
                 {
                     new Text(Localization.Tr("Все вхождения", "All occurrences")),
                 },
-                OnClick = _ => OnFind(router),
+                OnClick = _ => find(),
             });
         }
         var body = new Div { Class = "sb-strong-body" };
-        if (_loading.Value)
+        if (loading)
         {
             body.Children.Add(new Text(Localization.Tr("Загружаю словарь…", "Loading lexicon…")) { Class = "sb-strong-missing" });
         }
-        else if (_data.Value is { } data)
+        else if (data is not null)
         {
-            BuildBody(body, data);
+            BuildBody(body, strong, data);
         }
         sheet.Children.Add(body);
         return new Div
         {
             Class = "sb-strong-overlay",
             Children = { sheet },
-            OnClick = _ => OnClose?.Invoke(),
+            OnClick = _ => close(),
         };
     }
 
-    private void BuildBody(Div body, StrongCardData data)
+    private static void BuildBody(Div body, string strong, StrongCardData data)
     {
         // Morphology of the tapped word (oracle extMorphs) comes before the article sections.
         foreach (var m in data.Morphs)
@@ -181,8 +228,8 @@ internal sealed class StrongCardOverlay : Component
         if (data.Article is not { } article)
         {
             body.Children.Add(new Text(Localization.Tr(
-                "Нет статьи " + Strong + " в словаре.",
-                "No lexicon entry for " + Strong + ".")) { Class = "sb-strong-missing" });
+                "Нет статьи " + strong + " в словаре.",
+                "No lexicon entry for " + strong + ".")) { Class = "sb-strong-missing" });
             return;
         }
         string lemmaRow = string.Join("  ·  ", new[] { article.Lemma, article.Xlit, article.Pron }.Where(s => s.Length > 0));

@@ -81,6 +81,7 @@ internal sealed class ReadingHistoryScreen : Component
                 Extended = false,
                 AllowFindVerses = true,
                 OnClose = () => _dictCard.Value = null,
+                Services = () => ReaderSession.Services,
             });
         }
         return page;

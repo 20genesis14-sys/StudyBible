@@ -675,6 +675,7 @@ internal sealed class ReadingScreen : Component
             Extended = true,
             AllowFindVerses = true,
             OnClose = () => _strongCard.Value = null,
+            Services = () => ReaderSession.Services,
         };
     }
 

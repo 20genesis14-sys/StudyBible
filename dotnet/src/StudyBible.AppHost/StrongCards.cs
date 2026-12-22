@@ -28,6 +28,14 @@ internal static class StrongCards
     /// <summary>The first normalized code of a strong string — the «All occurrences» query (oracle findCode).</summary>
     public static string? FirstCode(string strong) => StrongDictionaryService.FirstNormalizedCode(strong);
 
+    /// <summary>
+    /// Route of the «All occurrences» tap: the search screen with the first normalized code
+    /// in the q parameter (StudyBibleRoutes.SearchPath, kept literal here because this file is
+    /// linked into the tests without the router table).
+    /// </summary>
+    public static string SearchLocation(string strong) =>
+        "/search?q=" + Uri.EscapeDataString(FirstCode(strong) ?? strong.Trim());
+
     /// <summary>The classic merged article (embedded EN + RU overlay), one-time parse per data directory.</summary>
     public static StrongArticle? Article(AppServices? services, string strong)
     {

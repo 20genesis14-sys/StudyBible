@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using AwAUI.UI;
 using StudyBible.App;
 using StudyBible.AppHost;
 using StudyBible.Core;
+using StudyBible.Data;
 using StudyBible.UI.AwAUI;
 using Xunit;
 
@@ -175,6 +177,256 @@ public class StrongUiTests
         Assert.Empty(service.LexEntries("G3056", "en"));
         Assert.Empty(service.LexEntries("G3056", "en"));
         Assert.Equal("слово, выражение, изречение; слова", service.LexEntries("G3056", "ru")[0].Gloss);
+    }
+
+    // ------------------------------------------------------------ component view + gate
+
+    [Fact]
+    public void Gate_stale_load_ticket_never_lands()
+    {
+        var gate = new StrongCardLoadGate();
+        gate.Mount();
+        int first = gate.Next();
+        Assert.True(gate.IsCurrent(first));
+        int second = gate.Next();
+        // The stale ticket of an older load is refused; the newest one passes.
+        Assert.False(gate.IsCurrent(first));
+        Assert.True(gate.IsCurrent(second));
+        // Nothing lands after an unmount, and the unmount also invalidates the open ticket.
+        gate.Unmount();
+        Assert.False(gate.IsCurrent(second));
+        Assert.False(gate.IsCurrent(gate.Next()));
+    }
+
+    [Fact]
+    public void View_renders_header_and_loading_line_before_the_data_lands()
+    {
+        Node node = StrongCardView.Build("G3056", " λόγος ", allowFindVerses: true, loading: true,
+            data: null, close: () => { }, find: () => { });
+        var texts = Texts(node);
+        Assert.Contains("G3056", texts);
+        Assert.Contains("«λόγος»", texts); // the word is trimmed and quoted (oracle showStrongCard header)
+        Assert.True(texts.Contains("Загружаю словарь…") || texts.Contains("Loading lexicon…"), "loading line");
+        // The header and the button are outside the loading state; the body has no sections yet.
+        Assert.Single(DivsByClass(node, "sb-strong-find"));
+        Assert.Empty(DivsByClass(node, "sb-strong-entry"));
+        Assert.Empty(DivsByClass(node, "sb-strong-line"));
+    }
+
+    [Fact]
+    public void View_hides_the_find_button_when_the_host_does_not_allow_it()
+    {
+        Node node = StrongCardView.Build("G3056", "G3056", allowFindVerses: false, loading: false,
+            data: new StrongCardData(null, Array.Empty<StrongLexEntry>(), Array.Empty<StrongMorphEntry>()),
+            close: () => { }, find: () => { });
+        Assert.Empty(DivsByClass(node, "sb-strong-find"));
+    }
+
+    [Fact]
+    public void View_renders_the_extended_sections_of_the_oracle_card()
+    {
+        var entry = new StrongLexEntry(
+            "G3056", "G3056", "G3056", "λόγος", "lógos", "n.f.", "word", "sense-label", "sense-domain",
+            string.Empty, string.Empty, string.Empty, 10,
+            new[] { new StrongLexDef("bdb-full", "PD", "def one") },
+            new[] { new StrongLxxEquivalent("G2316", 1988, 5, "θεός", "theos", "God") });
+        var data = new StrongCardData(
+            null,
+            new[] { entry },
+            new[] { new StrongMorphEntry("N-NSM", "Noun", "Noun Nominative") });
+        Node node = StrongCardView.Build("G3056", "λόγος", allowFindVerses: true, loading: false,
+            data: data, close: () => { }, find: () => { });
+        var texts = Texts(node);
+        Assert.Contains("G3056  ·  λόγος  ·  lógos", texts);
+        Assert.Contains(texts, t => t.StartsWith("N-NSM: ", StringComparison.Ordinal));
+        Assert.Contains("word", texts);        // STEPBible gloss
+        Assert.Contains("sense-label", texts);
+        Assert.Contains("sense-domain", texts);
+        Assert.Contains("θεός (G2316) — God", texts); // LXX row of the oracle
+        Assert.Contains("bdb-full (PD)", texts);      // def label «src (lic)»
+        Assert.Contains("def one", texts);
+        Assert.Equal(1, CountByClass(node, "sb-strong-entry"));
+    }
+
+    [Fact]
+    public void View_renders_the_classic_article_when_the_step_lexicon_has_no_entries()
+    {
+        var article = new StrongArticle(
+            "G3056", "λόγος", "lógos", "n.f.", "log'-os", new[] { "word", "saying" },
+            "from G3004", "something said", ":--account, cause");
+        Node node = StrongCardView.Build("G3056", "λόγος", allowFindVerses: false, loading: false,
+            data: new StrongCardData(article, Array.Empty<StrongLexEntry>(), Array.Empty<StrongMorphEntry>()),
+            close: () => { }, find: () => { });
+        var texts = Texts(node);
+        Assert.Contains("λόγος  ·  lógos  ·  log'-os", texts); // lemma · xlit · pron
+        Assert.Contains("n.f.", texts);   // Part of speech
+        Assert.Contains("something said", texts); // Definition
+        Assert.Contains("• word", texts); // def bullets
+        Assert.Contains("• saying", texts);
+        Assert.Contains("from G3004", texts); // Derivation
+        Assert.Contains(":--account, cause", texts); // In KJV
+        Assert.True(texts.Contains("Часть речи") || texts.Contains("Part of speech"), "pos label");
+        Assert.True(texts.Contains("Определение") || texts.Contains("Definition"), "expl label");
+        Assert.True(texts.Contains("Происхождение") || texts.Contains("Derivation"), "deriv label");
+        Assert.True(texts.Contains("В KJV") || texts.Contains("In KJV"), "kjv label");
+    }
+
+    [Fact]
+    public void View_shows_the_no_entry_notice_when_neither_dictionary_answers()
+    {
+        Node node = StrongCardView.Build("G9999", "слово", allowFindVerses: true, loading: false,
+            data: new StrongCardData(null, Array.Empty<StrongLexEntry>(), Array.Empty<StrongMorphEntry>()),
+            close: () => { }, find: () => { });
+        var texts = Texts(node);
+        // The oracle notice carries the tapped code: «Нет статьи G9999 в словаре.»
+        Assert.True(
+            texts.Contains("Нет статьи G9999 в словаре.") || texts.Contains("No lexicon entry for G9999."),
+            "notice texts: " + string.Join(" | ", texts));
+        Assert.Equal(0, CountByClass(node, "sb-strong-entry"));
+        Assert.Equal(1, CountByClass(node, "sb-strong-missing"));
+    }
+
+    [Fact]
+    public void View_button_backdrop_and_close_fire_their_callbacks()
+    {
+        int closes = 0;
+        int finds = 0;
+        Node node = StrongCardView.Build("G3056 H1254", "λόγος", allowFindVerses: true, loading: true,
+            data: null, close: () => closes++, find: () => finds++);
+        Click(DivsByClass(node, "sb-strong-find").Single());
+        Assert.Equal(1, finds);
+        Assert.Equal(0, closes);
+        Click(DivsByClass(node, "sb-study-close").Single());
+        Assert.Equal(1, closes);
+        Click((Div)node); // backdrop tap closes the sheet
+        Assert.Equal(2, closes);
+        Assert.Equal(1, finds);
+    }
+
+    [Fact]
+    public void SearchLocation_carries_the_first_code_like_the_oracle_findCode()
+    {
+        Assert.Equal("/search?q=G3056", StrongCards.SearchLocation("G3056"));
+        Assert.Equal("/search?q=G3056", StrongCards.SearchLocation("G3056 H1254"));
+        Assert.Equal("/search?q=H29", StrongCards.SearchLocation("h29"));
+        Assert.Equal("/search?q=", StrongCards.SearchLocation("   "));
+    }
+
+    // ------------------------------------------------------------ wiring slices (AppHost sources)
+
+    private static string Source(string name)
+    {
+        string dir = AppContext.BaseDirectory;
+        for (int i = 0; i < 8 && dir.Length > 0; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "StudyBible.AppHost", name);
+            if (File.Exists(candidate))
+            {
+                return File.ReadAllText(candidate);
+            }
+            dir = Path.GetDirectoryName(dir) ?? string.Empty;
+        }
+        string repo = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "src", "StudyBible.AppHost", name));
+        return File.ReadAllText(repo);
+    }
+
+    [Fact]
+    public void The_component_drives_the_view_the_gate_and_the_router()
+    {
+        string card = Source("StrongCard.cs");
+        // the component builds through the tested view and the tested gate
+        Assert.Contains("StrongCardView.Build(", card, StringComparison.Ordinal);
+        Assert.Contains("private readonly StrongCardLoadGate _gate = new();", card, StringComparison.Ordinal);
+        Assert.Contains("_gate.IsCurrent(seq)", card, StringComparison.Ordinal);
+        // «All occurrences»: close first, then GoAsync with the tested location
+        int onFindAt = card.IndexOf("private void OnFind(Router router)", StringComparison.Ordinal);
+        Assert.True(onFindAt > 0, "OnFind not found");
+        string onFind = card.Substring(onFindAt);
+        Assert.Contains("OnClose?.Invoke();", onFind, StringComparison.Ordinal);
+        Assert.Contains("_ = router.GoAsync(StrongCards.SearchLocation(Strong));", onFind, StringComparison.Ordinal);
+        // no host may skip the services delegate — without it the card loses the overlay
+        string search = Source("SearchScreen.cs");
+        Assert.Contains("new StrongCardOverlay", search, StringComparison.Ordinal);
+        Assert.Contains("Services = () => ReaderSession.Services", search, StringComparison.Ordinal);
+        Assert.Contains("OnClick = _ => OpenStrongCard(strongNumber, strongNumber)", search, StringComparison.Ordinal);
+        Assert.Contains("this.UseQueryParams().GetString(\"q\"", search, StringComparison.Ordinal);
+        string history = Source("ReadingHistoryScreen.cs");
+        Assert.Contains("Services = () => ReaderSession.Services", history, StringComparison.Ordinal);
+        Assert.Contains("row.OnClick = _ => _dictCard.Value = new StrongCardReq(strong, word, string.Empty);", history, StringComparison.Ordinal);
+        Assert.Contains("AllowFindVerses = true", history, StringComparison.Ordinal);
+        string reading = Source("ReadingScreen.cs");
+        string wordCard = Slice(reading, "private Node BuildWordCard", "private void OpenStrongCardFromWord");
+        Assert.Contains("ClearWordCard, OpenStrongCardFromWord", wordCard, StringComparison.Ordinal);
+        string open = Slice(reading, "private void OpenStrongCardFromWord", "private Node BuildStrongCardOverlay");
+        Assert.Contains("TouchDictHistory(strong, _wordBox.Text)", open, StringComparison.Ordinal);
+        Assert.Contains("StrongLabel(_wordBox.Strong, hebrew)", open, StringComparison.Ordinal);
+        string interlinear = Source("ReadingInterlinear.cs");
+        Assert.Contains("sb-word-strong", interlinear, StringComparison.Ordinal);
+        Assert.Contains("ev.StopPropagation();", interlinear, StringComparison.Ordinal);
+        Assert.Contains("onStrong()", interlinear, StringComparison.Ordinal);
+        string styles = Source("ShellStyles.cs");
+        Assert.Contains(".sb-strong-overlay {", styles, StringComparison.Ordinal);
+        Assert.Contains(".sb-strong-sheet {", styles, StringComparison.Ordinal);
+    }
+
+    private static string Slice(string text, string from, string to)
+    {
+        int start = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(start >= 0, "slice start not found: " + from);
+        int end = text.IndexOf(to, start + from.Length, StringComparison.Ordinal);
+        Assert.True(end > start, "slice end not found: " + to);
+        return text.Substring(start, end - start);
+    }
+
+    private static List<string> Texts(Node node) =>
+        Descendants(node).OfType<Text>().Select(t => t.Content ?? string.Empty).ToList();
+
+    private static List<Div> DivsByClass(Node node, string cssClass) =>
+        Descendants(node).OfType<Div>()
+            .Where(d => HasClass(d.Class, cssClass))
+            .ToList();
+
+    private static int CountByClass(Node node, string cssClass) =>
+        Descendants(node).Count(n => n switch
+        {
+            Div d => HasClass(d.Class, cssClass),
+            Text t => HasClass(t.Class, cssClass),
+            _ => false,
+        });
+
+    private static bool HasClass(object? value, string cssClass) =>
+        (value?.ToString() ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(cssClass, StringComparer.Ordinal);
+
+    private static IEnumerable<Node> Descendants(Node node)
+    {
+        yield return node;
+        if (node is Div div)
+        {
+            foreach (Node child in div.Children)
+            {
+                foreach (Node deeper in Descendants(child))
+                {
+                    yield return deeper;
+                }
+            }
+        }
+    }
+
+    // Fires a node's click handler with a default event: the handlers read StopPropagation
+    // only on the sheet, whose own handler swallows the tap — default is enough here.
+    private static void Click(Div node)
+    {
+        var handler = node.OnClick;
+        Assert.NotNull(handler);
+        var parameters = handler!.Method.GetParameters();
+        // The handlers of the button, the close mark and the backdrop ignore the event: a
+        // class-typed PointerEvent cannot be default-constructed, null is the natural value.
+        object? argument = parameters.Length > 0
+            ? (parameters[0].ParameterType.IsValueType ? Activator.CreateInstance(parameters[0].ParameterType) : null)
+            : null;
+        handler.DynamicInvoke(argument);
     }
 
     private static string? StepModule(string name)
