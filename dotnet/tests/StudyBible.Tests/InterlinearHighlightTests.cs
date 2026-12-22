@@ -160,6 +160,57 @@ public class InterlinearHighlightTests
     }
 
     [Fact]
+    public void Gloss_pairing_resolves_a_real_selector_exact_only_and_paints_the_pairs()
+    {
+        // The selector a real write stores (UserEntries.PlanHighlightFrag): exact re-anchored
+        // verbatim with a 30-character pre/post window of the reading translation. That context
+        // is translation wording — it can never match the joined gloss row — so the gloss
+        // pairing resolves exact-only and the pairs of the covered glosses still paint.
+        var layout = Layout(GlossVerse());
+        var map = InterlinearHighlights.Build(layout, string.Empty);
+        string readingTranslation = "In the beginning was the Word";
+        string? frag = UserEntries.PlanHighlightFrag(readingTranslation, "beginning was", out bool wholeVerse);
+        Assert.False(wholeVerse);
+        Assert.NotNull(frag);
+        var selector = UserEntries.FragParse(frag)!.Value;
+        Assert.NotEmpty(selector.Pre);
+        Assert.NotEmpty(selector.Post);
+        // the context really is foreign to the gloss row: requiring it would match nothing
+        Assert.Empty(Frag.Find(map.Text, selector.Exact, selector.Pre, selector.Post));
+
+        var ranges = InterlinearHighlights.Resolve(map, frag);
+        Assert.NotEmpty(ranges);
+        var painted = InterlinearHighlights.PaintedBoxes(layout, map, ranges);
+        var texts = painted.Select(i => layout.Boxes[i].Text).OrderBy(t => t).ToList();
+        Assert.Equal(new[] { "beginning", "was", "ἀρχῇ", "ἦν" }, texts);
+    }
+
+    [Fact]
+    public void Separate_lines_resolve_keeps_the_selector_context()
+    {
+        // The lookup text of a separate-lines verse is the very translation the selector was
+        // written from, so the pre/post disambiguates an exact that occurs twice: only the
+        // occurrence the context marks paints. Exact-only resolution would paint both.
+        string translation = "one beginning two beginning three end";
+        var originals = new[]
+        {
+            new InterlinearWord(1, "ἐν", "ἐν", "G1722", "prep", string.Empty, AlignLang.Grk),
+        };
+        var verse = new InterlinearVerse(1, 1, translation, originals, Array.Empty<ModuleAlignEntry>());
+        var layout = Layout(verse);
+        var map = InterlinearHighlights.Build(layout, translation);
+        Assert.False(map.ExactOnly, "word count matches the row: no row-text fallback");
+        Assert.Equal(2, Frag.Find(translation, "beginning", string.Empty, string.Empty).Count);
+
+        string frag = UserEntries.FragJson("beginning", "two", "three");
+        var ranges = InterlinearHighlights.Resolve(map, frag);
+        Assert.Single(ranges);
+        string hit = translation.Substring(ranges[0].Start, ranges[0].End - ranges[0].Start);
+        Assert.Equal("beginning", hit);
+        Assert.Equal(translation.IndexOf("beginning", 5, StringComparison.Ordinal), ranges[0].Start);
+    }
+
+    [Fact]
     public void WordsWithOffsets_glues_lone_punctuation_to_the_word_before_it()
     {
         string text = "light , and darkness .";

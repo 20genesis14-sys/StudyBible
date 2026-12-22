@@ -6312,9 +6312,13 @@ dotnet/src/StudyBible.UI.AwAUI/InterlinearHighlights.cs (pure mapping, no AwAUI/
 InterlinearVerseView.cs (per-box stored-highlight fills under the word tiles, content-
 compared so a rebuild with the same painting does not repaint), ReadingScreen.cs
 (InterlinearHighlightsOf per row, the entries tick joins the interlinear row key so a
-write repaints the rows). Known limit, inherent in the data: a gloss pairing resolves only
-fragments whose wording matches the gloss row — there is no cross-language word map between
-a reading translation and the glosses of another module. Checks: build 0/0, dotnet test
+write repaints the rows). A gloss pairing resolves exact-only: the pre/post context of a
+stored selector is written from the reading translation, whose wording and word order are
+not the joined gloss row's, so requiring the context matched nothing at all (review round 1,
+FAIL 1); an exact ambiguous in the row paints every occurrence, the rule of the text rows.
+Known limit, inherent in the data: a gloss pairing resolves only fragments whose wording
+matches the gloss row — there is no cross-language word map between a reading translation
+and the glosses of another module. Checks: build 0/0, dotnet test
 830/830 green (9 new in InterlinearHighlightTests.cs: edge-touch mid-pair, multi-pair
 phrase, unaligned pair, whole-word guarantee, multiword fragment, whole-verse range,
 ordinal map, punctuation glue), publish linux-x64 clean.

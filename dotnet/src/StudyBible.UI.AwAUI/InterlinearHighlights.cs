@@ -41,77 +41,35 @@ public static class InterlinearHighlights
 
         public IReadOnlyList<int> Boxes { get; init; } = Array.Empty<int>();
 
+        /// <summary>
+        /// True when <see cref="Text"/> is the joined translation-row boxes instead of the
+        /// verse translation itself (a gloss pairing, or the row-text fallback): the pre/post
+        /// context of a stored selector is written from the reading translation, whose
+        /// wording and word order are not the joined row's, so a fragment resolves exact-only
+        /// here — requiring the context would match nothing at all.
+        /// </summary>
+        public bool ExactOnly { get; init; }
+
         public bool IsEmpty => Words.Count == 0 || Boxes.Count == 0;
     }
 
     /// <summary>
     /// Words of a translation text with their character ranges — the same splitting the
-    /// layout applies (<see cref="InterlinearLayout.TranslationWords"/>): whitespace splits
-    /// the words, punctuation standing alone glues to the word before it. The layout builds
-    /// the translation row from this exact splitting, so the word ordinal here is the
-    /// translation-box ordinal there.
+    /// layout applies (<see cref="InterlinearLayout.TranslationWordRanges"/> is the one
+    /// implementation of it): whitespace splits the words, punctuation standing alone glues
+    /// to the word before it. The layout builds the translation row from this exact
+    /// splitting, so the word ordinal here is the translation-box ordinal there.
     /// </summary>
     public static List<RowWord> WordsWithOffsets(string text)
     {
-        var words = new List<RowWord>();
-        if (string.IsNullOrEmpty(text))
+        var ranges = InterlinearLayout.TranslationWordRanges(text);
+        var words = new List<RowWord>(ranges.Count);
+        foreach (var (start, end) in ranges)
         {
-            return words;
-        }
-        int i = 0;
-        while (i < text.Length)
-        {
-            while (i < text.Length && char.IsWhiteSpace(text[i]))
-            {
-                i++;
-            }
-            int start = i;
-            while (i < text.Length && !char.IsWhiteSpace(text[i]))
-            {
-                i++;
-            }
-            if (i == start)
-            {
-                break;
-            }
-            string word = text.Substring(start, i - start);
-            if (words.Count > 0 && InterlinearLayoutGlue(word))
-            {
-                // punctuation standing alone glues to the word before it: extend its range
-                var last = words[words.Count - 1];
-                words[words.Count - 1] = new RowWord(last.Start, i);
-            }
-            else
-            {
-                words.Add(new RowWord(start, i));
-            }
+            words.Add(new RowWord(start, end));
         }
         return words;
     }
-
-    private static bool InterlinearLayoutGlue(string word)
-    {
-        foreach (char c in word)
-        {
-            bool glue = false;
-            foreach (char p in GluePunctuation)
-            {
-                if (c == p)
-                {
-                    glue = true;
-                    break;
-                }
-            }
-            if (!glue)
-            {
-                return false;
-            }
-        }
-        return word.Length > 0;
-    }
-
-    private static readonly char[] GluePunctuation =
-        { ',', '.', ';', ':', '?', '!', '\u2014', '\u2013', '\u00BB', '\u00AB', ')', '(', '\u2026' };
 
     /// <summary>Translation-tier box indices of the verse in reading order (the order the composer emits them).</summary>
     public static List<int> TranslationBoxes(InterlinearVerseLayout layout)
@@ -166,7 +124,26 @@ public static class InterlinearHighlights
             joined.Append(layout.Boxes[index].Text);
             rowWords.Add(new RowWord(start, joined.Length));
         }
-        return new Map { Text = joined.ToString(), Words = rowWords, Boxes = boxes };
+        return new Map { Text = joined.ToString(), Words = rowWords, Boxes = boxes, ExactOnly = true };
+    }
+
+    /// <summary>
+    /// Ranges of a stored selector in the lookup text of the map. A separate-lines map
+    /// resolves the full selector — its lookup text is the very translation the selector was
+    /// written from, context included. A joined-row map resolves exact-only (see
+    /// <see cref="Map.ExactOnly"/>); an exact that is ambiguous in the row paints every
+    /// occurrence, the same ambiguity rule the text rows apply.
+    /// </summary>
+    public static List<Utf16Range> Resolve(Map map, string? frag)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        if (UserEntries.FragParse(frag) is not { } selector)
+        {
+            return new List<Utf16Range>();
+        }
+        return Frag.Find(map.Text, selector.Exact,
+            map.ExactOnly ? string.Empty : selector.Pre,
+            map.ExactOnly ? string.Empty : selector.Post);
     }
 
     /// <summary>

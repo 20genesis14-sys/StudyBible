@@ -2209,7 +2209,9 @@ internal sealed class ReadingScreen : Component
     }
 
     // Stored highlights of one verse as the interlinear paints them (OQ 36, owner decision
-    // 2026-12-22): the fragment resolves in the translation row of the laid out verse, every
+    // 2026-12-22): the fragment resolves in the translation row of the laid out verse — in a
+    // gloss pairing exact-only, because the stored pre/post context is written from the
+    // reading translation, whose wording and word order are not the gloss row's — every
     // translation word it touches by any edge paints its whole pair — the original word and
     // its translation together, in both rows, every word whole. A pair without alignment
     // paints what exists. Overlapping fragments keep the first colour, as in the text rows.
@@ -2231,7 +2233,7 @@ internal sealed class ReadingScreen : Component
         {
             var ranges = entry.Frag.Length == 0
                 ? new List<Utf16Range> { new(0, map.Text.Length) }
-                : UserEntries.FragRanges(map.Text, entry.Frag);
+                : InterlinearHighlights.Resolve(map, entry.Frag);
             if (ranges.Count == 0)
             {
                 continue;
