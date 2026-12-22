@@ -6321,8 +6321,8 @@ not the joined gloss row's, so requiring the context matched nothing at all (rev
 FAIL 1); an exact ambiguous in the row paints every occurrence, the rule of the text rows.
 Known limit, inherent in the data: a gloss pairing resolves only fragments whose wording
 matches the gloss row — there is no cross-language word map between a reading translation
-and the glosses of another module. Checks: build 0/0, dotnet test
-833/833 green (11 in InterlinearHighlightTests.cs: whole-pair layout, edge-touch mid-pair,
+and the glosses of another module. Checks of the round-2 commit d2aab21: build 0/0, dotnet test
+833/833 green (11 [Fact] in InterlinearHighlightTests.cs: whole-pair layout, edge-touch mid-pair,
 multi-pair phrase, unaligned pair, whole-word guarantee, multiword fragment, whole-verse
 range, ordinal map, a real selector resolves exact-only in a gloss pairing,
 separate-lines resolve keeps the selector context, punctuation glue; and
@@ -6332,8 +6332,10 @@ InterlinearRenderTests.cs covers SameHighlights), publish linux-x64 clean. Revie
 of an overlapping fragment still painted — not the rule of the text rows, as the paragraph
 above claimed. Moved into the pure layer (InterlinearHighlights.FirstColourSpans) and aligned
 with the text rows exactly: spans sort by their start, a fragment that opens inside an earlier
-one drops whole, tail and all; pinned by Overlapping_fragments_keep_the_first_colour_and_drop_the_tail_whole
-(12 tests in InterlinearHighlightTests.cs).
+one drops whole, tail and all; pinned by Overlapping_fragments_keep_the_first_colour_and_drop_the_tail_whole in the round-3
+commit 2dba653 — 12 [Fact] in InterlinearHighlightTests.cs. After the merge into dev (f2d9918,
+together with the boolean fix 5dc8e4e): dotnet build slnx -c Release 0 warnings/0 errors,
+dotnet test 874/874 passed, dotnet publish AppHost -c Release -r linux-x64 clean.
 ### Boolean query syntax and strict varint narrowing in the .NET port (2026-12-22, owner decisions OQ 112/OQ 78)
 
 Search query language of the .NET port (both the FTS5-index path and the scan path, one
