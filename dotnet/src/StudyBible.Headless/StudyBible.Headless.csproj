@@ -32,17 +32,8 @@
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
-  <Target Name="SwapOnnxRuntimeNativeForBionic" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">
-    <PropertyGroup>
-      <_OnnxAar>$(NuGetPackageRoot)microsoft.ml.onnxruntime/1.32.0/runtimes/android/native/onnxruntime.aar</_OnnxAar>
-      <_OnnxExtract>$(IntermediateOutputPath)onnxruntime-aar</_OnnxExtract>
-    </PropertyGroup>
-    <!-- Same bionic RID fallback defect as sqlite: NuGet picks the glibc linux-arm64
-         libonnxruntime.so. The package carries the correct bionic build in the Android AAR. -->
-    <Unzip SourceFiles="$(_OnnxAar)" DestinationFolder="$(_OnnxExtract)" Include="jni/arm64-v8a/libonnxruntime.so" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(_OnnxExtract)/jni/arm64-v8a/libonnxruntime.so" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
-    <Message Importance="high" Text="bionic publish: libonnxruntime.so swapped to the android-arm64 (bionic) build" />
-  </Target>
+  <!-- No onnxruntime swap needed (owner decision 2026-12-22, variant 3): StudyBible.Data
+       carries its own minimal per-RID libonnxruntime.so, including android-arm64. -->
   <Target Name="SwapSqliteNativeForBionic" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('linux-bionic'))">
     <PropertyGroup>
       <_AndroidSqliteNative>$(NuGetPackageRoot)sqlitepclraw.lib.e_sqlite3/3.53.3/runtimes/android-arm64/native/libe_sqlite3.so</_AndroidSqliteNative>

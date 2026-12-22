@@ -24,6 +24,12 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Native soname packaging: a plain None-copy (StudyBible.Data.csproj) lands next to the
+         publish output but is NOT packed into the APK — verified by unzip -l (2026-12-22).
+         AndroidNativeLibrary with the Abi metadata is the mechanism that packs it. -->
+    <AndroidNativeLibrary Include="..\StudyBible.Data\native\android-arm64\libonnxruntime.so" Abi="arm64-v8a" />
+    </ItemGroup>
+    <ItemGroup>
     <ProjectReference Include="..\StudyBible.Core\StudyBible.Core.csproj" />
     <ProjectReference Include="..\StudyBible.Data\StudyBible.Data.csproj" />
     <ProjectReference Include="..\StudyBible.App\StudyBible.App.csproj" />
