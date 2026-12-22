@@ -5580,3 +5580,131 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   Russian UI reads its intact module, and the absent-file control falling back to Russian.
   After the fixes: 629 passed, 0 failed (623 of the first run + 2 N1 + 2 r2 + 2 r3 tests),
   publish byte-identical at 30 654 432 B.
+
+## Stage 4 — thematic search engine (M11 part 1, 2026-12-21)
+
+**Scope.** .NET port of the Flutter v1.1.2 topical (semantic) search, engine only, no UI
+(S6 waits for the M2 search lane merge). Oracle: apps/studybible-flutter/rust/src/api/semantic.rs,
+crates/studybible-store/src/search.rs, api/module.rs, api/orig_idx.rs (read-only).
+
+**Files.** `dotnet/src/StudyBible.Core/SnowballStemmer.cs` (EN Porter2 + RU snowball),
+`ITopicSearchEngine.cs`; `dotnet/src/StudyBible.Data/TopicBlob.cs` (LEB128 Δid+u8 postings,
+f32le-scale/127 int8 vectors — semantic.rs:35-112), `TopicIndexReader.cs` (semantic-vec tables +
+find_aux_module walk, module.rs:803-827), `TopicRanker.cs` (full ranking port),
+`TopicFtsIndex.cs` (translation FTS sidecar), `TopicSearchEngine.cs`;
+tests `SnowballStemmerTests.cs`, `TopicSearchTests.cs` + `fixtures/stems_rust.tsv` (57 558 pairs,
+verbatim copy of the rust-stemmers dump) + the frozen gate-B json as an embedded resource.
+
+**Stemmer parity (the main risk, closed).** Snowball EN/RU ported 1:1 from the generated
+rust-stemmers 1.2.0 code, including two non-obvious semantics proved against the dump:
+(a) snowball among is longest-match-only within the backward limit — a failed region test never
+falls back to a shorter suffix (`agreement` keeps `ement` untested-R2 and never retries `ent`);
+(b) Russian step-1/2/4 matching is confined by limit_backward = pV, so suffixes and the а/я
+preceding test that cross before pV do not match at all (`ана`→`ан`, `бей`→`бе`).
+Verification: all 57 558 word→stem pairs of stems_rust.tsv reproduced with **0 mismatches**
+(the file covers the real dictionary vocabulary, EN+RU).
+
+**Ranking constants and formulas** (each cites the oracle line in the code): MAX_TERMS 12,
+MAX_CANDIDATES 800 (semantic.rs:31-32); STOP/FN_EXTRA/BOILERPLATE verbatim (:396-791);
+term weight (sif_w or 200)+1 × factor (:364-374); pos_w 1.0/0.75, stem ×0.6, exact-stem top-2
+×0.5, prefix LIMIT 2 (:847-913); query vector Σ w·vec_term + Σ 150·vec_tmpl over total, L2-normed
+(:954-1000); channels A (post_sem of terms and all expand_sem neighbors /max), T (post_topic own
++ top-3 neighbors ×0.3 /max), X (post_xref own /max) (:1012-1084); FTS RRF wq/(60+rank) then
+(rr·60).min(1) — phrase 1.0, word 0.8, prefix w* 0.5 at |w|≥4, LIMIT 150 (:1085-1180);
+pool 0.25a+0.25f+0.2t+0.05x → 800 (:1201-1205); final legacy
+0.20·(0.5d+0.5)+0.10a+0.20f+0.45t+0.05x (:1487); pericope bonus +0.04 at ≥2 top-150 candidates
+within ±3 of the same chapter (:1499-1518); empty-result threshold on content anchor + templates +
+content FTS hit (:1442-1444); limit clamp 1..500 (:1217). All arithmetic f32.
+
+**Deviations, recorded:** (1) candidate/score ties break by vno — the oracle's HashMap iteration
+makes tie order nondeterministic, this port chooses determinism; parity comparisons must tolerate
+ties. (2) The harrier branch (dim 640 + ONNX dense scan, :114-348) is out of scope: the live
+semantic-vec v0.2.0 is dim 256, so only the legacy SIF path is ported. (3) `translated_verse`
+takes the first verse row like the oracle (orig_idx.rs:300-340).
+
+**S4 — FTS sidecar choice.** Ported the oracle's own design instead of an in-memory index:
+`<module>.idx` (Path.ChangeExtension, same as Rust `with_extension("idx")`) is a SQLite fts5
+cache keyed `content_hash:2` (search.rs:282-395), opened read-write and rebuilt in place when the
+key mismatches; when the file or the rebuild is not writable the FTS channel degrades to empty —
+never an error, exactly the oracle's `if let Ok(sidx)`. Reasons: byte-identical cache files with
+the Flutter oracle (a module shared by both apps keeps one cache), fts5 bm25 ranking for free,
+no scan cost at query time. The already shipped engbsb.idx/russyn.idx open without a rebuild.
+
+**Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings 0 errors;
+`dotnet test`: **575/575 passed** (dev baseline 537 + 38 new); `dotnet publish
+dotnet/src/StudyBible.AppHost -r linux-x64 -c Release` clean, no IL2xxx/IL3xxx. Live evidence
+(STUDYBIBLE_DATA=/home/ged300/StudyBible-data): oracle empty-state probe — all 8 garbage queries
+empty, all 16 content queries non-empty (semantic.rs:1711-1758); semantic probe sanity —
+"anxiety over tomorrow" top hit MAT 6:34, «завет» GEN 17:7, «тревожусь» MAT 6:25;
+synthetic module: SIF weights, template slot, fused order and threshold verified by hand-computed
+numbers; gate-B frozen 70 queries: hit@5 = **0.457**, hit@10 = 0.529 (oracle reference ≈ 0.30),
+pinned as a ≥0.25 regression tripwire (quality gate itself stays with OQ 68).
+
+**Left for part 2:** UI (S6) after the M2 lane merges; strict top-K oracle parity against a
+Rust-generated golden dump (probes + gate B) — current parity is behavioral (empty/nonempty,
+probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
+on Android read-only module dirs (OQ 122).
+
+**Review round 1 (2026-12-22, Muse Ember 1.1 — FAIL with 3 minor, all fixed in the same branch):**
+N1 — the translation reader created inside `TopicSearchEngine.Open` leaked its connection on
+Dispose; the engine now carries an ownership flag (constructor path caller-owned, Open path
+engine-owned) and closes the reader it owns, pinned by
+`OpenPathDisposeClosesTheTranslationConnection`/`CtorPathLeavesTheCallerOwnedReaderOpen`.
+N2 — `VectorDim` now rejects negative/non-numeric `semantic_dim` exactly like the oracle's
+usize parse (fallback 256, no OverflowException), pinned by `CorruptSemanticDimFallsBackTo256`.
+N3 — the interface comment and the lane ROADMAP were aligned with the clamp/oracle behavior and
+the 121–123 numbering. Post-fix runs: build 0/0, tests 579/579, NativeAOT publish clean.
+
+**Review round 2 (2026-12-22, GLM — FAIL with 1 minor, fixed in the same branch):**
+`SifWeight`, `VecTermBlob` and `VecTmplBlob` now catch `SqliteException` and degrade to null
+exactly like the oracle — a semantic-vec module missing `sif_w` defaults every term weight to 200
+(`query_row(...).ok()`, semantic.rs:368-372). The dense-channel part of this entry was imprecise
+and is superseded by the round-3 note below: missing `vec_term`/`vec_tmpl` does not degrade
+per-row — the oracle's upfront `prepare(...).ok()?` drops the WHOLE query vector when either
+table is absent (semantic.rs:958-960, 971-973).
+Pinned by `MissingSifTableDefaultsWeightsTo200`, `MissingVecTermTableDisablesDenseChannelButSearchContinues`
+and `MissingVecTmplTableDoesNotThrow` on the synthetic module with real DROP TABLE, plus a live probe
+on the unpacked 95 MB combat semantic-vec with `sif_w` dropped: no throw, top hit MAT 6 for
+"anxiety over tomorrow" (probe test file kept in .empryo/tmp/trash, module copy in
+.empryo/tmp/topic-search/probe-live). Post-fix runs: build 0/0, tests 582/582, publish clean.
+
+**Review round 3 (2026-12-22, GLM — FAIL with 1 minor test-quality finding, fixed in the same branch):**
+the fused-score assertion of `MissingSifTableDefaultsWeightsTo200` could not prove the 200 default
+engages — for a single-token query the channel normalizations cancel the uniform weight scale exactly
+(measured: intact and dropped module both score 0.9900 for "peace"). The test now pins the weight
+directly: `MatchTerms(idx, "peace")` on the dropped-table module must yield 201.0 (the intact 101.0
+is pinned in `MatchTermsExactWeightAndSif`); mutation-proven (`?? 200` → `?? 100` fails the pin,
+reverted). Only the test file changed — production code identical to round 2.
+
+**Review round 3, second reviewer (2026-12-22, deepseek-v4.1-flash — FAIL with 2 minor, both fixed
+in the same branch):** (1) `QueryVector` now reproduces the oracle's all-or-nothing dense channel:
+`TopicIndexReader.VecTablesPresent` probes both vec tables once per query (the upfront
+`prepare(...).ok()?` pair of semantic.rs:958-960/971-973) and a missing `vec_term` OR `vec_tmpl`
+nulls the whole query vector even when the other table is intact — previously a surviving table
+kept contributing in the cross-cases. The per-accessor catches of round 2 were removed as dead code:
+a missing row still reads as null/continue exactly like the oracle, a missing table is gated upfront.
+(2) `MissingVecTmplTableDoesNotThrow` was vacuous on the query "peace" (no template match — vec_tmpl
+never queried); it now runs on "what about peace" with a setup proof that the intact module matches
+the template and builds a query vector. New cross-case pins: `MissingVecTmplDisablesTheWholeDenseChannelEvenWithTermHits`,
+`MissingVecTermDisablesTheWholeDenseChannelEvenWithTemplateHits` and the control
+`IntactVecTablesBuildTheQueryVector`. Mutations run by the author: gating that skips the vec_tmpl
+probe fails 2 tests; a rethrowing probe fails 4 tests (search throws on the dropped module);
+both reverted. Post-fix runs: build 0/0, tests 585/585, publish byte-identical (the engine is not
+yet reachable from AppHost — no UI — so the trimmed binary does not change).
+
+**Review round 4 (2026-12-22, deepseek-v4.1-flash — FAIL with 1 minor, fixed in the same branch):**
+`VecVerse` hard-cast the row (`(byte[])GetValue(3)`), so a foreign-typed value in
+`vec_verse.blob` (TEXT written into the BLOB-affinity column) threw `InvalidCastException` out of
+`Search` where the oracle's per-row `query_row(...).ok()` read skips the row
+(semantic.rs:1447-1462). The accessor now type-checks all four columns with `is`-patterns and
+returns null for any mismatch — a skipped candidate, never an error, exactly like the oracle.
+Pinned by `TextInVecVerseBlobSkipsTheRowInsteadOfThrowing` (corrupt vid1 skipped, the second
+posting of the query still hits); mutation-proven (restoring the hard cast fails the test with the
+exact InvalidCastException the reviewer measured). The NULL-blob variant cannot exist — the schema
+declares the column NOT NULL — so no test pins it. Audit of the remaining accessors for the same
+class: the single-value `Blob`/`ScalarLong` helpers were already soft (`as byte[]`/`is long`
+yield null on foreign types), which matches the oracle's per-row `.ok()` on every posting read
+(post_sem/post_topic/post_xref/expand_sem, semantic.rs:1029-1070); the multi-row scans
+(term_norm/term_stem/prefix vids, tmpl_match, off_verse, books) stay hard because the oracle reads
+them with statement-level `?` — a corrupt row there is a hard error in both implementations.
+

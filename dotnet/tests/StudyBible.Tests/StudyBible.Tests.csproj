@@ -32,6 +32,8 @@
   <ItemGroup>
     <!-- Golden oracle fixtures, linked from the single source of truth. -->
     <EmbeddedResource Include="blake3_test_vectors.json" LogicalName="StudyBible.Tests.blake3_test_vectors.json" />
+    <EmbeddedResource Include="fixtures/stems_rust.tsv" LogicalName="StudyBible.Tests.stems_rust.tsv" />
+    <EmbeddedResource Include="..\..\..\tools\strongs\semantic\eval_user_queries_gateb.json" LogicalName="StudyBible.Tests.eval_user_queries_gateb.json" />
       <EmbeddedResource Include="..\..\..\data\tests\references.tsv" LogicalName="StudyBible.Tests.references.tsv" />
     <EmbeddedResource Include="..\..\..\data\tests\versification.tsv" LogicalName="StudyBible.Tests.versification.tsv" />
     <EmbeddedResource Include="..\..\..\data\tests\vrs_golden.json" LogicalName="StudyBible.Tests.vrs_golden.json" />

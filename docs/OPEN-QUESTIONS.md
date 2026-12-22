@@ -152,6 +152,17 @@ expectation is not what the app costs).
 | 125 | The cross-module «all occurrences» enumeration (`StrongOccurrencesService.InAllModules`) is additive over the oracle, which searches inside one translation only: modules in catalog order, per-module canonical order kept, the merged page is a flat window without per-module grouping or counts. Whether the part 2 surface wants grouping (per-module sections, totals, or the oracle's single-module scope exactly) is a product decision | Part 2 UI design |
 | 126 | The step lexicon is picked as ONE module per UI language (find_lex_module): a Russian UI never sees an English-only entry even when strongs-step-ru lacks it — no per-entry language fallback. Today both modules carry the same 22 772 lex keys so the case is theoretical, but a future partial overlay would silently hide base entries | If the lexicon modules ever diverge in coverage |
 | 127 | The oracle find_aux_module also probes work/strongs/lexicon/ and parent directories for the lexicon modules; the .NET service resolves them only through the installed catalog (modules/). The extra probe paths are build-time workspace locations that never exist on a user device, so the deviation is deliberate — confirm none of them ships inside packaged user data | Once, at part 2 integration |
+## .NET migration — questions opened in Stage 4 (2026-12-21)
+
+M11 part 1 (the thematic search engine port, branch `mito/lane-10`) opened these;
+numbers continue from 120: the M2 search lane owns 111–113 and 115, M1 owns 114,
+M5 (TTS, `mito/tts`) owns 116–120.
+
+| # | Question | When to resolve |
+|---|---|---|
+| 121 | Strict row-by-row oracle parity of the topical ranking is not yet pinned: the M11 part-1 tests prove behavioral parity (oracle empty-state probes, probe sanity, gate-B hit@5 0.457 vs the frozen ≈0.30 reference, 57 558/57 558 stemmer pairs) but no Rust-generated golden top-K dump exists for the probe and gate-B query sets. The blocker is the cost of building the flutter-rust bridge (ort/tokenizers) for a one-off dump; ties also need a tolerance because the oracle iterates HashMaps. Recommended: extend the Rust `semantic_probe` or the CLI to emit JSON once, track it as a fixture and compare top-50 with a tie-tolerant diff in M11 part 2 | During M11 part 2 (UI + live-data parity) |
+| 122 | The topical FTS sidecar `<module>.idx` rebuilds in place when the key mismatches, exactly like the Rust oracle; on Android the modules directory may be read-only, so the rebuild fails and the FTS channel silently degrades to empty (the ranking still works, the lexical channel is lost). Options: redirect the cache into AppServices.CacheDirectory with the same keying (deviation from the oracle path), ship prebuilt .idx files with the modules, or accept the degradation. Note the live engbsb.idx/russyn.idx already open without a rebuild, so this only bites freshly imported or updated modules | Before the Android topical pilot ships |
+| 123 | The harrier branch of the oracle (dim 640 + ONNX dense scan, semantic.rs:114-348) is not ported: the live semantic-vec v0.2.0 is dim 256. If the index is ever rebuilt at dim 640 the .NET engine silently stays on the legacy SIF path the oracle itself calls uncalibrated for harrier indexes. Decision needed only when a dim-640 index appears | When a harrier (dim 640) semantic-vec build is planned |
 
 ## Existing questions and recorded resolutions
 
