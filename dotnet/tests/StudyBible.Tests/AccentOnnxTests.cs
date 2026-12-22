@@ -11,7 +11,7 @@ namespace StudyBible.Tests;
 public class AccentOnnxTests
 {
     private static OnnxAccentor Create(string? yo = null, string? lexicon = null) =>
-        new(TestData.Bytes("StudyBible.Tests.accent.onnx"), TestData.Text("StudyBible.Tests.vocab.txt"), yo, lexicon);
+        new(TestData.Bytes("StudyBible.Tests.accent.ort"), TestData.Text("StudyBible.Tests.vocab.txt"), yo, lexicon);
 
     [Fact]
     public void Neural_known_words_match_rust_oracle()
@@ -57,6 +57,6 @@ public class AccentOnnxTests
     public void Bad_vocab_fails_at_construction()
     {
         Assert.Throws<System.IO.InvalidDataException>(() =>
-            new OnnxAccentor(TestData.Bytes("StudyBible.Tests.accent.onnx"), "[unk]\n"));
+            new OnnxAccentor(TestData.Bytes("StudyBible.Tests.accent.ort"), "[unk]\n"));
     }
 }
