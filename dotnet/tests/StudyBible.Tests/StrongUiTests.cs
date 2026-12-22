@@ -75,13 +75,13 @@ public class StrongUiTests
         Assert.Empty(garbage.Entries);
 
         // every tap shape answers without a throw; the dStrong variant «H29G» normalizes to
-        // the padded «H0029G» whose strip misses the unpadded «H29» — the oracle miss, OQ 124
+        // the padded «H0029G» and — OQ 124 fixed (owner 2026-12-22) — unpads to the base «H29»
         foreach (var weird in new[] { "", "   ", "H29G", "G15100", "ZZZ999" })
         {
             var probe = StrongCards.Load(null, weird, "", extended: false);
             Assert.NotNull(probe);
         }
-        Assert.Null(StrongCards.Load(null, "H29G", "", extended: false).Article);
+        Assert.NotNull(StrongCards.Load(null, "H29G", "", extended: false).Article);
         Assert.NotNull(StrongCards.Load(null, "G15100", "", extended: false).Article);
     }
 
@@ -98,9 +98,9 @@ public class StrongUiTests
         // The morphology of the tapped word rides on the attrs, not on a step module — the
         // oracle shows it from extMorphs regardless of the lexicon availability.
         Assert.Empty(data.Morphs);
-        // The dStrong variant «H29G» normalizes to the padded «H0029G» first, whose strip
-        // misses the unpadded classical key «H29» — the oracle limitation replicated (OQ 124).
-        Assert.Null(StrongCards.Load(services, "H29G", "", extended: false).Article);
+        // The dStrong variant «H29G» normalizes to the padded «H0029G» first, then strips and
+        // unpads to the classical key «H29» — the oracle bug fixed per owner decision (OQ 124).
+        Assert.NotNull(StrongCards.Load(services, "H29G", "", extended: false).Article);
     }
 
     [Fact]

@@ -6,14 +6,14 @@ using StudyBible.Data;
 namespace StudyBible.UI.AwAUI;
 
 /// <summary>
-/// «All occurrences» service (Stage 4 M4 part 1): the reverse Strong-number search over the
-/// installed translations. One module answers exactly like the oracle (the windowed scan of
-/// StrongLayerReader with the «{id}-strongs» layer applied when it fits, canonical
-/// book/chapter/verse order, uW and suffix fallback chain, pages of 500 under the 30000 cap);
-/// the cross-module enumeration is the milestone's additive extension — modules in catalog
-/// order, occurrences inside a module never reordered. Readers and resolved layers are opened
-/// and closed inside each call, so a module switch or uninstall never pulls a file out from
-/// under a running query.
+/// «All occurrences» service (Stage 4 M4 part 1): the reverse Strong-number search inside
+/// ONE translation, exactly like the oracle (the windowed scan of StrongLayerReader with the
+/// «{id}-strongs» layer applied when it fits, canonical book/chapter/verse order, uW and
+/// suffix fallback chain, pages of 500 under the 30000 cap). Owner decision 2026-12-22
+/// (OQ 125): the scope is the current translation only — a cross-module «all translations»
+/// enumeration comes later as a separate button and is not part of this service. Readers and
+/// resolved layers are opened and closed inside each call, so a module switch or uninstall
+/// never pulls a file out from under a running query.
 /// </summary>
 public static class StrongOccurrencesService
 {
@@ -44,61 +44,4 @@ public static class StrongOccurrencesService
         return new StrongOccurrencePage(hits, hasMore);
     }
 
-    /// <summary>
-    /// Occurrences across every installed bible module of the catalog, in catalog order:
-    /// per module the oracle single-module scan, merged without reordering. The scan stops
-    /// as soon as the window plus one lookahead row is filled — a first-page query never pays
-    /// for the tail of the corpus.
-    /// </summary>
-    public static StrongOccurrencePage InAllModules(ModuleCatalog catalog, string strong, int offset, int limit,
-        string? cacheDirectory = null, long cacheBudget = 0)
-    {
-        var code = StrongDictionaryService.FirstNormalizedCode(strong);
-        if (code is null || catalog is null)
-        {
-            return new StrongOccurrencePage(Array.Empty<StrongOccurrence>(), false);
-        }
-        var want = offset + limit + 1;
-        var collected = new List<StrongOccurrence>();
-        var hasMore = false;
-        foreach (var entry in catalog.Modules)
-        {
-            if (!string.Equals(entry.Kind, ReaderShell.BibleKind, StringComparison.Ordinal) || entry.Books.Count == 0)
-            {
-                continue;
-            }
-            List<StrongOccurrence> moduleHits;
-            try
-            {
-                using var module = ModuleReader.Open(entry.Path, cacheDirectory, cacheBudget);
-                using var resolved = SearchUiService.ResolveStrongsLayer(module, entry.Path, cacheDirectory, cacheBudget);
-                var remaining = want - collected.Count;
-                moduleHits = new List<StrongOccurrence>(StrongOccurrences.InModule(module, code, 0, remaining, resolved.Layer));
-                // A module page shorter than its own corpus tail does not matter here: the
-                // merge only needs enough rows to fill the requested window plus lookahead.
-            }
-            catch (Exception)
-            {
-                // A module that fails to open is skipped like an unreadable layer candidate —
-                // one corrupt file must not empty the whole answer.
-                continue;
-            }
-            collected.AddRange(moduleHits);
-            if (collected.Count >= want)
-            {
-                hasMore = true;
-                break;
-            }
-        }
-        var page = collected.Count <= offset
-            ? new List<StrongOccurrence>()
-            : collected.GetRange(offset, Math.Min(limit, collected.Count - offset));
-        if (!hasMore)
-        {
-            // Without the early stop the lookahead row decides: more rows than offset+limit
-            // were collected, or the collection itself is longer than the page end.
-            hasMore = collected.Count > offset + limit;
-        }
-        return new StrongOccurrencePage(page, hasMore);
-    }
 }

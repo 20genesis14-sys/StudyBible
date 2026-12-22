@@ -9,34 +9,13 @@ using Xunit;
 namespace StudyBible.Tests;
 
 /// <summary>
-/// «All occurrences» tests (Stage 4 M4 part 1): the per-module windowed facade, the
-/// cross-module merge order and pagination, the module-id tagging and the real-data golden
-/// pins of the oracle reverse Strong search (engbsb G3056/H430 — golden captured by the
-/// python scan of the layer links table, .empryo/tmp/strongs/oracle-golden.json).
+/// «All occurrences» tests (Stage 4 M4 part 1): the single-module windowed facade (owner
+/// decision 2026-12-22, OQ 125 — the scope is one translation like the oracle) and the
+/// real-data golden pins of the oracle reverse Strong search (engbsb G3056/H430 — golden
+/// captured by the python scan of the layer links table, .empryo/tmp/strongs/oracle-golden.json).
 /// </summary>
 public class StrongOccurrencesTests
 {
-    [Fact]
-    public void Merge_keeps_module_order_and_inner_order()
-    {
-        var a = new[]
-        {
-            new StrongOccurrence("m-a", "GEN", 1, 1, Array.Empty<ushort>(), "a1"),
-            new StrongOccurrence("m-a", "GEN", 1, 2, Array.Empty<ushort>(), "a2"),
-        };
-        var b = new[]
-        {
-            new StrongOccurrence("m-b", "MAT", 5, 32, Array.Empty<ushort>(), "b1"),
-        };
-        var merged = StrongOccurrences.Merge(new[]
-        {
-            ("m-a", (IEnumerable<StrongOccurrence>)a),
-            ("m-b", (IEnumerable<StrongOccurrence>)b),
-        }).ToList();
-        Assert.Equal(new[] { "a1", "a2", "b1" }, merged.Select(h => h.Snippet).ToArray());
-        Assert.Equal(new[] { "m-a", "m-a", "m-b" }, merged.Select(h => h.ModuleId).ToArray());
-    }
-
     [Fact]
     public void Oracle_page_constants_match_the_oracle()
     {
@@ -115,26 +94,4 @@ public class StrongOccurrencesTests
         Assert.Empty(StrongOccurrencesService.InModule(path, "not a number", 0, 5).Hits);
     }
 
-    [Fact]
-    public void InAllModules_enumerates_catalog_modules_in_order()
-    {
-        var data = AwAuiTestData.RequireDataDirectory();
-        var catalog = ModuleCatalog.Scan(Path.Combine(data, "modules"));
-        var page = StrongOccurrencesService.InAllModules(catalog, "G3056", 0, 10);
-        Assert.Equal(10, page.Hits.Count);
-        Assert.True(page.HasMore);
-        // Rows carry their module ids; the first module in catalog order contributes first.
-        Assert.All(page.Hits, h => Assert.False(string.IsNullOrEmpty(h.ModuleId)));
-        var firstModule = page.Hits[0].ModuleId;
-        Assert.Equal(catalog.Modules
-            .Where(m => m.Kind == ReaderShell.BibleKind && m.Books.Count > 0)
-            .Select(m => m.Id)
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .First(), firstModule);
-        // Windowing across the merged sequence: page 2 continues exactly where page 1 ended.
-        var page2 = StrongOccurrencesService.InAllModules(catalog, "G3056", 10, 10);
-        var all = StrongOccurrencesService.InAllModules(catalog, "G3056", 0, 20);
-        Assert.Equal(all.Hits.Skip(10).Select(h => (h.ModuleId, h.Book, h.Chapter, h.Verse)).ToArray(),
-            page2.Hits.Select(h => (h.ModuleId, h.Book, h.Chapter, h.Verse)).ToArray());
-    }
 }

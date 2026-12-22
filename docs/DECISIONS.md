@@ -5604,10 +5604,11 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   strongs-step-ru first for a non-English UI and strongs-step first otherwise, each falling back
   to the other only when its own module is absent — entries of two languages never combine in
   one answer (`StrongDictionaryService.LexiconFor`).
-- **Lookup chains are the oracle's.** Classic card: exact key, then one trailing ASCII
-  uppercase letter stripped (`StrongDictionaryLookup.FindCardArticle` — the strip of a padded
-  dStrong base like «H0029» does not reach the unpadded classical key «H29», replicated as-is,
-  OQ 124). Step lexicon: exact key → pad4 → first lex_base key of the classical base, per code
+- **Lookup chains are the oracle's, with the OQ 124 fix.** Classic card: exact key, then one
+  trailing ASCII letter stripped AND the leading zeros of the digits removed — owner decision
+  2026-12-22 (OQ 124, confirmed oracle bug): the strip of a padded dStrong base reaches the
+  unpadded classical key («H0029G» → «H0029» → «H29»), and a padded letterless code unpads
+  («H0029» → «H29»), in `StrongDictionaryLookup.FindCardArticle`. Step lexicon: exact key → pad4 → first lex_base key of the classical base, per code
   of a whitespace list; defs are LEX_DEF_QUERY (own key, plus the base's rows of the four full
   sources); a missing table (old dictionaries without lex_lxx) is an empty list, never an error.
 - **Memory law.** The classic parse is lazy and one-time (~14.3k entries, the only bounded
@@ -5616,15 +5617,14 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   connection. A lexicon file that exists but fails to open is neither fatal nor forgotten:
   like the oracle's open_cached, it keeps answering empty on every call — a broken
   strongs-step-ru never falls back to the English lexicon, so the two languages are never
-  mixed into one answer; a layer/module that cannot open inside the cross-module scan is
-  skipped for that query.
-- **«All occurrences» is the existing reverse-Strong scan.** M2 already ported
+  mixed into one answer.
+- **«All occurrences» is the single-module reverse-Strong scan.** M2 already ported
   `search_strong_window` with the uW/suffix fallback chain into `StrongLayerReader`; M4 adds
   the occurrence-shaped facade (`StrongOccurrences`: module id + book/chapter/verse/words/
-  snippet, pages of 500 under the 30000 cap) and the cross-module merge of the milestone
-  (`StrongOccurrencesService.InAllModules`) — modules in catalog order, occurrences inside a
-  module never reordered, the scan stops once the window plus one lookahead row is filled.
-  The oracle itself searches one module only; the cross-module enumeration is additive (OQ 125).
+  snippet, pages of 500 under the 30000 cap). Owner decision 2026-12-22 (OQ 125): the scope is
+  ONE translation exactly like the oracle — the cross-module merge of the milestone
+  (`StrongOccurrencesService.InAllModules`, data-layer `Merge`) is removed; a cross-module
+  «all translations» enumeration may return later as a separate button.
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
   `STUDYBIBLE_DATA=... dotnet test`: 623 passed, 0 failed at the first cut (606 of dev + 17 new); 625 after review round 1; 627 after review round 2; 629 after review round 3 — see the review-round bullet below.
   `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx,
