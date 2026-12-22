@@ -6327,3 +6327,35 @@ answer — leading-operator error text, pure-negative and glob fallbacks, syntax
 tolerance; new oversized-narrowing pins in
 `ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
 clean.
+
+### AwAUI 0.3.5 → 0.3.6 (2026-12-22)
+
+Patch release upstream (v0.3.6, 2026-12-22 07:48Z): CSS/render/binding hot-path performance
+(container-query resize ~20x, nested pseudo-element prefiltering, attribute-selector indexing,
+software image/text raster up to 28x, GPU large-path VRAM retention), NativeAOT size cuts
+(HelloWorld osx-arm64 9.40 → 8.97 MB, SingleInstance linked on demand, macOS no longer force-links
+System.Console), and fixes for Windows high-rate-mouse animation starvation, the macOS UI
+dispatcher dying after one exception, Vulkan Win32 swapchain present sync (#159), X11 maximize
+split (#158), Linux WebView dispose hang (#153) and explicitly referenced render backends being
+trimmed away at desktop publish (#160). **Vulkan Android (PR #161) is NOT in 0.3.6** — the
+release notes and changelog do not mention it; still waiting.
+
+One upstream publish gap shaped the bump: `AwAUI.Desktop.Linux` 0.3.6 never landed on nuget.org
+(the publish workflow is green and every sibling — X11, Wayland, Rhi.Gles, Rhi.Vulkan, Desktop —
+is indexed at 0.3.6; even `AwAUI.Desktop.App` 0.3.6 depends on the missing package). Instead of
+holding the host at 0.3.5, `StudyBible.AppHost` now references the metapackage's parts directly
+(`AwAUI.Desktop`, `AwAUI.X11`, `AwAUI.Wayland`, `AwAUI.Rhi.Gles`, `AwAUI.Rhi.Vulkan` at
+0.3.6) and carries a vendored copy of the backend registration in
+`dotnet/src/StudyBible.AppHost/LinuxDesktopBackend.cs` — a faithful port of upstream's
+`LinuxDesktopBackend` (Wayland-first with GNOME/XWayland decoration fallback, Vulkan/GLES/software
+renderer selection) minus the diagnostics logging. When `AwAUI.Desktop.Linux` 0.3.6 appears on
+NuGet, revert to the single metapackage reference and delete that file.
+
+Nothing in the 0.3.6 API surface broke the port: the vendored backend, the shell, the headless
+host and the Android host compile unchanged.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 856 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` clean (NativeAOT);
+Android `android-arm64` AOT publish clean.
+
