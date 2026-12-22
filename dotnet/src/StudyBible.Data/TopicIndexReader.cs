@@ -190,7 +190,12 @@ public sealed class TopicIndexReader : IDisposable
     /// <summary>int8 vector blob of a question template, null when the row is absent (semantic.rs:972). A missing table is gated once per query by <see cref="VecTablesPresent"/>.</summary>
     public byte[]? VecTmplBlob(long vid) => Blob("SELECT blob FROM vec_tmpl WHERE vid=?1", vid);
 
-    /// <summary>Verse row of one vid: book_id, chapter, verse, vector blob (semantic.rs:1448).</summary>
+    /// <summary>
+    /// Verse row of one vid: book_id, chapter, verse, vector blob. Null when the row is
+    /// absent or any column carries a foreign-typed value (TEXT in the blob column, NULLs,
+    /// non-integer ids) — the oracle reads the row through query_row(...).ok(), so a row
+    /// error is a skipped candidate, never an error out of the search (semantic.rs:1447-1462).
+    /// </summary>
     public (long BookId, long Chapter, long Verse, byte[] Blob)? VecVerse(long vid)
     {
         using var command = _idx.CreateQuery("SELECT book_id, chapter, verse, blob FROM vec_verse WHERE vid=?1", vid);
@@ -199,7 +204,12 @@ public sealed class TopicIndexReader : IDisposable
         {
             return null;
         }
-        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), (byte[])reader.GetValue(3));
+        if (reader.GetValue(0) is not long bid || reader.GetValue(1) is not long ch
+            || reader.GetValue(2) is not long vs || reader.GetValue(3) is not byte[] blob)
+        {
+            return null;
+        }
+        return (bid, ch, vs, blob);
     }
 
     /// <summary>post_sem posting blob of a term (semantic.rs:1038).</summary>

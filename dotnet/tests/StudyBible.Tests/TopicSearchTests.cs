@@ -580,5 +580,29 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
         var matches = TopicRanker.MatchTerms(idx, "what about peace");
         Assert.NotNull(TopicRanker.QueryVector(idx, 2, matches));
     }
+
+    // ---------- review round 4: foreign-typed vec_verse rows skip like the oracle ----------
+
+    private static void ExecSql(string dbPath, string sql)
+    {
+        using var db = new SqliteConnection("Data Source=" + dbPath);
+        db.Open();
+        Exec(db, sql);
+    }
+
+    [Fact]
+    public void TextInVecVerseBlobSkipsTheRowInsteadOfThrowing()
+    {
+        CreateSemanticModule(out var dir);
+        var semPath = Path.Combine(dir, "modules", "semantic-vec.sb");
+        // Oracle: the per-candidate row read is query_row(...).ok() — a column type error
+        // is None -> continue, never an error out of the search (semantic.rs:1447-1462).
+        ExecSql(semPath, "UPDATE vec_verse SET blob='junk' WHERE vid=1");
+        using var engine = OpenSynthetic(dir);
+        var hits = engine.Search("peace", 5);
+        // vid1 is corrupt and skipped; the second posting of "peace" (vno3) still hits.
+        Assert.Contains(hits, h => h.Chapter == 1 && h.Verse == 3);
+        Assert.DoesNotContain(hits, h => h.Chapter == 1 && h.Verse == 1);
+    }
 }
 

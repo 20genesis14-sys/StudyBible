@@ -5256,3 +5256,19 @@ probe fails 2 tests; a rethrowing probe fails 4 tests (search throws on the drop
 both reverted. Post-fix runs: build 0/0, tests 585/585, publish byte-identical (the engine is not
 yet reachable from AppHost — no UI — so the trimmed binary does not change).
 
+**Review round 4 (2026-12-22, deepseek-v4.1-flash — FAIL with 1 minor, fixed in the same branch):**
+`VecVerse` hard-cast the row (`(byte[])GetValue(3)`), so a foreign-typed value in
+`vec_verse.blob` (TEXT written into the BLOB-affinity column) threw `InvalidCastException` out of
+`Search` where the oracle's per-row `query_row(...).ok()` read skips the row
+(semantic.rs:1447-1462). The accessor now type-checks all four columns with `is`-patterns and
+returns null for any mismatch — a skipped candidate, never an error, exactly like the oracle.
+Pinned by `TextInVecVerseBlobSkipsTheRowInsteadOfThrowing` (corrupt vid1 skipped, the second
+posting of the query still hits); mutation-proven (restoring the hard cast fails the test with the
+exact InvalidCastException the reviewer measured). The NULL-blob variant cannot exist — the schema
+declares the column NOT NULL — so no test pins it. Audit of the remaining accessors for the same
+class: the single-value `Blob`/`ScalarLong` helpers were already soft (`as byte[]`/`is long`
+yield null on foreign types), which matches the oracle's per-row `.ok()` on every posting read
+(post_sem/post_topic/post_xref/expand_sem, semantic.rs:1029-1070); the multi-row scans
+(term_norm/term_stem/prefix vids, tmpl_match, off_verse, books) stay hard because the oracle reads
+them with statement-level `?` — a corrupt row there is a hard error in both implementations.
+
