@@ -6497,8 +6497,16 @@ AwAUI 0.3.6 was re-probed by reflection: `ItemsRepeater` still exposes no index 
 iterate-and-correct loop is not a workaround but the oracle design. TTS scrolling is
 untouched (OQ 119).
 
-Evidence: `.empryo/tmp/seek-evidence/OQ-95-150-closure.md` — Xvfb run on russyn PSA 118:60,
-the seek converged in 5 of 16 ticks with the verse row exactly at the viewport top (delta=0),
-screenshots 2 s apart pixel-identical; `MainSeekPlannerTests` 10 tests, full suite 884/884.
+Evidence: `.empryo/tmp/seek-evidence/OQ-95-150-closure.md` — Xvfb runs on russyn: PSA 118:60
+converges in 5 of 16 ticks with the verse row on the 15 % reading line (rowy=105 of 704),
+screenshots 2 s apart pixel-identical; the verse-1 control keeps the chapter top without a
+single jump; a wanted verse beyond the chapter end clamps and settles in one tick; history
+back through the ← pill applies the entry verse on the new chapter; wheel and swipe
+regressions clean. A completed seek records the restored verse as the position — not the
+top visible row — so the reading line does not drift the stored verse up across cold
+restores. Honest tails: an xref click in the study panel and a same-chapter back/forward
+were not exercised end to end in the headless run (both funnel through the proven
+`OpenChapter` + seek path), and PKJ110 is unverified (the phone is on another lane).
+`MainSeekPlannerTests` 13 tests, full suite 887/887.
 
 

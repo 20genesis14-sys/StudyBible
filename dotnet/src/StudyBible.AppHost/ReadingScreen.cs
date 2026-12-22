@@ -1685,7 +1685,11 @@ internal sealed class ReadingScreen : Component
         // A back/forward into the chapter already on screen does not change the route, so
         // BeginChapterLoad never re-runs and a pending verse would stay armed — clobbering
         // the saved verse of the NEXT unrelated load. Apply it right here instead.
-        if (string.Equals(location.Book, _book, StringComparison.Ordinal) && location.Chapter == _chapter
+        // The module must match too: switching translation keeps book+chapter, so a shortcut
+          // without this guard left the OLD module rows on screen while the workspace state
+          // already pointed at the new one.
+          if (string.Equals(location.Module, _moduleId, StringComparison.Ordinal)
+            && string.Equals(location.Book, _book, StringComparison.Ordinal) && location.Chapter == _chapter
             && _rows.Peek().Count > 0)
         {
             _pendingMainVerse = 0;
@@ -1825,7 +1829,8 @@ internal sealed class ReadingScreen : Component
 #endif
             _mainSeekActive = false;
             // The invariant of the completed seek holds here too: the resting position is
-            // recorded once — the jumps ran under the scroll-end silence.
+            // recorded once — the jumps ran under the scroll-end silence. The target was
+            // never reached here, so the visible position is the honest record.
             OnVerseScrollEnd();
             return null;
         }
@@ -1859,8 +1864,10 @@ internal sealed class ReadingScreen : Component
             _mainSeekActive = false;
             _mainSeekAttempts = 0;
             // The jumps ran under the scroll-end silence, so the resting position was never
-            // recorded: do it now that the seek is done.
-            OnVerseScrollEnd();
+            // recorded: do it now that the seek is done. The recorded verse is the restored
+            // target — the reading line keeps a couple of verses visible above it, and
+            // writing the top row instead drifted the position up on every cold restore.
+            RecordScrollEndPosition(_mainWantVerse);
         }
         else
         {
@@ -2836,7 +2843,13 @@ internal sealed class ReadingScreen : Component
 
     // ------------------------------------------------------------ verse position
 
-    private void OnVerseScrollEnd()
+    private void OnVerseScrollEnd() => RecordScrollEndPosition(0);
+
+    // positionOverride: a completed seek records the verse it restored — that is where the
+    // reader is, while the reading line leaves one or two verses visible above it. Writing
+    // the top row instead drifted the stored verse up on every cold restore (the oracle
+    // keeps the restored verse too: it never rewrites the position from a scroll).
+    private void RecordScrollEndPosition(ushort positionOverride)
     {
         if (ReaderSession.Failure is not null || _panelRef.Current is not { } panel)
         {
@@ -2868,16 +2881,27 @@ internal sealed class ReadingScreen : Component
                 top = pair.Key;
             }
         }
-        if (top > 0 && top != _savedVerse)
+        ushort position = positionOverride > 0 ? positionOverride : top;
+  #if DEBUG
+          if (positionOverride > 0 && Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+          {
+            // Seek completion: the resting record is traceable even when the stored verse
+              // already matches and no rewrite is needed.
+            Console.Error.WriteLine("main-scroll-end top=" + top.ToString(CultureInfo.InvariantCulture)
+                  + " pos=" + position.ToString(CultureInfo.InvariantCulture)
+                + (position == _savedVerse ? " unchanged" : " written"));
+          }
+  #endif
+          if (position > 0 && position != _savedVerse)
         {
-            _savedVerse = top;
-            ReaderSession.SaveVerse(top);
-#if DEBUG
-            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+            _savedVerse = position;
+            ReaderSession.SaveVerse(position);
+  #if DEBUG
+            if (positionOverride == 0 && Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
             {
                 Console.Error.WriteLine("main-scroll-end top=" + top.ToString(CultureInfo.InvariantCulture));
             }
-#endif
+  #endif
         }
         if (top > 0)
         {
