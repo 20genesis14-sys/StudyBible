@@ -236,4 +236,18 @@ INSERT INTO verses VALUES(1,1,1,'Peace be still.'),(1,1,2,'And love one another.
         Assert.NotNull(engine);
         Assert.Empty(engine!.Search("qwfp zxcvbnm", 50));
     }
+
+    [Fact]
+    public void Screen_run_touches_the_search_history_like_the_oracle()
+    {
+        // Oracle topic_search_screen.dart:119 — every run writes the query into the search
+        // history (hist:search), the same record the text mode writes. The screen is a thin
+        // component over AppServices, so the pin is the source contract: RunSearch must call
+        // TouchSearchHistory before the background run starts.
+        var source = File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory,
+                "..", "..", "..", "..", "..", "src", "StudyBible.AppHost", "TopicSearchScreen.cs"));
+        Assert.Contains("TouchSearchHistory(q)", source);
+        Assert.Contains("topic_search_screen.dart:119", source);
+    }
 }

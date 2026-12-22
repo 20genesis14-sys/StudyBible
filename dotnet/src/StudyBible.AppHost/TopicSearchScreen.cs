@@ -153,7 +153,21 @@ internal sealed class TopicSearchScreen : Component
         var translation = AppSettings.Translation.Value;
         var module = services?.Catalog.Find(translation);
         if (module is null) return;
+        // The oracle disables the input when the index is absent; the .NET TextBox has no
+        // enabled switch, so a run without the index answers with the same card instead of
+        // a silent empty search.
+        if (TopicIndexReader.FindAuxModule(module.Path) is null)
+        {
+            _notice.Value = Localization.Tr(
+                "Тематический индекс не установлен",
+                "Topical index not installed");
+            _hits.Value = new List<TopicSearchHit>();
+            return;
+        }
 
+        // Oracle topic_search_screen.dart:119 — every run touches the query into the search
+        // history (the same hist:search record the text mode writes).
+        services!.TouchSearchHistory(q);
         var seq = ++_reqSeq;
         _busy.Value = true;
         _notice.Value = string.Empty;

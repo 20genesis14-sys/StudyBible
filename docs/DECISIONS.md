@@ -5750,10 +5750,27 @@ dotnet test -c Release 747 passed / 0 failed (741 + 6); dotnet publish StudyBibl
 AppHost, so the trimmed binary is larger than part 1's 26.7 MB).
 
 Live evidence (Xvfb :99 with LIBGL_ALWAYS_SOFTWARE=1, 1280x800, debug host started with
-STUDYBIBLE_START_ROUTE=/search; screenshots and EVIDENCE.md in .empryo/tmp/topic-ui/):
-search screen with the mode toggle (04), topic mode hint + query field (05), hits for
-"anxiety over tomorrow" (06), "qwfp zxcvbnm" empty notice (07), and the no-index state over a
-data dir without semantic-vec (08/09). The omnibox was unreliable under xdotool, so the topic
-field was typed directly.
+STUDYBIBLE_START_ROUTE=/search; screenshots and EVIDENCE.md in .empryo/tmp/topic-ui/, copied
+into the main checkout): topic mode hint + query field (05), hits for "anxiety over tomorrow"
+(06), "qwfp zxcvbnm" empty notice (07), and the no-index state over a data dir without
+semantic-vec (08/09); the mode toggle is proven by SearchScreen.cs:177-213 and by the accent
+pill position in 05 (the dedicated debug frame came out blank under Xvfb and was moved to
+.empryo/tmp/trash). The omnibox was unreliable under xdotool, so the topic field was typed
+directly. The lane ROADMAP.md is local-only (gitignored) and is not part of the commit.
+
+**Review round 1 (2026-12-22, glm-5.3-flash — PASS with 3 minor, all fixed in the same branch):**
+N1 — the Xvfb frame 04-search-debug.png was a blank 263 B capture while EVIDENCE.md described the
+mode toggle in it; the file moved to .empryo/tmp/trash and EVIDENCE.md now states the toggle is
+proven by SearchScreen.cs:177-213 plus 05-topic-mode.png. N2 — the main-checkout copy of
+.empryo/tmp/topic-ui/ was incomplete; every file EVIDENCE.md mentions (01, 02, 05–09, app.log,
+app-noindex.log) is copied and the two lists match. N3 — the topical run now touches the query
+into the search history exactly like the oracle (topic_search_screen.dart:119 →
+AppServices.TouchSearchHistory, the same hist:search record the text mode writes), pinned by the
+source-contract test Screen_run_touches_the_search_history_like_the_oracle. Cheap observations
+taken: a run without the index answers with the «Тематический индекс не установлен» notice
+instead of a silent empty search (the oracle disables the input; the .NET TextBox has no enabled
+switch), and the error text keeps the richer «Поиск не удался: » + reason form (a deliberate
+improvement over the oracle's generic retry line). Post-fix runs: build 0/0, tests 748/748,
+publish 30 991 136 B (byte-identical).
 
 
