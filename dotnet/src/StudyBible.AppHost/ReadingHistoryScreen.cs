@@ -15,11 +15,15 @@ namespace StudyBible.AppHost;
 // not have yet, so the list holds the chapter entries the reading flow records.
 internal sealed class ReadingHistoryScreen : Component
 {
+    // The Strong card a dict row opens (M4 part 2): the row itself carries the number and
+    // the surface word of the record (AppServices TouchDictHistory «H3117|слово»).
+    private readonly State<StrongCardReq?> _dictCard = new(default(StrongCardReq));
+
     protected override Node Build()
     {
         Router router = this.UseRouter();
         _ = AppSettings.SettingsRevision.Value;
-        var page = new Div { Class = "sb-page" };
+        var page = new Div { Class = "sb-page", Style = "position:relative;" };
         page.Children.Add(ScreenChrome.Header(
             ScreenChrome.UpButton(router, StudyBibleRoutes.HistoryName, AppSettings.Book.Value,
                 AppSettings.Translation.Value, AppSettings.Chapter.Value, Localization.Tr("Назад", "Back")),
@@ -66,6 +70,20 @@ internal sealed class ReadingHistoryScreen : Component
             });
         }
         page.Children.Add(list);
+        if (_dictCard.Value is { } cardReq)
+        {
+            // Oracle history_screen.dart:22-27 — the row opens the card of the number and the
+            // card KEEPS the «All occurrences» button (widget.onFindStrongVerses is passed).
+            page.Children.Add(new StrongCardOverlay
+            {
+                Strong = cardReq.Strong,
+                Word = cardReq.Word,
+                Extended = false,
+                AllowFindVerses = true,
+                OnClose = () => _dictCard.Value = null,
+                Services = () => ReaderSession.Services,
+            });
+        }
         return page;
     }
 
@@ -86,9 +104,8 @@ internal sealed class ReadingHistoryScreen : Component
         return row;
     }
 
-    // Oracle: a Strong's row reopens the lexicon card of the number. The dictionary screen is
-    // the M4 lane, not part of this shell yet, so the row is informational for now (OQ).
-    private static Node DictRow(UserEntry entry)
+    // Oracle: a Strong's row reopens the lexicon card of the number (history_screen.dart:22).
+    private Node DictRow(UserEntry entry)
     {
         var parts = entry.Context.Split('|');
         string strong = parts[0];
@@ -98,6 +115,11 @@ internal sealed class ReadingHistoryScreen : Component
         lines.Children.Add(new Text(strong + (word.Length > 0 ? " · «" + word + "»" : string.Empty)) { Class = "sb-row-title" });
         lines.Children.Add(new Text(Localization.Tr("Словарь Стронга", "Strong's lexicon") + " · " + TimeText(entry.Updated)) { Class = "sb-muted" });
         row.Children.Add(lines);
+        row.Children.Add(new Text("›") { Style = "font-size:15px;color:var(--sb-muted);" });
+        // The tap does NOT touch the history again (oracle history_screen: the row is a plain
+        // ListTile without a record write); the card opens without the step-lexicon sections,
+        // exactly like the oracle call that passes no module path.
+        row.OnClick = _ => _dictCard.Value = new StrongCardReq(strong, word, string.Empty);
         return row;
     }
 

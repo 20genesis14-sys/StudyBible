@@ -1278,5 +1278,97 @@ internal static class ShellStyles
         .sb-history-nav .pill.off {
             color: var(--sb-muted);
         }
+        .sb-strong-overlay {
+            position: absolute;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.32);
+            z-index: 34;
+        }
+        .sb-strong-overlay.closed {
+            display: none;
+        }
+        .sb-strong-sheet {
+            width: 100%;
+            max-width: 640px;
+            height: 65%;
+            box-sizing: border-box;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            border-radius: 14px 14px 0 0;
+            overflow: hidden;
+        }
+        .sb-strong-code {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--sb-accent);
+        }
+        .sb-strong-word {
+            font-size: 16px;
+            color: var(--sb-text);
+        }
+        .sb-strong-find {
+            align-self: flex-start;
+            min-height: 36px;
+            padding: 6px 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border-radius: 8px;
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+            font-size: 13px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .sb-strong-body {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            padding-top: 8px;
+        }
+        .sb-strong-entry {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--sb-text);
+            padding-top: 8px;
+        }
+        .sb-strong-line {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding-top: 8px;
+        }
+        .sb-strong-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--sb-muted);
+        }
+        .sb-strong-text {
+            font-size: 13px;
+            color: var(--sb-text);
+            line-height: 1.35;
+        }
+        .sb-strong-def {
+            font-size: 13px;
+            color: var(--sb-text);
+            line-height: 1.35;
+            padding-top: 2px;
+        }
+        .sb-strong-missing {
+            font-size: 13px;
+            color: var(--sb-muted);
+        }
         """;
 }

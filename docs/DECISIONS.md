@@ -6000,3 +6000,90 @@ build 0/0, tests 748/748, publish 30 991 136 B byte-identical.
   keeps it recorded.
 
 
+## Stage 4 — Strong's dictionary UI (M4 part 2, 2026-12-22)
+
+Branch `mito/strong-s-2` over the merged part 1. Oracle: `reader_dialogs.dart showStrongCard`
+(:860-1126) and its four tap sites — `chapter_renderer.dart _showStrong` (:536-561),
+`search_screen.dart _openStrong` (:191-198) and the omnibox Strong card (:240-283),
+`history_screen.dart` hist:dict tile (:71-97), `interlinear_study_screen.dart` (:440-465).
+
+**Files.** New `dotnet/src/StudyBible.AppHost/StrongCards.cs` (pure card data load: `StrongCardReq`,
+`StrongCardData`, `StrongCards`) and `StrongCard.cs` (the `StrongCardOverlay` component);
+additive wiring in `SearchScreen.cs` (omnibox card click + the `?q=` route parameter of the
+oracle initialQuery), `ReadingHistoryScreen.cs` (the hist:dict row opens the card), `ReadingScreen.cs`
+(`OpenStrongCardFromWord` + the overlay node), `ReadingInterlinear.cs` (optional `onStrong`
+callback — the Strong row of the word card opens the card), `ShellStyles.cs` (the sb-strong-*
+overlay CSS, 92 lines), `dotnet/tests/StudyBible.Tests/StudyBible.Tests.csproj` (+1 linked source).
+
+**The card is the oracle's sheet.** A bottom-sheet overlay (65 % height, dimmed backdrop, tap
+outside closes, like sb-note-overlay). The header renders immediately — code (20 px accent),
+quoted surface word, and the «Все вхождения / All occurrences» accent button when the host
+allows it (reader and history yes, search no — its list already shows the verses, oracle :14).
+The body loads on a background thread (the oracle's FutureBuilder): the extended step-lexicon
+sections when a module path rides the call (entry head «key · lemma · xlit», STEPBible gloss,
+sense label, the UBS semantic domain, the LXX rows «lemma (g) — gloss» joined «; », the full
+«src (license)» defs) or the classic merged article (lemma · xlit · pron, part of speech,
+definition, def bullets, derivation, KJV), and the «Нет статьи … в словаре» notice when neither
+answers — the loading line «Загружаю словарь…» before that. The entity and context-sense sections
+need the step-orig-idx/knowledge tables and are NOT ported (OQ 151). A stale load never lands
+(the pure `StrongCardLoadGate`); the classic lexicon is parsed once per data directory
+(`StrongCards.Classic`), the step readers are opened per card and disposed. The node view is
+the pure `StrongCardView.Build` and the component delegates to it, so the tests drive the
+same layout rules without mounting the shell.
+
+**Entry points, exactly the oracle's.** (1) Reader: the Strong row of the interlinear word card
+opens the card (touch_dict first — oracle _showStrong) and keeps the «Все вхождения» button;
+the oracle's plain-text strong spans of the reading screen have no .NET counterpart — the
+translation text does not carry strong markup, the interlinear path covers the entry (OQ 152).
+(2) Search: the omnibox Strong card is now clickable (touch + card, no occurrences button —
+oracle _openStrong); a navigation to `/search?q=…` (from the card or a history row) prefills
+the omnibox once per distinct value and auto-runs — the occurrences list of the oracle lives on
+the search screen and already existed (page 500, cap 30000, «Показаны первые N вхождений.»,
+click-through to the verse). The oracle additionally rides origField=strong/origValue=<code>
+into the thin step-orig-idx originals index; the .NET tap carries only q, so the list is the
+module-markup reverse-Strong scan — same dependency as the entity/context blocks (OQ 151).
+(3) History: the hist:dict row opens the card with the button and
+without the step sections (no module path — oracle parity); the tap does not touch the history.
+All navigation goes through `router.GoAsync`; click handlers are single-channel
+(`StopPropagation` on the sheet, like the M3/M6 overlays).
+
+**Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+`STUDYBIBLE_DATA=... dotnet test`: 806 passed, 0 failed at the first cut (dev baseline 789 +
+17 StrongUiTests); 815 after the review-round-1 fixes (+9 view/gate/wiring tests).
+`dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx. Live evidence (DEBUG build under Xvfb, LIBGL_ALWAYS_SOFTWARE=1, sandbox data
+directory with symlinked modules — the real userdata never written), the whole
+word → card → occurrences chain:
+`.empryo/tmp/strongs-ui/` (copied to the main checkout; every frame checked by md5 and a
+pixel probe right after capture, all distinct — md5 table in drive-report.txt):
+e1 search auto-run + omnibox card; e2 the card opened from the omnibox (extended sections,
+RU gloss of strongs-step-ru); e3 the backdrop closes it; e4 the history rows (dict + search,
+ground truth in sandbox userdata.db); e5 the card from the hist:dict row — classic RU-merged
+article, no step sections, «Все вхождения» present; e6 the button navigates to
+/search?q=G3056 and the occurrences auto-run (the list scrolled; a stray search card opened
+by an AwAUI press-channel tap-through on the fresh screen and was closed with the backdrop
+before the frame — noted in the report); e7 a hit click opens the reader on the verse.
+`StrongUiTests` (26): attr parsing, findCode raw-text fallback, no-services/no-step-modules
+degradation, the real-data card (14 defs, morphs, H0430G), a broken strongs-step module in
+a synthetic catalog (no throw, no cross-language leak), the EN-direction empty-forever guard,
+the `StrongCardLoadGate` staleness rule, the `StrongCardView` node walks (loading header,
+extended sections, classic article, «Нет статьи … в словаре.», find-button toggle, button /
+close / backdrop callbacks), `StrongCards.SearchLocation`, and one wiring-slice test of
+the component and the three host screens.
+- **Review round 1 (muse PASS; glm-a FAIL — 1 major: duplicate evidence frames; 1 minor:
+claimed wiring tests missing; fixed in the same branch — retaken evidence + component
+tests).** F1: three of the seven r1 frames (e3, e5, e6) were byte-identical to e2 while the
+report described them as distinct live states; the whole chain was retaken with an md5 and
+a pixel probe after every capture, the stale files moved to .empryo/tmp/trash/strongs-ui-r1/
+with a MANIFEST. F2: the previous `StrongUiTests` covered only the data layer while the
+wording claimed screen slices; `StrongCard.cs` is now linked into the test project
+(`AwAUI.Router` added as a test package reference) and the view, the staleness gate and
+the location helper are covered by real tests; mutations confirmed each of them: removing
+the gate condition fails the gate test, changing the «Нет статьи» wording fails the notice
+test, disabling the body branch fails three render tests, dropping the first-code
+normalisation fails the location test, replacing the GoAsync call fails the wiring test.
+- **Review round 2 (3 models) was not run.** Reviewer sources had no room (Devin until 11:00,
+  GLM/Muse/DeepSeek until 00:00), so the independent second pass did not happen. Round 1
+  findings — glm-a FAIL (1 major: duplicate evidence frames; 1 minor: claimed wiring tests
+  missing), glm-b PASS with the same minor — were fixed in `e1a7517`, `6ce45a9` and
+  `8b8eca3`; the r1 PASS lines (muse, glm-b) stand; independent re-check is to be done
+  after the quota reset.

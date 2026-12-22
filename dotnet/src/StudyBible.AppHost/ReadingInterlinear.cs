@@ -142,7 +142,7 @@ internal static class ReadingInterlinear
     /// 44 px so the card is usable on a phone; a tap outside or on the same word closes it.
     /// </summary>
     public static Node WordCard(string reference, in WordBox box, InterlinearWord? word,
-        string translation, double fontScale, Action close)
+        string translation, double fontScale, Action close, Action? onStrong = null)
     {
         bool hebrew = word is not null ? word.Lang == AlignLang.Heb : box.Rtl;
         var card = new Div { Class = "sb-word-card" };
@@ -169,7 +169,29 @@ internal static class ReadingInterlinear
         string strong = StrongLabel(box.Strong, hebrew);
         if (strong.Length > 0)
         {
-            card.Children.Add(Field(Localization.Tr("Strong", "Strong"), strong));
+            // M4 part 2: the Strong row of the word card opens the dictionary card, like the
+            // oracle's interlinear study screen does on a word tap (it reads the same markup).
+            var strongField = Field(Localization.Tr("Strong", "Strong"), strong);
+            if (onStrong is not null)
+            {
+                strongField = new Div
+                {
+                    Class = "sb-word-field sb-word-strong",
+                    Children =
+                    {
+                        new Text(Localization.Tr("Strong", "Strong")) { Class = "sb-word-label" },
+                        new Text(strong) { Class = "sb-word-value" },
+                    },
+                    AriaLabel = Localization.Tr("Открыть статью Стронга", "Open Strong’s entry"),
+                    OnClick = ev =>
+                    {
+                        // Single channel: the card underneath must not also see the tap.
+                        ev.StopPropagation();
+                        onStrong();
+                    },
+                };
+            }
+            card.Children.Add(strongField);
         }
         string lemma = word?.Lemma ?? box.Lemma;
         if (lemma.Length > 0)
