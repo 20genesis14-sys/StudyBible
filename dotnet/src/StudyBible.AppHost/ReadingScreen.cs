@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using AwAUI;
 using AwAUI.Controls;
 using AwAUI.Platform;
 using AwAUI.Router;
@@ -89,6 +90,7 @@ internal sealed class ReadingScreen : Component
 
     private Router? _router;
     private InputManager? _input;
+    private TextSelection? _selection;
     private long _dividerPointer = -1;
     private double _dividerStartRatio;
     private double _dividerStartX;
@@ -102,6 +104,8 @@ internal sealed class ReadingScreen : Component
     private bool _swipeSuppressed;
     private ushort _selectionVerse;
     private string _selectionText = string.Empty;
+    private readonly List<(Element Element, int Start, int End)> _selectionRanges = new();
+    private int _selectedNoteIndex = -1;
     private double _downX;
     private double _downY;
     private bool _pressDown;
@@ -117,6 +121,7 @@ internal sealed class ReadingScreen : Component
     private string _translation = AppSettings.TranslationDefault;
     private string _moduleId = string.Empty;
     private readonly ReadingInterlinearFeeds _feeds = new();
+    private readonly TtsReadAloud _tts = new();
     private readonly State<int> _interlinearTick = new(0);
     private Chapter? _chapterData;
     private string _chapterDataKey = string.Empty;
@@ -139,9 +144,12 @@ internal sealed class ReadingScreen : Component
     {
         _scroll.ScrollEnd -= OnVerseScrollEnd;
         if (_input is not null) _input.PreviewKeyDown -= OnPreviewKeyDown;
+        if (_selection is not null) _selection.SelectionChanged -= OnSelectionChanged;
         _input = null;
+        _selection = null;
         DetachPan();
         CloseInterlinear();
+        _tts.Dispose();
     }
 
     private static bool StudyMode => AppSettings.ReaderMode.Value == ReaderMode.Study;
@@ -214,6 +222,12 @@ internal sealed class ReadingScreen : Component
         {
             CloseInterlinear();
         }
+        // Read-aloud (Stage 4 M5): the player bar is an absolute node of this screen, so the
+        // feed and the Study split heights stay as they are when it appears.
+        _tts.SetChapter(book, chapter, translation,
+            bookName + " " + chapter.ToString(CultureInfo.InvariantCulture),
+            ReaderSession.Failure is null ? ReaderSession.State.ActiveModule?.Language : null,
+            _chapterData);
         var screen = new Div { Class = study ? "sb-reading study" : "sb-reading", Ref = _screenRef };
         screen.Children.Add(BuildHeader(router, book, chapter, translation, study, narrow, interlinearAvailable));
         if (study)
@@ -233,6 +247,8 @@ internal sealed class ReadingScreen : Component
                 screen.Children.Add(BuildWordCard(bookName, chapter, fontScale));
             }
         }
+        // The player bar goes last so it paints above the verse feed it overlaps.
+        screen.Children.Add(TtsPlayerChrome.Build(_tts));
         return screen;
     }
 
@@ -574,7 +590,7 @@ internal sealed class ReadingScreen : Component
         panel.Children.Add(tab switch
         {
             ReadingStudyPanel.NotesTabIndex => ReadingStudyPanel.NotesTab(
-                StudyChapterNotes.Of(_notes, verse).Notes, fontScale),
+                StudyChapterNotes.Of(_notes, verse).Notes, fontScale, _selectedNoteIndex, OpenInlineRef),
             ReadingStudyPanel.ParallelsTabIndex => BuildParallelsTab(verse),
             ReadingStudyPanel.CommentaryTabIndex => ReadingStudyPanel.CommentaryTab(),
             _ => ReadingStudyPanel.VerseTab(reference, VerseText(verse), fontScale,
@@ -622,7 +638,7 @@ internal sealed class ReadingScreen : Component
                 code => ReaderShell.BookAbbr(null, code, ReaderSession.Profile));
         }
         return ReadingStudyPanel.ParallelsTab(ids, titles, selected, OnParallelModuleChanged,
-            StudyParallels.VerseOf(_studyData.Value, verse), language, xrefs, _studyBusy.Value);
+            StudyParallels.VerseOf(_studyData.Value, verse), language, xrefs, _studyBusy.Value, OpenInlineRef);
     }
 
     private void OnStudyTabChanged(int index)
@@ -637,6 +653,7 @@ internal sealed class ReadingScreen : Component
     private void CloseStudyPanel()
     {
         _studyVerse.Value = 0;
+        _selectedNoteIndex = -1;
         _popupOpen.Value = false;
     }
 
@@ -717,6 +734,49 @@ internal sealed class ReadingScreen : Component
         _studyData.Value = null;
         _studyKey = string.Empty;
         _ = EnsureStudyDataAsync();
+    }
+
+    // A reference inside the Parallels card or a footnote body opens in the current translation.
+    // Layer xrefs are already merged into that versification by the study batch; the verse is the
+    // stored reading position, and a different chapter goes through the normal reading route.
+    private void OpenInlineRef(InlineRef reference)
+    {
+        if (ReaderSession.Failure is not null || !StudyInteractionGuards.CanOpenInlineRef(reference))
+        {
+            return;
+        }
+        ReadingPosition position;
+        try
+        {
+            position = ReaderSession.OpenChapter(reference.Book, reference.Chapter, reference.Verse);
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
+            _studyNotice.Value = e.Message;
+            return;
+        }
+        _savedVerse = position.Verse;
+        _studyVerse.Value = 0;
+        _selectedNoteIndex = -1;
+        _popupOpen.Value = false;
+        if (!string.Equals(position.Book, _book, StringComparison.Ordinal) || position.Chapter != _chapter)
+        {
+            if (_router is not null)
+            {
+#if DEBUG
+                if (Environment.GetEnvironmentVariable("STUDYBIBLE_TRACE_INLINE_REF") == "1")
+                {
+                    Console.Error.WriteLine("inline-ref-nav " + position.Book + " " + position.Chapter + ":" + position.Verse);
+                }
+#endif
+                _ = _router.GoAsync(StudyBibleRoutes.Reading(_translation, position.Book, position.Chapter));
+            }
+            return;
+        }
+        if (_verseRefs.TryGetValue((ushort)Math.Max(0, position.Verse), out var verseRef) && verseRef.Current is { } verseElement)
+        {
+            _ = _scroll.ScrollIntoView(verseElement, ScrollAlignment.Center);
+        }
     }
 
     // One batched read of the Study layers (xrefs + compare-verses) per chapter and parallel
@@ -813,7 +873,7 @@ internal sealed class ReadingScreen : Component
             Children =
             {
                 ReadingStudyPanel.SelectionBubble(_popupColor.Value,
-                    index => _popupColor.Value = index,
+                    ApplySelectionColor,
                     () => _studyNotice.Value = Localization.Tr(
                         "Заметки появятся в Stage 4", "Notes arrive in Stage 4"),
                     CopySelection,
@@ -827,12 +887,27 @@ internal sealed class ReadingScreen : Component
     // selection on screen (OQ 99). Anything else, or a press with no bubble open, is left alone.
     private void HookEscapeKeys()
     {
-        if (_input is not null || Root is not { } root)
+        if (Root is not { } root)
         {
             return;
         }
-        _input = root.Input;
-        _input.PreviewKeyDown += OnPreviewKeyDown;
+        if (_input is null)
+        {
+            _input = root.Input;
+            _input.PreviewKeyDown += OnPreviewKeyDown;
+        }
+        if (!ReferenceEquals(_selection, root.Selection))
+        {
+            if (_selection is not null)
+            {
+                _selection.SelectionChanged -= OnSelectionChanged;
+            }
+            _selection = root.Selection;
+            if (_selection is not null)
+            {
+                _selection.SelectionChanged += OnSelectionChanged;
+            }
+        }
     }
 
     private void OnPreviewKeyDown(KeyEvent e)
@@ -843,6 +918,48 @@ internal sealed class ReadingScreen : Component
         }
         e.PreventDefault();
         _popupOpen.Value = false;
+    }
+
+    // SelectionChanged is the touch path: the long press selects a word before pointer-up and the
+    // built-in handles keep changing the range after the panel pointer is gone. Desktop drags still
+    // open the bubble only on pointer-up; an open bubble follows every later handle movement.
+    private void OnSelectionChanged()
+    {
+        bool open = SnapshotSelection();
+        if (open)
+        {
+            _popupOpen.Value = true;
+        }
+    }
+
+    private bool SnapshotSelection()
+    {
+        var selection = _selection ?? Root?.Selection;
+        bool selected = selection?.HasSelection == true;
+        _selectionText = selected ? selection?.SelectedText?.Trim() ?? string.Empty : string.Empty;
+        if (selected && selection is not null)
+        {
+            // The bubble press itself clears the live selection before the action click runs, so
+            // the endpoint ranges are snapshotted while the selection is still alive.
+            _selectionRanges.Clear();
+            foreach (var element in SelectionEndpointElements(selection))
+            {
+                if (selection.TryGetSelectionRange(element, out int start, out int end) && end > start)
+                {
+                    _selectionRanges.Add((element, start, end));
+                }
+            }
+            _selectionText = StudyInteractionGuards.SnapshotSelectedText(_selectionText, _selectionRanges);
+            if (VerseOf(selection.AnchorElement) is { } anchorVerse)
+            {
+                _selectionVerse = anchorVerse;
+            }
+            else if (VerseOf(selection.FocusElement) is { } focusVerse)
+            {
+                _selectionVerse = focusVerse;
+            }
+        }
+        return selected && (_selectionText.Length > 0 || _selectionRanges.Count > 0);
     }
 
     // The selected text is snapshotted when the drag ends: the pointer-down of the bubble
@@ -875,10 +992,67 @@ internal sealed class ReadingScreen : Component
         }
     }
 
-    // The Delete action of the bubble drops the selection itself: saving highlights and notes
-    // is Stage 4, so there is no stored mark to remove yet.
+    // Ephemeral colour of the bubble: AwAUI maps the live selection onto the text elements it
+    // touches, so the colour is painted through the 0.3.4 highlight spans of those elements. The
+    // mark is intentionally session-local — persistent highlights belong to the notes milestone.
+    private void ApplySelectionColor(int index)
+    {
+        _popupColor.Value = index;
+        var selection = Root?.Selection;
+        if (selection is null || (!selection.HasSelection && _selectionRanges.Count == 0)
+            || index < 0 || index >= ReadingStudyPanel.SwatchColors.Count
+            || !Color.TryParse(ReadingStudyPanel.SwatchColors[index], out var color))
+        {
+            return;
+        }
+        foreach (var (element, start, end) in HighlightableSelectionRanges(selection))
+        {
+            selection.SetHighlights(element, new[] { new TextHighlightSpan(start, end, color, null) });
+        }
+    }
+
+    // Live endpoint ranges while the selection exists; the snapshot of its last alive state once
+    // the bubble press has cleared it (see SnapshotSelection).
+    private IEnumerable<(Element Element, int Start, int End)> HighlightableSelectionRanges(TextSelection selection)
+    {
+        return StudyInteractionGuards.EffectiveSelectionRanges(selection.HasSelection, LiveSelectionRanges(selection), _selectionRanges);
+    }
+
+    private static IEnumerable<(Element Element, int Start, int End)> LiveSelectionRanges(TextSelection selection)
+    {
+        foreach (var element in SelectionEndpointElements(selection))
+        {
+            if (selection.TryGetSelectionRange(element, out int start, out int end) && end > start)
+            {
+                yield return (element, start, end);
+            }
+        }
+    }
+
+    private static IEnumerable<Element> SelectionEndpointElements(TextSelection selection)
+    {
+        if (selection.AnchorElement is { } anchor)
+        {
+            yield return anchor;
+        }
+        if (selection.FocusElement is { } focus && !ReferenceEquals(focus, selection.AnchorElement))
+        {
+            yield return focus;
+        }
+    }
+
+    // The Delete action drops the ephemeral colour and the selection itself; persistent marks are
+    // not stored yet.
     private void DeleteSelection()
     {
+        if (Root?.Selection is { } selection)
+        {
+            foreach (var (element, _, _) in HighlightableSelectionRanges(selection))
+            {
+                selection.ClearHighlights(element);
+            }
+        }
+        _selectionRanges.Clear();
         ClearSelection();
         _selectionText = string.Empty;
         _popupOpen.Value = false;
@@ -1024,19 +1198,18 @@ internal sealed class ReadingScreen : Component
         {
             return interlinearRow;
         }
-        var text = new Text(row.Text)
+        var text = new Text
         {
             Class = "sb-verse-text",
             Style = VerseTextStyle(fontScale),
         };
         if (study)
         {
-            // Footnote markers of the chapter model ride at the end of the verse text; the
-            // reading feed itself still drops every note span of the module.
-            foreach (string badge in StudyChapterNotes.Of(_notes, verse).Badges)
-            {
-                text.Children.Add(new Text(badge) { Class = "sb-note-mark" });
-            }
+            PopulateStudyVerseText(text, row, verse);
+        }
+        else
+        {
+            text.Content = row.Text;
         }
         string verseClass = "sb-verse";
         if (study)
@@ -1067,6 +1240,76 @@ internal sealed class ReadingScreen : Component
                 },
             },
         };
+    }
+
+    // Study verse text as inline spans: the words keep the positions of the note spans of the
+    // chapter model, and every marker is its own hit-tested superscript span. If a module shape
+    // does not reproduce the feed's plain row exactly, the row falls back to plain text rather
+    // than risking a paraphrase.
+    private void PopulateStudyVerseText(Text text, ReadingRow row, ushort verse)
+    {
+        var notes = StudyChapterNotes.Of(_notes, verse);
+        if (_chapterData is null)
+        {
+            text.Content = row.Text;
+            return;
+        }
+        var parts = StudyChapterNotes.InlineParts(_chapterData, verse);
+        var plain = new System.Text.StringBuilder();
+        foreach (var part in parts)
+        {
+            if (!part.IsNote)
+            {
+                plain.Append(part.Text);
+            }
+        }
+        if (!string.Equals(plain.ToString(), row.Text, StringComparison.Ordinal))
+        {
+            text.Content = row.Text;
+            return;
+        }
+        foreach (var part in parts)
+        {
+            if (!part.IsNote)
+            {
+                if (part.Text.Length > 0)
+                {
+                    text.Children.Add(new AwAUI.UI.Span(part.Text));
+                }
+                continue;
+            }
+            if (!StudyInteractionGuards.IsValidNoteIndex(part.NoteIndex, notes.Notes.Count))
+            {
+                continue;
+            }
+            int noteIndex = part.NoteIndex;
+            text.Children.Add(new AwAUI.UI.Span(StudyNoteMarkers.Of(notes.Notes[noteIndex], noteIndex))
+            {
+                Class = "sb-note-mark",
+                OnClick = ev => OpenNoteMarker(verse, noteIndex, ev),
+            });
+        }
+    }
+
+    private void OpenNoteMarker(ushort verse, int noteIndex, PointerEvent e)
+    {
+        e.StopPropagation();
+        e.PreventDefault();
+        OpenNoteMarker(verse, noteIndex);
+    }
+
+    private void OpenNoteMarker(ushort verse, int noteIndex)
+    {
+        if (verse == 0 || ReaderSession.Failure is not null)
+        {
+            return;
+        }
+        ReaderSession.SaveVerse(verse);
+        _savedVerse = verse;
+        _studyVerse.Value = verse;
+        _studyTab.Value = ReadingStudyPanel.NotesTabIndex;
+        _selectedNoteIndex = noteIndex;
+        _studyNotice.Value = string.Empty;
     }
 
     // One verse of the interlinear in a feed row: the surface of the laid out verse at the
@@ -1200,6 +1443,16 @@ internal sealed class ReadingScreen : Component
             _savedVerse = verse;
             return;
         }
+        if (ClickIn(e.Target, "sb-note-mark"))
+        {
+            return;
+        }
+        // A long-press touch selection can still end in a click on Android: that click belongs
+        // to the selection gesture and must not also open the verse panel.
+        if ((_selection ?? Root?.Selection)?.HasSelection == true)
+        {
+            return;
+        }
         // A pointer that travelled is a drag (a text selection on the desktop, a swipe), not a
         // tap on the verse: the click that ends it stores no position and must not toggle the
         // panel.
@@ -1212,9 +1465,11 @@ internal sealed class ReadingScreen : Component
         if (_studyVerse.Value == verse)
         {
             _studyVerse.Value = 0;
+            _selectedNoteIndex = -1;
             return;
         }
         _studyVerse.Value = verse;
+        _selectedNoteIndex = -1;
         _studyNotice.Value = string.Empty;
         _ = EnsureStudyDataAsync();
     }
@@ -1243,6 +1498,7 @@ internal sealed class ReadingScreen : Component
             return;
         }
         _studyVerse.Value = 0;
+        _selectedNoteIndex = -1;
         _popupOpen.Value = false;
     }
 
@@ -1491,9 +1747,7 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
-        bool selected = Root?.Selection?.HasSelection == true;
-        _selectionText = selected ? Root?.Selection?.SelectedText?.Trim() ?? string.Empty : string.Empty;
-        bool open = selected && _selectionText.Length > 0;
+        bool open = SnapshotSelection();
         if (open != _popupOpen.Value)
         {
             _popupOpen.Value = open;

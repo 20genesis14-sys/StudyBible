@@ -35,7 +35,7 @@ public static class InlineRefs
         ["1 пар"] = "1CH", ["1пар"] = "1CH", ["1 хрон"] = "1CH", ["1 лет"] = "1CH", ["1лет"] = "1CH", ["1 летопись"] = "1CH",
         ["2 пар"] = "2CH", ["2пар"] = "2CH", ["2 хрон"] = "2CH", ["2 лет"] = "2CH", ["2лет"] = "2CH", ["2 летопись"] = "2CH",
         ["езд"] = "EZR", ["ездра"] = "EZR", ["ездры"] = "EZR", ["неем"] = "NEH", ["неемия"] = "NEH",
-        ["эсф"] = "EST", ["эсфирь"] = "EST", ["иов"] = "JOB",
+        ["эсф"] = "EST", ["эсфирь"] = "EST", ["есф"] = "EST", ["есфирь"] = "EST", ["есфири"] = "EST", ["иов"] = "JOB",
         ["пс"] = "PSA", ["псал"] = "PSA", ["псалом"] = "PSA", ["псалмы"] = "PSA", ["псалтирь"] = "PSA",
         ["прит"] = "PRO", ["притч"] = "PRO", ["притчи"] = "PRO",
         ["еккл"] = "ECC", ["эккл"] = "ECC", ["экклезиаст"] = "ECC", ["экклезиаста"] = "ECC",
@@ -69,6 +69,17 @@ public static class InlineRefs
         ["тит"] = "TIT", ["тита"] = "TIT", ["титу"] = "TIT", ["флм"] = "PHM", ["филим"] = "PHM", ["филимону"] = "PHM",
         ["евр"] = "HEB", ["евреям"] = "HEB", ["евреев"] = "HEB",
         ["откр"] = "REV", ["отк"] = "REV", ["откровение"] = "REV", ["откровения"] = "REV", ["апок"] = "REV",
+        // Noncanonical books of the synodal canon (data/profiles/books.tsv).
+        ["тов"] = "TOB", ["товит"] = "TOB", ["товита"] = "TOB",
+        ["иудф"] = "JDT", ["иудифь"] = "JDT", ["иудифи"] = "JDT",
+        ["прем"] = "WIS", ["премудрости"] = "WIS", ["сир"] = "SIR", ["сирах"] = "SIR", ["сираха"] = "SIR",
+        ["вар"] = "BAR", ["варух"] = "BAR", ["варуха"] = "BAR",
+        ["1 мак"] = "1MA", ["1мак"] = "1MA", ["2 мак"] = "2MA", ["2мак"] = "2MA", ["3 мак"] = "3MA", ["3мак"] = "3MA",
+        ["2 езд"] = "1ES", ["2езд"] = "1ES", ["3 езд"] = "2ES", ["3езд"] = "2ES",
+        // «Мол ман» with a space is the only Prayer-of-Manasseh form the scanner can take:
+        // the synodal abbreviation is the CamelCase МолМан, which the oracle-compatible
+        // pattern (capital + lowercase letters) cannot match — the same for EpJer/PrMan.
+        ["мол ман"] = "MAN",
     };
 
     // English names (for WEB/KJV footnotes, e.g. «Exodus 3:3-4»).
@@ -90,6 +101,9 @@ public static class InlineRefs
         ["titus"] = "TIT", ["philemon"] = "PHM", ["hebrews"] = "HEB", ["james"] = "JAS",
         ["1 peter"] = "1PE", ["2 peter"] = "2PE", ["1 john"] = "1JN", ["2 john"] = "2JN", ["3 john"] = "3JN",
         ["jude"] = "JUD", ["revelation"] = "REV",
+        ["tobit"] = "TOB", ["judith"] = "JDT", ["sirach"] = "SIR", ["baruch"] = "BAR",
+        ["1 maccabees"] = "1MA", ["2 maccabees"] = "2MA", ["3 maccabees"] = "3MA",
+        ["1 esdras"] = "1ES", ["2 esdras"] = "2ES",
     };
 
     // OSIS abbreviations — language-independent xrefs-layer references (ADR 0023).
@@ -109,6 +123,9 @@ public static class InlineRefs
         ["1thess"] = "1TH", ["2thess"] = "2TH", ["1tim"] = "1TI", ["2tim"] = "2TI", ["titus"] = "TIT",
         ["phlm"] = "PHM", ["heb"] = "HEB", ["jas"] = "JAS", ["1pet"] = "1PE", ["2pet"] = "2PE",
         ["1john"] = "1JN", ["2john"] = "2JN", ["3john"] = "3JN", ["rev"] = "REV",
+        ["tob"] = "TOB", ["jdt"] = "JDT", ["wis"] = "WIS", ["sir"] = "SIR",
+        ["bar"] = "BAR", ["1macc"] = "1MA", ["2macc"] = "2MA", ["3macc"] = "3MA",
+        ["1esd"] = "1ES", ["2esd"] = "2ES",
     };
 
     // «Book Ch:V» pattern: a letter prefix (1-3 words, allowing a leading digit and

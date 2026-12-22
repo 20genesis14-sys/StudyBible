@@ -5217,6 +5217,297 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   the zero-result state renders its notice only after a run (the fresh screen shows none); the reference card renders for
   «Ин 3:16». Screenshots and logs in `.empryo/tmp/search-ui/` (copied to the main checkout).
 
+## Stage 4 — TTS (2026-12-22)
+
+- **What.** The read-aloud milestone of Stage 4 (branch `mito/tts`, base `19f410f`) ports
+  the Flutter reader's TTS queue, the system synthesizer voice and the media session:
+  - Core, pure types: `TtsScript` (the verse queue of a chapter built like the Flutter
+    `_plainVerses`: plain verse text without headings, notes or the superscription, with the
+    `PronounceDict` substitutions and the `DictAccentor` stress marks of a Russian chapter,
+    `LanguageTag` = the full oracle `_ttsLang` switch: `he`/`hbo`/`arc` → `he-IL`,
+    `grc`/`el` → `el-GR`, `en` → `en-US`, everything else → `ru-RU`; `EngineRate` =
+    `0.45 × rate` in 0.1–1.0), `ITtsVoice` (the speech port: prepare, speak one phrase,
+    stop), `TtsQueue` (`StartAsync/Pause/Resume/Seek/Slide/Stop`, `CancelPending`, and the
+    media state — a port of `ReaderTtsService` without platform code: one generation per
+    start, a start is a generation itself so a cancel or chapter switch during `Prepare` makes
+    its voice never speak and disposes it, `Slide` clamps an index outside the queue to the
+    first or last verse and speaks it as the oracle does, a paused step only moves the
+    position, a rejected verse is retried once after 250 ms, and a failed prepare stops and
+    disposes the previous voice instead of leaking an engine).
+  - Shell (UI.AwAUI): `ITtsPlatform`/`TtsHost` (the voice factory, the media session port
+    and the stored preferences; a platform without an engine returns `UnavailableTtsVoice`)
+    and `TtsReadAloud` (the queue of the open chapter, the player state `TtsView`, the media
+    state mirrored to the platform; a chapter switch stops a running reading and cancels a
+    start whose voice is still preparing, so the old chapter never begins to speak).
+  - App host: `TtsPlayerChrome.cs` — the mini player as an absolute node of the reading
+    screen (start pill «Читать вслух»; previous / pause-resume / next / stop; «стих N ·
+    сист.»; the missing-engine and rejected-verse notices with Retry and Dismiss — the
+    oracle `_ttsPlayer`/`_ttsBackendTag` and the engine error strings). `ReadingScreen.cs`
+    holds the hook only: the `_tts` field, `_tts.Dispose()` in `OnUnmount`,
+    `_tts.SetChapter(...)` in `Build` and one `screen.Children.Add(TtsPlayerChrome.Build(_tts))`
+    as the last child so the bar paints above the feed. `ShellStyles.cs` gained the
+    `.sb-tts-*` classes at the end of the stylesheet. `ReaderSession.cs` wires
+    `TtsHost.Accentor/Dictionary/Preferences` at start and adds `SetTtsEngine/SetTtsRate`.
+  - Settings: an additive «Чтение вслух» card in `SettingsScreen.cs` (engine auto/system,
+    speed 0.6–1.6) writing through `ReaderSession`; the two oracle keys `voiceEngine` and
+    `voiceRate` were **added at the end of the canonical `ui_settings` document**
+    (`ReaderSettings.cs`: oracle names, oracle defaults `auto`/`1.0`, oracle range
+    [0.6, 1.6], `normalize` rolls an unknown engine back to `auto` — including the cut
+    `neural` the Flutter screen also shows as `auto` — and a bad rate to `1.0`). The
+    change is additive: every earlier key keeps its order and default, the pin in
+    `AwAuiSettingsTests.cs` now reads `…,"planStart":"","voiceEngine":"auto","voiceRate":1}`,
+    and unknown top-level keys still survive a save. The oracle keys `neuralVoices`,
+    `voiceWords`, `voiceAccent`, `systemEngine` and `systemVoice` are not stored
+    (docs/OPEN-QUESTIONS.md 116–120).
+  - Android (`StudyBible.AppHost.Android`): `AndroidTtsVoice` (system TextToSpeech:
+    `IsLanguageAvailable` gate, 0.45 × rate, 0.6–1.6 rate clamped once more; the result of
+    the `Speak` call is checked — anything other than `OperationResult.Success` ends the
+    phrase at once, as the Flutter `SystemVoiceBackend` turns `r == 0` into a reject — and an
+    utterance watchdog `TtsScript.UtteranceTimeoutMs(chars, rate)` gives a phrase three times
+    the time it needs to sound — chars / (22.2 × EngineRate(rate)), never under 60 s and
+    never over 10 min — without a single progress callback: the 391-character Est. 8:9 verse
+    gets 117 s at rate 1.0 and 195 s at 0.6. When the watchdog fires the phrase counts as
+    rejected: the queue retries it once after 250 ms (the Flush of the retry cuts a phrase
+    that is still sounding), and a second failure ends the run with the rejected-verse notice)
+    `TtsMediaService` (foreground service of type
+    mediaPlayback, MediaSession with metadata + playback state, notification on the Flutter
+    channel id `dev.studybible.tts` with previous / pause-play / next / stop actions,
+    media-button receiver, `onTaskRemoved` stops the reading), `AndroidTtsPlatform`
+    (ITtsPlatform: the voice, the media state, the button dispatch) and the manifest
+    permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
+    `POST_NOTIFICATIONS` plus the `TTS_SERVICE` <queries> intent. `MainActivity` sets
+    `TtsHost.Platform = new AndroidTtsPlatform(this)` once per attach. `EnsurePermission`
+    opens no dialog: it only checks and logs the notification permission (see the PKJ110
+    findings below and OPEN-QUESTIONS 117). iOS/macOS untouched.
+- **Why.** The oracle screens (`ReaderTtsService`, `tts_media_io.dart`, `_ttsPlayer`,
+  `_playerBand`) are the contract; matching their key names and ranges keeps a shared
+  `userdata.db` readable. The desktop host keeps a no-engine platform, so the reader
+  shows the honest "Speech synthesis unavailable…" notice instead of a dead button.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 560 passed, 0 failed (dev baseline 511
+  plus the 49 new TTS tests: `TtsQueueTests` 19, `TtsScriptTests` 9, `TtsReadAloudTests` 6,
+  `TtsAndroidPinsTests` 4, `AwAuiSettingsTests` 11). `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 26 649 440 B binary, 0 IL2xxx/
+  IL3xxx (log in `.empryo/tmp/tts/linux-publish.log`, ends with the binary size and date);
+  under Xvfb `--software` it opens the reading screen, the «Читать вслух» pill shows the
+  missing-engine notice, the process stays up, and the settings page persists
+  `"voiceEngine":"auto","voiceRate":1` at the end of `ui_settings` (desktop shots
+  `.empryo/tmp/tts/desktop/01-reading-pill.png`, `02-no-engine-notice.png`,
+  `04-settings-tts.png`; the pill→notice pixel diff is the bar box (406,686)–(926,748)).
+- **PKJ110 (adb), 2026-12-22, session r2, APK 24 695 446 B** (`dotnet publish …Android.csproj
+  -c Release -r android-arm64 -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0`, exit
+  code 0, 0 warnings/errors/IL, log `.empryo/tmp/tts/pkj110/android-publish.log` with the
+  exit code and the APK size appended; installed with `pm install -r`, `install.txt` =
+  `Success`). One run with a continuous logcat capture, so no line is evicted; every cited
+  string is in `.empryo/tmp/tts/pkj110/session-logcat-tts.txt` (34 lines, extracted from
+  `session-logcat-full.txt`, 15 559 lines):
+  - start: `I/StudyBibleTts: notification permission Denied`, `prepare ru-RU rate 1 ->
+      CountryAvailable`, `speak 150 chars`, `service create`, `addSession … StudyBibleTts/2160`,
+      `onSessionActiveStateChanged … active=true`;
+  - the foreground service while playing: `01-services.txt` — `isForeground=true
+      foregroundId=4201 types=0x00000002`;
+  - verse advance: `utterance sb-1 done=True` → `speak 76 chars` → metadata
+      `Письмо филиппийцам 4, стих 2, StudyBible` (`02-media-session-advanced.txt`);
+  - the bar buttons, one dumpsys file each: `03-media-session-paused.txt` =
+      `state=PAUSED(2) … position=2000, actions=567` + `utterance sb-3 done=False`;
+      `04-media-session-resumed.txt` = `state=PLAYING(3) … position=2000` (the same verse
+      again — the system voice cannot pause mid-phrase); `05-media-session-next.txt` =
+      `position=3000 … стих 4`; `06-media-session-prev.txt` = `position=2000 … стих 3`;
+      `07-media-session-stopped.txt` holds no `StudyBibleTts` session and
+      `07-services-stopped.txt` no service record (both `grep -c` = 0), with `service clear`
+    and `removeSession` in the logcat;
+  - the notification while playing (`01-notification-playing.txt`): `pkg=dev.studybible.reader
+    user=UserHandle{0} id=4201`, `flags=ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE|NO_DISMISS`,
+    `channel=dev.studybible.tts`, `actions=4`, `android.title=String (Письмо филиппийцам 4)`,
+    `android.text=String (стих 1)`, channel record `mId='dev.studybible.tts', mName=Чтение
+    вслух`;
+  - frames: `shot-01-playing.png` → `shot-02-advanced.png` (label стих 1→2) →
+    `shot-03-paused.png` (icon) → `shot-04-resumed.png` → `shot-05-next.png` →
+    `shot-06-prev.png` → `shot-07-stopped.png` (bar back to the start pill, 179 446 changed
+    px against shot-06) → `shot-08-shade.png` (notification shade); all eight have distinct
+    md5 and pairwise pixel diffs.
+  - the merged manifest: `merged-AndroidManifest.xml` (`<service … foregroundServiceType=
+    "mediaPlayback">`, the three permissions, the `TTS_SERVICE` queries).
+  Two device findings: the system routes media keys to another app's session
+  (`ru.oneme.app` in the work profile) even with our receiver set, so our session callback
+  path is covered by tests plus the same dispatch the notification buttons use; and the
+  media notification shows with POST_NOTIFICATIONS denied, so the app does not request it
+  (OPEN-QUESTIONS 117 — `EnsurePermission` only checks and logs). A first build asked for
+  the permission through `Activity.RequestPermissions`; the system dialog blocked the start,
+  so the request was dropped.
+  - **Review r1 (Muse Ember 1.1) fixes, r2 (same day).** F1: the r1 evidence set is in
+  `.empryo/tmp/trash/tts-r1/` with `MANIFEST.md` (empty `media-session.txt`, truncated
+  publish log, duplicate frames); r2 re-shot everything above in one logged session (duplicates of the desktop retry and dismiss frames — identical to the pill and notice frames — were moved to `.empryo/tmp/trash/tts-r1/`). F2:
+  `LanguageTag` now carries the whole oracle switch (Hebrew/Greek modules no longer get the
+  Russian voice), test `Language_tags_follow_the_oracle_table` plus a Hebrew chapter test.
+  F3: `Slide` clamps and speaks, test
+  `Slide_clamps_to_the_ends_and_speaks_the_clamped_verse`. F4: a start is a generation and
+  `CancelPending` drops it, test `A_start_still_preparing_is_dropped_by_a_cancel_and_releases_its_voice`
+  and `Switching_the_chapter_while_the_voice_prepares_never_speaks_the_old_chapter`. F5:
+  `Speak` result checked, 60 s utterance watchdog, pinned by `TtsAndroidPinsTests`. F6:
+  `AndroidTtsPlatform` comment matches the code and OPEN-QUESTIONS 117. F7: a failed
+  prepare disposes the previous voice, test `A_failed_prepare_disposes_the_previous_voice`.
+  Review r2 N1: a start's own epoch (taken before `PrepareAsync`) is the guard of the speech
+  it begins — `SpeakFromAsync` bumps the epoch only when it opens a new generation, and the
+  start goes through `RunAsync(start, epoch)`, which re-checks that epoch under the lock
+  before it raises the playing state or speaks. A cancel that lands while the previous
+  voice is being disposed therefore still wins; pinned by
+  `A_cancel_that_lands_while_the_previous_voice_is_disposed_wins` and
+  `A_chapter_switch_while_the_previous_voice_is_disposed_never_speaks_the_old_chapter`.
+  No lock is held across an await or across a voice call.
+- **Review r4 (Devin SWE-2.1 Medium) fixes, r4b (same day).** F1: the flat 60 s utterance
+  watchdog cut the longest verses read slowly (Est. 8:9, 391 chars, sounds 65 s at rate 0.6), so
+  the limit is now `TtsScript.UtteranceTimeoutMs(chars, rate)` — three times the expected
+  phrase, floor 60 s, ceiling 10 min — with a test of the numbers and a pin in
+  `TtsAndroidPinsTests`; what a timeout does (one retry after 250 ms, then the rejected-verse
+  notice) is described above. F2: `TtsReadAloud.VerseRequested` was a public event with no
+  subscriber and a doc-comment promising a scroll the screen does not do — the event, its
+  forward from `TtsQueue.VerseChanged` and the comment are gone (the missing scroll stays
+  OPEN-QUESTIONS 119). The trash of the r1 evidence is `.empryo/tmp/trash/tts-r1/` in both
+  checkouts, with the same files and `MANIFEST.md`.
+
+
+## Stage 4 — OQ 89 and OQ 100: touch selection and inline spans (2026-12-22)
+
+- **OQ 89 — Android touch selection uses the 0.3.4 selection owner.** The verse text in Study mode keeps
+  `user-select:text`; the pan gate suppresses the chapter swipe only for mouse/pen drags that start on
+  selectable text, while touch first belongs to AwAUI's long-press selection and loses to a real pan through
+  the library arena. The reading screen subscribes to root `SelectionChanged` and keeps the pointer-up path
+  for desktop drags. Both paths snapshot the selected text plus the endpoint element ranges before the bubble
+  is shown; the snapshot also reads `Element.TextContent`, because a Study verse is inline spans and
+  `SelectedText` can be empty even while the selection is visible. Colour, Copy and Delete use that snapshot:
+  the bubble press itself clears the live selection before the click, so reading the live selection inside the
+  action is too late. Highlighting is painted through `Text.HighlightSpans`; Delete clears the ephemeral
+  highlights and the selection. Note remains the M3 extension point and only reports its Stage-4 notice.
+- **OQ 89 proof.** PKJ110 (`b2656e6b`, Android 17), Release NativeAOT APK: a 900 ms long press on a verse
+  selected a word with the platform blue selection; the bubble appeared with the four colour swatches
+  (`.empryo/tmp/oq89-100/android-36-selection-bubble2.png`). Tapping the green swatch repainted the selected
+  word green (`android-37-swatch-tap.png`), and tapping Copy closed the bubble
+  (`android-38-copy-tap.png`; Android 17 exposes no shell clipboard readback for a release package, so the
+  clipboard bytes are not independently asserted). A separate verse tap still opened the Study panel
+  (`android-39-panel-current.png`). Device/log evidence: `android-device.txt`,
+  `android-logcat-final.txt`.
+- **OQ 100 — inline references and note markers.** The semicolon-merged xref layer string is scanned with
+  `InlineRefs.FindRefs` after localization. Every Parallels label is a hit-tested `Span` inside a small
+  touch-sized box; both the span and the box navigate through `OpenInlineRef`, which opens the target in the
+  current translation and resets the panel selection. Note bodies use the same scanner, so references inside a
+  footnote are inline clickable spans. Study verse text is built from `StudyChapterNotes.InlineParts`: plain
+  pieces must reproduce the reading row exactly, otherwise the row falls back to plain text; note positions
+  become superscript `sb-note-mark` spans. A marker tap opens the verse panel on the Footnotes tab and stores
+  the note index, and the matching card carries `selected-note` tint.
+- **OQ 100 proof.** Desktop linux-x64 NativeAOT under Xvfb :117: superscript accent markers are visible in the
+  reading flow (`desktop-10-reading-current.png`); the Parallels tab renders each xref label in accent with
+  per-label underlines (`desktop-13-parallels-correct.png`); clicking the first label closed the panel and
+  navigated the reader (`desktop-14-xref-click-current.png`). Android xref touch hit-testing was exercised but
+  is not claimed as proven: the panel and labels render, while the exact touch target on the density-scaled
+  surface still needs a device-side hit-test investigation. Desktop uses the same `Span.OnClick` path and is
+  the parity proof for OQ 100.
+- **Checks.** `dotnet build dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -c Release --no-restore`:
+  0 warnings, 0 errors. `dotnet test dotnet/StudyBible.slnx -c Release --no-restore`: 517 passed, 0 failed.
+  Release publishes completed for linux-x64 and android-arm64. Unit coverage: xref labels are individual
+  clickable spans, footnote references are spans and the selected note card is tinted, semicolon-joined layer
+  xrefs remain separate navigation targets.
+
+## Stage 4 — M6 review r1 fixes: single click channel and behavioural pins (2026-12-22)
+
+- **F1 — duplicate click/tap dispatch removed.** AwAUI 0.3.4 raises the pointer Click path before the gesture
+  Tap path, and `PreventDefault` stops neither bubbling nor the second dispatch; the interactive study nodes now
+  use Click only. The inner xref/reference/action node calls `StopPropagation`, while its touch-sized parent
+  remains a fallback for padding hits, so one physical tap invokes the action once. The note marker uses the same
+  single-channel pattern. The desktop proof is `.empryo/tmp/oq89-100/live-f1-r2.txt`: one click on the first
+  Parallels label produced exactly one `inline-ref-nav PSA 119:64` trace and navigated the reader
+  (`desktop-r2-5-parallels-correct.png` -> `desktop-r2-6-xref-click.png`, 349 080 changed px).
+  `STUDYBIBLE_TRACE_INLINE_REF=1` is an opt-in diagnostic trace used for that count.
+- **F2 — behaviour pinned instead of source strings.** `InlineFlowTests` now mounts the real panel nodes in a
+  `UIRoot` and dispatches Click: the xref span opens exactly its parsed `InlineRef` once, a footnote reference
+  does the same, and a nested bubble action fires once. `StudyInteractionGuards` carries the pure
+  selection/reference rules; tests cover the empty-`SelectedText` TextContent fallback, the snapshot path after
+  the bubble press has cleared the live selection, out-of-range note indices and non-positive chapter/verse
+  references.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -r linux-x64 -c Release`: 0
+  IL2xxx/IL3xxx lines, 26 624 704 B binary. Android was not republished for r2 because the production change is
+  limited to shared event handlers and guards; the Android build consumes the same Click path, so the device
+  behaviour is not expected to regress.
+
+## Stage 4 — M6 review r2 fix: the inline-ref trace is Debug-only (2026-12-22)
+
+- **N1 — diagnostic env hook leaves the Release binary.** The `STUDYBIBLE_TRACE_INLINE_REF` trace in
+  `OpenInlineRef` (`ReadingScreen.cs`) is now wrapped in `#if DEBUG`, following the factory convention for env
+  hooks. The recorded r2 proof stays valid as written — it was captured on the r2 binary while the hook shipped in
+  Release; future one-navigation counts come from a Debug build, where the hook compiles.
+- **Proof.** `.empryo/tmp/oq89-100/strings-proof-r3.txt`: the r3 linux-x64 Release publish (26 620 608 B) carries
+  zero occurrences of `STUDYBIBLE_TRACE_INLINE_REF` and `inline-ref-nav` by `strings`; the positive control Debug
+  build carries one of each.
+- **Checks after the fix.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 522 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 620 608 B binary.
+
+## Stage 4 — M6 review r4 fixes: refs never dropped, latin marker letters (2026-12-22)
+
+Review round 4 (opencode-go/deepseek-v4.1-flash, verdict file
+`.empryo/tmp/review-stage4/M6-r4-deepseek-v4-1-flash.md`) closed N1, F1 and F2 and returned six minors; all six are
+fixed in this revision.
+
+- **Finding 1 — Parallels dropped refs the parser misses.** `InlineRefs.RuBooks` now maps the synodal "есф" to EST,
+  the missing deuterocanonical codes (TOB, JDT, WIS, SIR, BAR, 1MA–3MA, 1ES–2ES) are covered for both locales
+  (corrected in the r5 revision: this note also claimed MAN/LJE coverage — those entries could never match the
+  scanner pattern and were removed; see the r5 section),
+  and `XrefFlow` renders every unparsed residue of the xref line as plain text instead of discarding it, so a
+  reference string can degrade but never disappear (r1 behaviour for the unparsed part). Tests pin the synodal EST
+  round-trip through `LocalizeRefs`+`FindRefs` and the plain-text fallback. Live proof: `live-r4.txt` proof A —
+  NEH 1:1 renders five xref labels (Dan 8:2, Zech 7:1, Есф 1:2, Ezra 4:9, Neh 5:14), five underline clusters on the
+  accent row; before the fix the Esther label was silently missing.
+- **Finding 2 — auto-letter footnote markers were cyrillic.** `StudyNotes.Letters` now uses the oracle alphabet
+  `abcdefghjkmnpqrstuvwxyz` (no i/l/o) exactly as `reader/chapter_renderer.dart` does for a note without an
+  explicit caller or with the `+`/`*` placeholders; caller rules re-checked against the oracle — explicit callers
+  pass through unchanged in both. Test renamed and re-pinned to a/b/c. Live proof: `live-r4.txt` proof B — engbsb
+  GEN 17:5 (three `+`-caller footnotes) shows superscripts whose third glyph is an open latin "c", which the
+  cyrillic third letter "в" cannot produce.
+- **Finding 3 — orphaned XML doc** on `StudyVerseInlinePart` moved back onto `StudyVerseNotes`; the inline-part
+  record keeps exactly one summary.
+- **Finding 4 — dead `_downPointerType` field** removed from `ReadingScreen.cs`; the gate reads
+  `e.PointerType` directly.
+- **Finding 5 — CSS formatting** of the new study blocks in `ShellStyles.cs` aligned to the file's two-space
+  convention; no rule changed.
+- **Finding 6 — evidence hygiene.** `app-linux-r2.log` in the main checkout copy now carries the same trace line as
+  the worktree original, the empty `app-linux.log` is no longer cited, and `strings-proof-r3.txt` documents the
+  method honestly: the Release check is `strings -el` for UTF-16 literals, because plain `strings` finds zero even
+  in the Debug DLL.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 524 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B binary.
+
+## Stage 4 — M6 review r5 fixes: honest ref coverage, CSS indent for real (2026-12-22)
+
+Review round 5 (opencode-go/deepseek-v4.1-flash, verdict file
+`.empryo/tmp/review-stage4/M6-r5-deepseek-v4-1-flash.md`) confirmed r4 findings 1/2/3/4/6 closed and returned
+three minors; all three are fixed in this revision.
+
+- **Finding 1 — the r4 CSS indentation fix was claimed but never landed** (only the comment reflowed). The two
+  cited blocks are now aligned to the file convention (selector 8, declaration 12, brace 8) and the comment
+  continuation lines to 8/11 — whitespace only, no rule or value changed. Proof: `css-indent-r5.txt` — the awk
+  before/after dump of lines 530-545/660-680/840-870 plus a full-file scan showing zero residual 6/10/14/18-space
+  indents.
+- **Finding 2 — MAN/LJE entries could never match.** Resolution option (b), because option (a) is impossible:
+  the oracle `refs.dart` pattern is character-identical (`[A-ZА-ЯЁ][a-zа-яё.]*` — one capital followed by
+  lowercase), so widening the .NET pattern to CamelCase would break oracle parity. Removed the unreachable entries
+  (молман, epistle of jeremiah, prayer of manasseh, wisdom of solomon, epjer, prman). What is honestly covered:
+  «Мол ман» with a space parses to MAN; every other realistic form of MAN/LJE is CamelCase (МолМан, PrMan, EpJer,
+  ПослИер in `data/profiles/books.tsv`) and does not parse — the text still renders as plain in the Parallels row,
+  so nothing is lost. Known deviation, pre-M6 and oracle-shared: «EpJer 6:1»/«ПослИер 6:1» parse the tail as
+  JER. Pinned by `CamelCase_abbreviations_are_outside_the_scanner_and_the_tail_deviation_is_pinned`.
+- **Finding 3 — date typo in the live proof.** `live-r4.txt` now says 2026-12-22 (both copies); the same scan
+  found no other 2025-12 occurrences in evidence or docs. The unreproducible «1182 red px» figure in the same file
+  is restated with the exact methodology (418 px at tolerance 0, 1369 by the wide reddish mask) — the substantive
+  content (five labels, five underline clusters on exact x) was reproduced by the reviewer to the pixel.
+- **Checks after the fixes.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 525 passed, 0 failed.
+  `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B
+  binary. No visual change (CSS edit is whitespace-only, removed parser entries were unreachable), so the r4
+  frames stand unretaken.
+
 ## Stage 4 — Strong's dictionary (M4 part 1, 2026-12-22)
 
 Data and service layer of the Strong dictionary milestone, no UI screens (the card, the

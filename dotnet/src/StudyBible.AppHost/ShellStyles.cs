@@ -534,8 +534,9 @@ internal static class ShellStyles
         }
         /* Study mode (Stage 3 M5): the header gains the Reading / Study switch, the body splits
            into the feed and the verse panel, and the verse text becomes selectable on desktop.
-           The margins, verse numbers, heading and footnote markers keep user-select: none, so a
-           drag there still starts the chapter swipe instead of a selection. */
+           The margins, verse numbers and the heading keep user-select: none, so a drag there
+           still starts the chapter swipe instead of a selection. Footnote markers stay inside
+           the selectable inline flow: AwAUI 0.3.4 needs that flow intact for touch handles. */
         .sb-mode-switch {
             display: flex;
             flex-direction: row;
@@ -663,8 +664,7 @@ internal static class ShellStyles
             user-select: text;
         }
         .sb-reading.study .sb-verse-num,
-        .sb-reading.study .sb-reading-heading,
-        .sb-reading.study .sb-note-mark {
+        .sb-reading.study .sb-reading-heading {
             user-select: none;
         }
         .sb-reading.study .sb-verse {
@@ -675,9 +675,13 @@ internal static class ShellStyles
             border-left-color: var(--sb-accent);
         }
         .sb-note-mark {
-            font-size: 11px;
-            font-weight: 700;
+            display: inline-block;
+            padding: 0 4px 8px 4px;
+            font-size: 72%;
+            vertical-align: super;
+            font-weight: 800;
             color: var(--sb-accent);
+            cursor: pointer;
         }
         .sb-study-split {
             display: flex;
@@ -838,9 +842,25 @@ internal static class ShellStyles
             font-size: 12px;
             color: var(--sb-muted);
         }
+        .sb-study-card.selected-note {
+            border-color: var(--sb-accent);
+        }
         .sb-note-text {
             color: var(--sb-text);
             line-height: 1.45;
+        }
+        .sb-note-ref {
+            display: inline-block;
+            color: var(--sb-accent);
+            border-bottom: 1px solid var(--sb-accent);
+            cursor: pointer;
+        }
+        .sb-xref-ref {
+            cursor: pointer;
+        }
+        .sb-xref-ref-text {
+            color: var(--sb-accent);
+            border-bottom: 1px solid var(--sb-accent);
         }
         .sb-study-parallel {
             font-size: 16px;
@@ -848,6 +868,11 @@ internal static class ShellStyles
             color: var(--sb-text);
         }
         .sb-study-xrefs {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            column-gap: 8px;
+            row-gap: 2px;
             font-size: 14px;
             line-height: 1.45;
             color: var(--sb-text);
@@ -911,7 +936,6 @@ internal static class ShellStyles
             color: var(--sb-accent);
             font-weight: 600;
         }
-
         /* Search (Stage 4 M2): omnibox reference card, hit list rows. */
         .sb-omnibox-card {
             display: flex;
@@ -940,6 +964,117 @@ internal static class ShellStyles
         }
         .sb-search-hit:hover {
             background: var(--sb-surface);
+        }
+        /* Read-aloud player (Stage 4 M5): the mini player of the reading screen, an absolute
+           node at the bottom like the word card, so the verse feed and the Study heights never
+           change when it appears. The bar holds the verse controls of the running session; the
+           start pill and the missing-engine notice share the same anchor. */
+        .sb-tts-anchor {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 12px;
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            box-sizing: border-box;
+            padding: 0 12px;
+        }
+        .sb-tts-bar {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 2px;
+            width: 100%;
+            max-width: 520px;
+            box-sizing: border-box;
+            padding: 2px 6px;
+            border-radius: 24px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+        }
+        .sb-tts-start {
+            min-height: 44px;
+            box-sizing: border-box;
+            padding: 0 16px;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            border-radius: 24px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .sb-tts-btn {
+            width: 44px;
+            height: 44px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 22px;
+            color: var(--sb-text);
+            cursor: pointer;
+        }
+        .sb-tts-btn.primary {
+            color: var(--sb-accent);
+        }
+        .sb-tts-btn.off {
+            color: var(--sb-muted);
+        }
+        .sb-tts-label {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            font-size: 13px;
+            color: var(--sb-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-tts-notice {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 520px;
+            box-sizing: border-box;
+            padding: 8px 8px 8px 14px;
+            border-radius: 16px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+            color: var(--sb-text);
+        }
+        .sb-tts-notice-text {
+            flex: 1;
+            min-width: 0;
+            font-size: 13px;
+            line-height: 1.35;
+            color: var(--sb-text);
+        }
+        .sb-tts-notice-action {
+            min-height: 40px;
+            box-sizing: border-box;
+            padding: 0 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            border: 1px solid var(--sb-border);
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+            font-size: 13px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .sb-tts-notice-action.plain {
+            background: var(--sb-surface);
+            color: var(--sb-text);
         }
         """;
 }
