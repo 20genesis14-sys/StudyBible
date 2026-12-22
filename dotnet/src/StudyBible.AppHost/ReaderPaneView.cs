@@ -93,36 +93,11 @@ internal sealed class ReaderPaneView : IDisposable
             return;
         }
         var catalog = ReaderSession.Services.Catalog;
-        var info = catalog.Find(module);
-        if (book.Length == 0 || info is null || !info.Books.Any(b => string.Equals(b.Code, book, StringComparison.Ordinal)))
-        {
-            book = info is not null && info.Books.Count > 0 ? info.Books[0].Code : book;
-        }
-        if (book.Length == 0)
+        if (ReaderPaneTarget.Resolve(module, book, chapter, verse, catalog.Find(module)) is not { } target)
         {
             return;
         }
-        int chapters = 0;
-        if (info is not null)
-        {
-            foreach (var entry in info.Books)
-            {
-                if (string.Equals(entry.Code, book, StringComparison.Ordinal))
-                {
-                    chapters = entry.ChapterCount;
-                    break;
-                }
-            }
-        }
-        if (chapter < 1)
-        {
-            chapter = 1;
-        }
-        if (chapters > 0 && chapter > chapters)
-        {
-            chapter = chapters;
-        }
-        var next = new PanePosition(module, book, chapter, Math.Max(0, verse));
+        var next = new PanePosition(target.Module, target.Book, target.Chapter, target.Verse);
         var current = Position.Peek();
         bool sameChapter = current.SameChapter(next);
         Position.Value = next;
@@ -142,6 +117,7 @@ internal sealed class ReaderPaneView : IDisposable
         string key = position.Module + "/" + position.Book + "/" + position.Chapter;
         _loadedKey = key;
         _error.Value = null;
+        _topVerse = 0;
         var empty = new List<ReadingRow>();
         Rows.Value = empty;
         _verseRefs.Clear();
@@ -159,7 +135,7 @@ internal sealed class ReaderPaneView : IDisposable
             }
             if (chapter is null)
             {
-                _error.Value = Localization.Tr("Глава недоступна в этом переводе", "Chapter unavailable in this translation");
+                _error.Value = UnavailableMessage(position);
                 return;
             }
             Rows.Value = ChapterReadingFeed.Build(chapter);
@@ -173,6 +149,13 @@ internal sealed class ReaderPaneView : IDisposable
             }
         }
     }
+
+    private static string UnavailableMessage(PanePosition position) =>
+        ReaderPaneTarget.UnavailableMessage(
+            position.Module,
+            position.Book,
+            ReaderSession.Services.Catalog.Find(position.Module),
+            ReaderSession.Profile);
 
     // One chapter of an arbitrary installed module: the reader opens the module file itself
     // (the reading pipeline of the shell serves the primary module only).
