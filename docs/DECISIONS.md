@@ -6535,6 +6535,9 @@ instead of silent plain text, but the notice is triggered on GEN as well: after 
 `oshb.sbz` and `ugnt.sbz` (the catalog picked both up, `.sbcache` proves it) the reading screen
 still resolves the ru_rlob interlinear module, so the interlinear never draws and the Strong's
 word card stays unreached. OQ 153 stays open with that bug, (b) at ISA 53, topic and the boolean
-query still unverified. Evidence: `.empryo/tmp/device-pass-153/repass/EVIDENCE.md`.
+query still unverified. Evidence: `.empryo/tmp/device-pass-153/repass/EVIDENCE.md`. Part 2 added the topic surface (reachable, honest
+«Тематический индекс не установлен» — no index on the phone), the missing synodal name «исаия» in the
+reference table (`QueryRef.cs:108`) and that no adb input submits the omnibox (`fromSubmit` needs the
+IME action), which is why ISA 53 could not be reached for the (a)/(b) re-walk.
 
 
