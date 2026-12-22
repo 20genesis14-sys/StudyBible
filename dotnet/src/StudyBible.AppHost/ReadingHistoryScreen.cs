@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using AwAUI.Router;
 using AwAUI.UI;
 using StudyBible.Data;
@@ -36,7 +37,9 @@ internal sealed class ReadingHistoryScreen : Component
         }
 
         var services = ReaderSession.Services;
-        var entries = services.ReadingHistory();
+        // Oracle history_screen: one tape of every hist* record — chapters, Strong's lookups
+        // and search queries — newest update first (state.dart ReadingHistory.load).
+        var entries = services.HistoryFeed();
         if (entries.Count == 0)
         {
             page.Children.Add(new Div
@@ -55,11 +58,59 @@ internal sealed class ReadingHistoryScreen : Component
         var catalog = services.Catalog;
         foreach (var entry in entries)
         {
-            list.Children.Add(Row(router, services, catalog, entry));
+            list.Children.Add(entry.Text switch
+            {
+                "hist:search" => SearchRow(router, entry),
+                "hist:dict" => DictRow(entry),
+                _ => Row(router, services, catalog, entry),
+            });
         }
         page.Children.Add(list);
         return page;
     }
+
+    // Oracle: a search history row carries the query in context and reopens the search screen
+    // with it (history_screen.dart pushes SearchScreen(initialQuery: e.context)).
+    private static Node SearchRow(Router router, UserEntry entry)
+    {
+        var row = RowShell();
+        var lines = TextLines();
+        lines.Children.Add(new Text("«" + entry.Context + "»") { Class = "sb-row-title" });
+        lines.Children.Add(new Text(Localization.Tr("Поиск", "Search") + " · " + TimeText(entry.Updated)) { Class = "sb-muted" });
+        row.Children.Add(lines);
+        row.Children.Add(new Text("›") { Style = "font-size:15px;color:var(--sb-muted);" });
+        row.OnClick = ev =>
+        {
+            _ = router.GoAsync(StudyBibleRoutes.SearchPath + "?q=" + Uri.EscapeDataString(entry.Context));
+        };
+        return row;
+    }
+
+    // Oracle: a Strong's row reopens the lexicon card of the number. The dictionary screen is
+    // the M4 lane, not part of this shell yet, so the row is informational for now (OQ).
+    private static Node DictRow(UserEntry entry)
+    {
+        var parts = entry.Context.Split('|');
+        string strong = parts[0];
+        string word = parts.Length > 1 ? string.Join('|', parts.Skip(1)) : string.Empty;
+        var row = RowShell();
+        var lines = TextLines();
+        lines.Children.Add(new Text(strong + (word.Length > 0 ? " · «" + word + "»" : string.Empty)) { Class = "sb-row-title" });
+        lines.Children.Add(new Text(Localization.Tr("Словарь Стронга", "Strong's lexicon") + " · " + TimeText(entry.Updated)) { Class = "sb-muted" });
+        row.Children.Add(lines);
+        return row;
+    }
+
+    private static Div RowShell() => new()
+    {
+        Style = "display:flex;flex-direction:row;align-items:center;gap:10px;padding:10px 4px;"
+            + "border-bottom:1px solid var(--sb-border);cursor:pointer;",
+    };
+
+    private static Div TextLines() => new()
+    {
+        Style = "flex:1;display:flex;flex-direction:column;gap:2px;min-width:0;",
+    };
 
     private static Node Row(Router router, AppServices services, ModuleCatalog catalog, UserEntry entry)
     {

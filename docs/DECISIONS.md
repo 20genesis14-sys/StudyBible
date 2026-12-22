@@ -5367,6 +5367,81 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   checkouts, with the same files and `MANIFEST.md`.
 
 
+
+## Stage 4 — notes, highlights, bookmarks and history UI (M3), 2026-12-22
+
+Branch `mito/lane-11`. Parity target: Flutter v1.1.2 verse records — the selection bubble
+writes, the note dialog, the combined bookmarks/tags screen and the mixed history tape.
+The store itself (userdata.db schema 4, kinds note/mark/hl/tag/hist, frag selectors, canon
+binding, tombstones) was already the oracle's byte for byte since the data milestones; this
+milestone is the UI and service wiring over it.
+
+Formats pinned against the oracle (tests `UserEntriesTests`):
+
+- note text packs title and body as `title\x1Fbody` (state.dart splitNote/joinNote — a bare
+  body without the separator is the legacy shape and stays readable);
+- highlight colour is the record text, one of the six oracle names yellow/green/blue/pink/
+  purple/orange with the oracle hex table (kHighlightColors), unknown names read as yellow;
+- frag selectors serialise byte-identically to Dart's `jsonEncode({'exact','pre','post'})` —
+  key order, no spaces, non-ASCII unescaped, the Dart control-character shortcuts
+  (`FragJson_is_byte_identical_with_the_dart_encoder`);
+- highlight planning follows the oracle's chapter_renderer: a selection equal to the verse
+  writes a whole-verse record (empty frag), a located fragment is re-anchored verbatim with a
+  30-character pre/post window, a fragment the verse does not carry writes nothing, and a
+  clashing overlap is refused with a notice instead of writing over the existing paint;
+- bookmark is kind `mark` with an empty caption, tag is one record per verse with the
+  comma-joined names (no spaces) — both with the first-40-characters context fragment;
+- every anchored write carries the module binding (versification, module version, canonical
+  org range) exactly like the oracle's entry_add, so a later relink can re-anchor the records.
+
+Wiring decisions:
+
+- The selection bubble works in both reader modes (the Stage 3 shell had it in Study only) and
+  acts on the anchor verse: colours persist the highlight, «Заметка» opens the note editor with
+  the selection's frag, «Закладка» toggles the mark, «Удалить» drops the overlapping records
+  and the selection. A tap on a painted fragment reopens the same bubble on that record —
+  colours recolor it, delete drops the whole gesture batch (same created + colour + module),
+  as the oracle's _fragMenu does.
+- The note editor is one overlay dialog for the verse: title, body and the verse tags in one
+  save, delete for an existing note; an empty title-and-body save deletes, as the oracle does.
+- The entries screen (`/entries`, rail «Записи», oracle «Закладки и теги») lists notes first
+  with a search field over title+body, then highlight batches glued by the shared created of
+  one gesture, then bookmarks — grouped by module, newest first inside, tag chips filtering
+  the page. Free notes (module '', book '', 0:0) are created and edited there; every row opens
+  its verse in the record's own translation. The rail pin test gains the `entries` section.
+- The history screen is the oracle's mixed tape: every live hist* record newest-update-first —
+  chapter rows navigate to their module, hist:search rows reopen search, hist:dict rows wait
+  for the M4 Strong's card (OQ 136).
+- Record state is process-local per screen: chapter records reload lazily on a key change and
+  after every mutation, and the feed rows carry the entries tick in their keys so a write
+  repaints the exact rows it touched.
+
+Known deviations are filed as open questions 133–138 (attachments, multi-verse batches,
+foreign entries, the hist:search deep link, orphans, native free-note parity).
+
+## Stage 4 — M3 review round 1: 30-char window pins and the clash test move (2026-12-22)
+
+Review round 1 (muse, deepseek — FAIL, 2 minor, fixed in the same branch).
+
+- **F1 — the 30-char pre/post windows were only bounded, not pinned.** The test moved to
+  `PlanHighlightFrag_fragment_carries_exactly_thirty_char_windows` (the exact pre and a full
+  30-char post for a mid-verse fragment) plus
+  `PlanHighlightFrag_windows_clip_at_the_verse_edges` (fragment at the start has no pre, at the
+  end has no post). Mutation `FragJson(exact, "", "")` (drop the windows) fails 2 of 4
+  PlanHighlightFrag tests.
+- **F2 — the clash test lived in ReadingScreen.** `HighlightClashes` moved to
+  `UserEntries` (pure: trimmed verse text, existing highlight records, new frag) and is pinned
+  by three tests: whole-verse record clashes with any range plus a new whole-verse frag clashes
+  with a fragment; overlapping fragment ranges clash (same selector twice too); disjoint
+  fragments write. Mutation of the overlap predicate (`false && r.Start < e && r.End > s`)
+  fails the overlap test.
+- The `HighlightTint` doc comment now says alpha 0.45 (the oracle's `chapter_renderer.dart`
+  312/419 and the code's 0.45 blend); the code is unchanged.
+
+Checks after the fixes: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings, 0 errors;
+`STUDYBIBLE_DATA=... dotnet test dotnet/StudyBible.slnx -c Release` 764 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines.
+
 ## Stage 4 — OQ 89 and OQ 100: touch selection and inline spans (2026-12-22)
 
 - **OQ 89 — Android touch selection uses the 0.3.4 selection owner.** The verse text in Study mode keeps

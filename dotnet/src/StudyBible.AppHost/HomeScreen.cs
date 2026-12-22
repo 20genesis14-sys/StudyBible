@@ -63,6 +63,19 @@ internal sealed class HomeScreen : Component
         {
             page.Children.Add(historyCard);
         }
+        // Oracle home_screen: the «Закладки» entry beside the reading tools opens the
+        // bookmarks/tags screen; ours is the combined entries screen of M3.
+        page.Children.Add(new Div
+        {
+            Class = "sb-card",
+            OnClick = ev => { _ = router.GoAsync(StudyBibleRoutes.EntriesPath); },
+            Children =
+            {
+                new Text(Localization.Tr("Записи", "Entries")) { Class = "sb-card-label" },
+                new Text(Localization.Tr("Закладки, выделения, заметки и теги",
+                    "Bookmarks, highlights, notes and tags")) { Class = "sb-row-title" },
+            },
+        });
         page.Children.Add(TranslationsCard(state, translation));
         page.Children.Add(ToolsCard(router));
         return page;
