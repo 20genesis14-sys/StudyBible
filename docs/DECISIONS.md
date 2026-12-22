@@ -6325,3 +6325,69 @@ range, ordinal map, a real selector resolves exact-only in a gloss pairing,
 separate-lines resolve keeps the selector context, punctuation glue; and
 Highlights_compare_by_content_so_the_same_painting_never_repaints in
 InterlinearRenderTests.cs covers SameHighlights), publish linux-x64 clean.
+### Boolean query syntax and strict varint narrowing in the .NET port (2026-12-22, owner decisions OQ 112/OQ 78)
+
+Search query language of the .NET port (both the FTS5-index path and the scan path, one
+shared parser `SearchQuery.ParseBoolean` in Core): space-separated words are ANDed,
+`AND`/`OR`/`NOT` are operators, a leading `-` negates a word, phrase or group, parentheses
+group, `"quoted text"` is an exact phrase — inside the quotes OR/NOT/`-`/parentheses are
+ordinary words and `\"` embeds a quote character (the JW Library behavior). The FTS5 path
+compiles the tree into a fully parenthesized MATCH expression — every AND conjunct and every OR
+branch in its own parentheses, negations as `(positive) NOT (excluded)` chains — so FTS5
+operator precedence never reshapes the tree; trees FTS5 cannot express (globs, pure-negative
+conjunctions, negation under OR) fall back to the scan, which evaluates the same tree against
+the same token law. Snippets
+mark positive terms only. Syntax errors — unbalanced parenthesis, unterminated quote,
+dangling operator, empty parentheses — answer with an empty result, never throw; the UI
+accepts the syntax unchanged. The Rust/Flutter oracle is untouched by the owner decision:
+the divergence (operator words are plain lexemes there) is deliberate.
+
+Pack decoder: every LEB128 varint narrowed to u8/u16/u32 in `PackReader` is range-checked
+(`U8`/`U16`/`U32` helpers); an oversized value throws `InvalidDataException`
+(«pack: value N exceeds u16») instead of silently truncating, extending the existing
+«pack: varint over 64 bits» taxonomy. Audit of the other readers of the format
+(`XrefReader`, `StrongLayerReader`, `OriginalIndexReader`, `TopicBlob`) found no other
+unchecked narrowing.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 857 passed, 0 failed (new `BoolSearchTests`:
+parser shape, quoted operators, escaped quotes, FTS5-vs-scan parity per query — including
+`(light OR darkness) heaven`, where only per-conjunct parentheses keep FTS5 on the scan's
+answer — leading-operator error text, pure-negative and glob fallbacks, syntax-error
+tolerance; new oversized-narrowing pins in
+`ModuleStorePackTests`); `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`
+clean.
+
+### AwAUI 0.3.4 → 0.3.6 (2026-12-22)
+
+The bump crosses two upstream patch releases: every project sat on 0.3.4 before it (0.3.5 was
+never referenced), so the 0.3.5 fixes — iOS 18+ Chinese/emoji glyphs, iOS tap failure, iOS
+simulator crash, the Android default font drifting to an unrelated family — came along with the
+jump. Patch release upstream (v0.3.6, 2026-12-22 07:48Z): CSS/render/binding hot-path performance
+(container-query resize ~20x, nested pseudo-element prefiltering, attribute-selector indexing,
+software image/text raster up to 28x, GPU large-path VRAM retention), NativeAOT size cuts
+(HelloWorld osx-arm64 9.40 → 8.97 MB, SingleInstance linked on demand, macOS no longer force-links
+System.Console), and fixes for Windows high-rate-mouse animation starvation, the macOS UI
+dispatcher dying after one exception, Vulkan Win32 swapchain present sync (#159), X11 maximize
+split (#158), Linux WebView dispose hang (#153) and explicitly referenced render backends being
+trimmed away at desktop publish (#160). **Vulkan Android (PR #161) is NOT in 0.3.6** — the
+release notes and changelog do not mention it; still waiting.
+
+One upstream publish gap shaped the bump: `AwAUI.Desktop.Linux` 0.3.6 never landed on nuget.org
+(the publish workflow is green and every sibling — X11, Wayland, Rhi.Gles, Rhi.Vulkan, Desktop —
+is indexed at 0.3.6; even `AwAUI.Desktop.App` 0.3.6 depends on the missing package). Instead of
+holding the host at 0.3.4, `StudyBible.AppHost` now references the metapackage's parts directly
+(`AwAUI.Desktop`, `AwAUI.X11`, `AwAUI.Wayland`, `AwAUI.Rhi.Gles`, `AwAUI.Rhi.Vulkan` at
+0.3.6) and carries a vendored copy of the backend registration in
+`dotnet/src/StudyBible.AppHost/LinuxDesktopBackend.cs` — a faithful port of upstream's
+`LinuxDesktopBackend` (Wayland-first with GNOME/XWayland decoration fallback, Vulkan/GLES/software
+renderer selection) minus the diagnostics logging. When `AwAUI.Desktop.Linux` 0.3.6 appears on
+NuGet, revert to the single metapackage reference and delete that file.
+
+Nothing in the 0.3.6 API surface broke the port: the vendored backend, the shell, the headless
+host and the Android host compile unchanged.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 856 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` clean (NativeAOT);
+Android `android-arm64` AOT publish clean.

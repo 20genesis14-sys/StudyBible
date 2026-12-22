@@ -23,7 +23,7 @@ public readonly record struct SearchTerm(SearchTermKind Kind, string Value);
 /// has zero IO (see docs deviation note).
 /// Normalization rules version («2»: Hebrew final forms, maqaf → space, ς→σ).
 /// </summary>
-public static class SearchQuery
+public static partial class SearchQuery
 {
     public const string NormVersion = "2";
 
