@@ -338,3 +338,15 @@ The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037.
 | 142 | The second pane is a read-only verse view: no selection bubble, footnotes, xrefs, Study panel or verse tap on pane 1, and no chapter swipe in it (chapter changes only through sync or a restored position). The main pane keeps every M4/M5/M6 interaction | With pane feature parity |
 | 143 | On a narrow window the header loses the workspace history arrows (they are drawn but clipped under 400 px; the hierarchical up arrow and the bottom navigation stay). A compact history control (or a history entry in the menu) is needed | With the narrow header pass |
 | 144 | Debug-only evidence hooks (`STUDYBIBLE_PANES_DEMO`, `STUDYBIBLE_PANES_STACK`, `STUDYBIBLE_PANES_TRACE`) live in `ReadingScreen` under `#if DEBUG`; Release ignores them. `docs/ROADMAP.md` named by the milestone brief does not exist in this branch, so the M9 mark was not added anywhere | With the release checklist |
+
+## .NET migration — questions opened in Stage 4 M7 (saved-verse restore, 2026-12-22)
+
+The M7 pass investigated OQ 95 ("reading starts a chapter at the top; the stored verse
+is not scrolled to") with an API probe of AwAUI 0.3.4, a re-read of the Flutter oracle
+and of the current reading screen. Outcome: solvable now — see
+[DECISIONS.md](DECISIONS.md) "Stage 4 — OQ 95 saved-verse restore: plan (M7)" and the
+plan file `.empryo/tmp/oq95/plan.md` (local-only, not a GitHub issue).
+
+| # | Question | When to resolve |
+|---|---|---|
+| 150 | OQ 95 follow-up (M7): the missing public `ScrollToIndex` on `ItemsRepeater` is confirmed on AwAUI 0.3.4 — `Virtualizer.GetOffsetForIndex`/`VirtualizerScrolling.ScrollToIndex` are public but `ItemsRepeater` hides its virtualizer (`VirtualizerHost` internal, reflection probe over `~/.nuget/packages/awaui*/0.3.4/lib/net10.0/`), and the only element-based `ScrollController.ScrollIntoView` cannot reach an un-realized off-screen row. This does not block a fix: the Flutter oracle v1.1.2 itself does not use an index scroll either — `_seekVerseChapter` (`lib/reader/reader_controller.dart:529-620`) is the same iterative estimate-then-jump loop the .NET tree already implements for pane 1 (`ReaderPaneView.SeekStep`, `ReadingScreen.PaneOneSeekStep`). The remaining work is porting that loop to the main pane: today `SeekMainToVerse` (`ReadingScreen.cs:1681-1693`) tries once after `JumpTo(0, 0)` and silently leaves any verse beyond the first screen at the chapter top — opening at the stored position, a link/xref into another chapter and history back/forward all diverge from the oracle (table in the plan file); TTS scrolling stays under OQ 119 | With the main-pane seek port; after it lands OQ 95 closes |

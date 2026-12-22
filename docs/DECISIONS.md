@@ -5940,4 +5940,63 @@ text; the oracle citation still pins against the raw source. Mutation-checked: c
 fails the pin, call removal fails the pin, both reverted (production code unchanged). Runs:
 build 0/0, tests 748/748, publish 30 991 136 B byte-identical.
 
+## Stage 4 — OQ 95 saved-verse restore: plan (M7, 2026-12-22)
+
+- **Outcome: solvable now (B).** No code changed in the M7 pass — this is the
+  decision and the plan only (a separate lane implements it; plan file
+  `.empryo/tmp/oq95/plan.md`, local-only). OQ 150 records the follow-up; OQ 95
+  closes when the main-pane seek lands. No upstream issue filed.
+- **AwAUI 0.3.4 has no public index-based scroll.** Reflection probe over
+  `~/.nuget/packages/awaui*/0.3.4/lib/net10.0/`: `ItemsRepeater` exposes only
+  `ScrollController { get; set; }` plus `ItemsSource`/`ItemKey`/
+  `EstimatedItemHeight`; `AwAUI.UI.ScrollController` gives `JumpTo`, `ScrollTo`
+  and the element-based `ScrollIntoView(Element, ScrollAlignment)`; `Virtualizer`
+  (`GetOffsetForIndex(index, alignment)`, `GetItem(index) → VirtualItem{Start}`,
+  `GetIndexAtOffset`) and `VirtualizerScrolling.ScrollToIndex(virtualizer,
+  controller, index, alignment, animation)` are public but need the repeater's
+  virtualizer instance, and `AwAUI.Controls.Primitives.VirtualizerHost` is
+  internal — the exact-gap record of OQ 95 confirmed. No public
+  `BringIntoView`/`EnsureVisible`/`ScrollToElement` exists anywhere.
+- **The oracle itself does not use an index scroll.** Flutter v1.1.2
+  (`apps/studybible-flutter/lib/reader/reader_controller.dart:495-620`): the
+  retired ScrollablePositionedList variant is gone (no `itemScrollController`/
+  `initialScrollIndex` in v1.1.2); `_scrollToVerse` → `_seekVerseChapter` is an
+  iterative estimate-then-jump loop over a plain ScrollController (up to 40
+  frames, exact jump into the 10–60 % comfort band once the verse anchor is
+  built), and restore is to verse, not pixel (`reading_screen.dart:993`,
+  ADR 0019). So the .NET side can match the oracle without an upstream API.
+- **Current .NET behaviour.** `ReadingScreen.BeginChapterLoad`
+  (2355-2417) always `JumpTo(0, 0)`; the stored position is one global
+  (module/book/chapter/verse) through `ReaderSession.SaveVerse`
+  (`ReaderSession.cs:223`, the `ui_settings` document) — the oracle's
+  per-chapter `progress.lastVerse` map has no .NET equivalent. After the load,
+  `SeekMainToVerse` (1681-1693) tries once and scrolls only when the verse row
+  is already realized; after the top reset that is only the first screen.
+  Consequences: opening at the stored position, a link/xref into another
+  chapter, and workspace back/forward all open the chapter at the top;
+  a same-chapter inline ref scrolls when the row is realized (948-951); the
+  return from the Study panel keeps the scroll (parity); TTS does not scroll
+  (OQ 119, rides this work later).
+- **The safe workaround is already in the tree.** Pane 1 of the split view
+  seeks exactly this way: `ReaderPaneView.SeekStep`
+  (`dotnet/src/StudyBible.AppHost/ReaderPaneView.cs:196-227`) — one step per
+  UI tick; if the target row is realized, `ScrollIntoView(element,
+  ScrollAlignment.Start)`; otherwise jump toward it by the measured height of
+  the nearest rendered row (fallback `ChapterReadingFeed.EstimatedRowHeight`,
+  `ChapterFeed.cs:33`), driven by `ReadingScreen.PaneOneSeekStep`
+  (1643-1663) with a ≤ 16 attempt cap. No AwAUI changes, no new public API,
+  virtualization untouched (a jump only moves the offset; rows realize as the
+  viewport moves).
+- **The plan.** Port that loop to the main pane: a `_mainSeekTick` state plus
+  `SeekMainSeekStep` mirroring `PaneOneSeekStep`, replace the single
+  `SeekMainToVerse` call in `SeekMainAfterLoad` (1674-1677) with the loop
+  start, factor the nearest-visible scan out of `OnVerseScrollEnd`
+  (2460-2495). Prove on Xvfb (`LIBGL_ALWAYS_SOFTWARE=1`: PSA 118 stored verse
+  51 reopened at verse 51; a cross-chapter link lands on its verse; history
+  back returns to the stored verse) and on PKJ110 (cold open, chapter pick,
+  history-back). Regression: virtualization holds (~16-20 rows realized),
+  swipe and `OnVerseScrollEnd` unchanged. The upstream ask
+  (`ItemsRepeater.ScrollToIndex`) stays the ideal later replacement; OQ 95
+  keeps it recorded.
+
 
