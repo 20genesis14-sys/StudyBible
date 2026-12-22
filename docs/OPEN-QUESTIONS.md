@@ -335,9 +335,9 @@ The two logical reader panes and the 250-entry workspace stack of ADR 0034/0037.
 
 ## .NET migration — questions opened in Stage 4 M4 Strong's dictionary part 2 (2026-12-22)
 
-Numbers continue from 144 (M3 owns 133–138, M9 owns 139–144, M4 part 1 owns 124–127).
+Numbers 151–152: 145–149 went to M11 part 2 and 150 to M7 in dev after this branch forked (dev max 150 at the renumber); M3 owns 133–138, M9 owns 139–144, M4 part 1 owns 124–127.
 
 | # | Question | When to resolve |
 |---|---|---|
-| 145 | The entity and context-sense sections of the oracle card (query_lex_and_entity: the step-orig-idx originals-index entity and the verse-context sense) are not ported — the .NET card shows the step-lexicon entries, morphology, the classic article and the LXX equivalents, never the entity/context blocks. They need the originals-index reader (ADR 0032) wired to the card, which is also the dependency of the oracle's originals occurrences mode (OQ 115 tail) | With the originals-index milestone |
-| 146 | The oracle reader opens the Strong card from the reading text itself (chapter_renderer spans carrying dStrong markup); the .NET translation text has no strong spans, so the reading entry is the interlinear word card's Strong row only. Parity gap is deliberate (the markup lives in the interlinear/originals surface, not the translation text); revisit only if the reading screen ever renders original-text spans | When the reader gains original-text span taps |
+| 151 | The entity and context-sense sections of the oracle card (query_lex_and_entity: the step-orig-idx originals-index entity and the verse-context sense) are not ported — the .NET card shows the step-lexicon entries, morphology, the classic article and the LXX equivalents, never the entity/context blocks. They need the originals-index reader (ADR 0032) wired to the card, which is also the dependency of the oracle's originals occurrences mode (OQ 115 tail) | With the originals-index milestone |
+| 152 | The oracle reader opens the Strong card from the reading text itself (chapter_renderer spans carrying dStrong markup); the .NET translation text has no strong spans, so the reading entry is the interlinear word card's Strong row only. Parity gap is deliberate (the markup lives in the interlinear/originals surface, not the translation text); revisit only if the reading screen ever renders original-text spans | When the reader gains original-text span taps |

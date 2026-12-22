@@ -5892,7 +5892,7 @@ sense label, the UBS semantic domain, the LXX rows «lemma (g) — gloss» joine
 «src (license)» defs) or the classic merged article (lemma · xlit · pron, part of speech,
 definition, def bullets, derivation, KJV), and the «Нет статьи … в словаре» notice when neither
 answers — the loading line «Загружаю словарь…» before that. The entity and context-sense sections
-need the step-orig-idx/knowledge tables and are NOT ported (OQ 145). A stale load never lands
+need the step-orig-idx/knowledge tables and are NOT ported (OQ 151). A stale load never lands
 (the pure `StrongCardLoadGate`); the classic lexicon is parsed once per data directory
 (`StrongCards.Classic`), the step readers are opened per card and disposed. The node view is
 the pure `StrongCardView.Build` and the component delegates to it, so the tests drive the
@@ -5901,7 +5901,7 @@ same layout rules without mounting the shell.
 **Entry points, exactly the oracle's.** (1) Reader: the Strong row of the interlinear word card
 opens the card (touch_dict first — oracle _showStrong) and keeps the «Все вхождения» button;
 the oracle's plain-text strong spans of the reading screen have no .NET counterpart — the
-translation text does not carry strong markup, the interlinear path covers the entry (OQ 146).
+translation text does not carry strong markup, the interlinear path covers the entry (OQ 152).
 (2) Search: the omnibox Strong card is now clickable (touch + card, no occurrences button —
 oracle _openStrong); a navigation to `/search?q=…` (from the card or a history row) prefills
 the omnibox once per distinct value and auto-runs — the occurrences list of the oracle lives on

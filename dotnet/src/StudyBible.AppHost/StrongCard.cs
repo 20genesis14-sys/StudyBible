@@ -21,7 +21,7 @@ namespace StudyBible.AppHost;
 // (lemma · xlit · pron, part of speech, definition, def bullets, derivation, KJV), and the
 // «no lexicon entry» notice when neither answers. The entity and context-sense sections of
 // the oracle need the step-orig-idx/knowledge tables and are not part of this milestone
-// (OPEN-QUESTIONS 145). The pure parts — the staleness gate and the node view — sit beside
+// (OPEN-QUESTIONS 151). The pure parts — the staleness gate and the node view — sit beside
 // the component so the tests drive the same rules without mounting the shell.
 internal sealed class StrongCardOverlay : Component
 {
