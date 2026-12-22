@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using AwAUI.Controls;
 using AwAUI.UI;
 using StudyBible.UI.AwAUI;
@@ -21,9 +22,9 @@ internal static class ReadingStudyPanel
     public const int ParallelsTabIndex = 2;
     public const int CommentaryTabIndex = 3;
 
-    /// <summary>Highlight colours of the selection bubble (yellow, green, blue, rose).</summary>
+    /// <summary>Highlight colours of the selection bubble — the oracle table (state.dart kHighlightColors).</summary>
     public static IReadOnlyList<string> SwatchColors { get; } =
-        new[] { "#F2C14E", "#9CC69B", "#8FB8DE", "#E08D8D" };
+        UserEntries.HighlightColors.Select(c => c.Hex).ToArray();
 
     /// <summary>40x4 grab handle at the top of the sheet.</summary>
     public static Node Handle() => new Div
@@ -72,7 +73,7 @@ internal static class ReadingStudyPanel
 
     /// <summary>Verse tab: the reference, the verse text and the verse actions.</summary>
     public static Node VerseTab(string reference, string text, double fontScale, Action copy, Action share,
-        Action note, Action color, string notice)
+        Action note, Action color, string notice, Action? bookmark = null, bool bookmarked = false)
     {
         var body = new Div
         {
@@ -90,6 +91,9 @@ internal static class ReadingStudyPanel
                         Action(Localization.Tr("Поделиться", "Share"), share),
                         Action(Localization.Tr("Заметка", "Note"), note),
                         Action(Localization.Tr("Цвет", "Color"), color),
+                        Action(bookmarked
+                            ? Localization.Tr("Убрать закладку", "Remove bookmark")
+                            : Localization.Tr("Закладка", "Bookmark"), bookmark ?? (() => { })),
                     },
                 },
             },
@@ -358,8 +362,8 @@ internal static class ReadingStudyPanel
         },
     };
 
-    /// <summary>Selection bubble: four highlight colours and the three verse actions.</summary>
-    public static Node SelectionBubble(int color, Action<int> colorChanged, Action note, Action copy, Action delete) =>
+    /// <summary>Selection bubble: the oracle highlight colours and the verse actions.</summary>
+    public static Node SelectionBubble(int color, Action<int> colorChanged, Action note, Action copy, Action delete, Action bookmark) =>
         new Div
         {
             Class = "sb-sel-popup",
@@ -376,6 +380,7 @@ internal static class ReadingStudyPanel
                     Children =
                     {
                         Action(Localization.Tr("Заметка", "Note"), note),
+                        Action(Localization.Tr("Закладка", "Bookmark"), bookmark),
                         Action(Localization.Tr("Копировать", "Copy"), copy),
                         Action(Localization.Tr("Удалить", "Delete"), delete),
                     },

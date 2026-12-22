@@ -5367,6 +5367,81 @@ glyph-run cache for the drawn interlinear. Backlog (b) frame clock, (c) lazy hid
   checkouts, with the same files and `MANIFEST.md`.
 
 
+
+## Stage 4 — notes, highlights, bookmarks and history UI (M3), 2026-12-22
+
+Branch `mito/lane-11`. Parity target: Flutter v1.1.2 verse records — the selection bubble
+writes, the note dialog, the combined bookmarks/tags screen and the mixed history tape.
+The store itself (userdata.db schema 4, kinds note/mark/hl/tag/hist, frag selectors, canon
+binding, tombstones) was already the oracle's byte for byte since the data milestones; this
+milestone is the UI and service wiring over it.
+
+Formats pinned against the oracle (tests `UserEntriesTests`):
+
+- note text packs title and body as `title\x1Fbody` (state.dart splitNote/joinNote — a bare
+  body without the separator is the legacy shape and stays readable);
+- highlight colour is the record text, one of the six oracle names yellow/green/blue/pink/
+  purple/orange with the oracle hex table (kHighlightColors), unknown names read as yellow;
+- frag selectors serialise byte-identically to Dart's `jsonEncode({'exact','pre','post'})` —
+  key order, no spaces, non-ASCII unescaped, the Dart control-character shortcuts
+  (`FragJson_is_byte_identical_with_the_dart_encoder`);
+- highlight planning follows the oracle's chapter_renderer: a selection equal to the verse
+  writes a whole-verse record (empty frag), a located fragment is re-anchored verbatim with a
+  30-character pre/post window, a fragment the verse does not carry writes nothing, and a
+  clashing overlap is refused with a notice instead of writing over the existing paint;
+- bookmark is kind `mark` with an empty caption, tag is one record per verse with the
+  comma-joined names (no spaces) — both with the first-40-characters context fragment;
+- every anchored write carries the module binding (versification, module version, canonical
+  org range) exactly like the oracle's entry_add, so a later relink can re-anchor the records.
+
+Wiring decisions:
+
+- The selection bubble works in both reader modes (the Stage 3 shell had it in Study only) and
+  acts on the anchor verse: colours persist the highlight, «Заметка» opens the note editor with
+  the selection's frag, «Закладка» toggles the mark, «Удалить» drops the overlapping records
+  and the selection. A tap on a painted fragment reopens the same bubble on that record —
+  colours recolor it, delete drops the whole gesture batch (same created + colour + module),
+  as the oracle's _fragMenu does.
+- The note editor is one overlay dialog for the verse: title, body and the verse tags in one
+  save, delete for an existing note; an empty title-and-body save deletes, as the oracle does.
+- The entries screen (`/entries`, rail «Записи», oracle «Закладки и теги») lists notes first
+  with a search field over title+body, then highlight batches glued by the shared created of
+  one gesture, then bookmarks — grouped by module, newest first inside, tag chips filtering
+  the page. Free notes (module '', book '', 0:0) are created and edited there; every row opens
+  its verse in the record's own translation. The rail pin test gains the `entries` section.
+- The history screen is the oracle's mixed tape: every live hist* record newest-update-first —
+  chapter rows navigate to their module, hist:search rows reopen search, hist:dict rows wait
+  for the M4 Strong's card (OQ 136).
+- Record state is process-local per screen: chapter records reload lazily on a key change and
+  after every mutation, and the feed rows carry the entries tick in their keys so a write
+  repaints the exact rows it touched.
+
+Known deviations are filed as open questions 133–138 (attachments, multi-verse batches,
+foreign entries, the hist:search deep link, orphans, native free-note parity).
+
+## Stage 4 — M3 review round 1: 30-char window pins and the clash test move (2026-12-22)
+
+Review round 1 (muse, deepseek — FAIL, 2 minor, fixed in the same branch).
+
+- **F1 — the 30-char pre/post windows were only bounded, not pinned.** The test moved to
+  `PlanHighlightFrag_fragment_carries_exactly_thirty_char_windows` (the exact pre and a full
+  30-char post for a mid-verse fragment) plus
+  `PlanHighlightFrag_windows_clip_at_the_verse_edges` (fragment at the start has no pre, at the
+  end has no post). Mutation `FragJson(exact, "", "")` (drop the windows) fails 2 of 4
+  PlanHighlightFrag tests.
+- **F2 — the clash test lived in ReadingScreen.** `HighlightClashes` moved to
+  `UserEntries` (pure: trimmed verse text, existing highlight records, new frag) and is pinned
+  by three tests: whole-verse record clashes with any range plus a new whole-verse frag clashes
+  with a fragment; overlapping fragment ranges clash (same selector twice too); disjoint
+  fragments write. Mutation of the overlap predicate (`false && r.Start < e && r.End > s`)
+  fails the overlap test.
+- The `HighlightTint` doc comment now says alpha 0.45 (the oracle's `chapter_renderer.dart`
+  312/419 and the code's 0.45 blend); the code is unchanged.
+
+Checks after the fixes: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings, 0 errors;
+`STUDYBIBLE_DATA=... dotnet test dotnet/StudyBible.slnx -c Release` 764 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines.
+
 ## Stage 4 — OQ 89 and OQ 100: touch selection and inline spans (2026-12-22)
 
 - **OQ 89 — Android touch selection uses the 0.3.4 selection owner.** The verse text in Study mode keeps
@@ -5580,3 +5655,213 @@ merges). Oracle: `reader_dialogs.dart showStrongCard` + `lexicon.dart` on the Fl
   Russian UI reads its intact module, and the absent-file control falling back to Russian.
   After the fixes: 629 passed, 0 failed (623 of the first run + 2 N1 + 2 r2 + 2 r3 tests),
   publish byte-identical at 30 654 432 B.
+
+## Stage 4 — thematic search engine (M11 part 1, 2026-12-21)
+
+**Scope.** .NET port of the Flutter v1.1.2 topical (semantic) search, engine only, no UI
+(S6 waits for the M2 search lane merge). Oracle: apps/studybible-flutter/rust/src/api/semantic.rs,
+crates/studybible-store/src/search.rs, api/module.rs, api/orig_idx.rs (read-only).
+
+**Files.** `dotnet/src/StudyBible.Core/SnowballStemmer.cs` (EN Porter2 + RU snowball),
+`ITopicSearchEngine.cs`; `dotnet/src/StudyBible.Data/TopicBlob.cs` (LEB128 Δid+u8 postings,
+f32le-scale/127 int8 vectors — semantic.rs:35-112), `TopicIndexReader.cs` (semantic-vec tables +
+find_aux_module walk, module.rs:803-827), `TopicRanker.cs` (full ranking port),
+`TopicFtsIndex.cs` (translation FTS sidecar), `TopicSearchEngine.cs`;
+tests `SnowballStemmerTests.cs`, `TopicSearchTests.cs` + `fixtures/stems_rust.tsv` (57 558 pairs,
+verbatim copy of the rust-stemmers dump) + the frozen gate-B json as an embedded resource.
+
+**Stemmer parity (the main risk, closed).** Snowball EN/RU ported 1:1 from the generated
+rust-stemmers 1.2.0 code, including two non-obvious semantics proved against the dump:
+(a) snowball among is longest-match-only within the backward limit — a failed region test never
+falls back to a shorter suffix (`agreement` keeps `ement` untested-R2 and never retries `ent`);
+(b) Russian step-1/2/4 matching is confined by limit_backward = pV, so suffixes and the а/я
+preceding test that cross before pV do not match at all (`ана`→`ан`, `бей`→`бе`).
+Verification: all 57 558 word→stem pairs of stems_rust.tsv reproduced with **0 mismatches**
+(the file covers the real dictionary vocabulary, EN+RU).
+
+**Ranking constants and formulas** (each cites the oracle line in the code): MAX_TERMS 12,
+MAX_CANDIDATES 800 (semantic.rs:31-32); STOP/FN_EXTRA/BOILERPLATE verbatim (:396-791);
+term weight (sif_w or 200)+1 × factor (:364-374); pos_w 1.0/0.75, stem ×0.6, exact-stem top-2
+×0.5, prefix LIMIT 2 (:847-913); query vector Σ w·vec_term + Σ 150·vec_tmpl over total, L2-normed
+(:954-1000); channels A (post_sem of terms and all expand_sem neighbors /max), T (post_topic own
++ top-3 neighbors ×0.3 /max), X (post_xref own /max) (:1012-1084); FTS RRF wq/(60+rank) then
+(rr·60).min(1) — phrase 1.0, word 0.8, prefix w* 0.5 at |w|≥4, LIMIT 150 (:1085-1180);
+pool 0.25a+0.25f+0.2t+0.05x → 800 (:1201-1205); final legacy
+0.20·(0.5d+0.5)+0.10a+0.20f+0.45t+0.05x (:1487); pericope bonus +0.04 at ≥2 top-150 candidates
+within ±3 of the same chapter (:1499-1518); empty-result threshold on content anchor + templates +
+content FTS hit (:1442-1444); limit clamp 1..500 (:1217). All arithmetic f32.
+
+**Deviations, recorded:** (1) candidate/score ties break by vno — the oracle's HashMap iteration
+makes tie order nondeterministic, this port chooses determinism; parity comparisons must tolerate
+ties. (2) The harrier branch (dim 640 + ONNX dense scan, :114-348) is out of scope: the live
+semantic-vec v0.2.0 is dim 256, so only the legacy SIF path is ported. (3) `translated_verse`
+takes the first verse row like the oracle (orig_idx.rs:300-340).
+
+**S4 — FTS sidecar choice.** Ported the oracle's own design instead of an in-memory index:
+`<module>.idx` (Path.ChangeExtension, same as Rust `with_extension("idx")`) is a SQLite fts5
+cache keyed `content_hash:2` (search.rs:282-395), opened read-write and rebuilt in place when the
+key mismatches; when the file or the rebuild is not writable the FTS channel degrades to empty —
+never an error, exactly the oracle's `if let Ok(sidx)`. Reasons: byte-identical cache files with
+the Flutter oracle (a module shared by both apps keeps one cache), fts5 bm25 ranking for free,
+no scan cost at query time. The already shipped engbsb.idx/russyn.idx open without a rebuild.
+
+**Verification.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings 0 errors;
+`dotnet test`: **575/575 passed** (dev baseline 537 + 38 new); `dotnet publish
+dotnet/src/StudyBible.AppHost -r linux-x64 -c Release` clean, no IL2xxx/IL3xxx. Live evidence
+(STUDYBIBLE_DATA=/home/ged300/StudyBible-data): oracle empty-state probe — all 8 garbage queries
+empty, all 16 content queries non-empty (semantic.rs:1711-1758); semantic probe sanity —
+"anxiety over tomorrow" top hit MAT 6:34, «завет» GEN 17:7, «тревожусь» MAT 6:25;
+synthetic module: SIF weights, template slot, fused order and threshold verified by hand-computed
+numbers; gate-B frozen 70 queries: hit@5 = **0.457**, hit@10 = 0.529 (oracle reference ≈ 0.30),
+pinned as a ≥0.25 regression tripwire (quality gate itself stays with OQ 68).
+
+**Left for part 2:** UI (S6) after the M2 lane merges; strict top-K oracle parity against a
+Rust-generated golden dump (probes + gate B) — current parity is behavioral (empty/nonempty,
+probe sanity, quality metric), not row-by-row; harrier dim-640 branch; `.idx` rebuild location
+on Android read-only module dirs (OQ 122).
+
+**Review round 1 (2026-12-22, Muse Ember 1.1 — FAIL with 3 minor, all fixed in the same branch):**
+N1 — the translation reader created inside `TopicSearchEngine.Open` leaked its connection on
+Dispose; the engine now carries an ownership flag (constructor path caller-owned, Open path
+engine-owned) and closes the reader it owns, pinned by
+`OpenPathDisposeClosesTheTranslationConnection`/`CtorPathLeavesTheCallerOwnedReaderOpen`.
+N2 — `VectorDim` now rejects negative/non-numeric `semantic_dim` exactly like the oracle's
+usize parse (fallback 256, no OverflowException), pinned by `CorruptSemanticDimFallsBackTo256`.
+N3 — the interface comment and the lane ROADMAP were aligned with the clamp/oracle behavior and
+the 121–123 numbering. Post-fix runs: build 0/0, tests 579/579, NativeAOT publish clean.
+
+**Review round 2 (2026-12-22, GLM — FAIL with 1 minor, fixed in the same branch):**
+`SifWeight`, `VecTermBlob` and `VecTmplBlob` now catch `SqliteException` and degrade to null
+exactly like the oracle — a semantic-vec module missing `sif_w` defaults every term weight to 200
+(`query_row(...).ok()`, semantic.rs:368-372). The dense-channel part of this entry was imprecise
+and is superseded by the round-3 note below: missing `vec_term`/`vec_tmpl` does not degrade
+per-row — the oracle's upfront `prepare(...).ok()?` drops the WHOLE query vector when either
+table is absent (semantic.rs:958-960, 971-973).
+Pinned by `MissingSifTableDefaultsWeightsTo200`, `MissingVecTermTableDisablesDenseChannelButSearchContinues`
+and `MissingVecTmplTableDoesNotThrow` on the synthetic module with real DROP TABLE, plus a live probe
+on the unpacked 95 MB combat semantic-vec with `sif_w` dropped: no throw, top hit MAT 6 for
+"anxiety over tomorrow" (probe test file kept in .empryo/tmp/trash, module copy in
+.empryo/tmp/topic-search/probe-live). Post-fix runs: build 0/0, tests 582/582, publish clean.
+
+**Review round 3 (2026-12-22, GLM — FAIL with 1 minor test-quality finding, fixed in the same branch):**
+the fused-score assertion of `MissingSifTableDefaultsWeightsTo200` could not prove the 200 default
+engages — for a single-token query the channel normalizations cancel the uniform weight scale exactly
+(measured: intact and dropped module both score 0.9900 for "peace"). The test now pins the weight
+directly: `MatchTerms(idx, "peace")` on the dropped-table module must yield 201.0 (the intact 101.0
+is pinned in `MatchTermsExactWeightAndSif`); mutation-proven (`?? 200` → `?? 100` fails the pin,
+reverted). Only the test file changed — production code identical to round 2.
+
+**Review round 3, second reviewer (2026-12-22, deepseek-v4.1-flash — FAIL with 2 minor, both fixed
+in the same branch):** (1) `QueryVector` now reproduces the oracle's all-or-nothing dense channel:
+`TopicIndexReader.VecTablesPresent` probes both vec tables once per query (the upfront
+`prepare(...).ok()?` pair of semantic.rs:958-960/971-973) and a missing `vec_term` OR `vec_tmpl`
+nulls the whole query vector even when the other table is intact — previously a surviving table
+kept contributing in the cross-cases. The per-accessor catches of round 2 were removed as dead code:
+a missing row still reads as null/continue exactly like the oracle, a missing table is gated upfront.
+(2) `MissingVecTmplTableDoesNotThrow` was vacuous on the query "peace" (no template match — vec_tmpl
+never queried); it now runs on "what about peace" with a setup proof that the intact module matches
+the template and builds a query vector. New cross-case pins: `MissingVecTmplDisablesTheWholeDenseChannelEvenWithTermHits`,
+`MissingVecTermDisablesTheWholeDenseChannelEvenWithTemplateHits` and the control
+`IntactVecTablesBuildTheQueryVector`. Mutations run by the author: gating that skips the vec_tmpl
+probe fails 2 tests; a rethrowing probe fails 4 tests (search throws on the dropped module);
+both reverted. Post-fix runs: build 0/0, tests 585/585, publish byte-identical (the engine is not
+yet reachable from AppHost — no UI — so the trimmed binary does not change).
+
+**Review round 4 (2026-12-22, deepseek-v4.1-flash — FAIL with 1 minor, fixed in the same branch):**
+`VecVerse` hard-cast the row (`(byte[])GetValue(3)`), so a foreign-typed value in
+`vec_verse.blob` (TEXT written into the BLOB-affinity column) threw `InvalidCastException` out of
+`Search` where the oracle's per-row `query_row(...).ok()` read skips the row
+(semantic.rs:1447-1462). The accessor now type-checks all four columns with `is`-patterns and
+returns null for any mismatch — a skipped candidate, never an error, exactly like the oracle.
+Pinned by `TextInVecVerseBlobSkipsTheRowInsteadOfThrowing` (corrupt vid1 skipped, the second
+posting of the query still hits); mutation-proven (restoring the hard cast fails the test with the
+exact InvalidCastException the reviewer measured). The NULL-blob variant cannot exist — the schema
+declares the column NOT NULL — so no test pins it. Audit of the remaining accessors for the same
+class: the single-value `Blob`/`ScalarLong` helpers were already soft (`as byte[]`/`is long`
+yield null on foreign types), which matches the oracle's per-row `.ok()` on every posting read
+(post_sem/post_topic/post_xref/expand_sem, semantic.rs:1029-1070); the multi-row scans
+(term_norm/term_stem/prefix vids, tmpl_match, off_verse, books) stay hard because the oracle reads
+them with statement-level `?` — a corrupt row there is a hard error in both implementations.
+
+
+## Stage 4 — two panes and ReaderWorkspace (M9, 2026-12-22)
+
+Branch `mito/readerworkspace`. Parity base: Flutter v1.1.2
+`apps/studybible-flutter/lib/workspace/reader_workspace.dart` (class `ReaderWorkspace`,
+`_maxEntries = 250`, `go/back/forward/updateSnapshot`), `lib/screens/reading_screen.dart`
+(`_followVisible`, `_mapBetween`, `_syncGen`, `_scrollMappings`, `_panesRow`, `_showCompactPane`),
+ADR 0034 (complete comparison using existing reader panes) and ADR 0037 (incoming position wins,
+wide/compact headers). No Rust, no Flutter and no data-layer change; nothing pushed.
+
+- **`ReaderWorkspace`** (`dotnet/src/StudyBible.UI.AwAUI/ReaderWorkspace.cs`) is a pure data
+  object outside the screen tree: the transition stack (`WorkspaceLocation` = kind/module/book/
+  chapter/verse + open pane snapshot), the two logical panes (`ReaderPaneState`: module/book/
+  chapter/verse/linkGroup), the split flag, the divider ratio (0.25–0.75) and the active pane.
+  Oracle rules kept exactly: `Go` cuts the forward tail, a duplicate of the current place
+  (`SamePlace`, screen pane key included) refreshes its snapshot without a transition, and the
+  bound **evicts the oldest entries past 250** (`RemoveRange(0, count - 250)`, cursor to the
+  newest); `Back`/`Forward` only move the cursor; `UpdateSnapshot` rewrites the current entry;
+  a corrupt, empty or broken document yields an empty workspace; a stored stack longer than 250
+  trims to the newest entries and the cursor clamps into range.
+- **Persistence** is one meta key `reader_workspace` of userdata.db, separate from
+  `ui_settings` (oracle parity: its own record), loaded in `ReaderSession.Start` and saved on
+  every `Changed`. `ui_settings` keeps its schema; no settings key was added or changed.
+- **Transitions** are recorded centrally in `ReaderSession.OpenChapter`/`OpenChapterIn`/
+  `SelectTranslation` with a pane snapshot (split, ratio, other pane `module|book|chapter|verse`
+  — the string form of the oracle's nested map). Back/forward steps and a follower's synchronized
+  move pass `record: false` so they write no history entry (oracle: the peer writes no history).
+- **Two panes**: `ReaderPaneView.cs` is the second pane — its own module, chapter, virtualized
+  feed, scroll controller and a wide/compact header with module title and passage (ADR 0037);
+  the main pane gets the same header in split mode. Wide windows draw both columns side by side
+  under `.sb-panes-row`; narrow windows (360 CSS px) draw one visible pane plus the two-pill
+  pane selector, and both positions stay in the workspace when switching. The split is toggled
+  by the "Two panes" pill; the second pane opens on the parallel translation of the Study panel
+  (`StudyModules.ParallelModuleId`), its translation pill cycles installed translations. The
+  old fixed comparison column is not re-enabled; interleaved comparison is untouched.
+- **Mapped visible-verse synchronization** (`PaneSync.cs`): the anchor is the visible verse of
+  the active pane; `PaneVerseMapper` maps it into the follower's versification through Core's
+  `.vrs` data (`Versification.Convert`, same module and equal versifications take the same
+  number, 256-entry cache cleared whole like `_scrollMappings`). A successful mapping moves the
+  follower (chapter load if needed, then the iterative UI-thread seek of the virtualized feed);
+  an unmappable verse is the explicit **no-match** notice and leaves the follower in place; a
+  `PaneSyncGate` generation drops stale requests (latest request wins). No percentage following.
+  A 700 ms quiet window after a programmatic scroll keeps the follower's echo `ScrollEnd` from
+  driving sync back. The follower's synchronized navigation writes no history entry and no
+  transition.
+- **Compact and hierarchy**: hierarchical up stays `StudyBibleRoutes.UpLocation` through
+  `ScreenChrome.UpButton`; the header carries the workspace back/forward arrows
+  (`WorkspaceStep`), which only walk the stack cursor. No bare route pop/push was introduced.
+- **TTS** stays one per process (`TtsReadAloud` on the reading screen) and covers the main pane
+  only: the second pane is a view of another module/chapter and has no player of its own;
+  pane-owned TTS from OQ 66 is not implemented (OQ 139).
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 691 tests, 690 passed and 1 known flaky
+  `InterlinearPerformanceTests` under load (passes 6/6 on a clean rerun). New tests:
+  `ReaderWorkspaceTests` (13) and `PaneSyncTests` (9), 22 passed. `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 27 134 624 B
+  binary.
+- **Live evidence** (published linux-x64 NativeAOT under Xvfb with `--software`, files in
+  `.empryo/tmp/panes/`): wide 1120x760 split with `russyn` + `eng-kjv2006`; scrolling the
+  main pane to GEN 1:22 moved the follower to GEN 1:22 (persisted workspace document); the pane
+  translation pill cycled `eng-kjv2006 → engasv` keeping GEN 1:21; narrow 360x792 split shows
+  the selector and switching to pane 2 stores `active:1` with both positions kept; a chapter
+  navigation from the chapter grid added a second stack entry with the pane snapshot
+  (`split:true`, `other:eng-kjv2006|GEN|1|21`), the ← arrow moved the cursor to index 0 (GEN 1)
+  and → back to index 1 (GEN 8). Debug run with the evidence hooks seeded 260 transitions:
+  `depth=250 index=249` (oldest evicted) and logged the mapped sync steps
+  `GEN 1:4 → 1:4`, `1:9 → 1:9`, `1:12 → 1:12`, `1:16 → 1:16`, `1:21 → 1:21`.
+
+- **Review round 1 (muse — FAIL, 1 medium; forge and glm-5.3-flash PASS): back/forward across
+  a module boundary recorded a spurious stack entry, fixed in the same branch.**
+  `NavigateWorkspaceLocation` called the recording `ReaderSession.SelectTranslation`, which
+  appended the intermediate place (new module, current chapter) after the cursor had already
+  moved — with the stack `[russyn GEN 1:1, engbsb GEN 5:3]` a ← step grew a third entry and
+  the next ← returned to `engbsb GEN 5:3` (a loop), a → step cut the target entry itself.
+  The restore now goes through the non-recording `WorkspaceRestore.Location` (the shell-cell
+  mirror `ApplyPosition` moved there from `ReaderSession`); the target book/chapter/verse
+  transition is unchanged. `WorkspaceRestoreTests` pins it: back and forward across the
+  boundary keep the stack length and content, put the cursor on the target entry, land the
+  main pane on the target chapter/verse and walk the next ←/→ without a loop, plus a
+  structural pin that the screen keeps calling the non-recording glue (mutation-checked:
+  restoring the recording call fails it). The r1 record's test counts are corrected to
+  `ReaderWorkspaceTests` 13 + `PaneSyncTests` 9 = 22.

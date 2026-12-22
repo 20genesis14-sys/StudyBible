@@ -36,7 +36,7 @@ public static class ReaderShell
     /// </summary>
     public static readonly IReadOnlyList<string> RailSections = new[]
     {
-        "home", "books", "chapters", "reading", "search", "library", "settings",
+        "home", "books", "chapters", "reading", "search", "entries", "library", "settings",
     };
 
     private const int OldTestamentLastCanonOrder = 39;

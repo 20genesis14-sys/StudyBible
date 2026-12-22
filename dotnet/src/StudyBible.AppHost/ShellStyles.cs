@@ -916,6 +916,95 @@ internal static class ShellStyles
         .sb-sel-swatch.on {
             border: 2px solid var(--sb-text);
         }
+        /* User records (Stage 4 M3): painted highlight fragments, verse flags, the note
+           editor overlay and the whole-verse colour picker. */
+        .sb-hl-frag {
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .sb-verse-flags {
+            display: flex;
+            flex-direction: row;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .sb-verse-flags:empty {
+            display: none;
+        }
+        .sb-verse-flag {
+            font-size: 11px;
+            color: var(--sb-accent);
+            cursor: pointer;
+        }
+        .sb-verse-flag.mark {
+            color: var(--sb-muted);
+            cursor: default;
+        }
+        .sb-note-overlay {
+            position: absolute;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.32);
+            z-index: 30;
+        }
+        .sb-note-overlay.closed {
+            display: none;
+        }
+        .sb-note-card {
+            width: 420px;
+            max-width: 92%;
+            box-sizing: border-box;
+            padding: 14px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+        }
+        .sb-note-body {
+            min-height: 96px;
+        }
+        .sb-note-actions {
+            display: flex;
+            flex-direction: row;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .sb-study-action.primary {
+            background: var(--sb-accent);
+            color: var(--sb-accent-text);
+            border-color: var(--sb-accent);
+        }
+        .sb-colorpick {
+            position: absolute;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.32);
+            z-index: 30;
+        }
+        .sb-colorpick.closed {
+            display: none;
+        }
+        .sb-colorpick-card {
+            padding: 14px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--sb-surface);
+            border: 1px solid var(--sb-border);
+        }
 
         .sb-chips {
             display: flex;
@@ -1075,6 +1164,119 @@ internal static class ShellStyles
         .sb-tts-notice-action.plain {
             background: var(--sb-surface);
             color: var(--sb-text);
+        }
+        /* Two panes (Stage 4 M9, ADR 0034): side by side on a wide window, one visible pane
+           plus the selector on a narrow one. Each column owns a compact header with the module
+           and passage identity (ADR 0037), and the feed fills what the header leaves. */
+        .sb-panes-row {
+            display: flex;
+            flex-direction: row;
+            flex: 1;
+            min-height: 0;
+            height: calc(var(--sb-vh, 100vh) - var(--sb-bar, 0px) - env(safe-area-inset-top, 0px)
+                - env(safe-area-inset-bottom, 0px) - 56px);
+        }
+        .sb-pane-slot {
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .sb-pane-column {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+        }
+        .sb-reading.split .sb-pane-column .sb-swipe,
+        .sb-reading.split .sb-pane-column .sb-pane-body {
+            height: auto;
+            flex: 1;
+            min-height: 0;
+        }
+        .sb-pane-header {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            min-height: 36px;
+            box-sizing: border-box;
+            border-bottom: 1px solid var(--sb-border);
+            background: var(--sb-surface);
+            color: var(--sb-text);
+            flex-shrink: 0;
+        }
+        .sb-pane-header.compact {
+            padding: 4px 12px;
+            min-height: 32px;
+        }
+        .sb-pane-header.active {
+            border-bottom-color: var(--sb-accent);
+        }
+        .sb-pane-module {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--sb-accent);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-pane-passage {
+            flex: 1;
+            min-width: 0;
+            font-size: 13px;
+            color: var(--sb-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-pane-controls {
+            display: flex;
+            flex-direction: row;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .sb-split-divider {
+            width: 1px;
+            flex-shrink: 0;
+            background: var(--sb-border);
+        }
+        .sb-pane-selector {
+            display: flex;
+            flex-direction: row;
+            gap: 8px;
+            padding: 8px 12px;
+            box-sizing: border-box;
+            background: var(--sb-bg);
+            border-bottom: 1px solid var(--sb-border);
+            flex-shrink: 0;
+        }
+        .sb-pane-selector .pill {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 50%;
+        }
+        .sb-pane-notice {
+            padding: 8px 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            color: var(--sb-accent-text);
+            background: var(--sb-accent);
+            flex-shrink: 0;
+        }
+        .sb-history-nav {
+            display: flex;
+            flex-direction: row;
+            gap: 4px;
+            margin-left: 6px;
+            flex-shrink: 0;
+        }
+        .sb-history-nav .pill.off {
+            color: var(--sb-muted);
         }
         """;
 }
