@@ -6175,5 +6175,13 @@ as OQ 153-155 (this section) or in the existing OQ rows named per line.
   0 failed. `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0
   IL2xxx/IL3xxx, binary 31 186 480 B.
 
+### Review caveat (same as the M4 part 2 entry)
+
+M4 part 2 (merged into dev as f1bb8f5) did not get its review round 2: reviewer sources had
+no room (Devin until 11:00, GLM/Muse/DeepSeek until 00:00). Round 1 findings — glm-a FAIL
+(1 major: duplicate evidence frames; 1 minor: claimed wiring tests missing), glm-b PASS with
+the same minor — were fixed in e1a7517, 6ce45a9 and 8b8eca3; the r1 PASS lines (muse, glm-b)
+stand; an independent re-check is to be done after the quota reset.
+
 
 
