@@ -181,6 +181,46 @@ public static class UserEntries
     }
 
     /// <summary>
+    /// Oracle clash test of chapter_renderer: the new highlight range must not overlap any
+    /// existing highlight of the verse — a whole-verse record covers everything, a fragment is
+    /// compared by its painted ranges. `frag` empty means the new record is whole-verse.
+    /// </summary>
+    public static bool HighlightClashes(string verseTextRaw, IReadOnlyList<UserEntry> existing, string? frag)
+    {
+        if (existing.Count == 0)
+        {
+            return false;
+        }
+        string trimmed = verseTextRaw.Trim();
+        int s = 0, e = trimmed.Length;
+        if (!string.IsNullOrEmpty(frag))
+        {
+            var ranges = FragRanges(trimmed, frag);
+            if (ranges.Count == 0)
+            {
+                return true;
+            }
+            s = ranges[0].Start;
+            e = ranges[0].End;
+        }
+        foreach (var entry in existing)
+        {
+            if (entry.Frag.Length == 0)
+            {
+                return true;
+            }
+            foreach (var r in FragRanges(trimmed, entry.Frag))
+            {
+                if (r.Start < e && r.End > s)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// True when the record is a user-facing one (oracle bookmarks_screen real()): service
     /// records of the progress pseudo-module, the settings store and the hist-prefixed
     /// workspace/history marks stay out of every list.
@@ -255,7 +295,7 @@ public static class UserEntries
     }
 
     /// <summary>
-    /// Highlight tint over the page: the oracle paints the colour at a third opacity over the
+    /// Highlight tint over the page: the oracle paints the colour at alpha 0.45 over the
     /// paper, so the stored hex is blended towards white (light theme) or black (dark) here —
     /// AwAUI styles in this shell carry no alpha hex, and a solid swatch colour eats the text.
     /// </summary>

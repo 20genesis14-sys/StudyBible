@@ -5411,13 +5411,37 @@ Wiring decisions:
   its verse in the record's own translation. The rail pin test gains the `entries` section.
 - The history screen is the oracle's mixed tape: every live hist* record newest-update-first —
   chapter rows navigate to their module, hist:search rows reopen search, hist:dict rows wait
-  for the M4 Strong's card (OQ 130).
+  for the M4 Strong's card (OQ 136).
 - Record state is process-local per screen: chapter records reload lazily on a key change and
   after every mutation, and the feed rows carry the entries tick in their keys so a write
   repaints the exact rows it touched.
 
 Known deviations are filed as open questions 133–138 (attachments, multi-verse batches,
 foreign entries, the hist:search deep link, orphans, native free-note parity).
+
+## Stage 4 — M3 review round 1: 30-char window pins and the clash test move (2026-12-22)
+
+Review round 1 (muse, deepseek — FAIL, 2 minor, fixed in the same branch).
+
+- **F1 — the 30-char pre/post windows were only bounded, not pinned.** The test moved to
+  `PlanHighlightFrag_fragment_carries_exactly_thirty_char_windows` (the exact pre and a full
+  30-char post for a mid-verse fragment) plus
+  `PlanHighlightFrag_windows_clip_at_the_verse_edges` (fragment at the start has no pre, at the
+  end has no post). Mutation `FragJson(exact, "", "")` (drop the windows) fails 2 of 4
+  PlanHighlightFrag tests.
+- **F2 — the clash test lived in ReadingScreen.** `HighlightClashes` moved to
+  `UserEntries` (pure: trimmed verse text, existing highlight records, new frag) and is pinned
+  by three tests: whole-verse record clashes with any range plus a new whole-verse frag clashes
+  with a fragment; overlapping fragment ranges clash (same selector twice too); disjoint
+  fragments write. Mutation of the overlap predicate (`false && r.Start < e && r.End > s`)
+  fails the overlap test.
+- The `HighlightTint` doc comment now says alpha 0.45 (the oracle's `chapter_renderer.dart`
+  312/419 and the code's 0.45 blend); the code is unchanged.
+
+Checks after the fixes: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings, 0 errors;
+`STUDYBIBLE_DATA=... dotnet test dotnet/StudyBible.slnx -c Release` 764 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines.
+
 ## Stage 4 — OQ 89 and OQ 100: touch selection and inline spans (2026-12-22)
 
 - **OQ 89 — Android touch selection uses the 0.3.4 selection owner.** The verse text in Study mode keeps

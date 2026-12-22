@@ -1098,7 +1098,6 @@ internal sealed class ReadingScreen : Component
         _popupOpen.Value = false;
     }
 
- dev
     private void ClearSelection()
     {
         try
@@ -1336,7 +1335,7 @@ internal sealed class ReadingScreen : Component
         {
             return interlinearRow;
         }
-        var text = BuildVerseTextNode(row, fontScale, verse); dev
+        var text = BuildVerseTextNode(row, fontScale, verse);
         if (study)
         {
             PopulateStudyVerseText(text, row, verse);
@@ -1895,7 +1894,8 @@ internal sealed class ReadingScreen : Component
             ClearSelection();
             return;
         }
-        if (HighlightClashes(verse, verseText, frag))
+        if (_verseHighlights.TryGetValue(verse, out var existingHighlights)
+            && UserEntries.HighlightClashes(verseText, existingHighlights, frag))
         {
             _studyNotice.Value = Localization.Tr(
                 "Часть текста уже выделена — сначала снимите выделение", "Part of the text is already highlighted");
@@ -1909,43 +1909,6 @@ internal sealed class ReadingScreen : Component
         _selectionText = string.Empty;
         ClearSelection();
         ReloadEntries();
-    }
-
-    // Oracle clash test: the new range must not overlap any record of the verse — a whole-verse
-    // record covers everything, a fragment is compared by painted ranges.
-    private bool HighlightClashes(ushort verse, string verseText, string frag)
-    {
-        if (!_verseHighlights.TryGetValue(verse, out var entries) || entries.Count == 0)
-        {
-            return false;
-        }
-        int s = 0, e = verseText.Trim().Length;
-        if (frag.Length > 0)
-        {
-            var ranges = UserEntries.FragRanges(verseText.Trim(), frag);
-            if (ranges.Count == 0)
-            {
-                return true;
-            }
-            s = ranges[0].Start;
-            e = ranges[0].End;
-        }
-        string trimmed = verseText.Trim();
-        foreach (var entry in entries)
-        {
-            if (entry.Frag.Length == 0)
-            {
-                return true;
-            }
-            foreach (var r in UserEntries.FragRanges(trimmed, entry.Frag))
-            {
-                if (r.Start < e && r.End > s)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     // The verse the bubble acts on: the verse the selection started in, else the panel verse.

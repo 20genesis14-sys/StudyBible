@@ -124,7 +124,7 @@ public class UserEntriesTests
     }
 
     [Fact]
-    public void PlanHighlightFrag_fragment_carries_thirty_char_windows()
+    public void PlanHighlightFrag_fragment_carries_exactly_thirty_char_windows()
     {
         string verse = "В начале сотворил Бог небо и землю. Земля же была безвидна и пуста.";
         string? frag = UserEntries.PlanHighlightFrag(verse, "небо и землю", out bool whole);
@@ -132,9 +132,37 @@ public class UserEntriesTests
         Assert.NotNull(frag);
         var sel = UserEntries.FragParse(frag);
         Assert.NotNull(sel);
-        Assert.Contains(sel.Value.Exact, verse);
-        Assert.True(sel.Value.Pre.Length <= 30);
-        Assert.True(sel.Value.Post.Length <= 30);
+        // Exact oracle selector: the fragment verbatim and exactly 30 chars either side
+        // (the pre here is short only because the verse starts 22 chars before the fragment).
+        Assert.Equal("небо и землю", sel.Value.Exact);
+        Assert.Equal("В начале сотворил Бог ", sel.Value.Pre);
+        Assert.Equal(". Земля же была безвидна и пус", sel.Value.Post);
+        Assert.Equal(30, sel.Value.Post.Length);
+    }
+
+    [Fact]
+    public void PlanHighlightFrag_windows_clip_at_the_verse_edges()
+    {
+        string verse = "В начале сотворил Бог небо и землю. Земля же была безвидна и пуста.";
+        // Fragment at the very start: no pre, a full 30-char post.
+        string? start = UserEntries.PlanHighlightFrag(verse, "В начале", out _);
+        Assert.NotNull(start);
+        var s = UserEntries.FragParse(start);
+        Assert.NotNull(s);
+        Assert.Equal("В начале", s.Value.Exact);
+        Assert.Equal("", s.Value.Pre);
+        Assert.Equal(" сотворил Бог небо и землю. Зе", s.Value.Post);
+        Assert.Equal(30, s.Value.Post.Length);
+        // Fragment at the very end: a full 30-char pre, the trailing period left as post —
+        // normalization drops punctuation from the matched range, so the exact is the letters.
+        string? end = UserEntries.PlanHighlightFrag(verse, "и пуста.", out _);
+        Assert.NotNull(end);
+        var e = UserEntries.FragParse(end);
+        Assert.NotNull(e);
+        Assert.Equal("и пуста", e.Value.Exact);
+        Assert.Equal("землю. Земля же была безвидна ", e.Value.Pre);
+        Assert.Equal(".", e.Value.Post);
+        Assert.Equal(30, e.Value.Pre.Length);
     }
 
     [Fact]
@@ -153,6 +181,51 @@ public class UserEntriesTests
         Assert.Single(ranges);
         Assert.Equal("небо и землю", verse.Substring(ranges[0].Start, ranges[0].End - ranges[0].Start));
         Assert.Empty(UserEntries.FragRanges(verse, ""));
+    }
+
+    // ---------- clash test (oracle chapter_renderer highlight planning) ----------
+
+    [Fact]
+    public void HighlightClashes_whole_verse_clashes_with_anything()
+    {
+        string verse = "В начале сотворил Бог небо и землю. Земля же была безвидна и пуста.";
+        // A whole-verse record covers the whole verse: no new heavy range fits.
+        var whole = Entry(frag: "");
+        Assert.True(UserEntries.HighlightClashes(verse, new[] { whole }, ""));
+        string? frag = UserEntries.PlanHighlightFrag(verse, "небо и землю", out _);
+        Assert.NotNull(frag);
+        Assert.True(UserEntries.HighlightClashes(verse, new[] { whole }, frag));
+        // No existing records -> no clash.
+        Assert.False(UserEntries.HighlightClashes(verse, Array.Empty<UserEntry>(), frag));
+    }
+
+    [Fact]
+    public void HighlightClashes_overlapping_frag_ranges_clash()
+    {
+        string verse = "В начале сотворил Бог небо и землю. Земля же была безвидна и пуста.";
+        string? first = UserEntries.PlanHighlightFrag(verse, "небо и землю", out _);
+        string? second = UserEntries.PlanHighlightFrag(verse, "и землю. Земля", out _);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.True(UserEntries.HighlightClashes(verse, new[] { Entry(frag: first) }, second));
+        // The same fragment twice is a clash as well.
+        Assert.True(UserEntries.HighlightClashes(verse, new[] { Entry(frag: first!) }, first));
+        // A new whole-verse record clashes with any fragment.
+        Assert.True(UserEntries.HighlightClashes(verse, new[] { Entry(frag: first!) }, ""));
+    }
+
+    [Fact]
+    public void HighlightClashes_disjoint_frag_writes()
+    {
+        string verse = "В начале сотворил Бог небо и землю. Земля же была безвидна и пуста.";
+        string? first = UserEntries.PlanHighlightFrag(verse, "В начале", out _);
+        string? second = UserEntries.PlanHighlightFrag(verse, "и пуста.", out _);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.False(UserEntries.HighlightClashes(verse, new[] { Entry(frag: first!) }, second));
+        // A fragment the verse does not carry cannot be placed: treat as a clash (write nothing).
+        Assert.True(UserEntries.HighlightClashes(verse, new[] { Entry(frag: first!) },
+            UserEntries.FragJson("нет тут такого", "", "")));
     }
 
     // ---------- list ordering and batching (oracle bookmarks_screen) ----------
@@ -256,8 +329,8 @@ public class UserEntriesTests
         Assert.Equal(3, batches[0].Count);
     }
 
-    private static UserEntry Entry(string module = "m", string text = "x", long created = 0, ushort verse = 1) =>
-        new() { Module = module, Text = text, Created = created, Verse = verse, Book = "GEN", Chapter = 1 };
+    private static UserEntry Entry(string module = "m", string text = "x", long created = 0, ushort verse = 1, string frag = "") =>
+        new() { Module = module, Text = text, Created = created, Verse = verse, Book = "GEN", Chapter = 1, Frag = frag };
 }
 
 /// <summary>
