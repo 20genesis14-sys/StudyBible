@@ -191,7 +191,7 @@ internal static class ReaderSession
     public static ReadingPosition OpenChapter(string book, int chapter, int verse = 1, bool record = true)
     {
         var position = State.OpenChapter(book, chapter, verse);
-        ApplyPosition(position);
+        WorkspaceRestore.ApplyPosition(position);
         if (record)
         {
             RecordTransition(position);
@@ -213,7 +213,7 @@ internal static class ReaderSession
             State.SelectTranslation(resolved);
         }
         var position = State.OpenChapter(book, chapter, verse);
-        ApplyPosition(position);
+        WorkspaceRestore.ApplyPosition(position);
         RecordTransition(position);
         return position;
     }
@@ -261,7 +261,7 @@ internal static class ReaderSession
     {
         var before = State.Position;
         var position = State.SelectTranslation(moduleId);
-        ApplyPosition(position);
+        WorkspaceRestore.ApplyPosition(position);
         bool moved = !string.Equals(position.Module, before.Module, StringComparison.Ordinal)
             || !string.Equals(position.Book, before.Book, StringComparison.Ordinal)
             || position.Chapter != before.Chapter;
@@ -407,13 +407,4 @@ internal static class ReaderSession
 
     public static void ToggleTheme() => SetTheme(!AppSettings.IsDark.Value);
 
-    private static void ApplyPosition(ReadingPosition position)
-    {
-        if (position.Module.Length > 0)
-        {
-            AppSettings.Translation.Value = position.Module;
-        }
-        AppSettings.Book.Value = position.Book;
-        AppSettings.Chapter.Value = position.Chapter;
-    }
 }

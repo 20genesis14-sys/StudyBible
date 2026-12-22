@@ -5561,7 +5561,7 @@ wide/compact headers). No Rust, no Flutter and no data-layer change; nothing pus
 - **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
   `dotnet test dotnet/StudyBible.slnx -c Release`: 691 tests, 690 passed and 1 known flaky
   `InterlinearPerformanceTests` under load (passes 6/6 on a clean rerun). New tests:
-  `ReaderWorkspaceTests` (14) and `PaneSyncTests` (8), 22 passed. `dotnet publish
+  `ReaderWorkspaceTests` (13) and `PaneSyncTests` (9), 22 passed. `dotnet publish
   dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 27 134 624 B
   binary.
 - **Live evidence** (published linux-x64 NativeAOT under Xvfb with `--software`, files in
@@ -5574,3 +5574,18 @@ wide/compact headers). No Rust, no Flutter and no data-layer change; nothing pus
   and → back to index 1 (GEN 8). Debug run with the evidence hooks seeded 260 transitions:
   `depth=250 index=249` (oldest evicted) and logged the mapped sync steps
   `GEN 1:4 → 1:4`, `1:9 → 1:9`, `1:12 → 1:12`, `1:16 → 1:16`, `1:21 → 1:21`.
+
+- **Review round 1 (muse — FAIL, 1 medium; forge and glm-5.3-flash PASS): back/forward across
+  a module boundary recorded a spurious stack entry, fixed in the same branch.**
+  `NavigateWorkspaceLocation` called the recording `ReaderSession.SelectTranslation`, which
+  appended the intermediate place (new module, current chapter) after the cursor had already
+  moved — with the stack `[russyn GEN 1:1, engbsb GEN 5:3]` a ← step grew a third entry and
+  the next ← returned to `engbsb GEN 5:3` (a loop), a → step cut the target entry itself.
+  The restore now goes through the non-recording `WorkspaceRestore.Location` (the shell-cell
+  mirror `ApplyPosition` moved there from `ReaderSession`); the target book/chapter/verse
+  transition is unchanged. `WorkspaceRestoreTests` pins it: back and forward across the
+  boundary keep the stack length and content, put the cursor on the target entry, land the
+  main pane on the target chapter/verse and walk the next ←/→ without a loop, plus a
+  structural pin that the screen keeps calling the non-recording glue (mutation-checked:
+  restoring the recording call fails it). The r1 record's test counts are corrected to
+  `ReaderWorkspaceTests` 13 + `PaneSyncTests` 9 = 22.

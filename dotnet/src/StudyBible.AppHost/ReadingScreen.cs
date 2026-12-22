@@ -1561,11 +1561,10 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
-        if (!string.Equals(location.Module, ReaderSession.State.ModuleId, StringComparison.Ordinal))
-        {
-            ReaderSession.SelectTranslation(location.Module);
-        }
-        ReaderSession.OpenChapter(location.Book, location.Chapter, Math.Max(1, location.Verse), record: false);
+        // Back/forward only move the cursor (ADR 0019/0037, oracle _stackBack/_applyLocation):
+        // the entry is applied through the non-recording restore - a recording switch here
+        // appended a spurious stack entry after the cursor had moved and looped the next step.
+        WorkspaceRestore.Location(ReaderSession.State, location);
         _pendingMainVerse = (ushort)Math.Max(0, location.Verse);
         _syncSuppressUntil = DateTime.UtcNow.AddMilliseconds(PaneSyncQuietMs);
         if (_router is null)
