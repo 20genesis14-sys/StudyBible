@@ -28,7 +28,7 @@
            the RID-less test host, android-arm64 for bionic/android publishes. -->
       <PropertyGroup>
       <OnnxNativeRid Condition="'$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'linux-x64'">linux-x64</OnnxNativeRid>
-      <OnnxNativeRid Condition="$(RuntimeIdentifier.StartsWith('linux-bionic')) or $(RuntimeIdentifier.StartsWith('android'))">android-arm64</OnnxNativeRid>
+      <OnnxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' or '$(RuntimeIdentifier)' == 'android-arm64'">android-arm64</OnnxNativeRid>
     </PropertyGroup>
     <!-- No silent miss: a RID outside the two we ship the minimal build for must fail the
          build instead of producing a runtime without libonnxruntime.so. -->
