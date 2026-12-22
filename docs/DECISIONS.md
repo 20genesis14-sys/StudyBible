@@ -5906,7 +5906,10 @@ translation text does not carry strong markup, the interlinear path covers the e
 oracle _openStrong); a navigation to `/search?q=…` (from the card or a history row) prefills
 the omnibox once per distinct value and auto-runs — the occurrences list of the oracle lives on
 the search screen and already existed (page 500, cap 30000, «Показаны первые N вхождений.»,
-click-through to the verse). (3) History: the hist:dict row opens the card with the button and
+click-through to the verse). The oracle additionally rides origField=strong/origValue=<code>
+into the thin step-orig-idx originals index; the .NET tap carries only q, so the list is the
+module-markup reverse-Strong scan — same dependency as the entity/context blocks (OQ 151).
+(3) History: the hist:dict row opens the card with the button and
 without the step sections (no module path — oracle parity); the tap does not touch the history.
 All navigation goes through `router.GoAsync`; click handlers are single-channel
 (`StopPropagation` on the sheet, like the M3/M6 overlays).
