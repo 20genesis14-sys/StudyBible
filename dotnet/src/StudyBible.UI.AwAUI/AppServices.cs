@@ -106,6 +106,27 @@ public sealed class AppServices : IDisposable
     /// <summary>Layer typeIds enabled by the current settings, in registration order.</summary>
     public IReadOnlyList<string> ActiveLayerIds { get; private set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// Meta key of the reading workspace document in userdata.db (ADR 0034/0037, oracle
+    /// parity: the Flutter oracle keeps the workspace stack under its own record, separate
+    /// from the settings document, so no settings key changes shape).
+    /// </summary>
+    public const string WorkspaceMetaKey = "reader_workspace";
+
+    /// <summary>Load the reading workspace document (empty workspace when absent or broken).</summary>
+    public ReaderWorkspace LoadWorkspace() =>
+        ReaderWorkspace.Deserialize(_userData.MetaGet(WorkspaceMetaKey));
+
+    /// <summary>Persist the reading workspace document.</summary>
+    public void SaveWorkspace(ReaderWorkspace workspace)
+    {
+        if (workspace is null)
+        {
+            throw new ArgumentNullException(nameof(workspace));
+        }
+        _userData.MetaSet(WorkspaceMetaKey, workspace.Serialize());
+    }
+
     /// <summary>Snapshot of the stored settings; the UI state reads this.</summary>
     public ReaderSettings Settings { get; private set; } = ReaderSettings.Default;
 

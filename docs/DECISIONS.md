@@ -5507,3 +5507,70 @@ three minors; all three are fixed in this revision.
   `dotnet publish dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 26 624 704 B
   binary. No visual change (CSS edit is whitespace-only, removed parser entries were unreachable), so the r4
   frames stand unretaken.
+
+## Stage 4 — two panes and ReaderWorkspace (M9, 2026-12-22)
+
+Branch `mito/readerworkspace`. Parity base: Flutter v1.1.2
+`apps/studybible-flutter/lib/workspace/reader_workspace.dart` (class `ReaderWorkspace`,
+`_maxEntries = 250`, `go/back/forward/updateSnapshot`), `lib/screens/reading_screen.dart`
+(`_followVisible`, `_mapBetween`, `_syncGen`, `_scrollMappings`, `_panesRow`, `_showCompactPane`),
+ADR 0034 (complete comparison using existing reader panes) and ADR 0037 (incoming position wins,
+wide/compact headers). No Rust, no Flutter and no data-layer change; nothing pushed.
+
+- **`ReaderWorkspace`** (`dotnet/src/StudyBible.UI.AwAUI/ReaderWorkspace.cs`) is a pure data
+  object outside the screen tree: the transition stack (`WorkspaceLocation` = kind/module/book/
+  chapter/verse + open pane snapshot), the two logical panes (`ReaderPaneState`: module/book/
+  chapter/verse/linkGroup), the split flag, the divider ratio (0.25–0.75) and the active pane.
+  Oracle rules kept exactly: `Go` cuts the forward tail, a duplicate of the current place
+  (`SamePlace`, screen pane key included) refreshes its snapshot without a transition, and the
+  bound **evicts the oldest entries past 250** (`RemoveRange(0, count - 250)`, cursor to the
+  newest); `Back`/`Forward` only move the cursor; `UpdateSnapshot` rewrites the current entry;
+  a corrupt, empty or broken document yields an empty workspace; a stored stack longer than 250
+  trims to the newest entries and the cursor clamps into range.
+- **Persistence** is one meta key `reader_workspace` of userdata.db, separate from
+  `ui_settings` (oracle parity: its own record), loaded in `ReaderSession.Start` and saved on
+  every `Changed`. `ui_settings` keeps its schema; no settings key was added or changed.
+- **Transitions** are recorded centrally in `ReaderSession.OpenChapter`/`OpenChapterIn`/
+  `SelectTranslation` with a pane snapshot (split, ratio, other pane `module|book|chapter|verse`
+  — the string form of the oracle's nested map). Back/forward steps and a follower's synchronized
+  move pass `record: false` so they write no history entry (oracle: the peer writes no history).
+- **Two panes**: `ReaderPaneView.cs` is the second pane — its own module, chapter, virtualized
+  feed, scroll controller and a wide/compact header with module title and passage (ADR 0037);
+  the main pane gets the same header in split mode. Wide windows draw both columns side by side
+  under `.sb-panes-row`; narrow windows (360 CSS px) draw one visible pane plus the two-pill
+  pane selector, and both positions stay in the workspace when switching. The split is toggled
+  by the "Two panes" pill; the second pane opens on the parallel translation of the Study panel
+  (`StudyModules.ParallelModuleId`), its translation pill cycles installed translations. The
+  old fixed comparison column is not re-enabled; interleaved comparison is untouched.
+- **Mapped visible-verse synchronization** (`PaneSync.cs`): the anchor is the visible verse of
+  the active pane; `PaneVerseMapper` maps it into the follower's versification through Core's
+  `.vrs` data (`Versification.Convert`, same module and equal versifications take the same
+  number, 256-entry cache cleared whole like `_scrollMappings`). A successful mapping moves the
+  follower (chapter load if needed, then the iterative UI-thread seek of the virtualized feed);
+  an unmappable verse is the explicit **no-match** notice and leaves the follower in place; a
+  `PaneSyncGate` generation drops stale requests (latest request wins). No percentage following.
+  A 700 ms quiet window after a programmatic scroll keeps the follower's echo `ScrollEnd` from
+  driving sync back. The follower's synchronized navigation writes no history entry and no
+  transition.
+- **Compact and hierarchy**: hierarchical up stays `StudyBibleRoutes.UpLocation` through
+  `ScreenChrome.UpButton`; the header carries the workspace back/forward arrows
+  (`WorkspaceStep`), which only walk the stack cursor. No bare route pop/push was introduced.
+- **TTS** stays one per process (`TtsReadAloud` on the reading screen) and covers the main pane
+  only: the second pane is a view of another module/chapter and has no player of its own;
+  pane-owned TTS from OQ 66 is not implemented (OQ 128).
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors.
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 691 tests, 690 passed and 1 known flaky
+  `InterlinearPerformanceTests` under load (passes 6/6 on a clean rerun). New tests:
+  `ReaderWorkspaceTests` (14) and `PaneSyncTests` (8), 22 passed. `dotnet publish
+  dotnet/src/StudyBible.AppHost -r linux-x64 -c Release`: 0 IL2xxx/IL3xxx lines, 27 134 624 B
+  binary.
+- **Live evidence** (published linux-x64 NativeAOT under Xvfb with `--software`, files in
+  `.empryo/tmp/panes/`): wide 1120x760 split with `russyn` + `eng-kjv2006`; scrolling the
+  main pane to GEN 1:22 moved the follower to GEN 1:22 (persisted workspace document); the pane
+  translation pill cycled `eng-kjv2006 → engasv` keeping GEN 1:21; narrow 360x792 split shows
+  the selector and switching to pane 2 stores `active:1` with both positions kept; a chapter
+  navigation from the chapter grid added a second stack entry with the pane snapshot
+  (`split:true`, `other:eng-kjv2006|GEN|1|21`), the ← arrow moved the cursor to index 0 (GEN 1)
+  and → back to index 1 (GEN 8). Debug run with the evidence hooks seeded 260 transitions:
+  `depth=250 index=249` (oldest evicted) and logged the mapped sync steps
+  `GEN 1:4 → 1:4`, `1:9 → 1:9`, `1:12 → 1:12`, `1:16 → 1:16`, `1:21 → 1:21`.
