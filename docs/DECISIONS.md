@@ -4019,8 +4019,12 @@ statement of "Migration Stage 3 — M6: interlinear component" that it corrects.
   fastest verses. `InterlinearPerformanceTests` now keeps the reading order: `first(15)` and
   `worstWindow(15)` (the worst run of 15 consecutive verses). Corrected numbers, three runs
   on linux-x64 Release, width 390, 17/13/11 px tiers:
-  Every number is the best of three passes (a shared test machine is busy); the test prints
-  all three passes, so the first pass of a fresh process stays visible next to the steady one.
+  Every number is the best of five passes per verse (a shared test machine is busy): noise
+  only adds time to a measurement, so the fastest observed time of a verse is the closest to
+  its true layout cost, and one machine spike on a single verse cannot inflate the worst
+  window of a whole pass. The test prints all passes, so the first pass of a fresh process
+  stays visible next to the steady one. (Was best-of-three whole passes; changed after a
+  full-suite run failed once in five on a single 18 ms per-verse spike at a 0.09 ms median.)
   - Hebrew `oshb` PSA 119 with `engbsb` (176 verses): per-verse median 0.022–0.033 ms steady
     (0.122–0.219 ms on the first pass), min 0.015, max 0.032–2.10; whole chapter 3.9–6.4 ms
     steady (22.2–38.9 ms on the first pass); first 15 verses 0.32–0.76 ms; worst window of 15
