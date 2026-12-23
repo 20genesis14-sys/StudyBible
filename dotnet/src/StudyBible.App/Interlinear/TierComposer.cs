@@ -154,7 +154,7 @@ public static class TierComposer
             _ => cfg.HebrewFont,
         };
 
-        var boxes = new List<WordBox>();
+        List<WordBox> boxes = [with(capacity: stacks.Count * 2 + verses.Count)];
         float lineHeight = cfg.TranslationSize * 1.25f + cfg.TierGap + cfg.InterlinearSize * 1.2f;
         float y = cfg.LineGap;
         float x = 0f;
