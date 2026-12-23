@@ -6841,3 +6841,24 @@ through Kapsel. No RPM format — filed https://github.com/AwAUI/Kapsel/issues/1
 ## OQ 80 F-Droid deferred (owner decision 2026-12-23)
 
 The owner deferred F-Droid for now: OQ 80 stays open, not closed, and is no longer an Exit gate for Stage 5. The reconnaissance (`.empryo/tmp/oq80-fdroid/REPORT.md`) stays valid: official F-Droid does not take .NET apps — the Inclusion Policy trusts neither nuget.org nor the Android workload binaries, there are no .NET precedents, and NativeAOT on Android is experimental; a future path is our own F-Droid repository (fdroidserver on GitHub Pages, signed with our key), with the Flutter `dev.studybible` release 1.1.2 frozen in official F-Droid.
+
+## Stage 5 Exit criteria (owner decision 2026-12-23)
+
+The owner revised the Stage 5 Exit criteria (docs/ROADMAP.md, Stage 5):
+
+- **Perf backlog** (OQ 154 (b)–(d)), with before/after on the stand `.empryo/tmp/perf-stage4/`:
+  (b) one frame clock per window plus a check that no extra offscreen passes run; (c) lazy hidden
+  panels — no draw, no tick while closed; (d) C# 15/NativeAOT `[Union]` event queue and
+  `[with(capacity)]` in hot paths.
+- **Full a11y pass**: TalkBack on PKJ110, AT-SPI on Linux — findings fixed or filed as issues;
+  memory/battery stress and lifecycle (long reading, scroll, rotation, background/foreground,
+  Android low memory).
+- **Release artifacts**: Linux and Android via Kapsel where possible (tarGz; AppImage/DEB once
+  appimagetool/dpkg-deb are installed; signed APK; `-p:MinimumSupportedJavaVersion=17.0` moved into
+  csproj) plus Windows build/signing (Windows stays a target).
+- **Reproducible build**: two clean builds → identical sha256 (strict, bit-for-bit); if not
+  achievable now, deferred (F-Droid is deferred, OQ 80).
+- **OQ 153 remainder** (device pass on PKJ110: Strong's card, topic search, boolean query, TTS
+  sound) passed.
+- **Exit**: all of the above. Out of the Exit: F-Droid (deferred by owner 2026-12-23, OQ 80);
+  iOS (open, OQ 81, until a device/account appears), macOS and web — future (web is Stage 6).
