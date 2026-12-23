@@ -6660,3 +6660,47 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   Tests: `MainSeekPlannerTests`
   rewritten (11 tests — reading-line target, correction zone, estimate scaling, a
   convergence simulation of the reprice loop); full suite 891/891, build 0/0.
+
+### AwAUI 0.3.11 → 0.3.13 (2026-12-23)
+
+- **What.** Every `AwAUI*` package reference moved to 0.3.13 (`StudyBible.AppHost`,
+  `StudyBible.AppHost.Android`, `StudyBible.Headless`, `StudyBible.UI.AwAUI`,
+  `StudyBible.Tests`). What came along (upstream CHANGELOG, both entries dated 2026-12-23):
+  0.3.12 lets composited-layer animations stay pure-compositor frames when finished CSS animations
+  still have records on the page (only animations due this frame force a standard frame); 0.3.13
+  fixes `Input` click caret placement inside transformed ancestors (the centered `Dialog` case,
+  upstream #168 — pointer coordinates are inverse-transformed before caret placement, IME candidate
+  window and read-only drag selection likewise), fixes the `ItemsRepeater` scroll jump when a
+  partially visible long row expands or collapses (#169 — rows already measured across the viewport
+  top no longer compensate the scroll offset), and adds explicit Vulkan opt-in on Android (#161,
+  #150): `builder.UseVulkanRenderer()` in `AwAUIActivity.Configure` or `AWAUI_RENDERER=vulkan`,
+  default stays OpenGL ES 3, caller-passed `UseRenderer(...)` always wins; the swapchain is rebuilt
+  to the new window size after rotation instead of stretching.
+- **Feed.** At upgrade time 0.3.13 was not yet on nuget.org, so the first pass ran on a local feed
+  `.empryo/tmp/awaui-nuget-0.3.13` (73 nupkg + snupkg built from tag `v0.3.13` of `~/oss-lab/AwAUI`
+  with the upstream publish.yml project list — slnx pack set plus `AwAUI.Android`,
+  `AwAUI.Android.App`, `AwAUI.Media.Android`, `AwAUI.WebView.Android`, `-p:Version=0.3.13`),
+  registered as `local-awaui-0.3.13` in the user-level `~/.nuget/NuGet/NuGet.Config`. Upstream
+  published 0.3.13 on nuget.org at 2026-12-23T11:03:48Z, about 15 seconds after the local pack
+  finished (local nupkg mtime 11:03:33Z), for every package the build uses — same source commit
+  (nuspec commit `63c831a`, identical file sets and nuspecs), but not byte-identical binaries: the
+  compiled DLLs differ (PE timestamp, MVID — e.g. `AwAUI.UI.dll` differs in most bytes), so the
+  nuget.org packages are the ones to use. The local feed was a stopgap of seconds, not hours: the
+  `local-awaui-0.3.13` source is removed again (`dotnet nuget remove source`), the cached
+  `~/.nuget/packages/awaui*/0.3.13` copies were moved to `.empryo/tmp/trash/nuget-cache-0.3.13`,
+  the feed directory itself went to `.empryo/tmp/trash/awaui-nuget-0.3.13`, and a clean restore —
+  including the Android host project, which sits outside `StudyBible.slnx` and was restored
+  separately — now resolves every AwAUI 0.3.13 package from nuget.org (`.nupkg.metadata` source
+  `https://api.nuget.org/v3/index.json`). No `NuGet.config` is committed — nothing machine-local is
+  needed to build.
+
+- **API.** Nothing in the 0.3.11 → 0.3.13 surface broke the port: no code changes beyond the five
+  csproj version bumps; the Android `UseVulkanRenderer()` opt-in is not enabled — the Android host
+  keeps the default GLES backend until the Vulkan device pass.
+- **Checks.** `dotnet build dotnet/StudyBible.slnx -c Release`: 0 warnings, 0 errors;
+  `dotnet test dotnet/StudyBible.slnx -c Release`: 893 passed, 0 failed (dev baseline 893);
+  `dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` (NativeAOT) clean, binary
+  31 511 456 B. `dotnet publish dotnet/src/StudyBible.AppHost.Android -c Release -r android-arm64
+  -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0` produces `dev.studybible.reader-Signed.apk`
+  (14 791 169 B). The Vulkan device pass (`UseVulkanRenderer()` / `AWAUI_RENDERER=vulkan`) is the
+  next lane — the Android host still runs the default GLES backend.
