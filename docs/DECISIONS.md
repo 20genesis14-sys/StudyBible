@@ -6615,8 +6615,6 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   blocked — the phone stayed with the owner the whole time; measurements and surfaces await a free
   device.
 
-
-
 ### AwAUI 0.3.11 → 0.3.13 (2026-12-23)
 
 - **What.** Every `AwAUI*` package reference moved to 0.3.13 (`StudyBible.AppHost`,
@@ -6632,14 +6630,24 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   #150): `builder.UseVulkanRenderer()` in `AwAUIActivity.Configure` or `AWAUI_RENDERER=vulkan`,
   default stays OpenGL ES 3, caller-passed `UseRenderer(...)` always wins; the swapchain is rebuilt
   to the new window size after rotation instead of stretching.
-- **Feed.** 0.3.13 is not on nuget.org (the latest there is 0.3.11), so the packages come from the
-  local feed `.empryo/tmp/awaui-nuget-0.3.13` (73 nupkg + snupkg built from tag `v0.3.13` of
-  `~/oss-lab/AwAUI` with the upstream publish.yml project list — slnx pack set plus
-  `AwAUI.Android`, `AwAUI.Android.App`, `AwAUI.Media.Android`, `AwAUI.WebView.Android`,
-  `-p:Version=0.3.13`), registered as `local-awaui-0.3.13` in the user-level
-  `~/.nuget/NuGet/NuGet.Config` (`dotnet nuget add source … -n local-awaui-0.3.13`); no
-  `NuGet.config` is committed because the feed is a local path. Point the references back at
-  nuget.org once 0.3.13 is published there.
+- **Feed.** At upgrade time 0.3.13 was not yet on nuget.org, so the first pass ran on a local feed
+  `.empryo/tmp/awaui-nuget-0.3.13` (73 nupkg + snupkg built from tag `v0.3.13` of `~/oss-lab/AwAUI`
+  with the upstream publish.yml project list — slnx pack set plus `AwAUI.Android`,
+  `AwAUI.Android.App`, `AwAUI.Media.Android`, `AwAUI.WebView.Android`, `-p:Version=0.3.13`),
+  registered as `local-awaui-0.3.13` in the user-level `~/.nuget/NuGet/NuGet.Config`. Upstream
+  published 0.3.13 on nuget.org at 2026-12-23T11:03:48Z, about 15 seconds after the local pack
+  finished (local nupkg mtime 11:03:33Z), for every package the build uses — same source commit
+  (nuspec commit `63c831a`, identical file sets and nuspecs), but not byte-identical binaries: the
+  compiled DLLs differ (PE timestamp, MVID — e.g. `AwAUI.UI.dll` differs in most bytes), so the
+  nuget.org packages are the ones to use. The local feed was a stopgap of seconds, not hours: the
+  `local-awaui-0.3.13` source is removed again (`dotnet nuget remove source`), the cached
+  `~/.nuget/packages/awaui*/0.3.13` copies were moved to `.empryo/tmp/trash/nuget-cache-0.3.13`,
+  the feed directory itself went to `.empryo/tmp/trash/awaui-nuget-0.3.13`, and a clean restore —
+  including the Android host project, which sits outside `StudyBible.slnx` and was restored
+  separately — now resolves every AwAUI 0.3.13 package from nuget.org (`.nupkg.metadata` source
+  `https://api.nuget.org/v3/index.json`). No `NuGet.config` is committed — nothing machine-local is
+  needed to build.
+
 - **API.** Nothing in the 0.3.11 → 0.3.13 surface broke the port: no code changes beyond the five
   csproj version bumps; the Android `UseVulkanRenderer()` opt-in is not enabled — the Android host
   keeps the default GLES backend until the Vulkan device pass.
