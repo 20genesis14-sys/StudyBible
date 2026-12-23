@@ -226,6 +226,7 @@ internal sealed class SearchScreen : Component
         var box = new TextBox
         {
             Text = query,
+            AriaLabel = Localization.Tr("Поисковый запрос", "Search query"),
             Watermark = Localization.Tr(
                 "Слово, ссылка (Ин 3:16) или Стронг (G3056)…",
                 "Word, ref (Jn 3:16) or Strong’s (G3056)…"),

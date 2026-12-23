@@ -481,7 +481,7 @@ internal sealed class ReadingScreen : Component
         bool canBack = workspace is not null && workspace.CanBack;
         bool canForward = workspace is not null && workspace.CanForward;
         var row = new Div { Class = "sb-history-nav" };
-        row.Children.Add(new Div
+        var back = new Div
         {
             Class = canBack ? "pill sb-history-back" : "pill sb-history-back off",
             AriaLabel = Localization.Tr("Назад по переходам", "Back in history"),
@@ -490,10 +490,12 @@ internal sealed class ReadingScreen : Component
             {
                 ev.StopPropagation();
                 ev.PreventDefault();
-                WorkspaceStep(false);
+                if (canBack) WorkspaceStep(false);
             },
-        });
-        row.Children.Add(new Div
+        };
+        if (!canBack) back.Attributes["aria-disabled"] = "true";
+        row.Children.Add(back);
+        var forward = new Div
         {
             Class = canForward ? "pill sb-history-forward" : "pill sb-history-forward off",
             AriaLabel = Localization.Tr("Вперёд по переходам", "Forward in history"),
@@ -502,9 +504,11 @@ internal sealed class ReadingScreen : Component
             {
                 ev.StopPropagation();
                 ev.PreventDefault();
-                WorkspaceStep(true);
+                if (canForward) WorkspaceStep(true);
             },
-        });
+        };
+        if (!canForward) forward.Attributes["aria-disabled"] = "true";
+        row.Children.Add(forward);
         return row;
     }
 
@@ -2617,9 +2621,15 @@ internal sealed class ReadingScreen : Component
                 continue;
             }
             int noteIndex = part.NoteIndex;
-            text.Children.Add(new AwAUI.UI.Span(StudyNoteMarkers.Of(notes.Notes[noteIndex], noteIndex))
+            var note = notes.Notes[noteIndex];
+            string marker = StudyNoteMarkers.Of(note, noteIndex);
+            string markerLabel = note.IsXref
+                ? Localization.Tr("Параллельное место", "Cross-reference")
+                : Localization.Tr("Сноска", "Footnote") + " " + marker;
+            text.Children.Add(new AwAUI.UI.Span(marker)
             {
                 Class = "sb-note-mark",
+                AriaLabel = markerLabel,
                 OnClick = ev => OpenNoteMarker(verse, noteIndex, ev),
             });
         }
