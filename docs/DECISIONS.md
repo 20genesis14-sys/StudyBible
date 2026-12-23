@@ -6772,3 +6772,47 @@ android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT
   controlled memory A/B says otherwise. Upstream fix probes #168 (dialog input caret) and #169
   (ItemsRepeater expand/collapse) were not reachable in the owner-free window and stay unproven
   on device.
+
+### AwAUI 0.3.13 recheck — full spectrum (2026-12-23)
+
+- **Linux desktop regression pass (dev beba811).** Same Stage 3/4 stand as the 0.3.11 pass (published
+  linux-x64 NativeAOT `--software` under a private Xvfb 1280x800, window 1120x760, synthetic XTest input):
+  `dotnet build` 0 warnings / 0 errors, `dotnet test` **891/891** (893 → 891 because
+  `MainSeekPlannerTests` was rewritten in `f14503e`, 13 → 11 tests), publish clean, binary 31 511 472 B
+  (+16 B over 0.3.11). Load-controlled interleaved cold-start A/B (6 pairs, random order, fresh Xvfb +
+  fresh data copy): 0.3.11 median 78.9 ms → 0.3.13 median **77.8 ms**, after wins 3 of 6 — inside the
+  bimodal noise (both binaries flip between ~63–71 and ~85–98 ms with box load); absolute pass median
+  74.8 ms. PSS 4 s after Reading **55.7 MiB** (was 55.8; RSS 70.9 MiB, Private_Dirty 35.5 MB —
+  identical). Scroll median frames 16.75 / 16.79 / 16.86 ms (reading-ru, inter-he, inter-gr; 59.3–59.7
+  fps), plus reading-en 16.69 and the new 300-step longrun 16.64 — no regression. **No cold-start or
+  memory regression from the 0.3.13 bump.**
+- **Screenshots and logs.** 22 PNGs under Xvfb; automated checks: active rail tile correct in every
+  frame, no blank or flat frames (323–1010 distinct colours, 2.9–12.2 % ink), chapters grid intact on
+  its 10-column × ~87–88 px pitch; **8 shared screens bit-identical to 0.3.11**, reading frames differ
+  only in an 8×49 px scrollbar patch (x 1110–1117) and interlinear frames by ≤378 px — no layout or
+  glyph drift. All 22 app stdout/stderr logs 0 bytes.
+  Evidence: `.empryo/tmp/perf-0313-linux/REPORT.md`.
+- **Android Vulkan vs GLES memory (one APK 0.3.13, PKJ110).** Same APK, only `renderer.txt` switched
+  (`vulkan` / deleted = GLES), 5 interleaved pairs + 3 extra cold runs per mode, 8 measurements per
+  mode. Median TOTAL PSS Vulkan **167 016 KiB (163.1 MiB)** vs GLES **96 029 KiB (93.8 MiB)** →
+  **+69.3 MiB** (+70 987 KiB); the ranges do not overlap (noise <2 MiB). Nearly all of it sits in the
+  graphics stack: Graphics (App Summary) +70.7 MiB and `EGL mtrack` 18 316 → 91 580 KiB (+71.5 MiB);
+  GL mtrack −1.3 MiB, Native Heap −1.0 MiB; Code/Dalvik/Unknown/SwapPss equal. The earlier 136.9 MiB
+  GLES figure (0.3.11, a different screen) is superseded. This turns the single-point warning in
+  «Android Vulkan on 0.3.13» above into a proven regression: **Vulkan on Android stays opt-in and GLES
+  stays the default.**
+  Evidence: `.empryo/tmp/perf-0313-memory/REPORT.md`.
+- **Linux GPU on the real KWin Wayland session (Intel Iris Xe, Mesa 26.3.2).** Default backend is
+  Wayland with hardware GLES (`GL_RENDERER='Mesa Intel(R) Iris(R) Xe Graphics'`) and
+  `AWAUI_RENDERER=vulkan` gives Vulkan Iris Xe; both initialise on hardware (no llvmpipe), no
+  `renderer degraded`, no crash, app logs empty. Same-stand medians (live XWayland `:0`, 1120x760,
+  AWAUI_SCALE=1): cold start software **104.8** / GLES **188.4** / Vulkan **148.9 ms**; PSS 4 s after
+  Reading 56.5 / **86.2** / **81.9 MiB**; scroll median frame 16.87 / 16.48 / 16.84 ms with process
+  CPU **0.26 / 0.17 / 0.18 s** and p99 29.2 / 33.5 / 49.2 ms; native Wayland Home PSS 85.5 / 80.3 /
+  52.0 MiB. Hardware rendering is real and stable on the desktop; the win is CPU during redraw (≈⅓
+  less) rather than cadence, the price is +25–30 MiB PSS and +44–84 ms cold start, and on this GPU
+  Vulkan is the lighter, faster-starting option with the worse scroll tail. **Desktop default stays
+  `--software`; GLES and Vulkan stay opt-in.**
+  Evidence: `.empryo/tmp/perf-0313-gpu/REPORT.md`.
+- **Upstream.** Filed https://github.com/AwAUI/AwAUI/issues/183 — Vulkan on Android 0.3.13: fps parity,
+  +69 MiB PSS.
