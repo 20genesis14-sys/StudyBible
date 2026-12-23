@@ -6615,6 +6615,39 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   blocked — the phone stayed with the owner the whole time; measurements and surfaces await a free
   device.
 
+### Android 0.3.11 device pass fixes — Study text and shell rail (2026-12-23)
+
+Two shell defects proven on PKJ110 during the Android 0.3.11 device pass (`dev 35a127d`, signed
+android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT.md`) are fixed in
+`mito/study-mode-rail` (worktree `study-mode-rail-f17eed7dfb`), recorded as OQ 156.
+
+- **B1, Study mode duplicated verse text.** `ReadingScreen.BuildRow` built the verse node with
+  `BuildVerseTextNode` (`Text(row.Text)` without highlights) and then
+  `PopulateStudyVerseText` appended the same text again as note spans; the plain branch also
+  overwrote `text.Content = row.Text` on top of the highlight span children. Now Study rows start
+  from an empty `Text` that `PopulateStudyVerseText` fills (plain text or note spans), and plain
+  rows use `BuildVerseTextNode` alone; interlinear rows and the study panel (which reads
+  `VerseText`) are untouched (`dotnet/src/StudyBible.AppHost/ReadingScreen.cs:2349-2364`).
+  Xvfb A/B on GEN 1: Study before 23 text lines / 22 816 dark px vs after 21 lines / 20 683 px,
+  the same shape as plain reading (21 / 20 842); plain and interlinear scenes are byte-identical
+  before/after at 760x700.
+- **B2, wide rail clipped in landscape; bottom bar labels clipped in portrait.** In a 760x360
+  window `.nav-rail` had no overflow or compact mode: seven of the eight destinations fit
+  (`Библиотека` is fully on screen at y=339–349), while `Настройки` and the theme/language
+  footer fell below the 360px window (no active-item highlight visible). The rail
+  now scrolls (`overflow-y:auto`) and tightens under `@media (max-height: 460px)` (padding/gap,
+  brand, item, footer and chip sizes), showing all eight destinations and both footer chips in the
+  360px-tall window (`dotnet/src/StudyBible.AppHost/ShellStyles.cs:54-89`). The narrow bottom
+  bar's six labels overflowed their 60px items at 360 CSS px; they now use 9px type (8px under
+  341px) and 1px side padding with the overflow guard kept
+  (`dotnet/src/StudyBible.AppHost/ShellStyles.cs:111-124`), leaving 2-3px margins inside every
+  item box in the 360x640 capture.
+- Verification: `dotnet build dotnet/StudyBible.slnx` 0 warnings / 0 errors; full
+  `dotnet test dotnet/StudyBible.slnx --no-build` 893/893. Xvfb before/after frames under
+  `.empryo/tmp/railfix/shots/` (study-before/after, landscape-rail-before/after,
+  portrait-bar-before/after, plus plain, interlinear and study-panel pairs); the device re-pass on
+  PKJ110 stays the OQ 156 tail.
+
 ## OQ 95/150 — main-pane verse seek rewritten on the AwAUI 0.3.11 public API (2026-12-23)
 
 - **What changed.** AwAUI 0.3.11 surfaces the index scroll the 0.3.4 probe missed
