@@ -6632,8 +6632,9 @@ android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT
   the same shape as plain reading (21 / 20 842); plain and interlinear scenes are byte-identical
   before/after at 760x700.
 - **B2, wide rail clipped in landscape; bottom bar labels clipped in portrait.** In a 760x360
-  window `.nav-rail` had no overflow or compact mode, so `Библиотека`, `Настройки` and the
-  theme/language footer fell below the window (visible bands stopped at the sixth item). The rail
+  window `.nav-rail` had no overflow or compact mode: seven of the eight destinations fit
+  (`Библиотека` is fully on screen at y=339–349), while `Настройки` and the theme/language
+  footer fell below the 360px window (no active-item highlight visible). The rail
   now scrolls (`overflow-y:auto`) and tightens under `@media (max-height: 460px)` (padding/gap,
   brand, item, footer and chip sizes), showing all eight destinations and both footer chips in the
   360px-tall window (`dotnet/src/StudyBible.AppHost/ShellStyles.cs:54-89`). The narrow bottom
