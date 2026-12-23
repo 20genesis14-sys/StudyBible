@@ -6579,8 +6579,16 @@ chrome resets drop; the layout parts of those overrides (`flex: 1`, `min-height`
 `width/height: 100%` stretching) are not chrome and stay either way. **Switched the same day
 (owner decision 2026-12-23)**: the four shell repeaters — `BooksScreen` `sb-book-grid`,
 `ChaptersScreen` `sb-chapter-grid`, `ReadingScreen` and `ReaderPaneView` `sb-verses` — set
-`Plain = true`, and the `ShellStyles` overrides keep only the layout declarations. Proven
-pixel-identical under Xvfb against the pre-switch build (`/books` 0.00 %, `/read/GEN/1` 0.00 %,
-`/books/GEN` 0.00 % of pixels changed beyond the capture noise floor, the noise controlled by
-same-binary pairs), full suite 893/893 — open question 92 closed.
+`Plain = true`, and the `ShellStyles` overrides keep only the layout declarations (grid
+`flex`/`min-height`, grid item `display: flex`/`align-items: stretch`, verse item `display: block`,
+the feed fill; the verse item's inert `align-items: flex-start` went with the chrome — a no-op next
+to `display: block`). Pixel proof under Xvfb against the pre-switch build, re-run on review with the
+stored position controlled (`STUDYBIBLE_DATA` copies, position written through `ui_settings`/
+`reader_workspace`): `/books` 0.00 %, `/read/GEN/1` 0.00 %, `/books/GEN` 0.00 % of pixels changed in
+both position states, and the split two-pane reading (pane 2 `ReaderPaneView`) 0.00 %. The first
+uncontrolled `/books/GEN` pair had differed 1.063 % (10 885 px, any channel): the reading capture in between had
+rewritten the stored position to GEN 1, so the first capture showed no active chapter tile and no
+position-driven rail highlight — same-binary captures reproduce the difference exactly (state, not
+code), and a PSA-position control is byte-identical to that first capture on both binaries. Full
+suite 893/893 — open question 92 closed.
 
