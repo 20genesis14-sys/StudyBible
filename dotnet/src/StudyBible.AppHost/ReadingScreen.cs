@@ -173,7 +173,13 @@ internal sealed class ReadingScreen : Component
     private readonly State<int> _mainSeekTick = new(0);
     private bool _mainSeekActive;
     private int _mainSeekAttempts;
+    private int _mainSeekCorrections;
+    private int _mainSeekJumps;
     private ushort _mainWantVerse;
+    // The live ItemsRepeater of the reading feed: AwAUI keeps the first-mounted instance alive
+    // across rebuilds (later objects of a Build are prop carriers), so the field is refreshed
+    // only when the stored one is unmounted — a remount after the empty rows of a chapter swap.
+    private ItemsRepeater? _mainRepeater;
     private Chapter? _chapterData;
     private string _chapterDataKey = string.Empty;
     private string _interlinearNotice = string.Empty;
@@ -1796,6 +1802,8 @@ internal sealed class ReadingScreen : Component
         _mainWantVerse = (ushort)verse;
         _mainSeekActive = true;
         _mainSeekAttempts = 0;
+        _mainSeekCorrections = 0;
+        _mainSeekJumps = 0;
 #if DEBUG
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
         {
@@ -1863,6 +1871,8 @@ internal sealed class ReadingScreen : Component
         {
             _mainSeekActive = false;
             _mainSeekAttempts = 0;
+            _mainSeekCorrections = 0;
+            _mainSeekJumps = 0;
             // The jumps ran under the scroll-end silence, so the resting position was never
             // recorded: do it now that the seek is done. The recorded verse is the restored
             // target — the reading line keeps a couple of verses visible above it, and
@@ -1912,6 +1922,13 @@ internal sealed class ReadingScreen : Component
                 // End of the feed: the verse cannot reach the reading line but it is on screen.
                 return true;
             }
+            if (_mainSeekCorrections >= MainSeekPlanner.CorrectionCap)
+            {
+                // The estimate missed by more than two corrections: the verse is realized and
+                // on screen, so the seek settles here instead of chasing the exact line.
+                return true;
+            }
+            _mainSeekCorrections++;
 #if DEBUG
             if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
             {
@@ -1923,78 +1940,55 @@ internal sealed class ReadingScreen : Component
             _scroll.JumpTo(_scroll.OffsetX, correction.Value);
             return false;
         }
-        double viewportHeight = _scroll.Element.BoundingRect.Height;
-        double maxOffsetY = _scroll.MaxOffset.Y;
-        int lo = 0;
-        int hi = 0;
-        foreach (var pair in _verseRefs)
+        if (_scroll.MaxOffset.Y <= 0)
         {
-            if (pair.Key == 0 || pair.Value.Current is not { IsRendered: true } row || row.BoundingRect.Height <= 0)
-            {
-                continue;
-            }
-            if (lo == 0 || pair.Key < lo)
-            {
-                lo = pair.Key;
-            }
-            if (pair.Key > hi)
-            {
-                hi = pair.Key;
-            }
-        }
-        double next;
-        if (lo == 0)
-        {
-            if (maxOffsetY <= 0)
-            {
-                // Nothing laid out yet — try again on the next tick.
-                return false;
-            }
-            // Nothing realized: the share-of-the-feed jump of the oracle, the row index of
-            // the wanted verse over the feed length.
-            var rows = _rows.Peek();
-            int index = rows.Count;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (rows[i].Verse >= _mainWantVerse)
-                {
-                    index = i;
-                    break;
-                }
-            }
-            next = MainSeekPlanner.ProportionalJump(maxOffsetY, index, rows.Count);
-        }
-        else
-        {
-            next = MainSeekPlanner.ScaledJump(_scroll.OffsetY, viewportHeight, maxOffsetY, _mainWantVerse, lo, hi);
-        }
-        if (Math.Abs(next - _scroll.OffsetY) < 1 && maxOffsetY <= 0)
-        {
-            // Content not measured yet (first layout): the clamp squeezed the jump to zero,
-            // but that is not a chapter edge — retry on the next tick.
+            // Content not measured yet (first layout): a jump would clamp to zero — retry.
             return false;
         }
+        // The verse row is not realized. AwAUI 0.3.11 prices every row of the feed (measured
+        // where realized, EstimateItemSize elsewhere), so GetOffsetForIndex answers what the
+        // manual scaled/proportional jumps of the oracle port only approximated: one jump puts
+        // the row on the reading line, and the rows realized around it reprice the answer —
+        // a re-jump then converges in a step or two instead of the 5–16 estimate ticks.
+        var repeater = _mainRepeater;
+        if (repeater is null || !repeater.IsMounted || _mainSeekJumps >= MainSeekPlanner.JumpCap)
+        {
+            // No live repeater yet, or the feed cannot settle the row: keep retrying — the
+            // attempt cap above ends the seek with the visible position honestly recorded.
+            return false;
+        }
+        double viewportHeight = _scroll.Element.BoundingRect.Height;
+        double maxOffsetY = _scroll.MaxOffset.Y;
+        var rows = _rows.Peek();
+        int index = rows.Count - 1;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Verse >= _mainWantVerse)
+            {
+                index = i;
+                break;
+            }
+        }
+        double rowStart = repeater.GetOffsetForIndex(index, ScrollAlignment.Start);
+        double next = MainSeekPlanner.ReadingLineTarget(rowStart, viewportHeight, maxOffsetY);
         if (Math.Abs(next - _scroll.OffsetY) < 1)
         {
-            // Clamped at a chapter edge: further jumps cannot move the feed.
-#if DEBUG
-            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
-            {
-                Console.Error.WriteLine("main-seek stuck offset=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
-                    + " lo=" + lo.ToString(CultureInfo.InvariantCulture) + " hi=" + hi.ToString(CultureInfo.InvariantCulture));
-            }
-#endif
-            return true;
+            // Already at the estimated offset: the rows around it realize this frame and
+            // refine the estimate, so the next tick reprices the jump — nothing to do now.
+            return false;
         }
 #if DEBUG
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
         {
-            Console.Error.WriteLine("main-seek jump " + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+            Console.Error.WriteLine("main-seek jump api " + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
                 + " -> " + next.ToString("0.#", CultureInfo.InvariantCulture)
-                + " lo=" + lo.ToString(CultureInfo.InvariantCulture) + " hi=" + hi.ToString(CultureInfo.InvariantCulture)
+                + " index=" + index.ToString(CultureInfo.InvariantCulture)
+                + " rowstart=" + rowStart.ToString("0.#", CultureInfo.InvariantCulture)
+                + " jump=" + (_mainSeekJumps + 1).ToString(CultureInfo.InvariantCulture)
                 + " max=" + maxOffsetY.ToString("0.#", CultureInfo.InvariantCulture));
         }
 #endif
+        _mainSeekJumps++;
         _scroll.JumpTo(_scroll.OffsetX, next);
         return false;
     }
@@ -2159,7 +2153,8 @@ internal sealed class ReadingScreen : Component
         {
             return panel;
         }
-        panel.Children.Add(new ItemsRepeater
+        bool interlinearFeed = !study && _feeds.Source is not null;
+        var verseRepeater = new ItemsRepeater
         {
             Class = "sb-verses",
             Plain = true,
@@ -2167,12 +2162,23 @@ internal sealed class ReadingScreen : Component
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
             ItemKey = item => RowKey((ReadingRow)item!, study),
             ItemHeight = null,
-            EstimatedItemHeight = !study && _feeds.Source is not null
+            EstimatedItemHeight = interlinearFeed
                 ? ReadingInterlinear.EstimatedItemHeight(_interlinearWidth)
+                : ChapterReadingFeed.EstimatedRowHeight,
+            EstimateItemSize = item => item is ReadingRow verseRow
+                ? ChapterReadingFeed.EstimateRowHeight(verseRow, _scroll.Element?.BoundingRect.Width ?? 800, fontScale, interlinearFeed)
                 : ChapterReadingFeed.EstimatedRowHeight,
             Overscan = 2,
             ScrollController = _scroll,
-        });
+        };
+        // The first-mounted instance stays the live one across rebuilds (later objects are prop
+        // carriers adopted into it); refresh the field only when it is unmounted — the remount
+        // after the empty rows of a chapter swap.
+        if (_mainRepeater is not { IsMounted: true })
+        {
+            _mainRepeater = verseRepeater;
+        }
+        panel.Children.Add(verseRepeater);
         return panel;
     }
 

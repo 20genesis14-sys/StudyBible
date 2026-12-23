@@ -6592,3 +6592,34 @@ position-driven rail highlight — same-binary captures reproduce the difference
 code), and a PSA-position control is byte-identical to that first capture on both binaries. Full
 suite 893/893 — open question 92 closed.
 
+
+## OQ 95/150 — main-pane verse seek rewritten on the AwAUI 0.3.11 public API (2026-12-23)
+
+- **What changed.** AwAUI 0.3.11 surfaces the index scroll the 0.3.4 probe missed
+  (`ItemsRepeater.GetOffsetForIndex/JumpToIndex/ScrollToIndex`, `EstimateItemSize`,
+  public `Virtualizer`), so the manual iterate-and-estimate port of the oracle
+  `_seekVerseChapter` is gone: `MainSeekPlanner` keeps only the oracle comfort-zone /
+  reading-line math (`CorrectionTarget`, new `ReadingLineTarget`, caps 6 jumps /
+  2 corrections / 16 layout-lag retries), and `ReadingScreen.MainSeekStepCore` jumps
+  once by the virtualizer-priced row offset instead of crawling scaled/proportional
+  estimates. `ChapterReadingFeed.EstimateRowHeight` prices a row by its text length
+  (plain feed, and the ×2.9 line price of the interlinear stack) so the first jump
+  lands within a row or two of the measured truth. Oracle behavior is unchanged:
+  comfort zone 10–60 % (verse 1 never moves), reading line 15 %, the chapter-end
+  verse clamp, one position record at the end of the seek (the restored verse, not
+  the top row), scroll-end silence during the jumps, module-aware history shortcut,
+  pane-1 loop untouched.
+- **Instance access.** AwAUI keeps the first-mounted component instance alive across
+  rebuilds (later objects are prop carriers adopted into it), so the screen captures
+  the live `ItemsRepeater` once and refreshes the field only when it is unmounted —
+  the remount after the empty rows of a cold chapter swap.
+- **Evidence (Xvfb, LIBGL_ALWAYS_SOFTWARE=1, russyn PSA 118, `.empryo/tmp/oq95-api/`).**
+  Verse 60: 1 API jump / 2 ticks with the plain feed (interlinear off), 2 jumps +
+  1 correction / 4 ticks with the interlinear feed — the old loop needed 5 of 16
+  ticks; both land the row inside the comfort zone with the position recorded once
+  as the restored verse. Verse 1: 0 jumps, feed never moves. Verse 200 (out of
+  range): clamped to 176, 1 jump, position written once. History back/forward
+  funnels through the same proven `StartMainSeek` path (interactive key proof not
+  exercised — workspace logic covered by the suite). Tests: `MainSeekPlannerTests`
+  rewritten (11 tests — reading-line target, correction zone, estimate scaling, a
+  convergence simulation of the reprice loop); full suite 891/891, build 0/0.

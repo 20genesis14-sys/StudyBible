@@ -4,20 +4,28 @@ namespace StudyBible.UI.AwAUI;
 
 /// <summary>
 /// Jump math of the reading-feed verse seek (ADR 0037, oracle
-/// <c>apps/studybible-flutter/lib/reader/reader_controller.dart</c> _seekVerseChapter): the
-/// virtualized feed keeps the row offsets private, so the seek iterates — each tick jumps by
-/// an estimate measured on the realized rows as the ruler, until the wanted row itself is
-/// realized and ScrollIntoView can land it exactly. Pure math lives here so the jump sizes
-/// are pinned by tests; the UI loop is ReadingScreen.MainSeekStep.
+/// <c>apps/studybible-flutter/lib/reader/reader_controller.dart</c> _seekVerseChapter). Since
+/// AwAUI 0.3.11 the virtualized feed exposes its row offsets (ItemsRepeater.GetOffsetForIndex),
+/// so the iterate-and-estimate port is gone: one API jump puts the verse on the reading line,
+/// the realized-row correction settles the estimate error. Pure math lives here so the jump
+/// sizes are pinned by tests; the UI loop is ReadingScreen.MainSeekStep.
 /// </summary>
 public static class MainSeekPlanner
 {
     /// <summary>
-    /// Attempt cap of one seek: the effective bound the pane-1 loop already lives with
-    /// (ReadingScreen.PaneOneSeekStep gives up after 16), tighter than the oracle 40 —
-    /// scaled jumps converge in a handful of steps, so 16 is generous.
+    /// Attempt cap of one seek. The API jump lands in 1–2 steps, so the cap only guards the
+    /// layout lag of a cold load (rows or the viewport not ready yet): every such tick is a
+    /// retry, and the cap is the give-up.
     /// </summary>
     public const int AttemptCap = 16;
+
+    /// <summary>Cap of the realized-row corrections: an estimate that missed by more than two
+    /// corrections leaves the verse on screen off the exact reading line rather than looping.</summary>
+    public const int CorrectionCap = 2;
+
+    /// <summary>Cap of the API jumps toward an unrealized verse: measured rows refine the
+    /// estimate every frame, so a re-jump converges — the cap only stops a pathological feed.</summary>
+    public const int JumpCap = 6;
 
     /// <summary>Top edge of the oracle comfort zone: a verse inside it is not scrolled at all.</summary>
     public const double ComfortTopFraction = 0.10;
@@ -51,55 +59,18 @@ public static class MainSeekPlanner
     }
 
     /// <summary>
-    /// Extra half-screen of the oracle jump (<c>+ 0.5</c>): the estimate deliberately overshoots
-    /// past the edge row so the correction converges instead of crawling one row per tick.
+    /// Scroll offset that puts a row starting at <paramref name="rowStartOffset"/> on the
+    /// reading line: the row top rests 15 % of the viewport below the top edge. The input is
+    /// the ItemsRepeater.GetOffsetForIndex(ScrollAlignment.Start) answer — measured rows exact,
+    /// unmeasured rows estimated — clamped into the scroll range.
     /// </summary>
-    public const double OvershootScreens = 0.5;
-
-    /// <summary>
-    /// Next offset when some verse rows are realized: the span of realized verses stands in
-    /// for one screenful, and the jump scales with the verse distance to the nearest realized
-    /// edge — the oracle <c>pos.pixels ± viewportDimension * ((v - hi) / perScreen + 0.5)</c>.
-    /// A want inside the realized span but not realized itself cannot be corrected further
-    /// and keeps the offset. Clamped into [0, maxOffsetY].
-    /// </summary>
-    public static double ScaledJump(double offsetY, double viewportHeight, double maxOffsetY,
-        int wantVerse, int realizedLo, int realizedHi)
+    public static double ReadingLineTarget(double rowStartOffset, double viewportHeight, double maxOffsetY)
     {
         double max = Math.Max(0, maxOffsetY);
-        if (viewportHeight <= 0 || wantVerse <= 0)
+        if (viewportHeight <= 0)
         {
-            return Math.Clamp(offsetY, 0, max);
+            return Math.Clamp(rowStartOffset, 0, max);
         }
-        if (realizedLo <= 0 || realizedHi < realizedLo || (wantVerse >= realizedLo && wantVerse <= realizedHi))
-        {
-            return Math.Clamp(offsetY, 0, max);
-        }
-        int perScreen = Math.Max(1, realizedHi - realizedLo + 1);
-        double next;
-        if (wantVerse > realizedHi)
-        {
-            next = offsetY + viewportHeight * ((double)(wantVerse - realizedHi) / perScreen + OvershootScreens);
-        }
-        else
-        {
-            next = offsetY - viewportHeight * ((double)(realizedLo - wantVerse) / perScreen + OvershootScreens);
-        }
-        return Math.Clamp(next, 0, max);
-    }
-
-    /// <summary>
-    /// Next offset when nothing is realized yet (first layout): the oracle share-of-the-feed
-    /// jump <c>maxScrollExtent * (idx + 1) / itemsTotal</c> — the verse index over the row
-    /// count approximates how far down the feed the verse sits. Clamped into [0, maxOffsetY].
-    /// </summary>
-    public static double ProportionalJump(double maxOffsetY, int wantRowIndex, int rowCount)
-    {
-        double max = Math.Max(0, maxOffsetY);
-        if (rowCount <= 0 || wantRowIndex < 0)
-        {
-            return 0;
-        }
-        return Math.Clamp(max * (wantRowIndex + 1) / rowCount, 0, max);
+        return Math.Clamp(rowStartOffset - viewportHeight * ReadingLineFraction, 0, max);
     }
 }
