@@ -6592,3 +6592,27 @@ position-driven rail highlight — same-binary captures reproduce the difference
 code), and a PSA-position control is byte-identical to that first capture on both binaries. Full
 suite 893/893 — open question 92 closed.
 
+### AwAUI 0.3.11 regression pass — linux-x64 (2026-12-23)
+
+Regression check of the 0.3.11 merge (`dev` 35a127d) on the published linux-x64 NativeAOT binary under
+Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/perf-0311-linux/shots/`.
+
+- Build and tests: `dotnet build` 0/0; `dotnet test` 893/893 after regenerating the oracle zip
+  (`UserDataFlutterOracleTests` fixture drift — the live `userdata.db` outran the cached rust-export.zip
+  by one `hist` row; rebuilt by the BUILD.md recipe, 158 rows); `dotnet publish -r linux-x64` clean,
+  binary 31 511 456 B.
+- Cold start: the recorded 50.7 ms is an idle-box figure and not comparable — the box ran at loadavg
+  2.2–4.3. Controlled interleaved A/B (6 pairs, random order, pre-merge `19b03f7` on 0.3.6 against
+  `35a127d` on 0.3.11): 0.3.6 median 80.4 ms → 0.3.11 median 67.5 ms, 0.3.11 faster in all six pairs;
+  absolute 0.3.11 medians 71.6 ms at loadavg ~2.3 and 94.6 ms at 3.4–4.3.
+- Memory PSS 4 s after opening Reading: 55.8 MiB on 0.3.11 and 55.8 MiB on 0.3.6 — identical; RSS
+  71 024 kB. The +2 MiB over the older 53.7 MiB baseline is dev's own growth since M8, not the upgrade.
+- Frame cadence (Xvfb, 60 Hz): reading-ru 16.88 ms (59.2 fps; baseline 16.85/59.3), inter-he 16.93
+  (59.1; 16.72/59.8), inter-gr 16.74 (59.7; 16.63/60.1) — no regression.
+- UI: all 21 app logs under Xvfb empty; 11 screen captures + 6 scroll frames — no visual regressions,
+  the active rail tile is highlighted, the chapters grid after `ItemsRepeater.Plain` has even gaps.
+- Android 0.3.11 run: APK 14 791 169 B built and installed on PKJ110 (12:32), but the device pass is
+  blocked — the phone stayed with the owner the whole time; measurements and surfaces await a free
+  device.
+
+
