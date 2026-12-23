@@ -6576,6 +6576,11 @@ Open question 92 note: the 0.3.10 `Plain` opt-out covers exactly the chrome the 
 `[part="item"]` row chrome behind `:not([data-aw-repeater="plain"]):not(.aw-items-repeater--plain)`
 — so switching the book/chapter grids and the verse feed to `ItemsRepeater.Plain` would let the
 chrome resets drop; the layout parts of those overrides (`flex: 1`, `min-height`, tile
-`width/height: 100%` stretching) are not chrome and stay either way. Not switched here — the
-owner decides.
+`width/height: 100%` stretching) are not chrome and stay either way. **Switched the same day
+(owner decision 2026-12-23)**: the four shell repeaters — `BooksScreen` `sb-book-grid`,
+`ChaptersScreen` `sb-chapter-grid`, `ReadingScreen` and `ReaderPaneView` `sb-verses` — set
+`Plain = true`, and the `ShellStyles` overrides keep only the layout declarations. Proven
+pixel-identical under Xvfb against the pre-switch build (`/books` 0.00 %, `/read/GEN/1` 0.00 %,
+`/books/GEN` 0.00 % of pixels changed beyond the capture noise floor, the noise controlled by
+same-binary pairs), full suite 893/893 — open question 92 closed.
 

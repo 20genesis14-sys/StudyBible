@@ -56,6 +56,7 @@ internal sealed class ChaptersScreen : Component
         page.Children.Add(new ItemsRepeater
         {
             Class = "sb-chapter-grid",
+            Plain = true,
             ItemsSource = chapters,
             ItemTemplate = item => ChapterTile((int)item!, book, moduleId, router, translation),
             ItemKey = item => (int)item!,

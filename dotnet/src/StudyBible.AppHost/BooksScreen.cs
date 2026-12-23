@@ -80,6 +80,7 @@ internal sealed class BooksScreen : Component
             new ItemsRepeater
             {
                 Class = "sb-book-grid",
+                Plain = true,
                 ItemsSource = books,
                 ItemTemplate = item => BookTile((ShellBook)item!, wide, router, translation),
                 ItemKey = item => ((ShellBook)item!).Code,

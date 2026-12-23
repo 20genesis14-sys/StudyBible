@@ -351,24 +351,17 @@ internal static class ShellStyles
             font-weight: 600;
             color: var(--sb-text);
         }
-        /* The Fluent theme paints an ItemsRepeater as a bordered control whose items are
-           padded rows with a bottom rule; the book and chapter grids are tile walls instead. */
+        /* The repeaters are Plain (open question 92, AwAUI 0.3.10+) — the Fluent frame and
+           item row chrome are off upstream; what remains here is the tile-wall layout. */
         .sb-page .sb-book-grid,
         .sb-page .sb-chapter-grid {
             flex: 1;
             min-height: 220px;
-            border: 0;
-            border-radius: 0;
-            padding: 0;
-            background-color: transparent;
         }
         .sb-page .sb-book-grid [part="item"],
         .sb-page .sb-chapter-grid [part="item"] {
             display: flex;
             align-items: stretch;
-            padding-inline: 0;
-            border-bottom: 0;
-            background-color: transparent;
         }
         .sb-book {
             flex: 1;
@@ -459,23 +452,15 @@ internal static class ShellStyles
                drags. Drag selection is a desktop M5 item (open question 89). */
             user-select: none;
         }
-        /* The Fluent theme frames an ItemsRepeater as a bordered control (open question 92);
-           the verse feed is a plain scrolling list whose rows size to their text. */
+        /* Plain repeater as well (open question 92): the verse feed is a scrolling list
+           whose rows size to their text; only the fill and block layout stays here. */
         .sb-reading .sb-verses {
             width: 100%;
             height: 100%;
             box-sizing: border-box;
-            border: 0;
-            border-radius: 0;
-            padding: 0;
-            background-color: transparent;
         }
         .sb-reading .sb-verses [part="item"] {
             display: block;
-            padding-inline: 0;
-            border-bottom: 0;
-            background-color: transparent;
-            align-items: flex-start;
         }
         .sb-line {
             width: 100%;
