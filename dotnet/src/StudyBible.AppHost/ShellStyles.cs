@@ -54,14 +54,38 @@ internal static class ShellStyles
         .nav-rail {
             width: 212px;
             height: 100%;
+            min-height: 0;
             box-sizing: border-box;
             padding: 16px 12px;
             display: flex;
             flex-direction: column;
             align-items: stretch;
             gap: 4px;
+            overflow-y: auto;
             background: var(--aw-surface);
             border-right: 1px solid var(--aw-border);
+        }
+        /* Short landscape window: the rail tightens before it has to scroll (all destinations
+           and the footer stay on screen at a 360px-tall window). */
+        @media (max-height: 460px) {
+            .nav-rail {
+                padding: 6px 8px;
+                gap: 1px;
+            }
+            .nav-rail .brand {
+                padding: 2px 6px 4px 6px;
+                font-size: 13px;
+            }
+            .nav-rail .nav-item {
+                padding: 5px 8px;
+            }
+            .nav-rail .nav-footer {
+                padding-top: 4px;
+                gap: 3px;
+            }
+            .nav-rail .chip {
+                padding: 4px 6px;
+            }
         }
         .app-shell.wide .nav-bar {
             display: none;
@@ -81,14 +105,22 @@ internal static class ShellStyles
             background: var(--aw-surface);
             border-top: 1px solid var(--aw-border);
         }
+        /* Six destinations share the full phone width, so the labels run one step smaller than
+           the 14px rail items; at 360px they fit inside their items with room to spare, and a
+           narrower phone drops one more step rather than clipping. */
         .nav-bar .nav-item {
             flex: 1;
             min-width: 0;
-            padding: 8px 2px;
-            font-size: 11px;
+            padding: 8px 1px;
+            font-size: 9px;
             text-align: center;
             white-space: nowrap;
             overflow: hidden;
+        }
+        @media (max-width: 340px) {
+            .nav-bar .nav-item {
+                font-size: 8px;
+            }
         }
         .brand {
             font-size: 15px;

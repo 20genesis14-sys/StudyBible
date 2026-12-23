@@ -2346,14 +2346,21 @@ internal sealed class ReadingScreen : Component
         {
             return interlinearRow;
         }
-        var text = BuildVerseTextNode(row, fontScale, verse);
+        Text text;
         if (study)
         {
+            // Study mode owns the whole verse line: the note spans carry the plain text plus
+            // the markers, so the node starts empty (a pre-filled Content would draw twice).
+            text = new Text(string.Empty)
+            {
+                Class = "sb-verse-text",
+                Style = VerseTextStyle(fontScale),
+            };
             PopulateStudyVerseText(text, row, verse);
         }
         else
         {
-            text.Content = row.Text;
+            text = BuildVerseTextNode(row, fontScale, verse);
         }
         string verseClass = "sb-verse";
         if (study)
