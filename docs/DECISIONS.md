@@ -6837,3 +6837,7 @@ Android builds an APK/AAB through a `signingProfile` plus environment variables.
 **Limit:** Kapsel does not pass `-p:MinimumSupportedJavaVersion=17.0`, so the JDK 17 pin
 (OQ 90) has to move into the csproj / `Directory.Build.props` before an Android package builds
 through Kapsel. No RPM format — filed https://github.com/AwAUI/Kapsel/issues/1.
+
+## OQ 80 F-Droid deferred (owner decision 2026-12-23)
+
+The owner deferred F-Droid for now: OQ 80 stays open, not closed, and is no longer an Exit gate for Stage 5. The reconnaissance (`.empryo/tmp/oq80-fdroid/REPORT.md`) stays valid: official F-Droid does not take .NET apps — the Inclusion Policy trusts neither nuget.org nor the Android workload binaries, there are no .NET precedents, and NativeAOT on Android is experimental; a future path is our own F-Droid repository (fdroidserver on GitHub Pages, signed with our key), with the Flutter `dev.studybible` release 1.1.2 frozen in official F-Droid.
