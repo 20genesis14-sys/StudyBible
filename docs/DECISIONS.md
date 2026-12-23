@@ -6862,3 +6862,19 @@ The owner revised the Stage 5 Exit criteria (docs/ROADMAP.md, Stage 5):
   sound) passed.
 - **Exit**: all of the above. Out of the Exit: F-Droid (deferred by owner 2026-12-23, OQ 80);
   iOS (open, OQ 81, until a device/account appears), macOS and web — future (web is Stage 6).
+
+
+## Stage 5 a11y pass + ModuleCache flake (2026-12-23)
+
+- **Merged** dev `9cee3c3` (fixes `2cd78cc`): AwAUI 0.3.13 gives a working
+  accessibility tree on Linux AT-SPI and Android TalkBack; app fixes — search box
+  AriaLabel (`SearchScreen.cs:229`), footnote/xref marker labels
+  (`ReadingScreen.cs:~2621-2634`), history back/forward aria-disabled and ignored
+  click when unavailable (`ReadingScreen.cs:~481-514`).
+- **Reviews** GLM-5.3-Flash, Muse Ember 1.1, Devin SWE-2.1 Medium — all PASS; evidence
+  `.empryo/tmp/a11y-linux/` and `.empryo/tmp/a11y-android/` (REPORT.md). Live TalkBack
+  speech/gestures on PKJ110 and publication of AwAUI drafts D1-D3 await owner; the
+  Stage 5 Exit a11y item stays open until then.
+- **ModuleCache race** (not a11y): `StrongDictTests` flaked once (empty `LexEntries[0]`)
+  — cross-process `Evict` (`ModuleCache.cs:163`) can delete a fresh `.sb` between
+  `File.Move` (:96) and sqlite open in the shared `.sbcache`; separate low-priority card `card-my090qct0a1v`, may bite parallel app launches.
