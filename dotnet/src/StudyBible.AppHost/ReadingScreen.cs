@@ -171,6 +171,9 @@ internal sealed class ReadingScreen : Component
     // row is realized or the attempts run out. While the seek is active the scroll-end hook
     // stays silent, so intermediate jumps never overwrite the stored position nor the pane sync.
     private readonly State<int> _mainSeekTick = new(0);
+    private bool _mainSeekSettling;
+    private double _mainSeekSettleMaxY;
+    private int _mainSeekSettleStable;
     private bool _mainSeekActive;
     private int _mainSeekAttempts;
     private int _mainSeekCorrections;
@@ -1370,10 +1373,11 @@ internal sealed class ReadingScreen : Component
                 }
             }
         }
-        // STUDYBIBLE_SEEK_HISTORY_DEMO=PSA:118:60 seeds a two-entry workspace stack — the verse
-        // first, then verse 1 of the same chapter — so the screen rests at verse 1 and the
-        // history back arrow restores the verse through the real workspace funnel: the
-        // end-to-end proof of same-chapter back (OQ 95/150).
+        // STUDYBIBLE_SEEK_HISTORY_DEMO=PSA:118:60 drives one stage per completed seek: forward
+        // navigations to the verse and then to verse 5 of the same chapter (workspace.Go plus
+        // the same application path the pills use), then the back/forward steps of
+        // WorkspaceStep themselves — the exact pill handlers — so the trace is the end-to-end
+        // proof that history back/forward restores the verse (OQ 95/150).
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_HISTORY_DEMO") is { Length: > 0 } histDemo)
         {
             // Armed only: the seeding itself navigates, which races the cold chapter load from
@@ -1832,6 +1836,8 @@ internal sealed class ReadingScreen : Component
         _mainSeekAttempts = 0;
         _mainSeekCorrections = 0;
         _mainSeekJumps = 0;
+        _mainSeekSettling = false;
+        _mainSeekSettleStable = 0;
 #if DEBUG
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
         {
@@ -1897,7 +1903,41 @@ internal sealed class ReadingScreen : Component
 #endif
         if (_rows.Peek().Count > 0 && MainSeekStepCore())
         {
+            // The verse rests in the zone, but the jumps priced the rows above the viewport
+            // only as those measured: the anchoring tail of the re-pricing still shifts the
+            // offset for a few frames and every shift ends a scroll. The seek ends when the
+            // content height stops moving across two ticks — until then the scroll-end
+            // silence of the active seek swallows the tail, so the position below is written
+            // once and stays the restored verse instead of being overwritten by the top row.
+            double settleMaxY = _scroll.MaxOffset.Y;
+            if (!_mainSeekSettling)
+            {
+                _mainSeekSettling = true;
+                _mainSeekSettleMaxY = settleMaxY;
+                _mainSeekSettleStable = 0;
+                _mainSeekTick.Value = _mainSeekTick.Value + 1;
+                return null;
+            }
+            if (Math.Abs(settleMaxY - _mainSeekSettleMaxY) > 0.5)
+            {
+#if DEBUG
+                if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+                {
+                    Console.Error.WriteLine("main-seek settle maxy=" + settleMaxY.ToString("0.#", CultureInfo.InvariantCulture));
+                }
+#endif
+                _mainSeekSettleMaxY = settleMaxY;
+                _mainSeekSettleStable = 0;
+                _mainSeekTick.Value = _mainSeekTick.Value + 1;
+                return null;
+            }
+            if (++_mainSeekSettleStable < 2)
+            {
+                _mainSeekTick.Value = _mainSeekTick.Value + 1;
+                return null;
+            }
             _mainSeekActive = false;
+            _mainSeekSettling = false;
             _mainSeekAttempts = 0;
             _mainSeekCorrections = 0;
             _mainSeekJumps = 0;
@@ -2245,7 +2285,7 @@ internal sealed class ReadingScreen : Component
                 ? ReadingInterlinear.EstimatedItemHeight(_interlinearWidth)
                 : ChapterReadingFeed.EstimatedRowHeight,
             EstimateItemSize = item => item is ReadingRow verseRow
-                ? ChapterReadingFeed.EstimateRowHeight(verseRow, _scroll.Element?.BoundingRect.Width ?? 800, fontScale, interlinearFeed)
+                ? ChapterReadingFeed.EstimateRowHeight(verseRow, MainFeedWidth(), fontScale, interlinearFeed)
                 : ChapterReadingFeed.EstimatedRowHeight,
             Overscan = 2,
             ScrollController = _scroll,
@@ -3716,6 +3756,15 @@ internal sealed class ReadingScreen : Component
     {
         _swipeAnimating.Value = animating;
         _swipeX.Value = _swipe.Offset;
+    }
+
+    // The estimate feeds on the viewport width, but a mounted-not-yet-laid-out element
+    // reports 0 — worse than the fallback (a zero measure collapses the estimate to the
+    // minimum line count and inflates every row), so only a positive width wins.
+    private double MainFeedWidth()
+    {
+        double width = _scroll.Element?.BoundingRect.Width ?? 0;
+        return width > 0 && !double.IsNaN(width) && !double.IsInfinity(width) ? width : 800;
     }
 
     private double PanelWidth()
