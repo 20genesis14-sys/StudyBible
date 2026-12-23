@@ -3207,7 +3207,12 @@ Decisions taken in Stage 2:
   zip+JSON, relink; proven against a real Flutter `userdata.db` copy.
 - **ONNX accentuation behind `IAccentor`**; ICU normalization is required and
   fails fast (`SearchNormalizationRuntime`), linguistic collation is not required
-  for search; Android device inference remains an open proof.
+  for search; Android device inference remains an open proof. OQ 76 closed
+  2026-12-23: no culture API in `dotnet/src`, every UI list is canon, catalog
+  `id`, dictionary `ord`, apparatus `siglum` or time-ordered, and the one
+  alphabetical spot (tag chips, `EntriesScreen.cs:95`) keeps ordinal for parity
+  with the Flutter oracle (`bookmarks_screen.dart:219`); a later culture sort
+  would be a new `IStringCollator` seam in Core.
 - **Managed BLAKE3 (ADR 0047)** is the single hash for new and internal .NET
   formats (no native dependency, official vectors); **SBZ2 (ADR 0048)** adds a
   40-byte header with a BLAKE3 digest of the uncompressed `.sb` payload, dual
