@@ -6619,7 +6619,9 @@ suite 893/893 — open question 92 closed.
   ticks; both land the row inside the comfort zone with the position recorded once
   as the restored verse. Verse 1: 0 jumps, feed never moves. Verse 200 (out of
   range): clamped to 176, 1 jump, position written once. History back/forward
-  funnels through the same proven `StartMainSeek` path (interactive key proof not
-  exercised — workspace logic covered by the suite). Tests: `MainSeekPlannerTests`
+  proven end to end (`.empryo/tmp/oq95-api/history-proof.log`): a debug hook drives
+  the exact pill handlers (`WorkspaceStep`) — back over the workspace stack restores
+  verse 60 in 1 jump / 2 ticks, forward returns to verse 5 in 1 jump / 2 ticks, each
+  resting position recorded once. Tests: `MainSeekPlannerTests`
   rewritten (11 tests — reading-line target, correction zone, estimate scaling, a
   convergence simulation of the reprice loop); full suite 891/891, build 0/0.

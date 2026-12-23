@@ -180,6 +180,14 @@ internal sealed class ReadingScreen : Component
     // across rebuilds (later objects of a Build are prop carriers), so the field is refreshed
     // only when the stored one is unmounted — a remount after the empty rows of a chapter swap.
     private ItemsRepeater? _mainRepeater;
+#if DEBUG
+    // Seek-history evidence hook (STUDYBIBLE_SEEK_HISTORY_DEMO): stages fire one per completed
+    // seek — go to the verse, go to verse 5, workspace back, workspace forward.
+    private int _histDemoStage;
+    private string _histDemoBook = string.Empty;
+    private int _histDemoChapter;
+    private int _histDemoVerse;
+#endif
     private Chapter? _chapterData;
     private string _chapterDataKey = string.Empty;
     private string _interlinearNotice = string.Empty;
@@ -1362,6 +1370,26 @@ internal sealed class ReadingScreen : Component
                 }
             }
         }
+        // STUDYBIBLE_SEEK_HISTORY_DEMO=PSA:118:60 seeds a two-entry workspace stack — the verse
+        // first, then verse 1 of the same chapter — so the screen rests at verse 1 and the
+        // history back arrow restores the verse through the real workspace funnel: the
+        // end-to-end proof of same-chapter back (OQ 95/150).
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_HISTORY_DEMO") is { Length: > 0 } histDemo)
+        {
+            // Armed only: the seeding itself navigates, which races the cold chapter load from
+            // the constructor — the stages fire one per completed seek instead (evidence hook).
+            var histParts = histDemo.Split(':');
+            if (histParts.Length == 3
+                && int.TryParse(histParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int histChapter)
+                && int.TryParse(histParts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int histVerse))
+            {
+                _histDemoBook = histParts[0];
+                _histDemoChapter = histChapter;
+                _histDemoVerse = histVerse;
+                _histDemoStage = 1;
+                Console.Error.WriteLine("seek-history-demo armed " + histDemo);
+            }
+        }
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_PANES_DEMO") == "1" && !workspace.Split)
         {
             var state = ReaderSession.State;
@@ -1878,6 +1906,9 @@ internal sealed class ReadingScreen : Component
             // target — the reading line keeps a couple of verses visible above it, and
             // writing the top row instead drifted the position up on every cold restore.
             RecordScrollEndPosition(_mainWantVerse);
+#if DEBUG
+            AdvanceSeekHistoryDemo();
+#endif
         }
         else
         {
@@ -1885,6 +1916,54 @@ internal sealed class ReadingScreen : Component
         }
         return null;
     }
+
+#if DEBUG
+    // One stage per completed seek: the forward Go navigations and the back/forward steps of
+    // WorkspaceStep are the exact handlers of the history pills, so the trace of the demo is
+    // the end-to-end proof of the workspace restore funnel without any input automation.
+    private void AdvanceSeekHistoryDemo()
+    {
+        if (_histDemoStage == 0)
+        {
+            return;
+        }
+        var workspace = WorkspaceOrNull();
+        if (workspace is null)
+        {
+            _histDemoStage = 0;
+            return;
+        }
+        int stage = _histDemoStage++;
+        string module = ReaderSession.State.ModuleId;
+        switch (stage)
+        {
+            case 1:
+                // Go only records the transition; the screen follows through the same
+                // application path the back/forward steps use.
+                Console.Error.WriteLine("seek-history-demo go verse=" + _histDemoVerse.ToString(CultureInfo.InvariantCulture));
+                workspace.Go(WorkspaceLocation.OfVerse(module, _histDemoBook, _histDemoChapter, _histDemoVerse));
+                NavigateWorkspaceLocation(workspace.Current!);
+                break;
+            case 2:
+                Console.Error.WriteLine("seek-history-demo go verse=5");
+                workspace.Go(WorkspaceLocation.OfVerse(module, _histDemoBook, _histDemoChapter, 5));
+                NavigateWorkspaceLocation(workspace.Current!);
+                break;
+            case 3:
+                Console.Error.WriteLine("seek-history-demo back");
+                WorkspaceStep(false);
+                break;
+            case 4:
+                Console.Error.WriteLine("seek-history-demo forward");
+                WorkspaceStep(true);
+                break;
+            default:
+                Console.Error.WriteLine("seek-history-demo done");
+                _histDemoStage = 0;
+                break;
+        }
+    }
+#endif
 
     private bool MainSeekStepCore()
     {
