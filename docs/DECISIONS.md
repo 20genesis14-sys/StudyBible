@@ -6615,4 +6615,48 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   blocked — the phone stayed with the owner the whole time; measurements and surfaces await a free
   device.
 
+## OQ 95/150 — main-pane verse seek rewritten on the AwAUI 0.3.11 public API (2026-12-23)
 
+- **What changed.** AwAUI 0.3.11 surfaces the index scroll the 0.3.4 probe missed
+  (`ItemsRepeater.GetOffsetForIndex/JumpToIndex/ScrollToIndex`, `EstimateItemSize`,
+  public `Virtualizer`), so the manual iterate-and-estimate port of the oracle
+  `_seekVerseChapter` is gone: `MainSeekPlanner` keeps only the oracle comfort-zone /
+  reading-line math (`CorrectionTarget`, new `ReadingLineTarget`, caps 6 jumps /
+  2 corrections / 16 pre-zone layout-lag retries — settle ticks run on their own
+  `SettleCap` and never eat that budget, so a verse reached at the `AttemptCap` edge
+  still finalizes with the target record), and `ReadingScreen.MainSeekStepCore` jumps
+  once by the virtualizer-priced row offset instead of crawling scaled/proportional
+  estimates. `ChapterReadingFeed.EstimateRowHeight` prices a row by its text length
+  (plain feed, and the ×2.9 line price of the interlinear stack) so the first jump
+  lands within a row or two of the measured truth. Oracle behavior is unchanged:
+  comfort zone 10–60 % (verse 1 never moves), reading line 15 %, the chapter-end
+  verse clamp, one position record at the end of the seek (the restored verse, not
+  the top row), scroll-end silence during the jumps and until the feed settles,
+  module-aware history shortcut, pane-1 loop untouched. The seek ends only after two
+  stable ticks of `MaxOffset.Y`: the jumps price rows above the viewport before they
+  were measured, so their re-measure still shifts the offset for a few frames and
+  each shift ends a scroll — the pre-settle version let that tail overwrite the
+  position with the top row (saved 153 instead of 176 for verse 200).
+- **Instance access.** AwAUI keeps the first-mounted component instance alive across
+  rebuilds (later objects are prop carriers adopted into it), so the screen captures
+  the live `ItemsRepeater` once and refreshes the field only when it is unmounted —
+  the remount after the empty rows of a cold chapter swap.
+- **Evidence (Xvfb, LIBGL_ALWAYS_SOFTWARE=1, russyn PSA 118, `.empryo/tmp/oq95-api/`).**
+  Verse 60: 1 API jump / 2 attempts + 3 settle ticks with the plain feed
+  (interlinear off), 2 jumps + 1 correction / 4 attempts + 4 settle ticks with the
+  interlinear feed — the old loop needed 5 of 16 ticks; both land the row inside the
+  comfort zone with the position recorded once as the restored verse, logs ending at
+  `pos=60 unchanged` with no trailing re-record. Verse 1: feed never moves. Verse 200
+  (out of range): clamped to 176, 2 jumps + 1 correction / 4 attempts + 2 settle
+  ticks, position written once (`pos=176 written`, no tail). Budget-edge proof
+  (`psa118v60-lag-budget.log`): `STUDYBIBLE_SEEK_LAG_DEMO=14` burns 14 cold-load
+  retries, the jump lands on attempt 15, the zone is reached on attempt 16 of 16 —
+  the 3 settle ticks do not count and the log ends `pos=60 unchanged`, no give-up.
+  History back/forward proven end to end
+  (`.empryo/tmp/oq95-api/history-proof.log`): a debug hook drives the exact pill
+  handlers (`WorkspaceStep`) — back over the workspace stack restores verse 60, then
+  forward returns to verse 5, 1 jump each with settle and one position record each.
+  Each log ends at its recorded position (`pos=60` / `pos=5`), the tail is gone.
+  Tests: `MainSeekPlannerTests`
+  rewritten (11 tests — reading-line target, correction zone, estimate scaling, a
+  convergence simulation of the reprice loop); full suite 891/891, build 0/0.

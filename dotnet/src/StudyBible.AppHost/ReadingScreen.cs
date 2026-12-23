@@ -171,9 +171,31 @@ internal sealed class ReadingScreen : Component
     // row is realized or the attempts run out. While the seek is active the scroll-end hook
     // stays silent, so intermediate jumps never overwrite the stored position nor the pane sync.
     private readonly State<int> _mainSeekTick = new(0);
+    private bool _mainSeekCommitted;
+    private bool _mainSeekSettling;
+    private double _mainSeekSettleMaxY;
+    private int _mainSeekSettleStable;
+    private int _mainSeekSettleTicks;
+#if DEBUG
+    private int _mainSeekLagTicks;
+#endif
     private bool _mainSeekActive;
     private int _mainSeekAttempts;
+    private int _mainSeekCorrections;
+    private int _mainSeekJumps;
     private ushort _mainWantVerse;
+    // The live ItemsRepeater of the reading feed: AwAUI keeps the first-mounted instance alive
+    // across rebuilds (later objects of a Build are prop carriers), so the field is refreshed
+    // only when the stored one is unmounted — a remount after the empty rows of a chapter swap.
+    private ItemsRepeater? _mainRepeater;
+#if DEBUG
+    // Seek-history evidence hook (STUDYBIBLE_SEEK_HISTORY_DEMO): stages fire one per completed
+    // seek — go to the verse, go to verse 5, workspace back, workspace forward.
+    private int _histDemoStage;
+    private string _histDemoBook = string.Empty;
+    private int _histDemoChapter;
+    private int _histDemoVerse;
+#endif
     private Chapter? _chapterData;
     private string _chapterDataKey = string.Empty;
     private string _interlinearNotice = string.Empty;
@@ -1356,6 +1378,27 @@ internal sealed class ReadingScreen : Component
                 }
             }
         }
+        // STUDYBIBLE_SEEK_HISTORY_DEMO=PSA:118:60 drives one stage per completed seek: forward
+        // navigations to the verse and then to verse 5 of the same chapter (workspace.Go plus
+        // the same application path the pills use), then the back/forward steps of
+        // WorkspaceStep themselves — the exact pill handlers — so the trace is the end-to-end
+        // proof that history back/forward restores the verse (OQ 95/150).
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_HISTORY_DEMO") is { Length: > 0 } histDemo)
+        {
+            // Armed only: the seeding itself navigates, which races the cold chapter load from
+            // the constructor — the stages fire one per completed seek instead (evidence hook).
+            var histParts = histDemo.Split(':');
+            if (histParts.Length == 3
+                && int.TryParse(histParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int histChapter)
+                && int.TryParse(histParts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int histVerse))
+            {
+                _histDemoBook = histParts[0];
+                _histDemoChapter = histChapter;
+                _histDemoVerse = histVerse;
+                _histDemoStage = 1;
+                Console.Error.WriteLine("seek-history-demo armed " + histDemo);
+            }
+        }
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_PANES_DEMO") == "1" && !workspace.Split)
         {
             var state = ReaderSession.State;
@@ -1796,7 +1839,24 @@ internal sealed class ReadingScreen : Component
         _mainWantVerse = (ushort)verse;
         _mainSeekActive = true;
         _mainSeekAttempts = 0;
+        _mainSeekCorrections = 0;
+        _mainSeekJumps = 0;
+        _mainSeekCommitted = false;
+        _mainSeekSettling = false;
+        _mainSeekSettleStable = 0;
+        _mainSeekSettleTicks = 0;
 #if DEBUG
+        _mainSeekLagTicks = 0;
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_LAG_DEMO") is { Length: > 0 } lagText
+            && int.TryParse(lagText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int lagTicks)
+            && lagTicks > 0)
+        {
+            // Proof hook of the budget rule: a cold load whose rows/viewport lag N ticks
+            // burns N retries before the first real step, so the verse is reached at the
+            // AttemptCap edge and the settle still has to finalize with the restored verse.
+            _mainSeekLagTicks = lagTicks;
+            Console.Error.WriteLine("main-seek lag-ticks=" + lagTicks.ToString(CultureInfo.InvariantCulture));
+        }
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
         {
             var rows = _rows.Peek();
@@ -1819,7 +1879,19 @@ internal sealed class ReadingScreen : Component
         {
             return null;
         }
-        if (_mainSeekAttempts++ >= MainSeekPlanner.AttemptCap)
+        // AttemptCap guards only the ticks before the verse is in the zone. Once it is,
+        // the seek is committed to the restored verse and the settle ticks run on their
+        // own cap — a slow tick budget must never turn a reached verse into a give-up
+        // that writes the top row instead.
+        if (_mainSeekCommitted)
+        {
+            if (++_mainSeekSettleTicks > MainSeekPlanner.SettleCap)
+            {
+                FinishMainSeek();
+                return null;
+            }
+        }
+        else if (_mainSeekAttempts >= MainSeekPlanner.AttemptCap)
         {
 #if DEBUG
             if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
@@ -1834,6 +1906,20 @@ internal sealed class ReadingScreen : Component
             OnVerseScrollEnd();
             return null;
         }
+        else
+        {
+            _mainSeekAttempts++;
+        }
+#if DEBUG
+        if (_mainSeekLagTicks > 0)
+        {
+            // Cold-load lag of the proof hook: a retry tick that consumes the attempt
+            // budget without moving the feed, exactly like rows/viewport not ready yet.
+            _mainSeekLagTicks--;
+            _mainSeekTick.Value = _mainSeekTick.Value + 1;
+            return null;
+        }
+#endif
         var seekRows = _rows.Peek();
         if (seekRows.Count > 0)
         {
@@ -1856,25 +1942,125 @@ internal sealed class ReadingScreen : Component
                 + " element=" + (_scroll.Element is null ? "null" : "ok")
                 + " vpheight=" + (_scroll.Element is null ? -1 : _scroll.Element.BoundingRect.Height).ToString("0.#", CultureInfo.InvariantCulture)
                 + " maxy=" + _scroll.MaxOffset.Y.ToString("0.#", CultureInfo.InvariantCulture)
-                + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture));
+                + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+                + " settleTick=" + _mainSeekSettleTicks.ToString(CultureInfo.InvariantCulture));
         }
 #endif
         if (_rows.Peek().Count > 0 && MainSeekStepCore())
         {
-            _mainSeekActive = false;
-            _mainSeekAttempts = 0;
-            // The jumps ran under the scroll-end silence, so the resting position was never
-            // recorded: do it now that the seek is done. The recorded verse is the restored
-            // target — the reading line keeps a couple of verses visible above it, and
-            // writing the top row instead drifted the position up on every cold restore.
-            RecordScrollEndPosition(_mainWantVerse);
+            // The verse rests in the zone, but the jumps priced the rows above the viewport
+            // only as those measured: the anchoring tail of the re-pricing still shifts the
+            // offset for a few frames and every shift ends a scroll. The seek ends when the
+            // content height stops moving across two ticks — until then the scroll-end
+            // silence of the active seek swallows the tail, so the position below is written
+            // once and stays the restored verse instead of being overwritten by the top row.
+            double settleMaxY = _scroll.MaxOffset.Y;
+            if (!_mainSeekSettling)
+            {
+                _mainSeekCommitted = true;
+                _mainSeekSettling = true;
+                _mainSeekSettleMaxY = settleMaxY;
+                _mainSeekSettleStable = 0;
+                _mainSeekTick.Value = _mainSeekTick.Value + 1;
+                return null;
+            }
+            if (Math.Abs(settleMaxY - _mainSeekSettleMaxY) > 0.5)
+            {
+#if DEBUG
+                if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
+                {
+                    Console.Error.WriteLine("main-seek settle maxy=" + settleMaxY.ToString("0.#", CultureInfo.InvariantCulture));
+                }
+#endif
+                _mainSeekSettleMaxY = settleMaxY;
+                _mainSeekSettleStable = 0;
+                _mainSeekTick.Value = _mainSeekTick.Value + 1;
+                return null;
+            }
+            if (++_mainSeekSettleStable < 2)
+            {
+                _mainSeekTick.Value = _mainSeekTick.Value + 1;
+                return null;
+            }
+            FinishMainSeek();
         }
         else
         {
+            // A jump or a correction moved the feed: its anchoring tail has to settle again,
+            // and the committed flag keeps the attempt budget out of the settle phase.
+            _mainSeekSettling = false;
+            _mainSeekSettleStable = 0;
             _mainSeekTick.Value = _mainSeekTick.Value + 1;
         }
         return null;
     }
+
+    // End of a seek whose verse reached the zone (stable, or the settle cap ran out on a
+    // feed that never stops moving): the position is recorded exactly once as the restored
+    // target. The jumps ran under the scroll-end silence, so the resting position was never
+    // recorded; writing the top row instead drifted the position up on every cold restore.
+    private void FinishMainSeek()
+    {
+        _mainSeekActive = false;
+        _mainSeekCommitted = false;
+        _mainSeekSettling = false;
+        _mainSeekAttempts = 0;
+        _mainSeekCorrections = 0;
+        _mainSeekJumps = 0;
+        _mainSeekSettleTicks = 0;
+        RecordScrollEndPosition(_mainWantVerse);
+#if DEBUG
+        AdvanceSeekHistoryDemo();
+#endif
+    }
+
+#if DEBUG
+    // One stage per completed seek: the forward Go navigations and the back/forward steps of
+    // WorkspaceStep are the exact handlers of the history pills, so the trace of the demo is
+    // the end-to-end proof of the workspace restore funnel without any input automation.
+    private void AdvanceSeekHistoryDemo()
+    {
+        if (_histDemoStage == 0)
+        {
+            return;
+        }
+        var workspace = WorkspaceOrNull();
+        if (workspace is null)
+        {
+            _histDemoStage = 0;
+            return;
+        }
+        int stage = _histDemoStage++;
+        string module = ReaderSession.State.ModuleId;
+        switch (stage)
+        {
+            case 1:
+                // Go only records the transition; the screen follows through the same
+                // application path the back/forward steps use.
+                Console.Error.WriteLine("seek-history-demo go verse=" + _histDemoVerse.ToString(CultureInfo.InvariantCulture));
+                workspace.Go(WorkspaceLocation.OfVerse(module, _histDemoBook, _histDemoChapter, _histDemoVerse));
+                NavigateWorkspaceLocation(workspace.Current!);
+                break;
+            case 2:
+                Console.Error.WriteLine("seek-history-demo go verse=5");
+                workspace.Go(WorkspaceLocation.OfVerse(module, _histDemoBook, _histDemoChapter, 5));
+                NavigateWorkspaceLocation(workspace.Current!);
+                break;
+            case 3:
+                Console.Error.WriteLine("seek-history-demo back");
+                WorkspaceStep(false);
+                break;
+            case 4:
+                Console.Error.WriteLine("seek-history-demo forward");
+                WorkspaceStep(true);
+                break;
+            default:
+                Console.Error.WriteLine("seek-history-demo done");
+                _histDemoStage = 0;
+                break;
+        }
+    }
+#endif
 
     private bool MainSeekStepCore()
     {
@@ -1912,6 +2098,13 @@ internal sealed class ReadingScreen : Component
                 // End of the feed: the verse cannot reach the reading line but it is on screen.
                 return true;
             }
+            if (_mainSeekCorrections >= MainSeekPlanner.CorrectionCap)
+            {
+                // The estimate missed by more than two corrections: the verse is realized and
+                // on screen, so the seek settles here instead of chasing the exact line.
+                return true;
+            }
+            _mainSeekCorrections++;
 #if DEBUG
             if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
             {
@@ -1923,78 +2116,55 @@ internal sealed class ReadingScreen : Component
             _scroll.JumpTo(_scroll.OffsetX, correction.Value);
             return false;
         }
-        double viewportHeight = _scroll.Element.BoundingRect.Height;
-        double maxOffsetY = _scroll.MaxOffset.Y;
-        int lo = 0;
-        int hi = 0;
-        foreach (var pair in _verseRefs)
+        if (_scroll.MaxOffset.Y <= 0)
         {
-            if (pair.Key == 0 || pair.Value.Current is not { IsRendered: true } row || row.BoundingRect.Height <= 0)
-            {
-                continue;
-            }
-            if (lo == 0 || pair.Key < lo)
-            {
-                lo = pair.Key;
-            }
-            if (pair.Key > hi)
-            {
-                hi = pair.Key;
-            }
-        }
-        double next;
-        if (lo == 0)
-        {
-            if (maxOffsetY <= 0)
-            {
-                // Nothing laid out yet — try again on the next tick.
-                return false;
-            }
-            // Nothing realized: the share-of-the-feed jump of the oracle, the row index of
-            // the wanted verse over the feed length.
-            var rows = _rows.Peek();
-            int index = rows.Count;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (rows[i].Verse >= _mainWantVerse)
-                {
-                    index = i;
-                    break;
-                }
-            }
-            next = MainSeekPlanner.ProportionalJump(maxOffsetY, index, rows.Count);
-        }
-        else
-        {
-            next = MainSeekPlanner.ScaledJump(_scroll.OffsetY, viewportHeight, maxOffsetY, _mainWantVerse, lo, hi);
-        }
-        if (Math.Abs(next - _scroll.OffsetY) < 1 && maxOffsetY <= 0)
-        {
-            // Content not measured yet (first layout): the clamp squeezed the jump to zero,
-            // but that is not a chapter edge — retry on the next tick.
+            // Content not measured yet (first layout): a jump would clamp to zero — retry.
             return false;
         }
+        // The verse row is not realized. AwAUI 0.3.11 prices every row of the feed (measured
+        // where realized, EstimateItemSize elsewhere), so GetOffsetForIndex answers what the
+        // manual scaled/proportional jumps of the oracle port only approximated: one jump puts
+        // the row on the reading line, and the rows realized around it reprice the answer —
+        // a re-jump then converges in a step or two instead of the 5–16 estimate ticks.
+        var repeater = _mainRepeater;
+        if (repeater is null || !repeater.IsMounted || _mainSeekJumps >= MainSeekPlanner.JumpCap)
+        {
+            // No live repeater yet, or the feed cannot settle the row: keep retrying — the
+            // attempt cap above ends the seek with the visible position honestly recorded.
+            return false;
+        }
+        double viewportHeight = _scroll.Element.BoundingRect.Height;
+        double maxOffsetY = _scroll.MaxOffset.Y;
+        var rows = _rows.Peek();
+        int index = rows.Count - 1;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Verse >= _mainWantVerse)
+            {
+                index = i;
+                break;
+            }
+        }
+        double rowStart = repeater.GetOffsetForIndex(index, ScrollAlignment.Start);
+        double next = MainSeekPlanner.ReadingLineTarget(rowStart, viewportHeight, maxOffsetY);
         if (Math.Abs(next - _scroll.OffsetY) < 1)
         {
-            // Clamped at a chapter edge: further jumps cannot move the feed.
-#if DEBUG
-            if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
-            {
-                Console.Error.WriteLine("main-seek stuck offset=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
-                    + " lo=" + lo.ToString(CultureInfo.InvariantCulture) + " hi=" + hi.ToString(CultureInfo.InvariantCulture));
-            }
-#endif
-            return true;
+            // Already at the estimated offset: the rows around it realize this frame and
+            // refine the estimate, so the next tick reprices the jump — nothing to do now.
+            return false;
         }
 #if DEBUG
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
         {
-            Console.Error.WriteLine("main-seek jump " + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+            Console.Error.WriteLine("main-seek jump api " + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
                 + " -> " + next.ToString("0.#", CultureInfo.InvariantCulture)
-                + " lo=" + lo.ToString(CultureInfo.InvariantCulture) + " hi=" + hi.ToString(CultureInfo.InvariantCulture)
+                + " index=" + index.ToString(CultureInfo.InvariantCulture)
+                + " rowstart=" + rowStart.ToString("0.#", CultureInfo.InvariantCulture)
+                + " jump=" + (_mainSeekJumps + 1).ToString(CultureInfo.InvariantCulture)
                 + " max=" + maxOffsetY.ToString("0.#", CultureInfo.InvariantCulture));
         }
 #endif
+        _mainSeekJumps++;
         _scroll.JumpTo(_scroll.OffsetX, next);
         return false;
     }
@@ -2159,7 +2329,8 @@ internal sealed class ReadingScreen : Component
         {
             return panel;
         }
-        panel.Children.Add(new ItemsRepeater
+        bool interlinearFeed = !study && _feeds.Source is not null;
+        var verseRepeater = new ItemsRepeater
         {
             Class = "sb-verses",
             Plain = true,
@@ -2167,12 +2338,23 @@ internal sealed class ReadingScreen : Component
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
             ItemKey = item => RowKey((ReadingRow)item!, study),
             ItemHeight = null,
-            EstimatedItemHeight = !study && _feeds.Source is not null
+            EstimatedItemHeight = interlinearFeed
                 ? ReadingInterlinear.EstimatedItemHeight(_interlinearWidth)
+                : ChapterReadingFeed.EstimatedRowHeight,
+            EstimateItemSize = item => item is ReadingRow verseRow
+                ? ChapterReadingFeed.EstimateRowHeight(verseRow, MainFeedWidth(), fontScale, interlinearFeed)
                 : ChapterReadingFeed.EstimatedRowHeight,
             Overscan = 2,
             ScrollController = _scroll,
-        });
+        };
+        // The first-mounted instance stays the live one across rebuilds (later objects are prop
+        // carriers adopted into it); refresh the field only when it is unmounted — the remount
+        // after the empty rows of a chapter swap.
+        if (_mainRepeater is not { IsMounted: true })
+        {
+            _mainRepeater = verseRepeater;
+        }
+        panel.Children.Add(verseRepeater);
         return panel;
     }
 
@@ -3631,6 +3813,15 @@ internal sealed class ReadingScreen : Component
     {
         _swipeAnimating.Value = animating;
         _swipeX.Value = _swipe.Offset;
+    }
+
+    // The estimate feeds on the viewport width, but a mounted-not-yet-laid-out element
+    // reports 0 — worse than the fallback (a zero measure collapses the estimate to the
+    // minimum line count and inflates every row), so only a positive width wins.
+    private double MainFeedWidth()
+    {
+        double width = _scroll.Element?.BoundingRect.Width ?? 0;
+        return width > 0 && !double.IsNaN(width) && !double.IsInfinity(width) ? width : 800;
     }
 
     private double PanelWidth()
