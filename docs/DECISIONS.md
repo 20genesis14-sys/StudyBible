@@ -6737,3 +6737,38 @@ android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT
   -p:PublishAot=true -p:MinimumSupportedJavaVersion=17.0` produces `dev.studybible.reader-Signed.apk`
   (14 791 169 B). The Vulkan device pass (`UseVulkanRenderer()` / `AWAUI_RENDERER=vulkan`) is the
   next lane — the Android host still runs the default GLES backend.
+
+### Android Vulkan on 0.3.13 (2026-12-23)
+
+- **What.** Device pass of the Vulkan renderer opt-in (upstream #161/#150) on PKJ110,
+  branch `mito/android-vulkan-0-3-13` over dev `beba811`. The host does not use
+  `AwAUIActivity.Configure` — `MainActivity` subclasses `AwAUIAndroidActivity` and builds
+  the backend itself — and adb cannot pass env vars to an app, so the branch adds a probe
+  switch: `MainActivity.CreateRenderer()` reads `renderer.txt` in the app data directory
+  (adb-pushable); content `vulkan` selects `VulkanRenderer.CreateDeferred(preferGpu: true)`
+  (the same entry the upstream Android builder uses), anything else keeps GLES.
+  `AwAUI.Rhi.Vulkan` 0.3.13 added to the Android csproj. **Default in code stays GLES**;
+  the file hook is a test switch, not a product setting.
+- **Proof.** logcat on a fresh cold launch: `AwAUI: renderer.txt: vulkan selected` +
+  `AdrenoVK-0: Engine Name: AwAUI.Rhi.Vulkan` (driver 0800.80.1,
+  `/vendor/lib64/hw/vulkan.adreno.so`); no `renderer degraded` line, 0 FATAL/AndroidRuntime.
+  Surfaces walked under Vulkan: Home, reading GEN 1, chapter grid, GEN 50 plain + interlinear,
+  search screen, settings; theme switch dark → light → dark both correct; rotation
+  portrait → landscape (3168×1440 capture) → portrait correct — the 0.3.13 swapchain-recreate
+  works, no stretching.
+- **Numbers vs GLES 0.3.11 (same device, same harness).** Cold start median 162 ms vs 160
+  (runs 2–5: 157 vs 159) — equal within noise. Warm bring-to-front median 22 ms vs 19
+  (remeasured series 19, 22, 25, 19, 25 in `device/warm-start.txt` — the pass parser looked
+  for `TotalTime`, which warm bring-to-front never emits; WaitTime is what Android reports)
+  — noise level. Scroll frame cadence equal: plain GEN 1 median 8.29 ms / 120.6 fps vs 8.30 /
+  120.5; interlinear GEN 50 median 8.31 vs 8.31; steady-window max 17 ms vs 25 — the same 120 Hz
+  either way. Memory higher: PSS 186.8 MiB right after the cold-start series and 147.9 MiB later
+  at interlinear vs 136.9 MiB on GLES — single-point captures, a warning rather than a proven
+  regression. APK +172 KB (14 963 201 vs 14 791 169 B) for the Vulkan assembly.
+  Evidence: `.empryo/tmp/perf-0313-vulkan/REPORT.md`.
+- **Decision.** Vulkan on Android is proven functional and at speed parity on this device, but
+  the default stays GLES: the only measurable difference is higher memory, the user-visible
+  rendering is identical, and Vulkan has one device sample. Revisit when a second device or a
+  controlled memory A/B says otherwise. Upstream fix probes #168 (dialog input caret) and #169
+  (ItemsRepeater expand/collapse) were not reachable in the owner-free window and stay unproven
+  on device.

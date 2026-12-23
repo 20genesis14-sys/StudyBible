@@ -6,6 +6,7 @@ using AwAUI.Android;
 using AwAUI.Graphics;
 using AwAUI.Platform;
 using AwAUI.Rhi.Gles;
+using AwAUI.Rhi.Vulkan;
 using AwAUI.Text;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
@@ -62,7 +63,8 @@ public sealed class MainActivity : AwAUIAndroidActivity
         // service. Without this the shell keeps the no-engine platform of the desktop host.
         TtsHost.Platform = new AndroidTtsPlatform(this);
 
-        RenderBackend renderer = GlesRenderer.Create(preferGpu: true);
+        RenderBackend renderer = CreateRenderer();
+        renderer.Degraded += static message => global::Android.Util.Log.Warn("AwAUI", "renderer degraded: " + message);
         var fonts = new FontCollection { SystemFonts = SystemFonts.Default };
         EmbeddedFonts.Register(fonts);
         var textEngine = new DefaultTextEngine(fonts);
@@ -84,6 +86,37 @@ public sealed class MainActivity : AwAUIAndroidActivity
             s_session = session;
         }
         return session;
+    }
+
+    // Renderer probe for the Vulkan A/B (0.3.13): a renderer.txt file in the data directory
+    // (adb-pushable, since apps cannot receive env vars) switches the backend. "vulkan" picks
+    // VulkanRenderer.CreateDeferred, which initializes the device against the window surface at
+    // first render target creation and degrades to software with a log line on failure; anything
+    // else (or no file) keeps the GLES default.
+    private static RenderBackend CreateRenderer()
+    {
+        string? mode = null;
+        try
+        {
+            string? data = System.Environment.GetEnvironmentVariable(StudyBible.UI.AwAUI.AppPaths.DataEnvVar);
+            if (!string.IsNullOrEmpty(data))
+            {
+                string flag = Path.Combine(data, "renderer.txt");
+                if (File.Exists(flag)) mode = File.ReadAllText(flag).Trim();
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+        if (string.Equals(mode, "vulkan", StringComparison.OrdinalIgnoreCase))
+        {
+            global::Android.Util.Log.Warn("AwAUI", "renderer.txt: vulkan selected");
+            return VulkanRenderer.CreateDeferred(preferGpu: true);
+        }
+        return GlesRenderer.Create(preferGpu: true);
     }
 
     private static void ReleasePreviousSession()
