@@ -108,6 +108,9 @@ public sealed class MainActivity : AwAUIAndroidActivity
         catch (IOException)
         {
         }
+        catch (UnauthorizedAccessException)
+        {
+        }
         if (string.Equals(mode, "vulkan", StringComparison.OrdinalIgnoreCase))
         {
             global::Android.Util.Log.Warn("AwAUI", "renderer.txt: vulkan selected");

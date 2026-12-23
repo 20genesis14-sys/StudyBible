@@ -6724,8 +6724,10 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   portrait → landscape (3168×1440 capture) → portrait correct — the 0.3.13 swapchain-recreate
   works, no stretching.
 - **Numbers vs GLES 0.3.11 (same device, same harness).** Cold start median 162 ms vs 160
-  (runs 2–5: 157 vs 159) — equal within noise. Warm bring-to-front median 22 ms vs 19 —
-  noise level. Scroll frame cadence equal: plain GEN 1 median 8.29 ms / 120.6 fps vs 8.30 /
+  (runs 2–5: 157 vs 159) — equal within noise. Warm bring-to-front median 22 ms vs 19
+  (remeasured series 19, 22, 25, 19, 25 in `device/warm-start.txt` — the pass parser looked
+  for `TotalTime`, which warm bring-to-front never emits; WaitTime is what Android reports)
+  — noise level. Scroll frame cadence equal: plain GEN 1 median 8.29 ms / 120.6 fps vs 8.30 /
   120.5; interlinear GEN 50 median 8.31 vs 8.31; steady-window max 17 ms vs 25 — the same 120 Hz
   either way. Memory higher: PSS 186.8 MiB right after the cold-start series and 147.9 MiB later
   at interlinear vs 136.9 MiB on GLES — single-point captures, a warning rather than a proven
@@ -6737,4 +6739,3 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
   controlled memory A/B says otherwise. Upstream fix probes #168 (dialog input caret) and #169
   (ItemsRepeater expand/collapse) were not reachable in the owner-free window and stay unproven
   on device.
-

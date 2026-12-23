@@ -20,7 +20,7 @@
     <PackageReference Include="AwAUI" Version="0.3.13" />
     <PackageReference Include="AwAUI.Android" Version="0.3.13" />
     <PackageReference Include="AwAUI.Rhi.Gles" Version="0.3.13" />
-      <PackageReference Include="AwAUI.Rhi.Vulkan" Version="0.3.13" />
+    <PackageReference Include="AwAUI.Rhi.Vulkan" Version="0.3.13" />
     <PackageReference Include="AwAUI.Router" Version="0.3.13" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
