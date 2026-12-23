@@ -6821,3 +6821,19 @@ android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT
   Evidence: `.empryo/tmp/perf-0313-gpu/REPORT.md`.
 - **Upstream.** Filed https://github.com/AwAUI/AwAUI/issues/183 — Vulkan on Android 0.3.13: fps parity,
   +69 MiB PSS.
+
+## Kapsel chosen for Stage 5 release packaging (owner decision 2026-12-23)
+
+**Decision.** Kapsel (dev preview 0.1.4, https://github.com/AwAUI/Kapsel) packages StudyBible for
+Linux and Android in Stage 5.
+
+**Trial run** (`.empryo/tmp/kapsel-probe/`). The `kapsel.json` recipe was written and `init`,
+`doctor` and `plan` passed; `linux-x64:tarGz` built in 24 s:
+`StudyBible.AppHost-1.0-linux-x64.tar.gz` 15 542 324 B (15.5 MB), sha256
+a97c5ae170979391b6a68bfe280e9c089a0b5b689112ecaab8a0515e3dc446e4. `doctor` gaps on this box:
+`appimagetool` and `dpkg-deb` are missing, so `linux-x64:appImage` (also wants a PNG icon) and
+`linux-x64:deb` (also wants Debian package name/maintainer/description/revision) are not ready.
+Android builds an APK/AAB through a `signingProfile` plus environment variables.
+**Limit:** Kapsel does not pass `-p:MinimumSupportedJavaVersion=17.0`, so the JDK 17 pin
+(OQ 90) has to move into the csproj / `Directory.Build.props` before an Android package builds
+through Kapsel. No RPM format — filed https://github.com/AwAUI/Kapsel/issues/1.
