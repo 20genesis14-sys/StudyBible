@@ -6540,4 +6540,55 @@ query still unverified. Evidence: `.empryo/tmp/device-pass-153/repass/EVIDENCE.m
 reference table (`QueryRef.cs:108`) and that no adb input submits the omnibox (`fromSubmit` needs the
 IME action), which is why ISA 53 could not be reached for the (a)/(b) re-walk.
 
+### AwAUI 0.3.6 → 0.3.11 (2026-12-23)
+
+The bump crosses five upstream patch releases (0.3.9 was never published — the indexed line is
+0.3.8, 0.3.10, 0.3.11). What came along: 0.3.7 is performance only (CSS/layout/text/hit-test/glyph
+cache, pixel-identical rendering) with 0.3.8 fixing an inline-Fiber-storage NRE it introduced;
+0.3.9 fixes the Android/GLES backdrop-filter crash that permanently killed the app in software
+rendering, plus BGRA and more performance; 0.3.10 lands `ItemsRepeater`
+`GetOffsetForIndex`/`JumpToIndex`/`ScrollToIndex`/`Virtualizer` (#154) with
+`EstimateItemSize`, `ItemsRepeater.Plain` / `.aw-items-repeater--plain` (#164 — the plain
+repeater variant the owner asked upstream for on 2026-12-22, open question 92), Wayland
+client-side decorations (#162) and fixes for StyleSharing, ToggleGroup, Sidebar, Tooltip and
+pointermove; 0.3.11 fixes software-compositor transparency and semi-transparent images.
+
+The vendored backend is gone: `AwAUI.Desktop.Linux` 0.3.11 is indexed on nuget.org (the 0.3.6
+publish gap that forced the vendoring is closed), so `StudyBible.AppHost` references the package
+and `dotnet/src/StudyBible.AppHost/LinuxDesktopBackend.cs` is deleted (kept in `trash/`). The
+package is the real backend assembly, not a metapackage shim — it depends on Desktop + X11 +
+Wayland + Rhi.Gles + Rhi.Vulkan at the exact same version and injects
+`AwAUI.Desktop.Linux.Bootstrap.cs` through buildTransitive targets into the consuming assembly
+(`LinuxDesktopBackend` is present in the compiled `StudyBible.AppHost.dll`), so registration is
+the upstream module-initializer path again. The direct part references stay pinned at 0.3.11 —
+they cost nothing and keep the versions explicit. The Android host no longer excludes the
+vendored file from its shared compile. Nothing in the 0.3.7–0.3.11 API surface broke the port:
+the shell, the headless host and both app hosts compile unchanged.
+
+Evidence: `dotnet build dotnet/StudyBible.slnx -c Release` 0 warnings/0 errors;
+`dotnet test dotnet/StudyBible.slnx -c Release` 893 passed, 0 failed;
+`dotnet publish dotnet/src/StudyBible.AppHost -c Release -r linux-x64` clean (NativeAOT);
+Android `android-arm64` AOT publish clean (`dev.studybible.reader-Signed.apk` 14 791 169 B —
+smaller than the documented 24 457 878 B of the 0.3.6 line, the shrink unverified beyond the
+upstream size work; the APK carries `libonnxruntime.so` and `libe_sqlite3.so` as before).
+Open question 92 note: the 0.3.10 `Plain` opt-out covers exactly the chrome the page-scoped
+`ShellStyles` overrides reset — the 0.3.11 fluent.css scopes both the repeater frame and the
+`[part="item"]` row chrome behind `:not([data-aw-repeater="plain"]):not(.aw-items-repeater--plain)`
+— so switching the book/chapter grids and the verse feed to `ItemsRepeater.Plain` would let the
+chrome resets drop; the layout parts of those overrides (`flex: 1`, `min-height`, tile
+`width/height: 100%` stretching) are not chrome and stay either way. **Switched the same day
+(owner decision 2026-12-23)**: the four shell repeaters — `BooksScreen` `sb-book-grid`,
+`ChaptersScreen` `sb-chapter-grid`, `ReadingScreen` and `ReaderPaneView` `sb-verses` — set
+`Plain = true`, and the `ShellStyles` overrides keep only the layout declarations (grid
+`flex`/`min-height`, grid item `display: flex`/`align-items: stretch`, verse item `display: block`,
+the feed fill; the verse item's inert `align-items: flex-start` went with the chrome — a no-op next
+to `display: block`). Pixel proof under Xvfb against the pre-switch build, re-run on review with the
+stored position controlled (`STUDYBIBLE_DATA` copies, position written through `ui_settings`/
+`reader_workspace`): `/books` 0.00 %, `/read/GEN/1` 0.00 %, `/books/GEN` 0.00 % of pixels changed in
+both position states, and the split two-pane reading (pane 2 `ReaderPaneView`) 0.00 %. The first
+uncontrolled `/books/GEN` pair had differed 1.063 % (10 885 px, any channel): the reading capture in between had
+rewritten the stored position to GEN 1, so the first capture showed no active chapter tile and no
+position-driven rail highlight — same-binary captures reproduce the difference exactly (state, not
+code), and a PSA-position control is byte-identical to that first capture on both binaries. Full
+suite 893/893 — open question 92 closed.
 

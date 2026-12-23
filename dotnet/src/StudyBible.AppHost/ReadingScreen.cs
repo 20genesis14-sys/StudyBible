@@ -2162,6 +2162,7 @@ internal sealed class ReadingScreen : Component
         panel.Children.Add(new ItemsRepeater
         {
             Class = "sb-verses",
+            Plain = true,
             ItemsSource = rows,
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
             ItemKey = item => RowKey((ReadingRow)item!, study),
