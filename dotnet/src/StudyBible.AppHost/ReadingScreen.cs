@@ -171,9 +171,14 @@ internal sealed class ReadingScreen : Component
     // row is realized or the attempts run out. While the seek is active the scroll-end hook
     // stays silent, so intermediate jumps never overwrite the stored position nor the pane sync.
     private readonly State<int> _mainSeekTick = new(0);
+    private bool _mainSeekCommitted;
     private bool _mainSeekSettling;
     private double _mainSeekSettleMaxY;
     private int _mainSeekSettleStable;
+    private int _mainSeekSettleTicks;
+#if DEBUG
+    private int _mainSeekLagTicks;
+#endif
     private bool _mainSeekActive;
     private int _mainSeekAttempts;
     private int _mainSeekCorrections;
@@ -1836,9 +1841,22 @@ internal sealed class ReadingScreen : Component
         _mainSeekAttempts = 0;
         _mainSeekCorrections = 0;
         _mainSeekJumps = 0;
+        _mainSeekCommitted = false;
         _mainSeekSettling = false;
         _mainSeekSettleStable = 0;
+        _mainSeekSettleTicks = 0;
 #if DEBUG
+        _mainSeekLagTicks = 0;
+        if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_LAG_DEMO") is { Length: > 0 } lagText
+            && int.TryParse(lagText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int lagTicks)
+            && lagTicks > 0)
+        {
+            // Proof hook of the budget rule: a cold load whose rows/viewport lag N ticks
+            // burns N retries before the first real step, so the verse is reached at the
+            // AttemptCap edge and the settle still has to finalize with the restored verse.
+            _mainSeekLagTicks = lagTicks;
+            Console.Error.WriteLine("main-seek lag-ticks=" + lagTicks.ToString(CultureInfo.InvariantCulture));
+        }
         if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
         {
             var rows = _rows.Peek();
@@ -1861,7 +1879,19 @@ internal sealed class ReadingScreen : Component
         {
             return null;
         }
-        if (_mainSeekAttempts++ >= MainSeekPlanner.AttemptCap)
+        // AttemptCap guards only the ticks before the verse is in the zone. Once it is,
+        // the seek is committed to the restored verse and the settle ticks run on their
+        // own cap — a slow tick budget must never turn a reached verse into a give-up
+        // that writes the top row instead.
+        if (_mainSeekCommitted)
+        {
+            if (++_mainSeekSettleTicks > MainSeekPlanner.SettleCap)
+            {
+                FinishMainSeek();
+                return null;
+            }
+        }
+        else if (_mainSeekAttempts >= MainSeekPlanner.AttemptCap)
         {
 #if DEBUG
             if (Environment.GetEnvironmentVariable("STUDYBIBLE_SEEK_TRACE") == "1")
@@ -1876,6 +1906,20 @@ internal sealed class ReadingScreen : Component
             OnVerseScrollEnd();
             return null;
         }
+        else
+        {
+            _mainSeekAttempts++;
+        }
+#if DEBUG
+        if (_mainSeekLagTicks > 0)
+        {
+            // Cold-load lag of the proof hook: a retry tick that consumes the attempt
+            // budget without moving the feed, exactly like rows/viewport not ready yet.
+            _mainSeekLagTicks--;
+            _mainSeekTick.Value = _mainSeekTick.Value + 1;
+            return null;
+        }
+#endif
         var seekRows = _rows.Peek();
         if (seekRows.Count > 0)
         {
@@ -1898,7 +1942,8 @@ internal sealed class ReadingScreen : Component
                 + " element=" + (_scroll.Element is null ? "null" : "ok")
                 + " vpheight=" + (_scroll.Element is null ? -1 : _scroll.Element.BoundingRect.Height).ToString("0.#", CultureInfo.InvariantCulture)
                 + " maxy=" + _scroll.MaxOffset.Y.ToString("0.#", CultureInfo.InvariantCulture)
-                + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture));
+                + " offy=" + _scroll.OffsetY.ToString("0.#", CultureInfo.InvariantCulture)
+                + " settleTick=" + _mainSeekSettleTicks.ToString(CultureInfo.InvariantCulture));
         }
 #endif
         if (_rows.Peek().Count > 0 && MainSeekStepCore())
@@ -1912,6 +1957,7 @@ internal sealed class ReadingScreen : Component
             double settleMaxY = _scroll.MaxOffset.Y;
             if (!_mainSeekSettling)
             {
+                _mainSeekCommitted = true;
                 _mainSeekSettling = true;
                 _mainSeekSettleMaxY = settleMaxY;
                 _mainSeekSettleStable = 0;
@@ -1936,25 +1982,36 @@ internal sealed class ReadingScreen : Component
                 _mainSeekTick.Value = _mainSeekTick.Value + 1;
                 return null;
             }
-            _mainSeekActive = false;
-            _mainSeekSettling = false;
-            _mainSeekAttempts = 0;
-            _mainSeekCorrections = 0;
-            _mainSeekJumps = 0;
-            // The jumps ran under the scroll-end silence, so the resting position was never
-            // recorded: do it now that the seek is done. The recorded verse is the restored
-            // target — the reading line keeps a couple of verses visible above it, and
-            // writing the top row instead drifted the position up on every cold restore.
-            RecordScrollEndPosition(_mainWantVerse);
-#if DEBUG
-            AdvanceSeekHistoryDemo();
-#endif
+            FinishMainSeek();
         }
         else
         {
+            // A jump or a correction moved the feed: its anchoring tail has to settle again,
+            // and the committed flag keeps the attempt budget out of the settle phase.
+            _mainSeekSettling = false;
+            _mainSeekSettleStable = 0;
             _mainSeekTick.Value = _mainSeekTick.Value + 1;
         }
         return null;
+    }
+
+    // End of a seek whose verse reached the zone (stable, or the settle cap ran out on a
+    // feed that never stops moving): the position is recorded exactly once as the restored
+    // target. The jumps ran under the scroll-end silence, so the resting position was never
+    // recorded; writing the top row instead drifted the position up on every cold restore.
+    private void FinishMainSeek()
+    {
+        _mainSeekActive = false;
+        _mainSeekCommitted = false;
+        _mainSeekSettling = false;
+        _mainSeekAttempts = 0;
+        _mainSeekCorrections = 0;
+        _mainSeekJumps = 0;
+        _mainSeekSettleTicks = 0;
+        RecordScrollEndPosition(_mainWantVerse);
+#if DEBUG
+        AdvanceSeekHistoryDemo();
+#endif
     }
 
 #if DEBUG

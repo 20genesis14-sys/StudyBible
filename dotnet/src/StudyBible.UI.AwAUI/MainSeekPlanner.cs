@@ -13,11 +13,20 @@ namespace StudyBible.UI.AwAUI;
 public static class MainSeekPlanner
 {
     /// <summary>
-    /// Attempt cap of one seek. The API jump lands in 1–2 steps, so the cap only guards the
-    /// layout lag of a cold load (rows or the viewport not ready yet): every such tick is a
-    /// retry, and the cap is the give-up.
+    /// Attempt cap of one seek before the verse is in the zone. The API jump lands in 1–2
+    /// steps, so the cap only guards the layout lag of a cold load (rows or the viewport not
+    /// ready yet): every such tick is a retry, and the cap is the give-up. Settle ticks after
+    /// the zone is reached do not count against it — they have their own cap.
     /// </summary>
     public const int AttemptCap = 16;
+
+    /// <summary>
+    /// Ticks of the settle phase: the verse is already in the zone and the seek only waits
+    /// for the feed height to stop moving before recording the restored verse (plus any last
+    /// correction). Separate from the attempt budget, so reaching the zone at the AttemptCap
+    /// edge still finalizes with the target verse instead of giving up and writing the top row.
+    /// </summary>
+    public const int SettleCap = 16;
 
     /// <summary>Cap of the realized-row corrections: an estimate that missed by more than two
     /// corrections leaves the verse on screen off the exact reading line rather than looping.</summary>
