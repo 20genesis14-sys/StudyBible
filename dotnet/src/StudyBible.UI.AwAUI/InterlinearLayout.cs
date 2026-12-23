@@ -409,7 +409,12 @@ public static class InterlinearLayout
     /// </summary>
     private static ChapterLayout Stack(List<(ChapterLayout Layout, bool Mirror)> parts, float width)
     {
-        var boxes = new List<WordBox>();
+        int boxCount = 0;
+        foreach (var part in parts)
+        {
+            boxCount += part.Layout.Boxes.Count;
+        }
+        List<WordBox> boxes = [with(capacity: boxCount)];
         float y = 0f;
         uint shaped = 0;
         uint stackBase = 0;
