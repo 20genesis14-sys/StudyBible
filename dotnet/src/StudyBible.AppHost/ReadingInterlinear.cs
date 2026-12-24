@@ -63,9 +63,10 @@ internal static class ReadingInterlinear
     }
 
     /// <summary>
-    /// Feed of one chapter over the module <see cref="AppServices.InterlinearModuleId"/>
-    /// names, with the verse text of the reading translation; null with an empty fault when
-    /// there is no such module, and null with the message when opening the module failed.
+    /// Feed of one chapter over the originals module resolved for its book
+    /// (<see cref="AppServices.InterlinearModuleIdFor"/>), with the verse text of the
+    /// reading translation; null with an empty fault when there is no such module, and
+    /// null with the message when opening the module failed.
     /// </summary>
     /// <param name="words">
     /// Word layout cache of the mounted screen: the screen's feed hands the same one to every
@@ -77,7 +78,7 @@ internal static class ReadingInterlinear
         Action? onFault, InterlinearWordLayouts? words = null)
     {
         fault = string.Empty;
-        if (services.InterlinearModuleId is null)
+        if (services.InterlinearModuleIdFor(book) is null)
         {
             return null;
         }
@@ -298,7 +299,9 @@ internal sealed class ReadingInterlinearFeeds : IDisposable
 
     /// <summary>
     /// Bring the feed in step with the screen. <paramref name="moduleId"/> is the originals
-    /// module, <paramref name="translation"/> the reading module of the route;
+    /// module resolved for <paramref name="book"/> (a rescan that changes the resolution is a
+    /// different key, so the feed is reopened instead of reused), <paramref name="translation"/>
+    /// the reading module of the route;
     /// <paramref name="chapterDataKey"/> is the key of the loaded
     /// <paramref name="chapterData"/>: a feed is opened only when that key is the one of this
     /// chapter and translation, so a verse of a chapter still loading never gets the

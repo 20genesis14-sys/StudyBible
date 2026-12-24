@@ -6965,10 +6965,17 @@ with F-Droid (OQ 80).
   books (no ISA/REV/PSA/MAT), so the interlinear never drew for ISA 53 even with `oshb.sbz`/`ugnt.sbz`
   installed and unpacked in `.sbcache`.
 - **Decision**: resolve the interlinear module per open book — the user's explicit Settings choice wins
-  first (OQ 102 unchanged), then the first tokenised module that actually carries token rows for that book
-  (oshb for OT, ugnt for NT). A module is never reused for a book it does not cover; the «Подстрочник
-  недоступен» notice remains the honest fallback. Covered by `PhoneSetProbeTests` (phone module set resolves
-  oshb at ISA, ugnt at JHN, user override wins).
+  first (OQ 102 unchanged), then the first tokenised module in catalog order (module id order, kind
+  "interlinear" before kind "bible") that actually carries token rows for that book. A module is never
+  reused for a book it does not cover; the «Подстрочник недоступен» notice remains the honest fallback.
+  On the phone set this yields: GEN/ISA → oshb, JHN → ru_rlob (JHN sits inside ru_rlob's 31 books and
+  ru_rlob sorts before ugnt), MAT/REV → ugnt (outside those 31, ugnt is the only cover). Covered by
+  `PhoneSetProbeTests` (exact per-book ids asserted, user override wins).
+- **Feed key follows the per-book resolution** (r1 review): the reading screen builds the interlinear
+  feed key from `InterlinearModuleIdFor(book)` — the module actually resolved for the open book — so a
+  rescan or a newly installed covering module is a different key and the feed is reopened instead of
+  reused; the settings description of the auto pick reads «авто по книге» resolved for the book of the
+  current reading position.
 - **«исаия» added to RuBooks** (`QueryRef.cs`, `InlineRefs.cs`) — the synodal full-name alias was missing
   (only ис/иса/исайя), so the omnibox answered «Ничего не найдено» for «Исаия 53»; unit-tested.
 - **adb input limitation recorded**: `adb shell input text` never reaches an AwAUI field (ASCII ignored,

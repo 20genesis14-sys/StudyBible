@@ -138,13 +138,12 @@ public sealed class AppServices : IDisposable
     public string? XrefModuleId { get; private set; }
 
     /// <summary>
-    /// Open the interlinear feed of one chapter: the tokenised words of the module named by
-    /// <see cref="InterlinearModuleId"/> plus the verse text of
-    /// <paramref name="translation"/> (the chapter the reading flow already loaded, so the
+    /// Open the interlinear feed of one chapter: the tokenised words of the module resolved
+    /// for the chapter's book (see <see cref="InterlinearModuleIdFor"/>) plus the verse text
+    /// of <paramref name="translation"/> (the chapter the reading flow already loaded, so the
     /// tiers say the same words). The caller owns the returned feed and disposes it; the
     /// feed holds its own module handle and nothing of this service, so a settings change
-    /// never pulls data out from under it. Stage 3 M6 has no settings slot for the original
-    /// module yet (docs/OPEN-QUESTIONS.md 102).
+    /// never pulls data out from under it.
     /// </summary>
     public InterlinearFeed? OpenInterlinear(ChapterRef chapter, Chapter? translation = null)
     {
@@ -171,9 +170,12 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>
-    /// Module id <see cref="OpenInterlinear"/> reads originals from, resolved on first read
-    /// of this property: the first catalog module (catalog order is module id order) that
-    /// carries token rows and alignment, kind "interlinear" tried before kind "bible". A
+    /// Coverage-blind probe of the originals module, resolved on first read of this
+    /// property: the first catalog module (catalog order is module id order) that
+    /// carries token rows and alignment, kind "interlinear" tried before kind "bible" —
+    /// or the user's configured pick. This is the fallback the absent notice names; the
+    /// resolution the reading flow actually reads is per book, see
+    /// <see cref="InterlinearModuleIdFor"/>. A
     /// module counts only when its tokens are real (see <see cref="HasInterlinearRows"/>) —
     /// bible translations such as engbsb keep an empty tokens table, and a schema-only probe
     /// picked one of them and left the interlinear without originals (docs/OPEN-QUESTIONS.md
@@ -195,6 +197,17 @@ public sealed class AppServices : IDisposable
     }
 
     private string? ResolveInterlinearModuleId() => ResolveInterlinearModuleId(null);
+
+    /// <summary>
+    /// Originals module the interlinear reads for one open book: the user's configured
+    /// pick first (OQ 102), then the first tokenised module (kind "interlinear" before
+    /// kind "bible", catalog order inside a kind) that really carries token rows for
+    /// <paramref name="book"/>, and — when no module covers it — the plain first tokenised
+    /// module, so the absent notice can still name one. Null when the catalog has no
+    /// tokenised module at all. This is the id the feed key of the reading screen carries,
+    /// so a rescan that changes the resolution rebuilds the feed instead of reusing it.
+    /// </summary>
+    public string? InterlinearModuleIdFor(string book) => ResolveInterlinearModuleId(book);
 
     /// <summary>
     /// Resolution of the originals module, optionally for one book: the user's pick first,

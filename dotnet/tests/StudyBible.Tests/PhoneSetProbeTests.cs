@@ -9,11 +9,13 @@ namespace StudyBible.Tests;
 
 /// <summary>
 /// Interlinear originals resolution over the PKJ110 phone module set (docs/OPEN-QUESTIONS.md
-/// 153): nwtsty-ru, oshb, ru_rlob, russyn, ugnt, xrefs-consensus. ru_rlob is the first
-/// tokenised bible of the catalog order, yet its token_pack covers 31 books only — a probe
-/// that ignores coverage resolves ISA to a module without a single token of the book and the
-/// reading screen shows the absent notice although oshb carries the chapter. The resolution
-/// is per book: the module must really carry token rows for the book read.
+/// 153): nwtsty-ru, oshb, ru_rlob, russyn, ugnt, xrefs-consensus. The catalog order is the
+/// module id order, so oshb sorts before ru_rlob before ugnt; ru_rlob's token_pack covers 31
+/// books only — a probe that ignores coverage resolves ISA to a module without a single token
+/// of the book and the reading screen shows the absent notice although oshb carries the
+/// chapter. The resolution is per book: the module must really carry token rows for the book
+/// read — GEN/ISA resolve to oshb, JHN to ru_rlob (inside the 31, ru_rlob before ugnt),
+/// MAT/REV to ugnt (outside the 31, the only cover).
 /// </summary>
 public class PhoneSetProbeTests
 {
@@ -61,10 +63,25 @@ public class PhoneSetProbeTests
         using (var jhn = services.OpenInterlinear(new ChapterRef("JHN", 1)))
         {
             Assert.NotNull(jhn);
-            // JHN is covered by ru_rlob and ugnt; either one really carries the tokens —
-            // what matters is the feed never resolves to a module without the book.
-            Assert.True(jhn!.HasOriginals);
+            // JHN sits inside ru_rlob's 31 books; the catalog order (module id order) puts
+            // ru_rlob before ugnt, so the covering probe picks ru_rlob — not ugnt.
+            Assert.Equal("ru_rlob", jhn!.ModuleId);
+            Assert.True(jhn.HasOriginals);
         }
+        // MAT and REV are outside ru_rlob's 31 books: ugnt is the only cover.
+        foreach (var book in new[] { "MAT", "REV" })
+        {
+            using var feed = services.OpenInterlinear(new ChapterRef(book, 1));
+            Assert.NotNull(feed);
+            Assert.Equal("ugnt", feed!.ModuleId);
+            Assert.True(feed.HasOriginals);
+        }
+        // The feed key of the reading screen carries this per-book resolution: a rescan
+        // that changes it is a different key, so the feed is reopened instead of reused.
+        Assert.Equal("oshb", services.InterlinearModuleIdFor("ISA"));
+        Assert.Equal("ru_rlob", services.InterlinearModuleIdFor("JHN"));
+        Assert.Equal("ugnt", services.InterlinearModuleIdFor("MAT"));
+        Assert.Equal("ugnt", services.InterlinearModuleIdFor("REV"));
     }
 
     [Fact]
@@ -95,5 +112,7 @@ public class PhoneSetProbeTests
         // the absent notice is the honest answer of that pick.
         Assert.NotNull(gen);
         Assert.Equal("ugnt", gen!.ModuleId);
+        Assert.Equal("ugnt", services.InterlinearModuleIdFor("ISA"));
+        Assert.Equal("ugnt", services.InterlinearModuleIdFor("JHN"));
     }
 }
