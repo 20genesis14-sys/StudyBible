@@ -68,6 +68,11 @@ internal sealed class ReadingScreen : Component
     private readonly Ref<Element> _splitRef = new();
     private readonly Dictionary<ushort, Ref<Element>> _verseRefs = new();
     private readonly State<int> _wordIndex = new(-1);
+    // Keyboard word cursor of the interlinear, kept outside any node closure: the verse rows
+    // rebuild on every state change (the word card opening is one), so a closure-local cursor
+    // would reset to -1 and the next arrow would jump back to the first word.
+    private ushort _wordCursorVerse;
+    private int _wordCursorBox = -1;
     private readonly State<ushort> _wordVerse = new((ushort)0);
     private readonly State<List<ReadingRow>> _rows = new(new List<ReadingRow>());
     private readonly State<string?> _error = new((string?)null);
@@ -635,6 +640,8 @@ internal sealed class ReadingScreen : Component
                 break;
             case "Enter":
             case " ":
+                // a held key repeats: open/close toggling on autorepeat is noise, not input
+                if (ev.IsRepeat) return cursor;
                 ev.PreventDefault();
                 if (pos >= 0) OnWordTap(verse, boxes[words[pos]]);
                 return cursor;
@@ -642,6 +649,8 @@ internal sealed class ReadingScreen : Component
                 return cursor;
         }
         int next = words[pos];
+        _wordCursorVerse = verse;
+        _wordCursorBox = next;
         painter.Selected = next;
         // No rebuild happens on a bare cursor move, so the surface is dirtied directly —
         // the painter version bump alone only reaches the element through a re-diff.
@@ -695,6 +704,8 @@ internal sealed class ReadingScreen : Component
         _word = source.Word(verse, box);
         _wordIndex.Value = index;
         _wordVerse.Value = verse;
+        _wordCursorVerse = verse;
+        _wordCursorBox = index;
         // the reading position follows a verse the reader is working in, as a text verse tap
         // does in Reading mode (M4)
         ReaderSession.SaveVerse(verse);
@@ -2735,7 +2746,11 @@ internal sealed class ReadingScreen : Component
             // hundreds of stops into the chapter, so the surface groups them instead.
             drawn.TabIndex = 0;
             drawn.AriaLabel = Localization.Tr("Слова подстрочника", "Interlinear words");
-            int cursor = -1;
+            // the cursor seeds from the screen-level position, not a fresh -1: both the open
+            // word card (_wordIndex) and the last arrow step (_wordCursorBox) survive the rebuild
+            int cursor = _wordCursorVerse == row.Verse && _wordCursorBox >= 0
+                ? _wordCursorBox
+                : selected ?? -1;
             drawn.OnKeyDown = ev => cursor = OnWordKey(painter, row.Verse, ev, cursor);
         }
         return new Div

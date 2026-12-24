@@ -156,4 +156,42 @@ public class KeyboardActivationTests
         root.Mount(host);
         Assert.DoesNotContain(Walk(root.RootElement), e => e.IsTabStop);
     }
+
+    [Fact]
+    public void Footnote_reference_spans_are_tab_stops_and_activate_from_the_keyboard()
+    {
+        StudyBible.Core.InlineRef? opened = null;
+        var nodes = StudyBible.AppHost.ReadingStudyPanel.NoteText("толкование см. Быт 1:1 и далее", r => opened = r);
+        var host = new AppDiv { Children = nodes };
+        var root = new UIRoot();
+        root.Mount(host);
+
+        var link = Walk(root.RootElement).First(e => e.Tag == "span" && e.GetAttribute("class")?.Contains("sb-note-ref") == true);
+        Assert.True(link.IsTabStop);
+        Assert.True(root.FocusManager.Focus(link));
+        root.Input.DispatchKey(Enter());
+        Assert.Equal(new StudyBible.Core.InlineRef("GEN", 1, 1), opened);
+    }
+
+    [Fact]
+    public void Footnote_reference_inside_a_clickable_panel_does_not_activate_the_panel()
+    {
+        StudyBible.Core.InlineRef? opened = null;
+        int panel = 0;
+        var nodes = StudyBible.AppHost.ReadingStudyPanel.NoteText("см. Пс 22:2", r => opened = r);
+        var panelNode = new AppDiv
+        {
+            OnClick = _ => panel++,
+            TabIndex = -1,
+            Children = nodes,
+        };
+        var root = new UIRoot();
+        root.Mount(panelNode);
+
+        var link = Walk(root.RootElement).First(e => e.Tag == "span" && e.GetAttribute("class")?.Contains("sb-note-ref") == true);
+        Assert.True(root.FocusManager.Focus(link));
+        root.Input.DispatchKey(Space());
+        Assert.NotNull(opened);
+        Assert.Equal(0, panel);
+    }
 }

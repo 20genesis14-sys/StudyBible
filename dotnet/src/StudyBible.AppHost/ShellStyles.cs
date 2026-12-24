@@ -1400,5 +1400,11 @@ internal static class ShellStyles
             outline: 2px solid var(--sb-accent);
             outline-offset: -1px;
         }
+        /* The interlinear word surface is a canvas element and one tab stop per verse;
+           without this rule Tab onto it showed no ring at all. */
+        canvas:focus-visible {
+            outline: 2px solid var(--sb-accent);
+            outline-offset: -2px;
+        }
         """;
 }
