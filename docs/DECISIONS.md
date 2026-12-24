@@ -6899,7 +6899,7 @@ not signing — AwAUI 0.3.13 ships no Windows backend (`AwAUI.Desktop.Linux`/X11
 Win32 package in the feed), so even the cross-publishable win-x64 self-contained exe (probe passes,
 PE32+ produced) cannot open a window. Additionally `PublishAot=true` is unconditional in
 `StudyBible.AppHost.csproj` so Kapsel refuses the unsigned portableZip route, win-x64 NativeAOT
-needs the MSVC linker, and any signing (signtool, cert in `CurrentUser\\My`, MSIX/Inno) needs a
+needs the MSVC linker, and any signing (signtool, cert in `CurrentUser\My`, MSIX/Inno) needs a
 Windows machine anyway. Needed: Windows machine/runner + AwAUI Windows backend + signing certificate;
 real signing/publication stays an owner decision. The `win-x64:portableZip` probe target is not in the committed
 `kapsel.json` (dropped in review 2026-12-24): with the project-level PublishAot it failed the whole recipe at
