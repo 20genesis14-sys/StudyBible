@@ -1387,5 +1387,11 @@ internal static class ShellStyles
             font-size: 13px;
             color: var(--sb-muted);
         }
+        /* Keyboard focus ring for the interactive divs (see Div.cs): the same accent outline
+           the framework draws for real buttons, or the cards would swallow Tab focus invisibly. */
+        div:focus-visible {
+            outline: 2px solid var(--sb-accent);
+            outline-offset: 2px;
+        }
         """;
 }

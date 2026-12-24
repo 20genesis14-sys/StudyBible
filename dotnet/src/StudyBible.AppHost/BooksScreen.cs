@@ -81,6 +81,7 @@ internal sealed class BooksScreen : Component
             {
                 Class = "sb-book-grid",
                 Plain = true,
+                AriaLabel = title,
                 ItemsSource = books,
                 ItemTemplate = item => BookTile((ShellBook)item!, wide, router, translation),
                 ItemKey = item => ((ShellBook)item!).Code,
