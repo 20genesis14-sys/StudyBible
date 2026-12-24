@@ -6878,3 +6878,26 @@ The owner revised the Stage 5 Exit criteria (docs/ROADMAP.md, Stage 5):
 - **ModuleCache race** (not a11y): `StrongDictTests` flaked once (empty `LexEntries[0]`)
   — cross-process `Evict` (`ModuleCache.cs:163`) can delete a fresh `.sb` between
   `File.Move` (:96) and sqlite open in the shared `.sbcache`; separate low-priority card `card-my090qct0a1v`, may bite parallel app launches.
+
+
+## Android Vulkan on 0.3.16 — swapchain shrink pays off, GLES stays default (2026-12-24)
+
+- **Update**: all AwAUI references 0.3.13 → 0.3.16 (five csproj: AppHost.Android, AppHost, Headless,
+  UI.AwAUI, Tests; all ten packages present on nuget.org). APK 15 000 065 B, sha256
+  3e5b8ac16a0fd152eb7b5b7793c83834fb623f851c28c7e948d43dd61f6fc7cf, installed over 0.3.13 on PKJ110.
+- **Maintainer asks from issue #183 answered** (report `.empryo/tmp/awaui-0316-vulkan/REPORT.md`):
+  logcat now prints `Vulkan device: adapter="Adreno (TM) 830" vendor=0x5143 driver=0.800.80 api=1.3.284`
+  and `Vulkan swapchain: images=4 requested=4 min=4 max=64 size=1440x3168 format=R8G8B8A8_UNORM
+  present=FIFO path=direct` — the swapchain line only appears once the surface really composites
+  (screen unlocked); Adreno's minimum is 4, so `max(3, minImageCount)` still requests 4, one fewer
+  than 0.3.13's `minImageCount+1`.
+- **Memory, same harness as the 0.3.13 pass** (5 interleaved pairs + 3 cold per mode, one APK,
+  renderer.txt switch): TOTAL PSS Vulkan 151 497 vs GLES 98 908 KiB — overhead **+51.4 MiB, down
+  from +69.3 MiB on 0.3.13** (−18 MiB, matching the dropped swapchain image); EGL mtrack 73 264 vs
+  18 316 KiB. Graphics sections bit-identical across all 8 runs per mode.
+- **Pacing at 120 Hz unchanged**: same-scene A/B scroll medians 8.32/8.32 ms, steady medians 8.31,
+  steady max ≈25 ms both modes (drag-swipe method; method differs from the 0.3.13 fling swipes, so
+  cross-pass absolute maxima are not comparable, the in-pass A/B is). No regression from the smaller
+  swapchain.
+- **Decision stands: GLES stays the default.** Vulkan remains the renderer.txt opt-in probe:
+  overhead is still +51 MiB for zero measured speed benefit on this device.
