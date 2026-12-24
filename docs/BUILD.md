@@ -263,8 +263,9 @@ the desktop solution never needs the android workload.
 # JDK 17 is the only JDK on this box while net11.0-android defaults to 21 (XA0031).
 # Since 2026-12-24 the pin lives in the csproj itself
 # (<MinimumSupportedJavaVersion>17.0</MinimumSupportedJavaVersion>), so plain commands
-# and Kapsel builds all get it; on machines without the pin keep passing
-# -p:MinimumSupportedJavaVersion=17.0 explicitly.
+# and Kapsel builds all get it. In checkouts/branches OLDER than that pin (no
+# MinimumSupportedJavaVersion in the csproj) keep passing
+# -p:MinimumSupportedJavaVersion=17.0 explicitly on every build and publish.
 dotnet build   dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release
 dotnet publish dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release \
   -r android-arm64 -p:PublishAot=true
