@@ -6896,7 +6896,9 @@ PE32+ produced) cannot open a window. Additionally `PublishAot=true` is uncondit
 `StudyBible.AppHost.csproj` so Kapsel refuses the unsigned portableZip route, win-x64 NativeAOT
 needs the MSVC linker, and any signing (signtool, cert in `CurrentUser\My`, MSIX/Inno) needs a
 Windows machine anyway. Needed: Windows machine/runner + AwAUI Windows backend + signing certificate;
-real signing/publication stays an owner decision.
+real signing/publication stays an owner decision. The `win-x64:portableZip` probe target is not in the committed
+`kapsel.json` (dropped in review 2026-12-24): with the project-level PublishAot it failed the whole recipe at
+planning; the recipe carries only the four green targets and full `kapsel plan` passes.
 
 **Reproducible build — strict bit-for-bit NOT achieved yet, contents fully reproducible.** Two clean
 `git archive HEAD` builds of `linux-x64:tarGz` at the same path differ as archives

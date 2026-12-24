@@ -268,7 +268,7 @@ the desktop solution never needs the android workload.
 dotnet build   dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release
 dotnet publish dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj -c Release \
   -r android-arm64 -p:PublishAot=true
-# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (23.3 MiB / 24 457 878 B after the Stage 3 Exit start fix 839626a)
+# -> bin/Release/net11.0-android/android-arm64/publish/dev.studybible.reader-Signed.apk (15 454 855 B / 14.7 MiB in the Stage 5 Kapsel release build 2026-12-24 — down from 24 457 878 B after the Stage 3 Exit start fix 839626a, mostly the slim onnxruntime of the owner decision 2026-12-22)
 ```
 
 Install and start on PKJ110 (unlock the screen first — `pm install` hangs behind a

@@ -48,12 +48,6 @@
       "rid": "android-arm64",
       "include": [],
       "signingProfile": "android-release"
-    },
-    {
-      "format": "portableZip",
-      "rid": "win-x64",
-      "include": [],
-      "publishMode": "selfContained"
     }
   ]
 }
