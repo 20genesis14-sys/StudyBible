@@ -436,6 +436,23 @@ reconstructed here.
   SHA-256 over the whole `.sbz`; SBZ1 magic, codec and the 1 GiB unpack limit
   still apply. Default budget 400 MiB with a persisted manual 100–2000 MiB
   setting (owner amendment: 400 MiB default, manual size in native Settings).
+- **Update 2026-12-24 (OQ 158, merged into `dev` at `389c766`):** eviction is
+  cross-process safe among updated .NET processes. A best-effort per-directory `.sb-lock`
+  gate (`FileShare.None`, never deleted so concurrent processes lock the same inode, plus
+  striped in-process locks) and per-open pending markers
+  `<stem>-<key>.sb.pending.<pid>.<startTicks>.<guid32>` — all state in the name, published
+  by atomic rename, written before the `.sb` is published or a cached hit is used, cleared
+  by `ModuleReader.Open` in a `finally` after the SQLite open. `Evict` re-checks targeted
+  live markers before every deletion regardless of holding the gate (ordinal prefix match,
+  case-insensitive on Windows), liveness is PID + process start time, dead writers are
+  collected and uninspectable writers are kept up to `MarkerGcSeconds` (3600 s), with no
+  timeout on a live reader; marker creation is best-effort, so a read-only or full
+  directory falls back to the pre-fix unprotected caching. **Limitation:** cooperative
+  among updated .NET processes only — Rust `crates/studybible-store/src/cache.rs` and
+  pre-fix .NET processes write no markers and must not share a `.sbcache` directory with
+  this implementation; Rust parity is a separate follow-up card. The cache key stays
+  SHA-256 as recorded above (BLAKE3 switch deferred, ADR 0047). Details:
+  DECISIONS.md "ModuleCache cross-process eviction race fixed (OQ 158, 2026-12-24)".
 
 <a id="adr-0040"></a>
 ### ADR 0040 — folder sync through immutable event batches

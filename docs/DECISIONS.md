@@ -6623,7 +6623,7 @@ Xvfb; report `.empryo/tmp/perf-0311-linux/REPORT.md`, frames in `.empryo/tmp/per
 ### Android 0.3.11 device pass fixes — Study text and shell rail (2026-12-23)
 
 Two shell defects proven on PKJ110 during the Android 0.3.11 device pass (`dev 35a127d`, signed
-android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT.md`) are fixed in
+android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/mito-android-0-3-11-16cff4a3ff/perf-0311-android/REPORT.md`) are fixed in
 `mito/study-mode-rail` (worktree `study-mode-rail-f17eed7dfb`), recorded as OQ 156.
 
 - **B1, Study mode duplicated verse text.** `ReadingScreen.BuildRow` built the verse node with
@@ -6649,7 +6649,7 @@ android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT
   item box in the 360x640 capture.
 - Verification: `dotnet build dotnet/StudyBible.slnx` 0 warnings / 0 errors; full
   `dotnet test dotnet/StudyBible.slnx --no-build` 893/893. Xvfb before/after frames under
-  `.empryo/tmp/railfix/shots/` (study-before/after, landscape-rail-before/after,
+  `.empryo/tmp/mito-study-mode-rail-f17eed7dfb/railfix/shots/` (study-before/after, landscape-rail-before/after,
   portrait-bar-before/after, plus plain, interlinear and study-panel pairs); the device re-pass on
   PKJ110 stays the OQ 156 tail.
 
@@ -6770,7 +6770,7 @@ android-arm64 AOT APK 14 791 169 B; report `.empryo/tmp/perf-0311-android/REPORT
   either way. Memory higher: PSS 186.8 MiB right after the cold-start series and 147.9 MiB later
   at interlinear vs 136.9 MiB on GLES — single-point captures, a warning rather than a proven
   regression. APK +172 KB (14 963 201 vs 14 791 169 B) for the Vulkan assembly.
-  Evidence: `.empryo/tmp/perf-0313-vulkan/REPORT.md`.
+  Evidence: `.empryo/tmp/mito-android-vulkan-0-3-13-7eccac29d6/perf-0313-vulkan/REPORT.md`.
 - **Decision.** Vulkan on Android is proven functional and at speed parity on this device, but
   the default stays GLES: the only measurable difference is higher memory, the user-visible
   rendering is identical, and Vulkan has one device sample. Revisit when a second device or a
@@ -6864,6 +6864,236 @@ The owner revised the Stage 5 Exit criteria (docs/ROADMAP.md, Stage 5):
   iOS (open, OQ 81, until a device/account appears), macOS and web — future (web is Stage 6).
 
 
+## userdata oracle zip regenerated — full dotnet test green (2026-12-24)
+
+- **Cause**: the live `userdata.db` outran the cached oracle zip
+  `.empryo/tmp/userdata-work/rust-export.zip` by one `hist` row — `dotnet test` stood at
+  893/894 before the fix.
+- **Regeneration** (recipe `docs/BUILD.md` § userdata oracle (OQ 79); the live db was
+  copied, never opened in place):
+  `cargo run -p ud-oracle -- .empryo/tmp/userdata-work/rust-run.db .empryo/tmp/userdata-work/rust-export.zip`
+  → `schema=Some("4") device=Some("001a10d5bd20500000") entries=161`, EXIT=0.
+- **Zip before/after**: 84 995 B sha256 `1cd3a6a3…` → 86 536 B sha256 `3d2bf783…`.
+- **Oracle test** with `STUDYBIBLE_RUST_ORACLE_REQUIRED=1`
+  (`--filter FullyQualifiedName~UserDataFlutterOracleTests`): passed 1/1 (193 ms).
+- **Negative control**: the same run with `STUDYBIBLE_RUST_ORACLE_ZIP` pointed at a
+  truncated copy (first 20 000 bytes) FAILED with
+  `System.IO.InvalidDataException : End of Central Directory record could not be found.`
+  (`UserDataFlutterOracleTests.cs:71 -> :142`) — the comparison is not a no-op.
+- **Build**: `dotnet build dotnet/StudyBible.slnx -c Release` — 0 warnings, 0 errors.
+- **Full suite**: `dotnet test dotnet/StudyBible.slnx -c Release` with
+  `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` — 902/902 passed, 0 failed (14 s). Evidence:
+  `/home/ged300/StudyBible/.empryo/tmp/oracle-zip/REPORT.md`.
+- **Live fixture**: the db's `hist` keeps changing, so the zip must be regenerated again
+  when the Flutter app writes a new `hist` row; it stays untracked by design (real user
+  data).
+
+
+## PKJ110 stress pass — memory, battery and lifecycle (2026-12-24)
+
+- **Setup**: PKJ110 (`adb -s b2656e6b`), Android 17, 1440×3168, density 640,
+  `dev.studybible.reader` 1.0 / versionCode 1, installed APK 15 000 065 B (sha256
+  `c157f729…733af9`), `renderer.txt=vulkan` (`Vulkan swapchain: images=4 … 1440x3168`);
+  **no rebuild**. Harness `harness.py`, every adb command timestamped, continuous full
+  logcat 158 452 lines. Memory = `dumpsys meminfo` (KB), frame pacing = `screenrecord`
+  720x1584 + `ffprobe` PTS deltas, screen state = screenshot pixel MAE against the
+  0.3.13 reference shots.
+- **Axis 1 — long reading**: cold start `TotalTime 237 ms`, **80 verse/footnote
+  open+dismiss cycles**, 8 chapter swipes, **305 s** sustained reading with 36 vertical
+  drags, PID constant. TOTAL PSS **136 474 → 136 389 KB (−85 KB)** at 305.1 s (median
+  136 610.5, range 134 793–137 082); Native Heap +336; Dalvik Heap +4 797 (warm-up in
+  the first 10 opens, then flat 5 418–6 066); EGL mtrack −9 158 (Home→Reading swapchain).
+  No leak, no unbounded growth.
+- **Axis 2 — scroll (plain and interlinear, two independent runs)**: clean frame median
+  **8.24–8.31 ms**, i.e. the 120 Hz / 8.3 ms cadence in both scenes, clean max ≤14.3 ms;
+  PSS plain +7 133 (warm-up) / interlinear −156 / +5 351 / +1 093. Large PTS gaps are a
+  capture artifact, not proven app freezes (a 6 s idle control produced **1** frame, and
+  `dumpsys SurfaceFlinger --latency` returns only `8333333`) — **continuous 120 Hz over a
+  full swipe cannot be claimed** from these captures.
+- **Axis 3 — rotation**: 10 cycles (4 Reading, 3 Study/interlinear, 3 Search). App stays
+  foreground with the same PID in every landscape; PSS +5 758 (warm-up), +725, +19 487
+  (IME visible); screenshots 1440×3168 ↔ 3168×1440; MAE 12–23 is text reflow; toolbar and
+  bottom nav legible in both orientations. No crash, no leak, no bad state.
+- **Axis 4 — background/foreground and process death**: 5× HOME (3 s) → bring back;
+  background PSS 83 682–84 301 KB → foreground 157 736–158 888 KB with the screen
+  **pixel-identical** (MAE 0.0, 0.0, 0.0, 0.01, 0.01). `am kill` + `am start -W`: new
+  pid, **cold TotalTime 227 ms / WaitTime 230 ms**, 148 689 KB, and it opens **Home** —
+  by design (DECISIONS «Position stack»); the exact Reading screen is not restored after
+  process death.
+- **Axis 5 — Android low memory**: `am send-trim-memory` for all 7 levels, exit 0 each,
+  PID unchanged, screen pixel-identical (MAE 0.0–0.04); HOME +
+  `TRIM_MEMORY_COMPLETE` → 86 947 KB, bring back `HOT TotalTime 28 ms` (MAE 0.13).
+  `am send-trim-memory` is an **injected trim callback, the closest measurable
+  substitute**: `/sys/module/lowmemorykiller/parameters/minfree` does not exist on this
+  device, so true kernel LMK/OOM pressure was not induced.
+- **Zero FATAL, ANR, OOM, native crash or AwAUI Degraded lines** for the app across the
+  158 452 logcat lines (the one `FATAL EXCEPTION: WM.task-1` belongs to `ru.nspk.mirpay`).
+- **Anomalies — LOW/INFO only**: (1) OEM compositor `OplusHecate`
+  `didn't commit buffer within 3000ms` **35×** while the Reading screen was idle, no
+  crash/blank screen, consistent with on-demand Vulkan presentation (idle control 1 frame
+  per 6 s); (2) screenrecord PTS gaps 0.19–4.78 s, no SurfaceFlinger per-frame history and
+  `gfxinfo` counting 1 HWUI frame (SurfaceView/Vulkan) — method limits; (3) cold start
+  after `am kill` lands on Home by design; (4) `uiautomator dump` on 0.3.16 exposes only
+  the root `SurfaceView` (2588 B) — no virtual a11y tree without TalkBack enabled
+  (owner-gated, not done).
+- **Not measurable on the device**: true kernel LMK/OOM pressure; an app-level
+  `onTrimMemory` callback (no TrimMemory handler in the AppHost and no such line from our
+  pid in logcat — cache survival was verified empirically by pixel-identical state and
+  post-trim interaction); SurfaceFlinger per-frame latency and HWUI frame stats;
+  continuous 120 Hz pacing across a full swipe; the a11y tree under live TalkBack.
+- **Device state restored**: `user_rotation` back to 0, `accelerometer_rotation` restored
+  to **1** per lane instruction (initial was 0, so the final value differs from the
+  initial one); accessibility services empty throughout; `renderer.txt` untouched;
+  `userdata.db` byte-exact unchanged (sha256 `63b6bb6f…41a7cb`); the lane's own
+  `/sdcard` temp files removed (113 files / 92 MB).
+- **No code change came out of the pass.** Evidence:
+  `/home/ged300/StudyBible/.empryo/tmp/pkj110-stress/REPORT.md` (raw `axis1…5.json`,
+  `full-logcat.txt`, `logcat/hecate-buffer-stalls.txt`, `shots/`, `raw/axisN.out`).
+
+
+## Stage 4 perf tails — cache bound, retune, GPU vs software (2026-12-24)
+
+Merged into `dev` at `2048013` (branch commit `2da7758`). Files changed:
+`dotnet/src/StudyBible.UI.AwAUI/AwAuiTextShaper.cs`,
+`dotnet/tests/StudyBible.Tests/AwAuiTextShaperCacheTests.cs`.
+
+- **Tail A — unbounded `AwAuiTextShaper._cache`: fixed with an ENTRY-COUNT bound.**
+  Two-generation content-keyed cache mirroring `InterlinearWordLayouts`,
+  `GenerationCapacity = 8192` → **≤16 384 entries** — an entry-count bound, **not a byte
+  cap** (~6–7 MiB at the corpus average ~412 B/entry; the longest shipped word shapes to
+  25 glyphs). Key `(font, text, script, rightToLeft)`; `GenerationCapacity` was chosen by
+  replaying the recorded 1 027 916 `Shape` calls through the exact shipped 4-field key
+  (`raw-policy-probe-4field.txt`; 8 192 → 44.9 / 47.3 / 67.1 / 52.8 % on the four replay
+  workloads). `CacheCount` exposed; `AddFont` clears both generations for every face
+  (process-start registration).
+- **Realistic scenes unchanged**: 1 729 / 2 521 / 4 083 entries with hits
+  1 410 / 2 339 / 3 522 — identical hit counters before and after.
+- **Like-for-like, same points (never mixed peaks)**: full-oshb scene-end **168 311 /
+  66.53 MiB → 15 168 / 5.70 MiB (11.7× bytes, 11.1× entries)**, after in-scan max
+  15 353 entries / 5.69 MiB sampled; oshb+ugnt scene-end **200 121 / 78.65 MiB → 8 716 /
+  3.05 MiB (25.8× bytes, 23.0× entries)**; full sequence incl. the hypothetical russyn
+  reading words **209 121 / 81.99 MiB → 8 450 / 3.06 MiB (26.8× bytes, 24.7× entries)**.
+  The two after maxima occurred in **different scenes**: the largest in-scan entry count
+  is 15 432 (5.55 MiB sampled at that count, oshb+ugnt) and the largest sampled in-scan
+  byte figure is 5.69 MiB at 15 353 entries (full-oshb) — never quoted as one sample.
+  The before-side in-scan peak was not instrumented (81.99 MiB is a scene-end lower bound).
+- **Cost of the bound (measured)**: full-oshb misses 168 311 → 281 328 (+113 017, hit
+  rate 77.73 % → 62.78 %); oshb+ugnt 200 121 → 338 573 (+138 452, 80.45 % → 66.93 %).
+- **Tests and review**: four tests in `AwAuiTextShaperCacheTests` plus an 11-mutant proof
+  (`mutation-table.txt`); build 0 warnings / 0 errors; suite **906/906** with the userdata
+  oracle active; three-model review PASS (DeepSeek v4.1 Flash, Muse Ember 1.1, SWE-2.1
+  Medium, round 1 + round 2).
+- **Tail B — cold shaping after Retune: closed with counters, no code change.** 720 → 328 px
+  retune of oshb PSA 119, 15 verses: shaper hits **81 → 355** with misses **193 → 193**;
+  `InterlinearWordLayouts` misses **208 → 208**, hits **81 → 370**; Stage 4 stand retune
+  median **0.44 ms** (0.410 / 0.420 / 0.440 / 0.600 / 0.770 over 5 runs). No
+  `ReadingInterlinear*` edit.
+- **Tail C — GPU vs software: closed on the measured arms, TWO CARD ARMS UNMEASURED.**
+  Measured: Linux Iris Xe / KWin Wayland software / GLES / Vulkan cold start **104.8 /
+  188.4 / 148.9 ms**, PSS 4 s after Reading **56.5 / 86.2 / 81.9 MiB**, scroll median
+  **16.87 / 16.48 / 16.84 ms**, process CPU **0.26 / 0.17 / 0.18 s**; the Xvfb "GPU" is
+  llvmpipe (**135.8 vs 75.1 ms**); Android 0.3.13 Vulkan vs GLES PSS **+69.3 MiB**,
+  0.3.16 **+51.4 MiB**, equal **8.32 ms** pacing, warm bring-to-front **10 vs 8 ms**. On
+  real hardware the GPU spends ~⅓ less CPU during redraw at the same ~60 Hz cadence, at
+  the price of +25–30 MiB PSS and +44–84 ms one-time startup; no GPU mode beats software
+  cold start or memory. **Defaults unchanged: desktop `--software`, Android GLES, Vulkan
+  opt-in.** **Not measured**: the card's PKJ110 **GLES vs software-APK**
+  (`UseSoftwareRenderer`) arm (start/frames/CPU) and **desktop warm-process screen-switch
+  timing** (only cold start and one-time window-map init were measured on Linux); these
+  open arms do not change the settled defaults.
+- **Evidence**: `/home/ged300/StudyBible/.empryo/tmp/perf-tails/REPORT.md` plus
+  `raw-cache-probe.txt`, `raw-cache-probe-after-max.txt`, `raw-policy-probe-4field.txt`,
+  `mutation-table.txt`, `raw-build.txt`, `raw-test.txt`, `refs/`.
+
+
+## ModuleCache cross-process eviction race fixed (OQ 158, 2026-12-24)
+
+Merged into `dev` at `389c766` (branch commit `453740b`). Files changed:
+`dotnet/src/StudyBible.Data/ModuleCache.cs`, `dotnet/src/StudyBible.Data/ModuleReader.cs`,
+`dotnet/tests/StudyBible.Tests/ModuleCacheEvictionRaceTests.cs` (plus the child-process
+worker `dotnet/tests/StudyBible.Tests/workers/ModuleCacheWorker.cs/.csproj`).
+
+- **Problem** (DECISIONS "Stage 5 a11y pass + ModuleCache flake (2026-12-23)", card
+  `card-my090qct0a1v`): a cross-process `Evict` could delete a fresh `.sb` between
+  `File.Move` and the SQLite open in a shared `.sbcache` directory, so `StrongDictTests`
+  flaked once with an empty `LexEntries[0]`.
+- **Fix — cooperative gate plus pending markers.** A best-effort per-directory `.sb-lock`
+  gate (`FileShare.None`, never deleted so concurrent processes lock the same inode, plus
+  striped in-process locks) and per-open **pending markers**
+  `<stem>-<key>.sb.pending.<pid>.<startTicks>.<guid32>`: all state lives in the name, the
+  marker is published by an atomic rename (temp `<marker>.tmp.<guid>` → `File.Move`), it is
+  written before publishing the `.sb` or touching a cached hit, and `ModuleReader.Open`
+  clears its own marker in a `finally` after the SQLite open.
+- **Eviction re-checks regardless of the gate.** `Evict` always filters out targeted live
+  markers immediately before each deletion whatever the gate state, matching markers by
+  ordinal prefix (case-insensitive on Windows via `PathComparison`/`PathComparer`) rather
+  than glob escaping. Liveness is PID + process start time: dead writers' markers are
+  collected, uninspectable writers are retained up to a bounded 1 h GC window
+  (`MarkerGcSeconds = 3600`), and there is **no timeout on a live reader**.
+- **Rebuild-once preserved.** On an invalid cached copy `ModuleReader.Open` releases its
+  own marker before `ModuleCache.Invalidate`; it also rebuilds once when a freshly
+  published entry vanishes before SQLite can open it (`CacheEntryVanishedException`) or on
+  a fresh-entry `SqliteException`.
+- **Best-effort marker creation.** On a read-only or full cache directory, or when the
+  process start time cannot be read, the open falls back to the pre-fix unprotected caching
+  instead of failing.
+- **Limitation — cooperative among updated .NET processes only.** Rust `cache.rs` and
+  pre-fix .NET processes do not write pending markers, so they must not share a `.sbcache`
+  directory with this implementation. Rust `crates/studybible-store/src/cache.rs:87–197`
+  still has the original race — a separate follow-up card.
+- **Tests and numbers**: 20 committed test cases, including two real child-process overlap
+  tests (`ModuleCacheWorker`) and deterministic adversary tests. Before-fix evidence on
+  reconstructions: **3/18** (`before-round4-final.txt`), **2/19**
+  (`before-round5-final.txt`), **1/20** (`before-round6-final.txt`) failed; after the fix
+  **20/20** (`after-round7.txt`), stress **10/10**, build 0/0, full
+  `dotnet test` **922/922** with `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` (the run kept TMPDIR
+  off the shared `/tmp`, which other lanes had filled).
+- **Review**: three-model review PASS on fresh independent lanes.
+- **Evidence**: `/home/ged300/StudyBible/.empryo/tmp/oq158-modulecache-race/` (`before*.txt`,
+  `after*.txt`, `final.txt` — "round7: build 0/0; race 20/20; stress 10/10; full 922/922").
+
+
+## Stage 5 Exit — checklist and owner-gated leftovers (2026-12-24)
+
+**Closed in Stage 5** (each with evidence, details below and in the four sections above):
+perf backlog OQ 154 (b)–(d) (one frame clock per window, lazy hidden panels, `[with(capacity)]`
+pilot, `[Union]` rejected by measurement); **full a11y pass** — AT-SPI/TalkBack tree fixes
+`9cee3c3`, keyboard Tab order and focus rings `855b1c4` (D2), Settings module titles
+`24a935a` (E), AwAUI#204/#205 published with owner approval, and the **PKJ110 stress pass**
+(above); **release artifacts** (all four Kapsel targets green at `7d9863a`, signed and
+verified APK, Java 17 pin in the csproj); **reproducible build** measured and deferred
+with F-Droid by owner decision 2026-12-23 (strict bit-for-bit archive sha256 **not
+achieved** — Kapsel tar mtime and filesystem entry order; file contents bit-identical,
+normalized sha256 matches); **OQ 153 remainder** device pass on a fresh dev APK (OQ 153/156
+closed, the owner-only remainder named below); **OQ 158** ModuleCache cross-process
+eviction race fixed (above); **userdata oracle zip** regenerated, full suite green
+(above). Latest full-suite counts: 926/926 in the main checkout after both merges (build
+0 warnings / 0 errors, oracle test ran and passed, `ModuleCacheEvictionRaceTests` 20/20,
+`AwAuiTextShaperCacheTests` 4/4), 902/902 after the oracle zip before them, 906/906 in the
+perf-tails worktree, 922/922 in the OQ 158 worktree. Nothing was pushed.
+
+**Owner-gated leftovers — the only items still open:**
+- live TalkBack speech/gestures and **TTS audibility** on PKJ110 (node trees are clean and
+  adb bound/spoke with `MediaSession PLAYING(3)`, but speech and sound need the owner's
+  ears and hands);
+- typing «Исаия 53» and a boolean query **in the omnibox on the device** (adb input cannot
+  reach AwAUI fields; the resolution logic is unit-tested);
+- **Windows target** — no AwAUI Windows backend upstream, plus a Windows machine/runner
+  and a signing certificate (owner decision);
+- **strict bit-for-bit sha256** — deferred with F-Droid (OQ 80), pending the Kapsel
+  upstream fix (deterministic entry order + `SOURCE_DATE_EPOCH`);
+- **F-Droid** — deferred by owner (OQ 80, stays open);
+- **iOS** — open (OQ 81) until a device/Apple account appears;
+- **guarded ~1 GB cleanup** — owner-gated;
+- **Stage 6 WASI** — future stage (`net12.0-wasi` / SharpFlare evaluation);
+- **HarmonyOS NEXT** — a target candidate only, needs a separate owner decision;
+- **RPM artifacts** — Kapsel has no RPM format, upstream issue AwAUI/Kapsel#1;
+- **push/merge of `dev`** with the owner — nothing was pushed by this factory.
+
+Out of the Exit: F-Droid (deferred, OQ 80), iOS (OQ 81), macOS and web — future (web is
+Stage 6).
+
+
 ## Stage 5 release artifacts built + reproducibility measured (2026-12-24)
 
 Lane `mito/stage-5-sha256`, full evidence `.empryo/tmp/release-stage5/REPORT.md` in the main checkout.
@@ -6927,11 +7157,15 @@ with F-Droid (OQ 80).
   click when unavailable (`ReadingScreen.cs:~481-514`).
 - **Reviews** GLM-5.3-Flash, Muse Ember 1.1, Devin SWE-2.1 Medium — all PASS; evidence
   `.empryo/tmp/a11y-linux/` and `.empryo/tmp/a11y-android/` (REPORT.md). Live TalkBack
-  speech/gestures on PKJ110 and publication of AwAUI drafts D1-D3 await owner; the
-  Stage 5 Exit a11y item stays open until then.
+  speech/gestures on PKJ110 await owner; AwAUI drafts D1/D3 were published as
+  AwAUI#204/#205 with owner approval and D2 was our own bug, deliberately not filed
+  (see the later section "Keyboard access for AppHost clickable controls (D2) +
+  Settings module titles (E) + AwAUI a11y issues"); the Stage 5 Exit a11y checkbox is now
+  closed with only the owner-only live TalkBack/TTS remainder open (see "Stage 5 Exit —
+  checklist and owner-gated leftovers (2026-12-24)" below).
 - **ModuleCache race** (not a11y): `StrongDictTests` flaked once (empty `LexEntries[0]`)
   — cross-process `Evict` (`ModuleCache.cs:163`) can delete a fresh `.sb` between
-  `File.Move` (:96) and sqlite open in the shared `.sbcache`; separate low-priority card `card-my090qct0a1v`, may bite parallel app launches.
+  `File.Move` (:96) and sqlite open in the shared `.sbcache`; separate low-priority card `card-my090qct0a1v`, may bite parallel app launches. Fixed 2026-12-24 (OQ 158, merged into `dev` as `389c766`) — see "ModuleCache cross-process eviction race fixed (OQ 158, 2026-12-24)" above.
 
 
 ## Android Vulkan on 0.3.16 — swapchain shrink pays off, GLES stays default (2026-12-24)
