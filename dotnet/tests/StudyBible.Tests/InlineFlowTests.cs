@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AwAUI.UI;
+using Div = StudyBible.AppHost.Div;
 using StudyBible.AppHost;
 using StudyBible.Core;
 using Xunit;

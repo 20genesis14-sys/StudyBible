@@ -13,6 +13,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using AwAUI;
 using AwAUI.UI;
+using Div = StudyBible.AppHost.Div;
 using StudyBible.App.Interlinear;
 using StudyBible.AppHost;
 using StudyBible.Core;

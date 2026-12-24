@@ -1391,7 +1391,14 @@ internal static class ShellStyles
            the framework draws for real buttons, or the cards would swallow Tab focus invisibly. */
         div:focus-visible {
             outline: 2px solid var(--sb-accent);
-            outline-offset: 2px;
+            /* Negative offset pulls the ring INSIDE the border box: a positive one is clipped
+               by the overflow:clip of the items repeaters (book/chapter tiles showed only the
+               corner pixels of the ring). */
+            outline-offset: -2px;
+        }
+        span:focus-visible, text:focus-visible {
+            outline: 2px solid var(--sb-accent);
+            outline-offset: -1px;
         }
         """;
 }

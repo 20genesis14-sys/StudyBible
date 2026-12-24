@@ -138,7 +138,7 @@ internal static class StrongCardView
     public static Node Build(string strong, string word, bool allowFindVerses, bool loading,
         StrongCardData? data, Action close, Action find)
     {
-        var sheet = new Div { Class = "sb-strong-sheet", OnClick = ev => ev.StopPropagation() };
+        var sheet = new Div { Class = "sb-strong-sheet", OnClick = ev => ev.StopPropagation(), TabIndex = -1 };
         sheet.Children.Add(new Div
         {
             Class = "sb-study-head",
@@ -186,6 +186,7 @@ internal static class StrongCardView
             Class = "sb-strong-overlay",
             Children = { sheet },
             OnClick = _ => close(),
+            TabIndex = -1,
         };
     }
 

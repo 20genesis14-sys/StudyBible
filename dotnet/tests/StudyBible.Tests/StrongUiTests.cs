@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using AwAUI.UI;
+using Div = StudyBible.AppHost.Div;
 using StudyBible.App;
 using StudyBible.AppHost;
 using StudyBible.Core;
