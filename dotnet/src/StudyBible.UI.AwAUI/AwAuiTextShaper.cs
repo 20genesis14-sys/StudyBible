@@ -14,25 +14,45 @@ namespace StudyBible.UI.AwAUI;
 
 public sealed class AwAuiTextShaper : ITextShaper
 {
+    /// <summary>Entries one generation holds: more than a long chapter's distinct word forms
+    /// plus the nearby chapters of a reading session, without growing across a library scan.
+    /// This is an entry-count bound, not a byte cap; on the shipped originals the longest word
+    /// shapes to 25 glyphs, so the 2 x 8192 ceiling stays near 6-7 MiB of managed memory.</summary>
+    public const int GenerationCapacity = 8192;
+
     private readonly Dictionary<uint, OpenTypeFace> _faces = new();
-    private readonly Dictionary<(uint Font, string Text), ShapedWord> _cache = new();
+    private Dictionary<Key, ShapedWord> _cache = new();
+    private Dictionary<Key, ShapedWord> _previous = new();
 
     public ulong CacheHits { get; private set; }
     public ulong CacheMisses { get; private set; }
 
+    /// <summary>Shaped words the cache holds, both generations.</summary>
+    public int CacheCount => _cache.Count + _previous.Count;
+
     public void AddFont(uint fontId, byte[] ttfBytes)
     {
         _faces[fontId] = OpenTypeFace.Load(ttfBytes);
+        // Cached shapes carry the face's glyph ids and advances, so any font registration
+        // drops both generations for every face (fonts are registered once at process start).
+        _cache.Clear();
+        _previous.Clear();
     }
 
     public int UnitsPerEm(uint fontId) => _faces[fontId].Metrics.UnitsPerEm;
 
     public ShapedWord Shape(uint fontId, string text, ShapeScript script, bool rightToLeft)
     {
-        var key = (fontId, text);
+        var key = new Key(fontId, text, script, rightToLeft);
         if (_cache.TryGetValue(key, out var hit))
         {
             CacheHits++;
+            return hit;
+        }
+        if (_previous.Remove(key, out hit))
+        {
+            CacheHits++;
+            Admit(key, hit);
             return hit;
         }
         CacheMisses++;
@@ -84,7 +104,22 @@ public sealed class AwAuiTextShaper : ITextShaper
             advance += xa;
         }
         var shaped = new ShapedWord(advance, glyphs);
-        _cache[key] = shaped;
+        Admit(key, shaped);
         return shaped;
     }
+
+    // Two generations keep the cache bounded: filling the current one demotes the last, so the
+    // words on screen are never evicted by the ones scrolled past. A hit in the older generation
+    // is promoted without shaping again (same policy as InterlinearWordLayouts).
+    private void Admit(Key key, ShapedWord shaped)
+    {
+        if (_cache.Count >= GenerationCapacity)
+        {
+            _previous.Clear();
+            (_previous, _cache) = (_cache, _previous);
+        }
+        _cache[key] = shaped;
+    }
+
+    private readonly record struct Key(uint Font, string Text, ShapeScript Script, bool RightToLeft);
 }
