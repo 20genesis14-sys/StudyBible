@@ -144,10 +144,11 @@ public sealed class ModuleReader : IModuleReader
         for (var attempt = 0; ; attempt++)
         {
             string? physical = null;
+            string? pendingMarker = null;
             var reusedExisting = false;
             try
             {
-                physical = ModuleCache.EnsureUnpacked(path, cache, cacheBudgetBytes ?? ModuleCache.DefaultBudgetBytes, out reusedExisting);
+                physical = ModuleCache.EnsureUnpacked(path, cache, cacheBudgetBytes ?? ModuleCache.DefaultBudgetBytes, out reusedExisting, out pendingMarker);
                 var builder = new SqliteConnectionStringBuilder
                 {
                     DataSource = physical,
@@ -169,17 +170,24 @@ public sealed class ModuleReader : IModuleReader
             }
             catch (Exception) when (attempt == 0 && reusedExisting && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
             {
-                // The cached copy is invalid: drop it, the next loop turn unpacks it again.
-                try
-                {
-                    File.Delete(physical);
-                }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
-                {
-                }
+                // The cached copy is invalid: release our own marker first so Invalidate
+                // can drop it (while still respecting another live opener), then unpack again.
+                ModuleCache.ReleasePendingMarker(pendingMarker);
+                pendingMarker = null;
+                ModuleCache.Invalidate(physical);
+            }
+            catch (ModuleCache.CacheEntryVanishedException) when (attempt == 0)
+            {
+                // A sibling evictor won even EnsureUnpacked's internal retries; rebuild once.
+            }
+            catch (SqliteException) when (attempt == 0 && !reusedExisting && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
+            {
+                // A freshly published cached entry vanished before SQLite opened it
+                // (possible when the cache directory could not create a pending marker).
+                // Rebuild once from the .sbz instead of failing the open.
+                ModuleCache.ReleasePendingMarker(pendingMarker);
+                pendingMarker = null;
+                ModuleCache.Invalidate(physical);
             }
             catch (SqliteException e)
             {
@@ -193,9 +201,15 @@ public sealed class ModuleReader : IModuleReader
             {
                 throw new ModuleException(ModuleErrorKind.Io, "I/O: " + e.Message, e);
             }
+
             catch (InvalidDataException e)
             {
                 throw ModuleException.BadFormat(e.Message);
+            }
+            finally
+            {
+                // The pending marker lives until this open has finished (or failed).
+                ModuleCache.ReleasePendingMarker(pendingMarker);
             }
         }
     }
