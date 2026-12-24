@@ -6960,35 +6960,60 @@ Merged into `dev` at `2048013` (branch commit `2da7758`). Files changed:
 - **Tail A — unbounded `AwAuiTextShaper._cache`: fixed with an ENTRY-COUNT bound.**
   Two-generation content-keyed cache mirroring `InterlinearWordLayouts`,
   `GenerationCapacity = 8192` → **≤16 384 entries** — an entry-count bound, **not a byte
-  cap** (~6–7 MiB at the corpus average ~412 B/entry; the longest shipped word shapes to
-  25 glyphs). Key `(font, text, script, rightToLeft)`; `GenerationCapacity` was chosen by
-  replaying the recorded 1 027 916 `Shape` calls through the exact shipped 4-field key
+  cap** (≈5.7–6.5 MiB at the spread of the nine scene-end samples, ~366.6–414.5 B/entry,
+  incl. before full-oshb end 69 763 784 B / 168 311 entries = 414.5 B/entry, `raw-cache-probe.txt:6`;
+  paired same-scene after full-oshb end 5 975 248 B / 15 168 entries = 393.9 B/entry,
+  `raw-cache-probe-after-max.txt:8`, so 16 384 × 393.9 B ≈ 6.15 MiB, inside 5.7–6.5 MiB;
+  worst case at the 25-glyph maximum ≈12–13 MiB at the 16 384-entry ceiling). Key `(font, text, resolvedScript,
+  rightToLeft)` uses the **resolved shaping `Script`**, so `ShapeScript.Other` and
+  `ShapeScript.Cyrillic` share one cache entry; `GenerationCapacity` was chosen by
+  replaying the recorded 1 026 916 `Shape` calls through the exact shipped 4-field key
   (`raw-policy-probe-4field.txt`; 8 192 → 44.9 / 47.3 / 67.1 / 52.8 % on the four replay
   workloads). `CacheCount` exposed; `AddFont` clears both generations for every face
   (process-start registration).
 - **Realistic scenes unchanged**: 1 729 / 2 521 / 4 083 entries with hits
   1 410 / 2 339 / 3 522 — identical hit counters before and after.
 - **Like-for-like, same points (never mixed peaks)**: full-oshb scene-end **168 311 /
-  66.53 MiB → 15 168 / 5.70 MiB (11.7× bytes, 11.1× entries)**, after in-scan max
-  15 353 entries / 5.69 MiB sampled; oshb+ugnt scene-end **200 121 / 78.65 MiB → 8 716 /
-  3.05 MiB (25.8× bytes, 23.0× entries)**; full sequence incl. the hypothetical russyn
-  reading words **209 121 / 81.99 MiB → 8 450 / 3.06 MiB (26.8× bytes, 24.7× entries)**.
-  The two after maxima occurred in **different scenes**: the largest in-scan entry count
-  is 15 432 (5.55 MiB sampled at that count, oshb+ugnt) and the largest sampled in-scan
-  byte figure is 5.69 MiB at 15 353 entries (full-oshb) — never quoted as one sample.
+  66.53 MiB → 15 168 / 5.70 MiB (11.7× bytes, 11.1× entries)**; oshb+ugnt scene-end
+  **200 121 / 78.65 MiB → 8 716 / 3.05 MiB (25.8× bytes, 23.0× entries)**; full sequence incl.
+  the hypothetical russyn reading words **209 121 / 81.99 MiB → 8 450 / 3.06 MiB
+  (26.8× bytes, 24.7× entries)**.
+  The two after maxima occurred in **different scenes** and are independent samples,
+  never a paired measurement: the probe updates the entry-count maximum on every `Shape`
+  call and the byte maximum only on every 256th call, independently, and never stores a
+  (count, bytes) pair. The largest in-scan entry count is 15 432 (oshb+ugnt scene) and
+  the largest sampled in-scan byte figure is 5.69 MiB (full-oshb scene); any pairing of
+  them is an inference. The ceiling is therefore quoted as average × bound.
   The before-side in-scan peak was not instrumented (81.99 MiB is a scene-end lower bound).
 - **Cost of the bound (measured)**: full-oshb misses 168 311 → 281 328 (+113 017, hit
   rate 77.73 % → 62.78 %); oshb+ugnt 200 121 → 338 573 (+138 452, 80.45 % → 66.93 %).
-- **Tests and review**: four tests in `AwAuiTextShaperCacheTests` plus an 11-mutant proof
-  (`mutation-table.txt`); build 0 warnings / 0 errors; suite **906/906** with the userdata
-  oracle active; three-model review — round 1 all three FAIL (findings fixed); round 2 —
+- **Tests and review**: four tests in `AwAuiTextShaperCacheTests`, of which the three
+  direct-shaper tests are mutation-covered by a 12-mutant proof (`mutation-table.txt`,
+  including `key_uses_raw_script` for the resolved-script key)
+  — the retune integration test is not mutation-covered; one mutant (`no_eviction`)
+  changes two properties at once (removes the promotion block and replaces `Admit` with
+  a direct set); build 0 warnings / 0 errors; suite state: branch evidence **906/906** with the userdata
+  oracle active (historical, worktree); main checkout filtered `AwAuiTextShaperCacheTests` **4/4**,
+  while the full suite has **917 passed / 12 failed / 929 in `raw-test.txt`** and
+  **912 passed / 17 failed / 929 in the repeat `raw-test-verify.txt`** (both taken while another lane
+  had uncommitted `ModuleCache` edits in the checkout and `/tmp` was at a quota/I/O error; failures
+  confined to unrelated `ModuleCacheEvictionRaceTests` (4 / 7, incl. `Glob_metacharacters...` ×2
+  and `Gated_evictor...`), `TopicSearchTests` (3 / 6, incl.
+  `MissingSifTableDefaultsWeightsTo200`, `MatchTermsExactWeightAndSif`,
+  `TextInVecVerseBlobSkipsTheRowInsteadOfThrowing`), `StrongUiTests` (3 / 3) and
+  `PhoneSetProbeTests` (2 / 1), with 0 failures in shaper tests). No green full-suite run is
+  claimed; a clean run is pending after the ModuleCache fix lands
+  (`.empryo/tmp/perf-tails/raw-test.txt`, `raw-test-verify.txt`); three-model review —
+  round 1 all three FAIL (findings fixed); round 2 —
   SWE-2.1 Medium PASS, Muse Ember 1.1 FAIL on 2 wording findings, DeepSeek v4.1 Flash
   FAIL on 1 wording residual (a sentence pairing maxima from two different scenes);
-  round 3 wording fixes (no code change) → Muse Ember 1.1 PASS; DeepSeek v4.1 Flash's
-  verdict on the final code is pending a fresh re-review (the lead will update this line
-  when it arrives).
-- **Tail B — cold shaping after Retune: closed with counters, no code change.** 720 → 328 px
-  retune of oshb PSA 119, 15 verses: shaper hits **81 → 355** with misses **193 → 193**;
+  round 3 wording fixes (no code change) → Muse Ember 1.1 PASS; DeepSeek v4.1 Flash re-reviewed the final code over four
+  rounds (findings 8 → 4 → 4 → 1, all minor, all addressed: report/doc precision, the
+  resolved-script key note, the 414.5 rounding) and returned PASS on the final
+  confirmation; all three models PASS.
+- **Tail B — cold shaping after Retune: closed with counters, no code change** (miss equality is
+  test-asserted; exact hit values raw-captured in `.empryo/tmp/perf-tails/retune-counters.txt`).
+  720 → 328 px retune of oshb PSA 119, 15 verses: shaper hits **81 → 355** with misses **193 → 193**;
   `InterlinearWordLayouts` misses **208 → 208**, hits **81 → 370**; Stage 4 stand retune
   median **0.44 ms** (0.410 / 0.420 / 0.440 / 0.600 / 0.770 over 5 runs). No
   `ReadingInterlinear*` edit.
@@ -7007,7 +7032,8 @@ Merged into `dev` at `2048013` (branch commit `2da7758`). Files changed:
   open arms do not change the settled defaults.
 - **Evidence**: `/home/ged300/StudyBible/.empryo/tmp/perf-tails/REPORT.md` plus
   `raw-cache-probe.txt`, `raw-cache-probe-after-max.txt`, `raw-policy-probe-4field.txt`,
-  `mutation-table.txt`, `raw-build.txt`, `raw-test.txt`, `refs/`.
+  `mutation-table.txt`, `retune-counters.txt`, `raw-build.txt`, `raw-test.txt`,
+  `raw-test-verify.txt`, `refs/`.
 
 
 ## ModuleCache cross-process eviction race fixed (OQ 158, 2026-12-24)
@@ -7028,16 +7054,22 @@ worker `dotnet/tests/StudyBible.Tests/workers/ModuleCacheWorker.cs/.csproj`).
   marker is published by an atomic rename (temp `<marker>.tmp.<guid>` → `File.Move`), it is
   written before publishing the `.sb` or touching a cached hit, and `ModuleReader.Open`
   clears its own marker in a `finally` after the SQLite open.
-- **Eviction re-checks regardless of the gate.** `Evict` always filters out targeted live
-  markers immediately before each deletion whatever the gate state, matching markers by
+- **Eviction re-checks regardless of the gate.** `Evict` checks a `MarkerSet` index
+  built from its initial listing and refreshed with one `*.pending.*` enumeration on a
+  directory-stamp change or every 16 deletes (never once per delete), `_degraded`
+  conservative on enumeration failure, `IsMarkerShaped`, `SweepDead`; immediately before
+  each deletion it checks the index, `dirStamp` sampled before each scan and before each
+  delete (`beforeDelete`; a difference forces a rescan), never a per-delete directory
+  enumeration, whatever the gate state, matching markers by
   ordinal prefix (case-insensitive on Windows via `PathComparison`/`PathComparer`) rather
   than glob escaping. Liveness is PID + process start time: dead writers' markers are
   collected, uninspectable writers are retained up to a bounded 1 h GC window
   (`MarkerGcSeconds = 3600`), and there is **no timeout on a live reader**.
-- **Rebuild-once preserved.** On an invalid cached copy `ModuleReader.Open` releases its
-  own marker before `ModuleCache.Invalidate`; it also rebuilds once when a freshly
-  published entry vanishes before SQLite can open it (`CacheEntryVanishedException`) or on
-  a fresh-entry `SqliteException`.
+- **Rebuild-once preserved.** On a corrupt reused entry `ModuleReader.Open` takes a
+  `ModuleCache.OpenForFingerprint` handle first and `TryFingerprint`/`InvalidateCorrupt`
+  force-drops exactly those bytes while preserving a concurrent replacement; on a vanished
+  fresh entry or fresh-entry `SqliteException` it calls `ModuleCache.Invalidate(physical,
+  pendingMarker)` (excluding its own marker) and rebuilds once.
 - **Best-effort marker creation.** On a read-only or full cache directory, or when the
   process start time cannot be read, the open falls back to the pre-fix unprotected caching
   instead of failing.
@@ -7045,21 +7077,37 @@ worker `dotnet/tests/StudyBible.Tests/workers/ModuleCacheWorker.cs/.csproj`).
   pre-fix .NET processes do not write pending markers, so they must not share a `.sbcache`
   directory with this implementation. Rust `crates/studybible-store/src/cache.rs:87–197`
   still has the original race — a separate follow-up card.
-- **Tests and numbers**: 20 committed test cases, including two real child-process overlap
-  tests (`ModuleCacheWorker`) and deterministic adversary tests. Before-fix evidence on
-  reconstructions: **3/18** (`before-round4-final.txt`), **2/19**
-  (`before-round5-final.txt`), **1/20** (`before-round6-final.txt`) failed; after the fix
-  **20/20** (`after-round7.txt`), stress **10/10**, build 0/0, full
-  `dotnet test` **922/922** with `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` (the run kept TMPDIR
-  off the shared `/tmp`, which other lanes had filled).
+- **Tests and numbers**: 26 committed test cases (20 at `389c766` + 6 follow-up),
+  including two real child-process overlap tests (`ModuleCacheWorker`) and deterministic
+  adversary tests. Before-fix evidence on reconstructions: **3/18**
+  (`before-round4-final.txt`) and **2/19** (`before-round5-final.txt`) failed;
+  `before-round6-final.txt` is a single-test rerun (Total 1 / Failed 1 — the new
+  marker-less publish test on the round-6 source), not a full suite. Round 9: filtered
+  **25/25**, stress **250/250** ×2, full **931/931** (`after-round9-*.txt`); round-10 A/B
+  342.7/424.1/750.1 ms → **41.5/41.9/96.3 ms** (`after-round10-bench*.txt`,
+  `f3-f4-measurements.txt`). Round 11 final: build **0 warnings / 0 errors**
+  (`build-final.log`), filtered race **26/26** (`final-filtered.txt`), stress 10 × 26/26 =
+  **260/260** (`final-stress10.txt`), full `dotnet test` with
+  `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` **932/932** (`final-full.txt`).
 - **Review**: Muse Ember 1.1 PASS and SWE-2.1 Medium PASS on fresh independent lanes;
-  DeepSeek v4.1 Flash FAIL with 2 findings at its round (best-effort marker publish left
-  a fresh entry unprotected; ordinal vs Windows case-insensitive prefix match), both
-  fixed afterwards (reader-side bounded retry in `ModuleReader.Open`;
-  `PathComparison`/`PathComparer` OrdinalIgnoreCase on Windows); DeepSeek v4.1 Flash's
-  verdict on the final code is pending a fresh re-review (lead updates when it arrives).
+  DeepSeek v4.1 Flash's fresh re-reviews of the merged code returned findings across five
+  rounds (10 → 7 → 5 → 4 → 2; the round-3 set included one major — the per-delete
+  `Refresh(null)` directory scan that re-introduced O(k·n) enumeration inside the gate,
+  fixed in the next round — the rest minor), each fixed in a follow-up round
+  (`OpenForFingerprint`/`TryFingerprint`/`InvalidateCorrupt`; the `MarkerSet` index —
+  refresh on a directory-stamp change or every 16 deletes, never per delete; `_degraded`
+  conservative on enumeration failure; `IsMarkerShaped`; `TryResolveTemp`; `SweepDead`;
+  the pre-delete stamp sample `beforeDelete` with `dirStamp = null` forcing a rescan;
+  worker artifacts under `Path.GetTempPath()/sbm2-sbcache-worker-artifacts` with a >2 h
+  startup sweep). The tiny test-timing fix (keeping the cached worker build per host
+  instead of rebuilding per test) landed — filtered class back to 5 s, stress 10 × 26/26
+  at 5–6 s per run, full 932/932 in 17 s (`round6-filtered2.txt`, `round6-stress10.txt`,
+  `round6-full.txt`) — and DeepSeek v4.1 Flash's final confirmation round returned PASS
+  with no findings; all three models PASS.
 - **Evidence**: `/home/ged300/StudyBible/.empryo/tmp/oq158-modulecache-race/` (`before*.txt`,
-  `after*.txt`, `final.txt` — "round7: build 0/0; race 20/20; stress 10/10; full 922/922").
+  `after*.txt`, `after-round9-*.txt`, `after-round10-*.txt`, `final.txt`, `final-*.txt`,
+  `build-final.log`, `f3-f4-measurements.txt`, `f2-prefix-check` — "round 11: build 0/0;
+  race 26/26; stress 260/260; full 932/932").
 
 
 ## Stage 5 Exit — checklist and owner-gated leftovers (2026-12-24)

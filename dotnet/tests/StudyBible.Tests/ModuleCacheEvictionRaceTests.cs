@@ -60,11 +60,22 @@ public class ModuleCacheEvictionRaceTests
     public void Stray_zero_start_tick_marker_is_collected()
     {
         using var scratch = new Scratch();
-        var entry = WriteSizedFile(scratch.Path, "zero-0123456789abcdef.sb", 4096, DateTime.UtcNow.AddHours(-2));
-        var marker = WritePending(entry, 1, 0);
-        Assert.Equal(0, ModuleCache.Evict(scratch.Path, 0));
-        Assert.False(File.Exists(marker));
-        Assert.False(File.Exists(entry));
+        // No matching .sb for either stray marker: only the marker sweep can remove them.
+        var zeroTick = WritePending(Path.Combine(scratch.Path, "zero-0123456789abcdef.sb"), 1, 0);
+        var foreign = Path.Combine(scratch.Path, "stray-0123456789abcdef.sb.pending.foreign");
+        File.WriteAllText(foreign, "");
+        var valid = WriteSizedFile(scratch.Path, "valid-0123456789abcdef.sb", 4096, DateTime.UtcNow.AddHours(-1));
+        var liveMarker = WritePending(valid, Environment.ProcessId, CurrentStartTicks());
+        var inFlight = valid + ".pending." + Environment.ProcessId + "." + CurrentStartTicks() + "." +
+            Guid.NewGuid().ToString("N") + ".tmp." + Guid.NewGuid().ToString("N");
+        File.WriteAllText(inFlight, "");
+
+        Assert.Equal(4096, ModuleCache.Evict(scratch.Path, 0));
+        Assert.False(File.Exists(zeroTick), "a zero-start-tick marker with no matching .sb was not swept");
+        Assert.False(File.Exists(foreign), "a foreign .pending. marker-shaped file was not swept");
+        Assert.True(File.Exists(liveMarker));
+        Assert.True(File.Exists(inFlight), "an in-flight marker tmp was swept");
+        Assert.True(File.Exists(valid));
     }
 
     [Theory]
@@ -78,7 +89,7 @@ public class ModuleCacheEvictionRaceTests
             return;
         }
         var observed = 0;
-        for (var round = 0; round < 3 && observed == 0; round++)
+        for (var round = 0; round < 6 && Volatile.Read(ref observed) == 0; round++)
         {
             using var scratch = new Scratch();
             var cache = Path.Combine(scratch.Path, "cache");
@@ -97,35 +108,32 @@ public class ModuleCacheEvictionRaceTests
             // solely from the per-delete live-marker re-check.
             using var watcher = new FileSystemWatcher(cache) { InternalBufferSize = 65536, EnableRaisingEvents = true };
             using var lastPadDeleted = new ManualResetEventSlim(false);
+            string? marker = null;
             watcher.Deleted += (_, e) =>
             {
-                if (e.Name == "pad-399-0123456789abcdef.sb")
+                if (e.Name == "pad-390-0123456789abcdef.sb")
                 {
-                    if (File.Exists(victim))
-                    {
-                        WritePending(victim, Environment.ProcessId, CurrentStartTicks());
-                        observed++;
-                    }
+                    marker = TryPublishMarkerWhileEntryExists(victim);
                     lastPadDeleted.Set();
                 }
             };
             var evicted = Task.Run(() => ModuleCache.Evict(cache, 1L));
             try
             {
-                Assert.True(lastPadDeleted.Wait(TimeSpan.FromSeconds(30)), "evictor did not reach the last head pad");
+                Assert.True(lastPadDeleted.Wait(TimeSpan.FromSeconds(30)), "evictor did not reach the marker-trigger pad");
                 await evicted;
-                if (observed > 0)
-                {
-                    Assert.True(File.Exists(victim), "per-delete re-check missed a live marker for a name with glob metacharacters");
-                }
             }
             finally
             {
                 watcher.EnableRaisingEvents = false; // prevent a late callback touching the next round
                 try { await evicted; } catch { }
             }
+            if (MarkerLandedAndEntrySurvived(marker, victim, "per-delete re-check missed a live marker for a name with glob metacharacters"))
+            {
+                Interlocked.Increment(ref observed);
+            }
         }
-        Assert.True(observed > 0, "never observed the post-snapshot window for " + victimName);
+        Assert.True(Volatile.Read(ref observed) > 0, "never observed the post-snapshot window for " + victimName);
     }
 
     [Fact]
@@ -212,7 +220,7 @@ public class ModuleCacheEvictionRaceTests
         var effective = 0;
         // A late inotify event can miss the window; each retry gets a fresh scratch/cache
         // and a distinct victim name so a queued callback can never touch a later round.
-        for (var round = 0; round < 3 && effective == 0; round++)
+        for (var round = 0; round < 6 && Volatile.Read(ref effective) == 0; round++)
         {
             using var scratch = new Scratch();
             var source = CreateZstdSbz(scratch.Path, "snapshot");
@@ -226,15 +234,12 @@ public class ModuleCacheEvictionRaceTests
 
             using var watcher = new FileSystemWatcher(cache) { InternalBufferSize = 65536, EnableRaisingEvents = true };
             using var firstDeleted = new ManualResetEventSlim(false);
+            string? marker = null;
             watcher.Deleted += (_, e) =>
             {
                 if (e.Name == "pad-000-0123456789abcdef.sb")
                 {
-                    if (File.Exists(victim))
-                    {
-                        WritePending(victim, Environment.ProcessId, CurrentStartTicks());
-                        effective++;
-                    }
+                    marker = TryPublishMarkerWhileEntryExists(victim);
                     firstDeleted.Set();
                 }
             };
@@ -251,19 +256,19 @@ public class ModuleCacheEvictionRaceTests
                 watcher.EnableRaisingEvents = false;
                 try { await task; } catch { }
             }
-            if (effective > 0)
+            if (MarkerLandedAndEntrySurvived(marker, victim, "ungated PinAndTrim deleted an entry whose live marker appeared after its snapshot"))
             {
-                Assert.True(File.Exists(victim), "ungated PinAndTrim deleted an entry whose live marker appeared after its snapshot");
+                Interlocked.Increment(ref effective);
             }
         }
-        Assert.True(effective > 0, "never observed the post-snapshot window");
+        Assert.True(Volatile.Read(ref effective) > 0, "never observed the post-snapshot window");
     }
 
     [Fact]
     public async Task Gated_evictor_does_not_delete_a_marker_created_by_a_timed_out_reader()
     {
         var observed = 0;
-        for (var round = 0; round < 3 && observed == 0; round++)
+        for (var round = 0; round < 6 && Volatile.Read(ref observed) == 0; round++)
         {
             using var scratch = new Scratch();
             var cache = Path.Combine(scratch.Path, "cache");
@@ -281,37 +286,35 @@ public class ModuleCacheEvictionRaceTests
             }
             // EvictCore holds the gate for this whole pass. A reader whose gate wait
             // expired creates its marker after EvictCore's snapshot but before the
-            // victim's turn in the delete loop (signalled by the last head pad's deletion).
+            // victim's turn in the delete loop (signalled by the marker-trigger pad's deletion).
             using var watcher = new FileSystemWatcher(cache) { InternalBufferSize = 65536, EnableRaisingEvents = true };
             using var lastPadDeleted = new ManualResetEventSlim(false);
+            string? marker = null;
             watcher.Deleted += (_, e) =>
             {
-                if (e.Name == "pad-399-0123456789abcdef.sb")
+                if (e.Name == "pad-390-0123456789abcdef.sb")
                 {
-                    if (File.Exists(target))
-                    {
-                        WritePending(target, Environment.ProcessId, CurrentStartTicks());
-                        observed++;
-                    }
+                    marker = TryPublishMarkerWhileEntryExists(target);
                     lastPadDeleted.Set();
                 }
             };
             var evicted = Task.Run(() => ModuleCache.Evict(cache, 1L));
             try
             {
-                Assert.True(lastPadDeleted.Wait(TimeSpan.FromSeconds(30)), "evictor did not reach the last head pad");
+                Assert.True(lastPadDeleted.Wait(TimeSpan.FromSeconds(30)), "evictor did not reach the marker-trigger pad");
                 await evicted;
-                if (observed > 0)
-                {
-                    Assert.True(File.Exists(target), "gated Evict deleted an entry whose live marker appeared after its snapshot");
-                }
             }
             finally
             {
+                watcher.EnableRaisingEvents = false;
                 try { await evicted; } catch { }
             }
+            if (MarkerLandedAndEntrySurvived(marker, target, "gated Evict deleted an entry whose live marker appeared after its snapshot"))
+            {
+                Interlocked.Increment(ref observed);
+            }
         }
-        Assert.True(observed > 0, "never observed the gated-evictor mid-pass window");
+        Assert.True(Volatile.Read(ref observed) > 0, "never observed the gated-evictor mid-pass window");
     }
 
     [Fact]
@@ -326,6 +329,30 @@ public class ModuleCacheEvictionRaceTests
         Assert.True(File.Exists(entry), "the marker must resolve to the last .pending. tag, not the module stem's");
         Assert.True(File.Exists(marker));
         Assert.Equal(4096, left);
+    }
+
+    [Fact]
+    public void Unpack_temp_for_entry_with_inner_pending_is_swept_when_no_live_marker()
+    {
+        using var scratch = new Scratch();
+        var staleAge = DateTime.UtcNow.AddSeconds(-(ModuleCache.StaleTmpSeconds + 60));
+        // The entry's stem contains ".pending." but is not a parseable marker; its
+        // unpack temp has ".pending." before ".tmp." and must still resolve to the
+        // .sb entry instead of being ignored as an unknown file.
+        var entry = WriteSizedFile(scratch.Path, "bible.pending.txt-0123456789abcdef.sb", 4096, staleAge);
+        var marker = WritePending(entry, Environment.ProcessId, CurrentStartTicks());
+        var staleTmp = entry + ".tmp." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N");
+        File.WriteAllText(staleTmp, "");
+        File.SetLastWriteTimeUtc(staleTmp, staleAge);
+
+        Assert.Equal(4096, ModuleCache.Evict(scratch.Path, 4096));
+        Assert.True(File.Exists(staleTmp), "a temp of an entry with a live marker must not be collected");
+        Assert.True(File.Exists(entry));
+
+        ModuleCache.ReleasePending(marker);
+        Assert.Equal(4096, ModuleCache.Evict(scratch.Path, 4096));
+        Assert.False(File.Exists(staleTmp), "a stale unpack temp with an unparseable .pending. in the stem was never swept");
+        Assert.True(File.Exists(entry), "the .sb entry itself must never be treated as a temp");
     }
 
     [Fact]
@@ -396,47 +423,62 @@ public class ModuleCacheEvictionRaceTests
         {
             return;
         }
-        using var scratch = new Scratch();
-        var source = CreateRealModuleSbz(scratch.Path, new string('a', 142));
-        var cache = Path.Combine(scratch.Path, "cache");
-        Directory.CreateDirectory(cache);
-        var cached = ModuleCache.CachedPath(source, cache);
-        // Marker tmp name (~283 chars) exceeds NAME_MAX while PrepareTmp's tmp
-        // (~223 chars) fits, forcing a marker-less publish.
-        var evictedOnce = 0;
-        using var stop = new CancellationTokenSource();
-        // Spin Evict while the multi-megabyte unpack runs: the instant the marker-less
-        // .sb is published, the next iteration deletes it before the SQLite open.
-        var adversary = Task.Run(() =>
+        var observed = 0;
+        // Retry when the spin adversary loses the scheduling race and the open finishes
+        // before Evict sees the marker-less entry; each round gets a fresh scratch/cache.
+        for (var round = 0; round < 5 && Volatile.Read(ref observed) == 0; round++)
         {
-            var seen = false;
-            var spin = new SpinWait();
-            while (!stop.IsCancellationRequested && Volatile.Read(ref evictedOnce) == 0)
+            using var scratch = new Scratch();
+            var source = CreateRealModuleSbz(scratch.Path, new string('a', 142));
+            var cache = Path.Combine(scratch.Path, "cache");
+            Directory.CreateDirectory(cache);
+            var cached = ModuleCache.CachedPath(source, cache);
+            // Marker tmp name (~283 chars) exceeds NAME_MAX while PrepareTmp's tmp
+            // (~223 chars) fits, forcing a marker-less publish.
+            var deletedDuringOpen = 0;
+            var openFinished = 0;
+            using var stop = new CancellationTokenSource();
+            // Spin Evict while the multi-megabyte unpack runs; stop as soon as one
+            // marker-less entry is confirmed deleted during the open (the open rebuilds once).
+            var adversary = Task.Run(() =>
             {
-                if (!seen && File.Exists(cached))
+                var spin = new SpinWait();
+                while (Volatile.Read(ref deletedDuringOpen) == 0 &&
+                    Volatile.Read(ref openFinished) == 0 && !stop.IsCancellationRequested)
                 {
-                    seen = true;
-                    ModuleCache.Evict(cache, 1L);
-                    Interlocked.Exchange(ref evictedOnce, 1);
+                    if (File.Exists(cached))
+                    {
+                        ModuleCache.Evict(cache, 1L);
+                        if (!File.Exists(cached) && Volatile.Read(ref openFinished) == 0)
+                        {
+                            Interlocked.Increment(ref deletedDuringOpen);
+                        }
+                    }
+                    spin.SpinOnce();
                 }
-                spin.SpinOnce();
+            });
+            ModuleReader opened;
+            try
+            {
+                opened = await Task.Run(() => ModuleReader.Open(source, cache, 1L));
             }
-        });
-        ModuleReader opened;
-        try
-        {
-            opened = await Task.Run(() => ModuleReader.Open(source, cache, 1L));
+            finally
+            {
+                Volatile.Write(ref openFinished, 1);
+                stop.Cancel();
+                await adversary;
+            }
+            using (opened)
+            {
+                Assert.Equal("oracle-test", opened.Meta.Id);
+            }
+            if (Volatile.Read(ref deletedDuringOpen) >= 1)
+            {
+                Interlocked.Increment(ref observed);
+            }
         }
-        finally
-        {
-            stop.Cancel();
-            await adversary;
-        }
-        using (opened)
-        {
-            Assert.Equal("oracle-test", opened.Meta.Id);
-        }
-        Assert.True(Volatile.Read(ref evictedOnce) >= 1, "sibling Evict never deleted the marker-less entry");
+        Assert.True(Volatile.Read(ref observed) > 0,
+            "sibling Evict never deleted the marker-less entry before SQLite opened it");
     }
 
     [Fact]
@@ -543,6 +585,160 @@ public class ModuleCacheEvictionRaceTests
     }
 
     [Fact]
+    public async Task Invalidate_keeps_a_foreign_live_marker_when_the_entry_cannot_be_deleted()
+    {
+        // On Windows FileAttributes.ReadOnly blocks deleting the entry while the directory
+        // stays writable (pre-fix DeleteAllMarkersFor could still delete the live marker).
+        // On Unix a single file cannot be made undeletable in a writable directory without
+        // another user's ownership or root: r-x on the directory also blocks marker
+        // enumeration/deletion, so even pre-fix source passes there. Skip explicitly on
+        // Unix; the platform-independent companion test below distinguishes the fix there.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        using var scratch = new Scratch();
+        var entry = WriteSizedFile(scratch.Path, "locked-0123456789abcdef.sb", 4096, DateTime.UtcNow.AddHours(-2));
+        using var worker = StartWorker("idle", scratch.Path);
+        try
+        {
+            await WaitForCount(Path.Combine(scratch.Path, "worker.idle.count"), 1, 60000, worker);
+            var startTicks = Process.GetProcessById(worker.Id).StartTime.ToUniversalTime().Ticks;
+            var liveMarker = WritePending(entry, worker.Id, startTicks);
+            MakeUndeletable(entry);
+            try
+            {
+                // Excluding the foreign marker makes IsProtectedNow return false, so
+                // Invalidate reaches the cleanup after a failed TryDelete.
+                ModuleCache.Invalidate(entry, liveMarker);
+                Assert.True(File.Exists(entry), "entry was unexpectedly deleted");
+                Assert.True(File.Exists(liveMarker), "Invalidate deleted a live marker even though TryDelete failed");
+            }
+            finally
+            {
+                MakeDeletable(entry);
+            }
+        }
+        finally
+        {
+            StopWorker(worker, scratch.Path);
+        }
+        Assert.Equal(0, await FinishWorker(worker, scratch.Path));
+    }
+
+    [Fact]
+    public void Invalidate_clears_only_dead_markers_after_deleting_the_entry()
+    {
+        // Platform-independent counterpart of the permission test: pre-fix
+        // DeleteAllMarkersFor removed every marker of the entry (including live ones),
+        // whereas Invalidate now clears only dead markers and preserves live markers.
+        using var scratch = new Scratch();
+        var entry = WriteSizedFile(scratch.Path, "cleanup-0123456789abcdef.sb", 4096, DateTime.UtcNow.AddHours(-2));
+        var live = WritePending(entry, Environment.ProcessId, CurrentStartTicks());
+        var dead = WritePending(entry, 999999, 1);
+        ModuleCache.Invalidate(entry, live);
+        Assert.False(File.Exists(entry), "unprotected entry was not deleted");
+        Assert.False(File.Exists(dead), "dead marker of the removed entry was not cleaned up");
+        Assert.True(File.Exists(live), "Invalidate deleted a live marker after removing the entry");
+    }
+
+    [Fact]
+    public void Marker_for_target_name_containing_tmp_is_indexed_and_protects_the_entry()
+    {
+        using var scratch = new Scratch();
+        // A source stem with an inner dot produces a cached entry whose name contains
+        // ".tmp." (e.g. bible.tmp.v2-<key>.sb). It must never be mistaken for a stale
+        // temp file, even when older than StaleTmpSeconds, and its live marker must
+        // protect it from eviction with a zero budget.
+        var staleAge = DateTime.UtcNow.AddSeconds(-(ModuleCache.StaleTmpSeconds + 60));
+        var entry = WriteSizedFile(scratch.Path, "bible.tmp.v2-0123456789abcdef.sb", 4096, staleAge);
+        var marker = WritePending(entry, Environment.ProcessId, CurrentStartTicks());
+        var inFlight = marker + ".tmp." + Guid.NewGuid().ToString("N");
+        File.WriteAllText(inFlight, "");
+        var staleTmp = entry + ".tmp." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N");
+        File.WriteAllText(staleTmp, "");
+        File.SetLastWriteTimeUtc(staleTmp, staleAge);
+        var orphanTmp = Path.Combine(scratch.Path, "orphan-0123456789abcdef.sb.tmp." +
+            Environment.ProcessId + "." + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(orphanTmp, "");
+        File.SetLastWriteTimeUtc(orphanTmp, staleAge);
+
+        Assert.Equal(4096, ModuleCache.Evict(scratch.Path, 0));
+        Assert.True(File.Exists(entry), "a cached entry with an inner .tmp. in its stem must not be classified as a stale temp file");
+        Assert.True(File.Exists(marker));
+        Assert.True(File.Exists(inFlight), "an in-flight marker temp must not be swept");
+        Assert.True(File.Exists(staleTmp), "a temp of an entry with a live marker must not be collected");
+        Assert.False(File.Exists(orphanTmp), "a real stale unpack temp must still be collected");
+    }
+
+    [Fact]
+    public async Task Invalidate_exclude_marker_ignores_own_marker_and_preserves_foreign_live_markers()
+    {
+        using var scratch = new Scratch();
+        var entry = WriteSizedFile(scratch.Path, "own-0123456789abcdef.sb", 4096, DateTime.UtcNow.AddHours(-2));
+        var ownMarker = WritePending(entry, Environment.ProcessId, CurrentStartTicks());
+        using var worker = StartWorker("idle", scratch.Path);
+        try
+        {
+            await WaitForCount(Path.Combine(scratch.Path, "worker.idle.count"), 1, 60000, worker);
+            var startTicks = Process.GetProcessById(worker.Id).StartTime.ToUniversalTime().Ticks;
+            var foreign = WritePending(entry, worker.Id, startTicks);
+            ModuleCache.Invalidate(entry, ownMarker);
+            Assert.True(File.Exists(entry), "a foreign live marker must still protect the entry");
+            Assert.True(File.Exists(foreign));
+            Assert.True(File.Exists(ownMarker));
+
+            File.Delete(foreign);
+            ModuleCache.Invalidate(entry, ownMarker);
+            Assert.False(File.Exists(entry), "excluding the caller's own marker must allow deleting an unprotected entry");
+            Assert.True(File.Exists(ownMarker), "Invalidate deleted the caller's own live marker");
+        }
+        finally
+        {
+            StopWorker(worker, scratch.Path);
+        }
+        Assert.Equal(0, await FinishWorker(worker, scratch.Path));
+        File.Delete(ownMarker);
+    }
+
+    [Fact]
+    public async Task Two_concurrent_openers_of_a_corrupt_cached_entry_both_rebuild()
+    {
+        using var scratch = new Scratch();
+        var source = CreateRealModuleSbz(scratch.Path);
+        // Repeat with fresh corrupt caches so both openers reliably overlap on the
+        // same corrupt entry instead of one finishing its rebuild before the other starts.
+        for (var round = 0; round < 10; round++)
+        {
+            var cache = Path.Combine(scratch.Path, "cache-" + round);
+            Directory.CreateDirectory(cache);
+            using (var first = ModuleReader.Open(source, cache, 1L))
+            {
+                Assert.Equal("oracle-test", first.Meta.Id);
+            }
+            var cached = Directory.EnumerateFiles(cache).Single(p => p.EndsWith(".sb", StringComparison.Ordinal));
+            using (var corrupt = new FileStream(cached, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                corrupt.Write(new byte[32], 0, 32); // destroy SQLite header
+            }
+            using var start = new ManualResetEventSlim(false);
+            var a = Task.Run(() => { start.Wait(); using var r = ModuleReader.Open(source, cache, 1L); return r.Meta.Id; });
+            var b = Task.Run(() => { start.Wait(); using var r = ModuleReader.Open(source, cache, 1L); return r.Meta.Id; });
+            start.Set();
+            var results = await Task.WhenAll(a, b);
+            Assert.All(results, id => Assert.Equal("oracle-test", id));
+            using var db = new SqliteConnection("Data Source=" + cached + ";Mode=ReadOnly;Pooling=False");
+            db.Open();
+        }
+    }
+
+    private static void MakeUndeletable(string entry) =>
+        File.SetAttributes(entry, File.GetAttributes(entry) | FileAttributes.ReadOnly);
+
+    private static void MakeDeletable(string entry) =>
+        File.SetAttributes(entry, File.GetAttributes(entry) & ~FileAttributes.ReadOnly);
+
+    [Fact]
     public async Task Two_processes_overlap_with_parent_reader_and_child_evictor()
     {
         using var scratch = new Scratch();
@@ -598,6 +794,23 @@ public class ModuleCacheEvictionRaceTests
         finally
         {
             StopWorker(worker, scratch.Path);
+        }
+    }
+
+    private static void TryDeleteTestFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -688,6 +901,41 @@ public class ModuleCacheEvictionRaceTests
         return File.ReadAllBytes(path);
     }
 
+    /// <summary>
+    /// Publish a marker only if the victim still exists before and after the write.
+    /// Returns null when the evictor won the check-then-rename-then-delete race, so
+    /// that legitimate race is retried rather than reported as a missed-marker failure.
+    /// </summary>
+    private static string? TryPublishMarkerWhileEntryExists(string victim)
+    {
+        if (!File.Exists(victim))
+        {
+            return null;
+        }
+        var candidate = WritePending(victim, Environment.ProcessId, CurrentStartTicks());
+        if (File.Exists(victim))
+        {
+            return candidate;
+        }
+        TryDeleteTestFile(candidate);
+        return null;
+    }
+
+    /// <summary>
+    /// Count a handshake round only when a marker landed while the victim still existed.
+    /// A landed marker whose victim disappeared is a genuine missed-marker failure and
+    /// fails the assertion immediately; only rounds where no marker landed are retried.
+    /// </summary>
+    private static bool MarkerLandedAndEntrySurvived(string? marker, string victim, string failureMessage)
+    {
+        if (marker is null)
+        {
+            return false;
+        }
+        Assert.True(File.Exists(victim), failureMessage + " (marker: " + marker + ")");
+        return true;
+    }
+
     private static string WriteSizedFile(string dir, string name, int size, DateTime modifiedUtc)
     {
         var path = Path.Combine(dir, name);
@@ -712,6 +960,25 @@ public class ModuleCacheEvictionRaceTests
 
     private static readonly object WorkerBuildLock = new();
     private static string? _workerDll;
+    private static string? _workerArtifacts;
+    private static int _workerExitHooked;
+
+    private static void TryRemoveDirectory(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
 
     private static string EnsureWorkerBuilt()
     {
@@ -722,13 +989,46 @@ public class ModuleCacheEvictionRaceTests
             var project = Path.Combine(workerDir, "ModuleCacheWorker.csproj");
             var source = Path.Combine(workerDir, "ModuleCacheWorker.cs");
             var testBin = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            var tfm = Path.GetFileName(testBin);
             var config = Path.GetFileName(Path.GetDirectoryName(testBin)!);
-            var dll = Path.Combine(workerDir, "bin", config, tfm, "ModuleCacheWorker.dll");
             if (_workerDll != null && File.Exists(_workerDll) &&
                 File.GetLastWriteTimeUtc(source) <= File.GetLastWriteTimeUtc(_workerDll))
             {
                 return _workerDll;
+            }
+            // Build into a private artifacts directory under an app-specific subdir of
+            // Path.GetTempPath() (which honours TMPDIR), never a lane-specific checkout
+            // path. Keep it for the host lifetime so the worker is built once per host;
+            // sweep stale (>2 h) directories at start and remove ours on clean exit.
+            var artifactRoot = Path.Combine(Path.GetTempPath(), "sbm2-sbcache-worker-artifacts");
+            Directory.CreateDirectory(artifactRoot);
+            foreach (var stale in Directory.EnumerateDirectories(artifactRoot, "sbcache-worker-*"))
+            {
+                try
+                {
+                    if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(stale) > TimeSpan.FromHours(2))
+                    {
+                        Directory.Delete(stale, recursive: true);
+                    }
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+            var artifacts = Path.Combine(artifactRoot, "sbcache-worker-" + Guid.NewGuid().ToString("N"));
+            _workerArtifacts = artifacts;
+            if (Interlocked.Exchange(ref _workerExitHooked, 1) == 0)
+            {
+                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+                {
+                    var artifacts = _workerArtifacts;
+                    if (artifacts != null)
+                    {
+                        TryRemoveDirectory(artifacts);
+                    }
+                };
             }
             var build = new ProcessStartInfo("dotnet")
             {
@@ -741,6 +1041,8 @@ public class ModuleCacheEvictionRaceTests
             build.ArgumentList.Add(project);
             build.ArgumentList.Add("-c");
             build.ArgumentList.Add(config);
+            build.ArgumentList.Add("--artifacts-path");
+            build.ArgumentList.Add(artifacts);
             build.ArgumentList.Add("--nologo");
             using var proc = Process.Start(build) ?? throw new InvalidOperationException("could not build worker process");
             var log = new System.Text.StringBuilder();
@@ -755,7 +1057,12 @@ public class ModuleCacheEvictionRaceTests
             }
             var output = log.ToString();
             Assert.True(proc.ExitCode == 0, "worker build failed: " + output);
-            Assert.True(File.Exists(dll), "worker binary missing: " + output);
+            var binDir = Path.Combine(artifacts, "bin");
+            var dll = Directory.Exists(binDir)
+                ? Directory.EnumerateFiles(binDir, "ModuleCacheWorker.dll", SearchOption.AllDirectories)
+                    .FirstOrDefault(p => File.Exists(Path.ChangeExtension(p, ".runtimeconfig.json")))
+                : null;
+            Assert.True(dll != null, "worker binary missing: " + output);
             _workerDll = dll;
             return dll;
         }

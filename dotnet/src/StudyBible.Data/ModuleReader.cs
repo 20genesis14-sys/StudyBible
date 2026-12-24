@@ -145,10 +145,18 @@ public sealed class ModuleReader : IModuleReader
         {
             string? physical = null;
             string? pendingMarker = null;
+            FileStream? fingerprintSource = null;
             var reusedExisting = false;
             try
             {
                 physical = ModuleCache.EnsureUnpacked(path, cache, cacheBudgetBytes ?? ModuleCache.DefaultBudgetBytes, out reusedExisting, out pendingMarker);
+                if (reusedExisting && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
+                {
+                    // Retain a handle to the reused bytes before SQLite opens them, so
+                    // InvalidateCorrupt can fingerprint the exact bytes that failed even
+                    // if another process replaces the path before our catch runs.
+                    fingerprintSource = ModuleCache.OpenForFingerprint(physical);
+                }
                 var builder = new SqliteConnectionStringBuilder
                 {
                     DataSource = physical,
@@ -170,11 +178,18 @@ public sealed class ModuleReader : IModuleReader
             }
             catch (Exception) when (attempt == 0 && reusedExisting && physical != null && !string.Equals(physical, path, StringComparison.Ordinal))
             {
-                // The cached copy is invalid: release our own marker first so Invalidate
-                // can drop it (while still respecting another live opener), then unpack again.
+                // The cached copy is invalid: release our own marker, then force-drop the
+                // proven-corrupt bytes even if another opener holds a live marker on them
+                // (that opener cannot succeed on the same bytes either). The fingerprint
+                // comes from the retained handle (the bytes SQLite actually tried to open),
+                // so a freshly published replacement is preserved by InvalidateCorrupt.
                 ModuleCache.ReleasePendingMarker(pendingMarker);
                 pendingMarker = null;
-                ModuleCache.Invalidate(physical);
+                var fingerprint = fingerprintSource != null ? ModuleCache.TryFingerprint(fingerprintSource) : null;
+                if (fingerprint != null)
+                {
+                    ModuleCache.InvalidateCorrupt(physical, fingerprint);
+                }
             }
             catch (ModuleCache.CacheEntryVanishedException) when (attempt == 0)
             {
@@ -185,9 +200,9 @@ public sealed class ModuleReader : IModuleReader
                 // A freshly published cached entry vanished before SQLite opened it
                 // (possible when the cache directory could not create a pending marker).
                 // Rebuild once from the .sbz instead of failing the open.
-                ModuleCache.ReleasePendingMarker(pendingMarker);
-                pendingMarker = null;
-                ModuleCache.Invalidate(physical);
+                // Exclude our own marker so it does not block invalidation of the entry
+                // we just failed to open; finally releases it.
+                ModuleCache.Invalidate(physical, pendingMarker);
             }
             catch (SqliteException e)
             {
@@ -210,6 +225,7 @@ public sealed class ModuleReader : IModuleReader
             {
                 // The pending marker lives until this open has finished (or failed).
                 ModuleCache.ReleasePendingMarker(pendingMarker);
+                fingerprintSource?.Dispose();
             }
         }
     }

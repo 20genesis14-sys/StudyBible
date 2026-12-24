@@ -58,6 +58,18 @@ return 0;
 void PublishCount()
 {
     var tmp = count + ".tmp." + Environment.ProcessId;
-    File.WriteAllText(tmp, ops.ToString(CultureInfo.InvariantCulture));
-    File.Move(tmp, count, overwrite: true);
+    for (var attempt = 0; ; attempt++)
+    {
+        try
+        {
+            File.WriteAllText(tmp, ops.ToString(CultureInfo.InvariantCulture));
+            File.Move(tmp, count, overwrite: true);
+            return;
+        }
+        catch (Exception e) when (attempt < 25 && e is IOException or UnauthorizedAccessException)
+        {
+            // On Windows the parent may still have the counter open for reading.
+            Thread.Sleep(5);
+        }
+    }
 }

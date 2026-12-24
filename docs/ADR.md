@@ -433,7 +433,7 @@ reconstructed here.
   streams decompression into `<module dir>/.sbcache/<stem>-<key>.sb` and opens
   it read-only with `PRAGMA mmap_size` (64 MiB cap per connection), so pages
   load on demand instead of being copied into the heap. Key = first 128 bits of
-  SHA-256 over the whole `.sbz`; SBZ1 magic, codec and the 1 GiB unpack limit
+  BLAKE3 over the whole `.sbz`; SBZ1 magic, codec and the 1 GiB unpack limit
   still apply. Default budget 400 MiB with a persisted manual 100–2000 MiB
   setting (owner amendment: 400 MiB default, manual size in native Settings).
 - **Update 2026-12-24 (OQ 158, merged into `dev` at `389c766`):** eviction is
@@ -442,16 +442,23 @@ reconstructed here.
   striped in-process locks) and per-open pending markers
   `<stem>-<key>.sb.pending.<pid>.<startTicks>.<guid32>` — all state in the name, published
   by atomic rename, written before the `.sb` is published or a cached hit is used, cleared
-  by `ModuleReader.Open` in a `finally` after the SQLite open. `Evict` re-checks targeted
-  live markers before every deletion regardless of holding the gate (ordinal prefix match,
-  case-insensitive on Windows), liveness is PID + process start time, dead writers are
+  by `ModuleReader.Open` in a `finally` after the SQLite open. `Evict` checks a `MarkerSet` index
+  built from its initial listing and refreshed with one `*.pending.*` enumeration on a
+  directory-stamp change or every 16 deletes (never once per delete; `_degraded`
+  conservative on enumeration failure; `IsMarkerShaped`), so live markers are checked
+  immediately before every deletion regardless of holding the gate (ordinal prefix match,
+  case-insensitive on Windows, `TryResolveTemp` for stale temp shape), liveness is PID + process start time, dead writers are
   collected and uninspectable writers are kept up to `MarkerGcSeconds` (3600 s), with no
   timeout on a live reader; marker creation is best-effort, so a read-only or full
-  directory falls back to the pre-fix unprotected caching. **Limitation:** cooperative
+  directory falls back to the pre-fix unprotected caching. Corrupt cached bytes are
+  invalidated via a retained pre-open handle fingerprint
+  (`OpenForFingerprint`/`TryFingerprint`/`InvalidateCorrupt`), so a sibling's fresh
+  replacement is preserved. **Limitation:** cooperative
   among updated .NET processes only — Rust `crates/studybible-store/src/cache.rs` and
   pre-fix .NET processes write no markers and must not share a `.sbcache` directory with
-  this implementation; Rust parity is a separate follow-up card. The cache key stays
-  SHA-256 as recorded above (BLAKE3 switch deferred, ADR 0047). Details:
+  this implementation; Rust parity is a separate follow-up card. The cache key is BLAKE3 as
+  recorded above (single pure-managed hash, ADR 0047; SHA-256 read-compatible
+  legacy). Details:
   DECISIONS.md "ModuleCache cross-process eviction race fixed (OQ 158, 2026-12-24)".
 
 <a id="adr-0040"></a>

@@ -16,8 +16,12 @@ public sealed class AwAuiTextShaper : ITextShaper
 {
     /// <summary>Entries one generation holds: more than a long chapter's distinct word forms
     /// plus the nearby chapters of a reading session, without growing across a library scan.
-    /// This is an entry-count bound, not a byte cap; on the shipped originals the longest word
-    /// shapes to 25 glyphs, so the 2 x 8192 ceiling stays near 6-7 MiB of managed memory.</summary>
+    /// This is an entry-count bound, not a byte cap: the spread of the nine scene-end samples is
+    /// ~366.6-414.5 B/entry (incl. before full-oshb 414.5 B/entry, raw-cache-probe.txt:6); paired
+    /// after full-oshb 393.9 B/entry gives 16 384 x 393.9 B ~= 6.15 MiB, inside 5.7-6.5 MiB of
+    /// managed memory at the 2 x 8192 ceiling, and even if
+    /// every entry were one of the shipped originals' longest 25-glyph words it would be
+    /// ~12-13 MiB.</summary>
     public const int GenerationCapacity = 8192;
 
     private readonly Dictionary<uint, OpenTypeFace> _faces = new();
@@ -43,7 +47,13 @@ public sealed class AwAuiTextShaper : ITextShaper
 
     public ShapedWord Shape(uint fontId, string text, ShapeScript script, bool rightToLeft)
     {
-        var key = new Key(fontId, text, script, rightToLeft);
+        var resolvedScript = script switch
+        {
+            ShapeScript.Hebrew => Script.Hebrew,
+            ShapeScript.Greek => Script.Greek,
+            _ => Script.Cyrillic,
+        };
+        var key = new Key(fontId, text, resolvedScript, rightToLeft);
         if (_cache.TryGetValue(key, out var hit))
         {
             CacheHits++;
@@ -60,12 +70,7 @@ public sealed class AwAuiTextShaper : ITextShaper
         string nfc = UnicodeNormalization.ComposeNfc(text);
         var request = new ShapeRequest(nfc.AsSpan(), face, face.Metrics.UnitsPerEm)
         {
-            Script = script switch
-            {
-                ShapeScript.Hebrew => Script.Hebrew,
-                ShapeScript.Greek => Script.Greek,
-                _ => Script.Cyrillic,
-            },
+            Script = resolvedScript,
             RightToLeft = rightToLeft,
         };
         var run = OpenTypeShaper.Instance.Shape(in request);
@@ -121,5 +126,5 @@ public sealed class AwAuiTextShaper : ITextShaper
         _cache[key] = shaped;
     }
 
-    private readonly record struct Key(uint Font, string Text, ShapeScript Script, bool RightToLeft);
+    private readonly record struct Key(uint Font, string Text, Script ResolvedScript, bool RightToLeft);
 }

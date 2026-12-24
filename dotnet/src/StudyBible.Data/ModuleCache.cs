@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -32,6 +31,7 @@ public static class ModuleCache
     public const long StaleTmpSeconds = 3600;
 
     private const string PendingTag = ".pending.";
+    private const string TmpTag = ".tmp.";
     private const string MarkerCoarsePattern = "*.pending.*";
     /// <summary>GC bound for markers of writers whose process cannot be inspected.</summary>
     private const long MarkerGcSeconds = 3600;
@@ -125,9 +125,6 @@ public static class ModuleCache
         return path;
     }
 
-    internal static string EnsureUnpacked(string source, string cacheDirectory, out bool reusedExisting)
-        => EnsureUnpacked(source, cacheDirectory, DefaultBudgetBytes, out reusedExisting, out _);
-
     /// <summary>Clear exactly one pending marker (only the caller's own).</summary>
     public static void ReleasePending(string pendingMarker) => TryDelete(pendingMarker);
 
@@ -175,9 +172,9 @@ public static class ModuleCache
 
     /// <summary>
     /// Drop an invalid cached entry under the gate. Never deletes an entry protected by
-    /// another live opener's marker; clears only dead markers in that case.
-    /// <paramref name="excludeMarker"/> is the caller's own marker, ignored when checking
-    /// whether another opener still protects the entry.
+    /// another live opener's marker; clears only dead markers of the entry that was
+    /// actually removed. <paramref name="excludeMarker"/> is the caller's own marker,
+    /// ignored when checking whether another opener still protects the entry.
     /// </summary>
     public static void Invalidate(string cachedPath, string? excludeMarker = null)
     {
@@ -192,8 +189,94 @@ public static class ModuleCache
         {
             return;
         }
-        TryDelete(cachedPath);
-        DeleteAllMarkersFor(dir, cachedPath);
+        // Only touch markers once the entry itself is gone, and only those whose
+        // writer is dead: a publisher whose gate wait expired may have created a
+        // live marker for a fresh copy between the check above and this delete.
+        if (TryDelete(cachedPath))
+        {
+            DeleteDeadMarkersFor(dir, cachedPath);
+        }
+    }
+
+    /// <summary>Content fingerprint (length + BLAKE3 digest) of a cached entry, or null when unreadable.</summary>
+    internal static string? TryFingerprint(string path)
+    {
+        try
+        {
+            using var input = File.OpenRead(path);
+            return TryFingerprint(input);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Content fingerprint of an already-open stream. A retained handle keeps identifying
+    /// the bytes SQLite failed on even after another process unlinks and replaces the path.
+    /// </summary>
+    internal static string? TryFingerprint(Stream input)
+    {
+        try
+        {
+            input.Position = 0;
+            var digest = HashStream(input);
+            return input.Length.ToString(CultureInfo.InvariantCulture) + ":" + Convert.ToHexString(digest);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Open a read handle to a reused entry before SQLite opens it (best effort).</summary>
+    internal static FileStream? OpenForFingerprint(string path)
+    {
+        try
+        {
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Drop an entry proven corrupt by a failed SQLite open even when another opener
+    /// still holds a live marker on the same bytes (no opener can succeed on them).
+    /// The content fingerprint from the failure is re-checked under the gate so a
+    /// freshly published replacement is never removed (reuse can Touch the mtime,
+    /// so timestamps cannot identify the corrupt bytes). Live markers stay intact
+    /// and expire when their writers exit.
+    /// </summary>
+    internal static void InvalidateCorrupt(string cachedPath, string fingerprint)
+    {
+        var dir = Path.GetDirectoryName(cachedPath);
+        if (dir == null)
+        {
+            return;
+        }
+        using var gate = AcquireCacheGate(dir, 150);
+        bool deleted;
+        try
+        {
+            var current = TryFingerprint(cachedPath);
+            deleted = current is null && !File.Exists(cachedPath);
+            if (!deleted && current == fingerprint)
+            {
+                deleted = TryDelete(cachedPath);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+        if (deleted)
+        {
+            DeleteDeadMarkersFor(dir, cachedPath);
+        }
     }
 
     /// <inheritdoc cref="EnsureUnpacked(string, string)"/>
@@ -260,8 +343,8 @@ public static class ModuleCache
                         tmp = null;
                         reusedExisting = false;
                     }
+                    PinAndTrim(target, budgetBytes);
                 }
-                PinAndTrim(target, budgetBytes);
                 if (File.Exists(target))
                 {
                     handedOut = true;
@@ -544,6 +627,59 @@ public static class ModuleCache
     }
 
     /// <summary>
+    /// A marker-shaped file contains ".pending." with a non-empty suffix and is not a
+    /// cached .sb entry (whose name may itself contain ".pending." or ".tmp.").
+    /// In-flight marker temps (<marker>.tmp.<guid>) have ".tmp." after the marker's
+    /// ".pending." tag, so they are excluded without hiding markers whose target name
+    /// contains ".tmp.". Unparseable marker-shaped strays are swept by Evict.
+    /// </summary>
+    private static bool IsMarkerShaped(string name)
+    {
+        var tag = name.LastIndexOf(PendingTag, StringComparison.Ordinal);
+        if (tag <= 0 || tag + PendingTag.Length >= name.Length ||
+            name.EndsWith(".sb", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        var tmp = name.LastIndexOf(TmpTag, StringComparison.Ordinal);
+        return tmp < 0 || name.IndexOf(PendingTag, tmp, StringComparison.Ordinal) >= 0;
+    }
+
+    /// <summary>
+    /// Recognise temp files written by PrepareTmp (&lt;target&gt;.sb.tmp.&lt;id&gt;) or
+    /// CreatePending (&lt;marker&gt;.tmp.&lt;guid&gt;): their ".tmp." tag comes after the
+    /// entry's ".sb" or after its ".pending." tag. A cached entry whose stem contains
+    /// ".tmp." puts that tag before ".sb", so it is never mistaken for a temp file.
+    /// Outputs the target entry the temp belongs to.
+    /// </summary>
+    private static bool TryResolveTemp(string name, string dir, out string target)
+    {
+        target = "";
+        var tmp = name.LastIndexOf(TmpTag, StringComparison.Ordinal);
+        if (tmp <= 0)
+        {
+            return false;
+        }
+        var prefix = name.AsSpan(..tmp);
+        var pending = name.LastIndexOf(PendingTag, StringComparison.Ordinal);
+        if (pending >= 0 && pending < tmp &&
+            TryParseMarker(prefix.ToString(), out var targetName, out _, out _))
+        {
+            target = Path.Combine(dir, targetName);
+            return true;
+        }
+        // An unparseable .pending. before .tmp. belongs to an unpack temp whose entry
+        // name happens to contain .pending.; fall through to the .sb resolution below.
+        var sb = name.LastIndexOf(".sb", StringComparison.Ordinal);
+        if (sb < 0 || tmp < sb)
+        {
+            return false;
+        }
+        target = Path.Combine(dir, prefix.ToString());
+        return true;
+    }
+
+    /// <summary>
     /// Coarse pattern matching every marker name (only * and ? are wildcards in .NET's
     /// Win32 matcher); exact entry names are filtered by ordinal prefix in managed code
     /// so '[', ']', '*', '?' in module names work on every platform.
@@ -553,7 +689,8 @@ public static class ModuleCache
         foreach (var path in Directory.EnumerateFiles(dir, MarkerCoarsePattern))
         {
             var name = Path.GetFileName(path);
-            if (!name.StartsWith(prefix, PathComparison) ||
+            if (!IsMarkerShaped(name) ||
+                !name.StartsWith(prefix, PathComparison) ||
                 string.Equals(path, excludeMarker, PathComparison))
             {
                 continue;
@@ -598,32 +735,8 @@ public static class ModuleCache
             foreach (var path in EnumerateMarkersFor(dir, prefix, excludeMarker))
             {
                 var name = Path.GetFileName(path);
-                if (name.Contains(".tmp.", StringComparison.Ordinal))
-                {
-                    continue; // in-flight atomic marker creation
-                }
                 if (!TryParseMarker(name, out _, out var pid, out var startTicks) ||
                     !IsLiveProcess(pid, startTicks, File.GetLastWriteTimeUtc(path), DateTime.UtcNow))
-                {
-                    TryDelete(path);
-                }
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private static void DeleteAllMarkersFor(string dir, string cachedPath)
-    {
-        try
-        {
-            foreach (var path in EnumerateMarkersFor(dir, MarkerPrefix(cachedPath)))
-            {
-                if (!Path.GetFileName(path).Contains(".tmp.", StringComparison.Ordinal))
                 {
                     TryDelete(path);
                 }
@@ -654,14 +767,17 @@ public static class ModuleCache
 
     /// <summary>
     /// Remove least recently used entries until the directory fits the budget
-    /// (mirrors Rust cache::evict). Names containing ".tmp." older than
-    /// <see cref="StaleTmpSeconds"/> seconds are deleted, then skipped; markers of
+    /// (mirrors Rust cache::evict). Temp files written by PrepareTmp or CreatePending
+    /// older than <see cref="StaleTmpSeconds"/> seconds are deleted when their target
+    /// has no live marker, then skipped; cached entry names with an inner ".tmp." are
+    /// never treated as temp files; markers of
     /// dead writers are collected; entries in <paramref name="keep"/> or protected by
     /// a live pending marker are never removed, so the result may exceed the budget;
-    /// files that cannot be removed are skipped. Every candidate is re-checked for live
-    /// markers immediately before deletion (the gate is best-effort, so a publisher may
-    /// have created its marker mid-pass). Returns the cached bytes left; a missing
-    /// directory returns 0. Gate contention never fails an open.
+    /// files that cannot be removed are skipped; unparseable/foreign marker-shaped files
+    /// are swept too. Every candidate is re-checked for live markers immediately before
+    /// deletion (the gate is best-effort, so a publisher may have created its marker
+    /// mid-pass). Returns the cached bytes left; a missing directory returns 0. Gate
+    /// contention never fails an open.
     /// </summary>
     public static long Evict(string dir, long budgetBytes, ISet<string>? keep = null)
     {
@@ -673,6 +789,184 @@ public static class ModuleCache
             }
             using var gate = AcquireCacheGate(dir, 150);
             return EvictCore(dir, budgetBytes, keep);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Index of marker-shaped file names in one cache directory. Built from a single
+    /// listing and refreshed with one *.pending.* enumeration when the directory stamp
+    /// changes or every 16 own deletions, so the per-delete live-marker re-check never
+    /// enumerates the directory per deletion. An enumeration failure degrades to
+    /// conservatively keeping the previous index and skipping deletions.
+    /// </summary>
+    private sealed class MarkerSet
+    {
+        private readonly string _dir;
+        private readonly Dictionary<string, List<string>> _byTarget = new(PathComparer);
+        private readonly HashSet<string> _paths = new(PathComparer);
+        private bool _degraded;
+
+        public MarkerSet(string dir) => _dir = dir;
+
+        public void Refresh(IEnumerable<string>? snapshot)
+        {
+            var seen = new HashSet<string>(PathComparer);
+            if (snapshot is null)
+            {
+                try
+                {
+                    foreach (var path in Directory.EnumerateFiles(_dir, MarkerCoarsePattern))
+                    {
+                        if (IsMarkerShaped(Path.GetFileName(path)))
+                        {
+                            seen.Add(path);
+                        }
+                    }
+                }
+                catch (IOException)
+                {
+                    _degraded = true;
+                    return;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    _degraded = true;
+                    return;
+                }
+            }
+            else
+            {
+                foreach (var path in snapshot)
+                {
+                    if (IsMarkerShaped(Path.GetFileName(path)))
+                    {
+                        seen.Add(path);
+                    }
+                }
+            }
+
+            _degraded = false;
+            _paths.IntersectWith(seen);
+            foreach (var list in _byTarget.Values)
+            {
+                list.RemoveAll(p => !seen.Contains(p));
+            }
+            foreach (var path in seen)
+            {
+                if (!_paths.Add(path))
+                {
+                    continue;
+                }
+                var name = Path.GetFileName(path);
+                var tag = name.LastIndexOf(PendingTag, StringComparison.Ordinal);
+                var target = Path.Combine(_dir, name[..tag]);
+                if (!_byTarget.TryGetValue(target, out var list))
+                {
+                    list = new List<string>();
+                    _byTarget.Add(target, list);
+                }
+                list.Add(path);
+            }
+        }
+
+        public bool HasLiveMarker(string target, DateTime now)
+        {
+            if (_degraded)
+            {
+                return true; // cannot prove unprotected: keep the old index and skip deletions
+            }
+            if (!_byTarget.TryGetValue(target, out var list))
+            {
+                return false;
+            }
+            foreach (var path in list)
+            {
+                try
+                {
+                    if (TryParseMarker(Path.GetFileName(path), out _, out var pid, out var startTicks) &&
+                        IsLiveProcess(pid, startTicks, File.GetLastWriteTimeUtc(path), now))
+                    {
+                        return true;
+                    }
+                }
+                catch (IOException)
+                {
+                    return true; // cannot prove unprotected: conservative
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Delete dead and unparseable/foreign marker-shaped files, in place.</summary>
+        public void SweepDead(DateTime now)
+        {
+            foreach (var target in new List<string>(_byTarget.Keys))
+            {
+                DeleteDeadMarkers(target, now);
+            }
+        }
+
+        /// <summary>Collect dead markers of one entry, in place.</summary>
+        public void DeleteDeadMarkers(string target, DateTime now)
+        {
+            if (!_byTarget.TryGetValue(target, out var list))
+            {
+                return;
+            }
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                var path = list[i];
+                if (IsDeadMarker(path, now) && TryDelete(path))
+                {
+                    list.RemoveAt(i);
+                    _paths.Remove(path);
+                }
+            }
+            if (list.Count == 0)
+            {
+                _byTarget.Remove(target);
+            }
+        }
+
+        private static bool IsDeadMarker(string path, DateTime now)
+        {
+            var name = Path.GetFileName(path);
+            if (!TryParseMarker(name, out _, out var pid, out var startTicks))
+            {
+                return true; // stray or foreign marker-shaped file
+            }
+            try
+            {
+                return !IsLiveProcess(pid, startTicks, File.GetLastWriteTimeUtc(path), now);
+            }
+            catch (IOException)
+            {
+                return false; // conservative: cannot prove dead
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static long TryDirStamp(string dir)
+    {
+        try
+        {
+            return Directory.GetLastWriteTimeUtc(dir).Ticks;
         }
         catch (IOException)
         {
@@ -701,30 +995,17 @@ public static class ModuleCache
             return 0;
         }
 
-        var protectedEntries = new HashSet<string>(PathComparer);
+        var markers = new MarkerSet(dir);
+        markers.Refresh(files);
+        markers.SweepDead(now);
+
+        var entries = new List<(DateTime Modified, long Length, string Path)>();
         foreach (var path in files)
         {
             var name = Path.GetFileName(path);
-            if (TryParseMarker(name, out var targetName, out var pid, out var startTicks))
+            if (IsMarkerShaped(name))
             {
-                if (IsLiveProcess(pid, startTicks, File.GetLastWriteTimeUtc(path), now))
-                {
-                    protectedEntries.Add(Path.Combine(dir, targetName));
-                }
-                else
-                {
-                    TryDelete(path);
-                }
-            }
-          }
-
-          var entries = new List<(DateTime Modified, long Length, string Path)>();
-          foreach (var path in files)
-        {
-            var name = Path.GetFileName(path);
-              if (TryParseMarker(name, out _, out _, out _))
-              {
-                  continue;
+                continue;
             }
             DateTime modified;
             long length;
@@ -746,9 +1027,10 @@ public static class ModuleCache
             {
                 continue;
             }
-            if (name.Contains(".tmp.", StringComparison.Ordinal))
+            if (TryResolveTemp(name, dir, out var tempTarget))
             {
-                if ((now - modified).TotalSeconds > StaleTmpSeconds)
+                if ((now - modified).TotalSeconds > StaleTmpSeconds &&
+                    !markers.HasLiveMarker(tempTarget, now))
                 {
                     TryDelete(path);
                 }
@@ -765,26 +1047,48 @@ public static class ModuleCache
             total += e.Length;
         }
         entries.Sort(static (x, y) => x.Modified.CompareTo(y.Modified));
+        long? dirStamp = TryDirStamp(dir);
+        var deletesSinceMarkerScan = 0;
         foreach (var (modified, length, path) in entries)
         {
             if (total <= budgetBytes)
             {
                 break;
             }
-            if (protectedEntries.Contains(path) || (keep != null && keep.Contains(path)))
+            if (keep != null && keep.Contains(path))
             {
                 continue;
             }
-            // Always re-check live markers immediately before deleting: a publisher
-            // whose gate wait expired may have created its marker after our snapshot.
-            if (IsProtectedNow(dir, path))
+            // Re-check live markers immediately before deleting: a publisher whose
+            // gate wait expired may have created its marker after our snapshot.
+            // Refresh the index when the directory stamp changed or every 16 deletes
+            // (bounds staleness on coarse-mtime filesystems), never once per delete.
+            var stamp = TryDirStamp(dir);
+            if (deletesSinceMarkerScan >= 16 || stamp != dirStamp)
+            {
+                dirStamp = stamp; // observed before the scan, so a concurrent change stays visible
+                markers.Refresh(null);
+                deletesSinceMarkerScan = 0;
+            }
+            if (markers.HasLiveMarker(path, now))
             {
                 continue;
             }
+            var beforeDelete = TryDirStamp(dir);
             if (TryDelete(path))
             {
                 total -= length;
-                DeleteDeadMarkersFor(dir, path);
+                deletesSinceMarkerScan++;
+                var beforeCleanup = TryDirStamp(dir);
+                markers.DeleteDeadMarkers(path, now);
+                // Acknowledge the stamp sampled before our own cleanup so dead-marker
+                // deletion does not trigger an extra scan; a publisher's change between
+                // the scan stamp and our delete still forces a rescan next iteration.
+                dirStamp = beforeCleanup;
+                if (beforeDelete != stamp)
+                {
+                    dirStamp = null;
+                }
             }
         }
         return total;
@@ -823,27 +1127,32 @@ public static class ModuleCache
         }
     }
 
+    /// <summary>
+    /// Pin the entry and trim its directory under the caller's cache gate. PinLock is
+    /// held only for the Pinned set, never across a cross-process gate wait.
+    /// </summary>
     private static void PinAndTrim(string target, long budgetBytes)
     {
+        HashSet<string> snapshot;
         lock (PinLock)
         {
             Pinned.Add(target);
-            var snapshot = new HashSet<string>(Pinned, PathComparer);
-            var dir = Path.GetDirectoryName(target);
-            if (dir != null)
-            {
-                try
-                {
-                    using var gate = AcquireCacheGate(dir, 150);
-                    EvictCore(dir, budgetBytes, snapshot);
-                }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
-                {
-                }
-            }
+            snapshot = new HashSet<string>(Pinned, PathComparer);
+        }
+        var dir = Path.GetDirectoryName(target);
+        if (dir == null)
+        {
+            return;
+        }
+        try
+        {
+            EvictCore(dir, budgetBytes, snapshot);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 

@@ -1,4 +1,4 @@
-// Stage 5 perf tails A/B: the word-shape cache of AwAuiTextShaper stays bounded across a large
+// Stage 4 perf tails A/B: the word-shape cache of AwAuiTextShaper stays bounded across a large
 // reading scan, and a line-width retune of the reading interlinear never re-shapes a word.
 using System;
 using System.IO;
@@ -177,6 +177,14 @@ public class AwAuiTextShaperCacheTests
         Assert.Equal(4, shaper.CacheCount);
 
         shaper.Shape(0, "\u05d0\u05d1", ShapeScript.Hebrew, true);
+        Assert.Equal((ulong)5, shaper.CacheMisses);
+        Assert.Equal(5, shaper.CacheCount);
+
+        // ShapeScript.Other resolves to the same Script.Cyrillic as ShapeScript.Cyrillic, so it
+        // must reuse the cached shape instead of storing a duplicate entry.
+        var cyrillic = shaper.Shape(2, greek, ShapeScript.Cyrillic, false);
+        var other = shaper.Shape(2, greek, ShapeScript.Other, false);
+        Assert.Same(cyrillic, other);
         Assert.Equal((ulong)5, shaper.CacheMisses);
         Assert.Equal(5, shaper.CacheCount);
     }
