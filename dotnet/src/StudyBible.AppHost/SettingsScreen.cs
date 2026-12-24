@@ -143,12 +143,12 @@ internal sealed class SettingsScreen : Component
                 "Layers feed the Study panel and the chapter batch."))));
 
         page.Children.Add(Card(Localization.Tr("Модуль ссылок", "Cross-reference module"),
-            ModulePicker(services.Catalog.Modules, xref, string.Empty,
+            ModulePicker(services.Catalog, services.Catalog.Modules, xref, string.Empty,
                 Localization.Tr("Авто", "Auto"), ReaderSession.SetXrefModule),
             Muted(DescribeXref(services.Catalog, xref))));
 
         page.Children.Add(Card(Localization.Tr("Модуль интерлинеара", "Interlinear module"),
-            ModulePicker(services.TokenisedModules, interlinear, string.Empty,
+            ModulePicker(services.Catalog, services.TokenisedModules, interlinear, string.Empty,
                 Localization.Tr("Авто", "Auto"), ReaderSession.SetInterlinearModule),
             Muted(DescribeInterlinear(services, interlinear))));
 
@@ -167,7 +167,7 @@ internal sealed class SettingsScreen : Component
                     "No module carrying tokens and alignment is installed."))));
 
         page.Children.Add(Card(Localization.Tr("Параллельный модуль", "Parallel module"),
-            ModulePicker(StudyModules.ParallelCandidates(services.Catalog, services.ReadingModuleId),
+            ModulePicker(services.Catalog, StudyModules.ParallelCandidates(services.Catalog, services.ReadingModuleId),
                 compare, string.Empty, Localization.Tr("Авто", "Auto"), ReaderSession.SetParallelModule),
             Muted(DescribeParallel(services, compare))));
 
@@ -295,7 +295,8 @@ internal sealed class SettingsScreen : Component
     };
 
     // Picker over a module list: the auto entry (empty id) first, then one pill per module.
-    private static Node ModulePicker(System.Collections.Generic.IReadOnlyList<CatalogModule> modules,
+    private static Node ModulePicker(ModuleCatalog catalog,
+        System.Collections.Generic.IReadOnlyList<CatalogModule> modules,
         string active, string autoValue, string autoLabel, Action<string> pick)
     {
         var row = new Div
@@ -311,7 +312,10 @@ internal sealed class SettingsScreen : Component
         foreach (var module in modules)
         {
             string id = module.Id;
-            row.Children.Add(Option(id, string.Equals(active, id, StringComparison.Ordinal), () => pick(id)));
+            // The pill reads the human module title (a11y: TalkBack spoke the raw ids);
+            // the selection and the active state still key on the id.
+            string label = ReaderShell.TranslationTitle(catalog, id);
+            row.Children.Add(Option(label, string.Equals(active, id, StringComparison.Ordinal), () => pick(id)));
         }
         return row;
     }
