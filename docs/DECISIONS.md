@@ -6899,6 +6899,6 @@ The owner revised the Stage 5 Exit criteria (docs/ROADMAP.md, Stage 5):
   steady max ≈25 ms both modes (drag-swipe method; method differs from the 0.3.13 fling swipes, so
   cross-pass absolute maxima are not comparable, the in-pass A/B is). No regression from the smaller
   swapchain.
-- **Cold/warm same harness**: cold `am start -W` TotalTime median Vulkan 351 ms vs GLES 381 ms (overlapping within noise), warm bring-to-front WaitTime median 10 vs 8 ms. Absolute cold values ~2x the 0.3.13 pass in both modes — device-state difference, not a renderer difference. Interlinear-scene scroll not captured: the phone re-locked into a state no remote input sequence opens (documented in the report); everything else was measured in the same unlocked window.
+- **Cold/warm same harness**: cold `am start -W` TotalTime median Vulkan 351 ms vs GLES 381 ms (overlapping within noise), warm bring-to-front WaitTime median 10 vs 8 ms. Absolute cold values ~2x the 0.3.13 pass in both modes — device-state difference, not a renderer difference. Interlinear-scene scroll captured in the re-measure (device unlocked): seed GEN 50 interlinear demonstrably took effect (cold open lands directly in the seeded screen), steady max ~8.6 ms in BOTH renderers vs 17.0 ms on 0.3.13 — the interlinear scene now holds the 120 Hz cadence with no steady-window vsync miss; Vulkan == GLES within noise.
 - **Decision stands: GLES stays the default.** Vulkan remains the renderer.txt opt-in probe:
   overhead is still +51 MiB for zero measured speed benefit on this device.
