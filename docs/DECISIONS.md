@@ -6981,8 +6981,12 @@ Merged into `dev` at `2048013` (branch commit `2da7758`). Files changed:
   rate 77.73 % → 62.78 %); oshb+ugnt 200 121 → 338 573 (+138 452, 80.45 % → 66.93 %).
 - **Tests and review**: four tests in `AwAuiTextShaperCacheTests` plus an 11-mutant proof
   (`mutation-table.txt`); build 0 warnings / 0 errors; suite **906/906** with the userdata
-  oracle active; three-model review PASS (DeepSeek v4.1 Flash, Muse Ember 1.1, SWE-2.1
-  Medium, round 1 + round 2).
+  oracle active; three-model review — round 1 all three FAIL (findings fixed); round 2 —
+  SWE-2.1 Medium PASS, Muse Ember 1.1 FAIL on 2 wording findings, DeepSeek v4.1 Flash
+  FAIL on 1 wording residual (a sentence pairing maxima from two different scenes);
+  round 3 wording fixes (no code change) → Muse Ember 1.1 PASS; DeepSeek v4.1 Flash's
+  verdict on the final code is pending a fresh re-review (the lead will update this line
+  when it arrives).
 - **Tail B — cold shaping after Retune: closed with counters, no code change.** 720 → 328 px
   retune of oshb PSA 119, 15 verses: shaper hits **81 → 355** with misses **193 → 193**;
   `InterlinearWordLayouts` misses **208 → 208**, hits **81 → 370**; Stage 4 stand retune
@@ -7048,7 +7052,12 @@ worker `dotnet/tests/StudyBible.Tests/workers/ModuleCacheWorker.cs/.csproj`).
   **20/20** (`after-round7.txt`), stress **10/10**, build 0/0, full
   `dotnet test` **922/922** with `STUDYBIBLE_RUST_ORACLE_REQUIRED=1` (the run kept TMPDIR
   off the shared `/tmp`, which other lanes had filled).
-- **Review**: three-model review PASS on fresh independent lanes.
+- **Review**: Muse Ember 1.1 PASS and SWE-2.1 Medium PASS on fresh independent lanes;
+  DeepSeek v4.1 Flash FAIL with 2 findings at its round (best-effort marker publish left
+  a fresh entry unprotected; ordinal vs Windows case-insensitive prefix match), both
+  fixed afterwards (reader-side bounded retry in `ModuleReader.Open`;
+  `PathComparison`/`PathComparer` OrdinalIgnoreCase on Windows); DeepSeek v4.1 Flash's
+  verdict on the final code is pending a fresh re-review (lead updates when it arrives).
 - **Evidence**: `/home/ged300/StudyBible/.empryo/tmp/oq158-modulecache-race/` (`before*.txt`,
   `after*.txt`, `final.txt` — "round7: build 0/0; race 20/20; stress 10/10; full 922/922").
 
