@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "projects": {
+    "desktop": {
+      "path": "dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj"
+    },
+    "android": {
+      "path": "dotnet/src/StudyBible.AppHost.Android/StudyBible.AppHost.Android.csproj",
+      "framework": "net11.0-android",
+      "applicationId": "dev.studybible.reader",
+      "versionCode": 1
+    }
+  },
+  "product": {
+    "name": "StudyBible.AppHost",
+    "version": "1.0",
+    "publisher": "StudyBible",
+    "id": "dev.studybible.reader",
+    "icon": "fastlane/metadata/android/en-US/images/icon.png"
+  },
+  "publish": {
+    "configuration": "Release",
+    "mode": "nativeAot"
+  },
+  "components": [],
+  "targets": [
+    {
+      "format": "appImage",
+      "rid": "linux-x64",
+      "include": []
+    },
+    {
+      "format": "deb",
+      "rid": "linux-x64",
+      "include": [],
+      "packageName": "studybible-apphost",
+      "revision": 1,
+      "maintainer": "StudyBible developers",
+      "description": "StudyBible reader shell (AwAUI, NativeAOT)"
+    },
+    {
+      "format": "tarGz",
+      "rid": "linux-x64",
+      "include": []
+    },
+    {
+      "format": "apk",
+      "rid": "android-arm64",
+      "include": [],
+      "signingProfile": "android-release"
+    }
+  ]
+}
