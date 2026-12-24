@@ -26,6 +26,7 @@ public sealed class AppServices : IDisposable
     private string? _interlinearModule;
     private bool _interlinearModuleResolved;
     private IReadOnlyList<CatalogModule>? _tokenisedModules;
+    private IReadOnlyDictionary<string, IReadOnlyCollection<string>>? _tokenCoverage;
     private bool _disposed;
 
     private AppServices(
@@ -147,7 +148,8 @@ public sealed class AppServices : IDisposable
     /// </summary>
     public InterlinearFeed? OpenInterlinear(ChapterRef chapter, Chapter? translation = null)
     {
-        if (InterlinearModuleId is null || Catalog.Find(InterlinearModuleId) is not { } module)
+        if (ResolveInterlinearModuleId(chapter.Book) is not { } moduleId
+            || Catalog.Find(moduleId) is not { } module)
         {
             return null;
         }
@@ -163,19 +165,8 @@ public sealed class AppServices : IDisposable
     {
         get
         {
-            if (_tokenisedModules is null)
-            {
-                var list = new List<CatalogModule>();
-                foreach (var module in Catalog.Modules)
-                {
-                    if (CarriesTokensAndAlignment(module))
-                    {
-                        list.Add(module);
-                    }
-                }
-                _tokenisedModules = list;
-            }
-            return _tokenisedModules;
+            EnsureTokenisedScan();
+            return _tokenisedModules!;
         }
     }
 
@@ -203,25 +194,48 @@ public sealed class AppServices : IDisposable
         }
     }
 
-    private string? ResolveInterlinearModuleId()
+    private string? ResolveInterlinearModuleId() => ResolveInterlinearModuleId(null);
+
+    /// <summary>
+    /// Resolution of the originals module, optionally for one book: the user's pick first,
+    /// then the first tokenised module (kind "interlinear" before kind "bible", catalog order
+    /// inside a kind) that really carries token rows for that book, and — when no module covers
+    /// it — the plain first tokenised module, so the feed can still name it in the absent
+    /// notice. The per-book step is what a mixed set needs: ru_rlob covers 31 books only, so
+    /// with oshb/ugnt installed ISA must resolve to oshb and JHN to a module that carries it,
+    /// never to the first tokenised module of the catalog (docs/OPEN-QUESTIONS.md 153).
+    /// </summary>
+    private string? ResolveInterlinearModuleId(string? book)
     {
         // The user's pick (originals module of the settings, OQ 102) wins over the probe
         // whenever the catalog carries it and it really holds tokens with alignment.
         string configured = Settings.InterlinearModule;
-        if (configured.Length > 0 && Catalog.Find(configured) is { } chosen
-            && CarriesTokensAndAlignment(chosen))
+        if (configured.Length > 0 && TokenisedModules.Any(m => string.Equals(m.Id, configured, StringComparison.Ordinal)))
         {
-            return chosen.Id;
+            return configured;
         }
+        if (book is not null)
+        {
+            string? covering = ProbeTokenised(module => TokenCoverageCover(module, book));
+            if (covering is not null)
+            {
+                return covering;
+            }
+        }
+        return ProbeTokenised(null);
+    }
+
+    private string? ProbeTokenised(Func<CatalogModule, bool>? extra)
+    {
         foreach (var kind in new[] { "interlinear", "bible" })
         {
-            foreach (var module in Catalog.Modules)
+            foreach (var module in TokenisedModules)
             {
                 if (!string.Equals(module.Kind, kind, StringComparison.Ordinal))
                 {
                     continue;
                 }
-                if (CarriesTokensAndAlignment(module))
+                if (extra is null || extra(module))
                 {
                     return module.Id;
                 }
@@ -230,17 +244,72 @@ public sealed class AppServices : IDisposable
         return null;
     }
 
-    private bool CarriesTokensAndAlignment(CatalogModule module)
+    private bool TokenCoverageCover(CatalogModule module, string book)
+    {
+        EnsureTokenisedScan();
+        return _tokenCoverage!.TryGetValue(module.Id, out var books) && books.Contains(book);
+    }
+
+    /// <summary>
+    /// One scan of the catalog for tokenised modules (the settings picker list) plus the set
+    /// of books each really carries token rows for — read in the same open of the module, so
+    /// the per-book probe of the interlinear resolution never re-opens a module file.
+    /// </summary>
+    private void EnsureTokenisedScan()
+    {
+        if (_tokenisedModules is not null)
+        {
+            return;
+        }
+        var list = new List<CatalogModule>();
+        var coverage = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
+        foreach (var module in Catalog.Modules)
+        {
+            if (ProbeTokenisedBooks(module) is { } books)
+            {
+                list.Add(module);
+                coverage[module.Id] = books;
+            }
+        }
+        _tokenisedModules = list;
+        _tokenCoverage = coverage;
+    }
+
+    // Books with real token rows of one module, or null when the module is no tokenised
+    // original at all (no tokens/alignment or every token table empty — engbsb ships an
+    // empty tokens table, see docs/OPEN-QUESTIONS.md 102). The effective table is the one
+    // ReadTokens reads: token_pack wins over tokens when the pack carries rows.
+    private HashSet<string>? ProbeTokenisedBooks(CatalogModule module)
     {
         try
         {
             using var reader = ModuleReader.Open(module.Path, _cacheDirectory, CacheBudgetBytes);
-            return reader.HasTokens && reader.HasAlignment && HasTokenRows(reader);
+            if (!reader.HasTokens || !reader.HasAlignment || !HasTokenRows(reader))
+            {
+                return null;
+            }
+            var table = reader.HasTokenPack ? "token_pack" : "tokens";
+            var codes = new Dictionary<long, string>();
+            foreach (var book in reader.Books)
+            {
+                codes[book.BookId] = book.Code;
+            }
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            using var command = reader.CreateQuery("SELECT DISTINCT book_id FROM " + table);
+            using var rows = command.ExecuteReader();
+            while (rows.Read())
+            {
+                if (codes.TryGetValue(rows.GetInt64(0), out var code))
+                {
+                    set.Add(code);
+                }
+            }
+            return set;
         }
         catch (Exception e) when (e is ModuleException or System.IO.IOException
             or System.IO.InvalidDataException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -303,6 +372,7 @@ public sealed class AppServices : IDisposable
     {
         Catalog = ModuleCatalog.Scan(ModulesDirectory, _cacheDirectory, CacheBudgetBytes);
         _tokenisedModules = null;
+        _tokenCoverage = null;
         _interlinearModuleResolved = false;
         SaveOrApply(Settings, forceRebuild: true);
         ApplyCacheBudget();

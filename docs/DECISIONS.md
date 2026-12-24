@@ -6956,3 +6956,23 @@ with F-Droid (OQ 80).
 - **Cold/warm same harness**: cold `am start -W` TotalTime median Vulkan 351 ms vs GLES 381 ms (overlapping within noise), warm bring-to-front WaitTime median 10 vs 8 ms. Absolute cold values ~2x the 0.3.13 pass in both modes — device-state difference, not a renderer difference. Interlinear-scene scroll captured in the re-measure (device unlocked): seed GEN 50 interlinear demonstrably took effect (cold open lands directly in the seeded screen), steady max ~8.6 ms in BOTH renderers vs 17.0 ms on 0.3.13 — the interlinear scene now holds the 120 Hz cadence with no steady-window vsync miss; Vulkan == GLES within noise.
 - **Decision stands: GLES stays the default.** Vulkan remains the renderer.txt opt-in probe:
   overhead is still +51 MiB for zero measured speed benefit on this device.
+
+
+## Per-book interlinear module resolution + «исаия» alias (2026-12-24)
+
+- **Problem (OQ 153)**: on the PKJ110 module set (russyn, nwtsty-ru, ru_rlob, xrefs-consensus, oshb, ugnt —
+  no step-orig) `ResolveInterlinearModuleId` kept resolving `ru_rlob`, whose `token_pack` covers only 31
+  books (no ISA/REV/PSA/MAT), so the interlinear never drew for ISA 53 even with `oshb.sbz`/`ugnt.sbz`
+  installed and unpacked in `.sbcache`.
+- **Decision**: resolve the interlinear module per open book — the user's explicit Settings choice wins
+  first (OQ 102 unchanged), then the first tokenised module that actually carries token rows for that book
+  (oshb for OT, ugnt for NT). A module is never reused for a book it does not cover; the «Подстрочник
+  недоступен» notice remains the honest fallback. Covered by `PhoneSetProbeTests` (phone module set resolves
+  oshb at ISA, ugnt at JHN, user override wins).
+- **«исаия» added to RuBooks** (`QueryRef.cs`, `InlineRefs.cs`) — the synodal full-name alias was missing
+  (only ис/иса/исайя), so the omnibox answered «Ничего не найдено» for «Исаия 53»; unit-tested.
+- **adb input limitation recorded**: `adb shell input text` never reaches an AwAUI field (ASCII ignored,
+  Cyrillic throws the KeyCharacterMap NPE) and IME agree/keyevent 66 do not submit — on-device omnibox and
+  boolean-query walks need the owner's hands; position seeding through `ui_settings` in userdata.db is the
+  working adb route.
+- Device pass evidence: `.empryo/tmp/phone-tails-153-156/` — OQ 153 and OQ 156 closed on a fresh dev APK.
