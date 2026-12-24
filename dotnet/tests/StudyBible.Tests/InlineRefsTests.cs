@@ -21,6 +21,10 @@ public class InlineRefsTests
         Assert.Equal("GEN", InlineRefs.FindRefs("Быт 1:1").Single().Ref.Book);
         Assert.Equal("JHN", InlineRefs.FindRefs("Ин 3:16").Single().Ref.Book);
         Assert.Equal("REV", InlineRefs.FindRefs("Откр 22:21").Single().Ref.Book);
+        // The synodal full form «исаия» — the omnibox miss of docs/OPEN-QUESTIONS.md 153.
+        Assert.Equal("ISA", InlineRefs.FindRefs("Исаия 53:5").Single().Ref.Book);
+        Assert.Equal("ISA", QueryRefParser.BookOf("исаия"));
+        Assert.Equal("ISA", QueryRefParser.BookOf("Исаия"));
     }
 
     [Fact]
@@ -65,6 +69,9 @@ public class InlineRefsTests
 
         var r4 = InlineRefs.ParseQueryRef("john 3 16")!.Value;
         Assert.Equal(("JHN", 3, 16), (r4.Book, r4.Chapter, r4.Verse));
+
+        var r5 = InlineRefs.ParseQueryRef("Исаия 53")!.Value;
+        Assert.Equal(("ISA", 53, 1), (r5.Book, r5.Chapter, r5.Verse));
 
         Assert.Null(InlineRefs.ParseQueryRef("просто текст запроса"));
     }

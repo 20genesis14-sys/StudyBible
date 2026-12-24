@@ -577,7 +577,7 @@ internal sealed class ReadingScreen : Component
         }
         var options = ReadingInterlinear.Options(width, fontScale);
         var style = ReadingInterlinear.Style();
-        string moduleId = ReaderSession.Services.InterlinearModuleId ?? string.Empty;
+        string moduleId = ReaderSession.Services.InterlinearModuleIdFor(book) ?? string.Empty;
         _feeds.Sync(ReaderSession.Services, moduleId, translation, book, chapter,
             _chapterData, _chapterDataKey, options, style, () => _interlinearTick.Value = _interlinearTick.Value + 1);
         _feeds.Source?.Prepare();

@@ -349,7 +349,13 @@ internal sealed class SettingsScreen : Component
 
     private static string DescribeInterlinear(AppServices services, string configured)
     {
-        string? resolved = services.InterlinearModuleId;
+        // The resolution is per book: the id shown is the one the reader resolves for the
+        // book of the current reading position, and the auto label says so — a mixed module
+        // set picks different originals for different books (docs/OPEN-QUESTIONS.md 153).
+        string book = services.Settings.Position?.Book ?? string.Empty;
+        string? resolved = book.Length > 0
+            ? services.InterlinearModuleIdFor(book)
+            : services.InterlinearModuleId;
         if (resolved is null)
         {
             return Localization.Tr("Подходящего модуля с разметкой слов нет.",
@@ -358,7 +364,7 @@ internal sealed class SettingsScreen : Component
         string title = ReaderShell.TranslationTitle(services.Catalog, resolved);
         return (configured.Length == 0
                 ? Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ", "
-                    + Localization.Tr("авто", "auto") + ")"
+                    + Localization.Tr("авто по книге", "auto per book") + ")"
                 : Localization.Tr("Сейчас: ", "Now: ") + title + " (" + resolved + ")")
             + ". " + Localization.Tr("Показаны только модули с разметкой слов.",
                 "Only modules with tokens and alignment are listed.");
