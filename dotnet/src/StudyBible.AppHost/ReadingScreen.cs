@@ -67,6 +67,10 @@ internal sealed class ReadingScreen : Component
     private readonly Ref<Element> _screenRef = new();
     private readonly Ref<Element> _splitRef = new();
     private readonly Dictionary<ushort, Ref<Element>> _verseRefs = new();
+    // Surface refs of the realized interlinear rows: the word selection no longer rides in the
+    // row key (a key change re-realizes the row and drops keyboard focus mid-walk), so a tap
+    // repaints the surface in place through these refs instead.
+    private readonly Dictionary<ushort, Ref<Element>> _interlinearSurfaces = new();
     private readonly State<int> _wordIndex = new(-1);
     // Keyboard word cursor of the interlinear, kept outside any node closure: the verse rows
     // rebuild on every state change (the word card opening is one), so a closure-local cursor
@@ -700,12 +704,17 @@ internal sealed class ReadingScreen : Component
             ClearWordCard();
             return;
         }
+        if (_wordVerse.Value != verse && _wordIndex.Value >= 0)
+        {
+            RepaintInterlinearSelection(_wordVerse.Value, null);
+        }
         _wordBox = box;
         _word = source.Word(verse, box);
         _wordIndex.Value = index;
         _wordVerse.Value = verse;
         _wordCursorVerse = verse;
         _wordCursorBox = index;
+        RepaintInterlinearSelection(verse, index);
         // the reading position follows a verse the reader is working in, as a text verse tap
         // does in Reading mode (M4)
         ReaderSession.SaveVerse(verse);
@@ -718,8 +727,27 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
+        RepaintInterlinearSelection(_wordVerse.Value, null);
         _wordIndex.Value = -1;
         _wordVerse.Value = 0;
+    }
+
+    // Selection repaint without a row re-realization: the painters are cached per layout, so
+    // the instance in the realized surface is the same one the next build would use — bumping
+    // its selection and dirtying the surface element repaints the word in place and keeps the
+    // keyboard focus the re-realization would have dropped.
+    private void RepaintInterlinearSelection(ushort verse, int? boxIndex)
+    {
+        if (verse == 0 || _feeds.Source is not { } source || source.Layout(verse) is not { } layout)
+        {
+            return;
+        }
+        source.Painter(layout).Selected = boxIndex;
+        if (_interlinearSurfaces.TryGetValue(verse, out var surfaceRef)
+            && surfaceRef.Current is DrawingSurfaceElement surfaceElement)
+        {
+            surfaceElement.InvalidatePaint();
+        }
     }
 
     private Node BuildWordCard(string bookName, int chapter, double fontScale)
@@ -2390,6 +2418,7 @@ internal sealed class ReadingScreen : Component
         {
             _lastRows = rows;
             _verseRefs.Clear();
+        _interlinearSurfaces.Clear();
         }
         if (_interlinearNotice.Length > 0)
         {
@@ -2403,6 +2432,7 @@ internal sealed class ReadingScreen : Component
         var verseRepeater = new ItemsRepeater
         {
             Class = "sb-verses",
+            AriaLabel = Localization.Tr("Стихи главы", "Chapter verses"),
             Plain = true,
             ItemsSource = rows,
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
@@ -2746,6 +2776,9 @@ internal sealed class ReadingScreen : Component
             // hundreds of stops into the chapter, so the surface groups them instead.
             drawn.TabIndex = 0;
             drawn.AriaLabel = Localization.Tr("Слова подстрочника", "Interlinear words");
+            var surfaceRef = new Ref<Element>();
+            drawn.Ref = surfaceRef;
+            _interlinearSurfaces[row.Verse] = surfaceRef;
             // the cursor seeds from the screen-level position, not a fresh -1: both the open
             // word card (_wordIndex) and the last arrow step (_wordCursorBox) survive the rebuild
             int cursor = _wordCursorVerse == row.Verse && _wordCursorBox >= 0
@@ -2824,7 +2857,9 @@ internal sealed class ReadingScreen : Component
     // Row identity of the feed carries the Study state the row paints (mode, footnote markers,
     // the active verse), so switching the mode or arriving notes make the repeater realize the
     // rows again instead of keeping the ones it built before. The interlinear rows carry the
-    // layout generation (a retune re-realizes them) and the selected word of the verse.
+    // layout generation (a retune re-realizes them) but NOT the selected word: a key change
+    // re-realizes the row, the focused surface element is destroyed and the keyboard word walk
+    // loses focus mid-gesture — the selection repaints in place instead (RepaintInterlinearSelection).
     private object RowKey(ReadingRow row, bool study)
     {
         int key = ChapterReadingFeed.KeyOf(row);
@@ -2845,9 +2880,6 @@ internal sealed class ReadingScreen : Component
         }
         return "interlinear:" + source.Generation.ToString(CultureInfo.InvariantCulture)
             + ":" + key.ToString(CultureInfo.InvariantCulture)
-            + (_wordVerse.Value == row.Verse && _wordIndex.Value >= 0
-                ? ":" + _wordIndex.Value.ToString(CultureInfo.InvariantCulture)
-                : string.Empty)
             + entriesKey;
     }
 
