@@ -12,6 +12,9 @@
     <AssemblyName>StudyBible.AppHost.Android</AssemblyName>
     <RootNamespace>StudyBible.AppHost.Android</RootNamespace>
     <PublishAot>true</PublishAot>
+    <!-- JDK 17 is the only JDK on the build machines while net11.0-android defaults
+         to Java 21 (XA0031); pinning here keeps build, publish and Kapsel aligned. -->
+    <MinimumSupportedJavaVersion>17.0</MinimumSupportedJavaVersion>
     <IsAotCompatible>true</IsAotCompatible>
     <InvariantGlobalization>false</InvariantGlobalization>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
