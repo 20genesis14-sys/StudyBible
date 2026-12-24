@@ -303,6 +303,51 @@ and the device pass was taken (screens `.empryo/tmp/m8/shots-device/`, cold
 start 161 ms median, PSS 123.3 MiB with one translation; see DECISIONS
 "Migration Stage 3 — Exit").
 
+### csharpc (2026-12-24, 0.2.0-alpha.2736, ab6f01f9)
+
+The working strict path for `StudyBible.AppHost` with AwAUI 0.3.16 is through
+csc's IL output (exit 0, 0 warnings / 0 errors, ~90 s, binary 35 229 120 B;
+peak RSS ~3.7 GiB — on a 15 GiB machine do not run several such compiles in
+parallel):
+
+```sh
+dotnet build dotnet/src/StudyBible.AppHost/StudyBible.AppHost.csproj -c Release
+csharpc -c Release dotnet/src/StudyBible.AppHost/bin/Release/net11.0/StudyBible.AppHost.dll -o out
+```
+
+Limitations:
+
+- Standalone `csharpc <csproj>` fails with `CS8034` on `AwAUI.Router.Generator.dll`
+  at AwAUI 0.3.16: the native standalone csharpc cannot dynamically load a
+  third-party Roslyn source generator (upstream #990). Workarounds: the IL input
+  above or `Csharpc.Sdk`.
+- `Csharpc.Sdk` / `PublishCsharpc=true` currently fails with
+  `CSLLVM0001: Nullable<T>.get_HasValue` at `Div.cs:20,48` (upstream #1175).
+- csharpc does not accept `.slnx` (`CS1525`); the test project fails with the
+  same `CS8034`; a library project produces a `.so` without an entry point
+  (a root / export is needed).
+- Full check report: `.empryo/tmp/csharpc-check7/REPORT.md`.
+
+### Desktop renderer / Vulkan (2026-12-24)
+
+`UseGpuRenderer(true)` (launch without `--software`) on Linux/X11 selects
+OpenGL ES by default (Mesa, Intel Iris Xe), even with `AwAUI.Rhi.Vulkan`
+referenced by the project. Hardware Vulkan on Intel Iris Xe works when selected
+explicitly:
+
+```sh
+AWAUI_RENDERER=vulkan \
+AWAUI_VULKAN_LIBRARY=/lib64/libvulkan.so.1 \
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json \
+./out
+```
+
+With `AWAUI_LINUX_LOG` the log shows
+`renderer: Vulkan device 'Intel(R) Iris(R) Xe Graphics (ADL GT2)'`; the process
+maps contain only `libvulkan*`, no GLES/EGL, and the window stays stable.
+Without `AWAUI_RENDERER=vulkan` it remains GLES. This is AwAUI's backend
+selection policy, not a csharpc bug; recorded here rather than as an issue.
+
 # 2. Building and testing the Linux version (Flutter + Rust, 2026-10-08)
 
 Test run date: 2026-10-08.
