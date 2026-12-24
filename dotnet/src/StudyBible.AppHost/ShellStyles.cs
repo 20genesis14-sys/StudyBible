@@ -1387,5 +1387,24 @@ internal static class ShellStyles
             font-size: 13px;
             color: var(--sb-muted);
         }
+        /* Keyboard focus ring for the interactive divs (see Div.cs): the same accent outline
+           the framework draws for real buttons, or the cards would swallow Tab focus invisibly. */
+        div:focus-visible {
+            outline: 2px solid var(--sb-accent);
+            /* Negative offset pulls the ring INSIDE the border box: a positive one is clipped
+               by the overflow:clip of the items repeaters (book/chapter tiles showed only the
+               corner pixels of the ring). */
+            outline-offset: -2px;
+        }
+        span:focus-visible, text:focus-visible {
+            outline: 2px solid var(--sb-accent);
+            outline-offset: -1px;
+        }
+        /* The interlinear word surface is a canvas element and one tab stop per verse;
+           without this rule Tab onto it showed no ring at all. */
+        canvas:focus-visible {
+            outline: 2px solid var(--sb-accent);
+            outline-offset: -2px;
+        }
         """;
 }

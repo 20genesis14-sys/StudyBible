@@ -67,7 +67,16 @@ internal sealed class ReadingScreen : Component
     private readonly Ref<Element> _screenRef = new();
     private readonly Ref<Element> _splitRef = new();
     private readonly Dictionary<ushort, Ref<Element>> _verseRefs = new();
+    // Surface refs of the realized interlinear rows: the word selection no longer rides in the
+    // row key (a key change re-realizes the row and drops keyboard focus mid-walk), so a tap
+    // repaints the surface in place through these refs instead.
+    private readonly Dictionary<ushort, Ref<Element>> _interlinearSurfaces = new();
     private readonly State<int> _wordIndex = new(-1);
+    // Keyboard word cursor of the interlinear, kept outside any node closure: the verse rows
+    // rebuild on every state change (the word card opening is one), so a closure-local cursor
+    // would reset to -1 and the next arrow would jump back to the first word.
+    private ushort _wordCursorVerse;
+    private int _wordCursorBox = -1;
     private readonly State<ushort> _wordVerse = new((ushort)0);
     private readonly State<List<ReadingRow>> _rows = new(new List<ReadingRow>());
     private readonly State<string?> _error = new((string?)null);
@@ -493,7 +502,11 @@ internal sealed class ReadingScreen : Component
                 if (canBack) WorkspaceStep(false);
             },
         };
-        if (!canBack) back.Attributes["aria-disabled"] = "true";
+        if (!canBack)
+        {
+            back.Attributes["aria-disabled"] = "true";
+            back.TabIndex = -1;
+        }
         row.Children.Add(back);
         var forward = new Div
         {
@@ -507,7 +520,11 @@ internal sealed class ReadingScreen : Component
                 if (canForward) WorkspaceStep(true);
             },
         };
-        if (!canForward) forward.Attributes["aria-disabled"] = "true";
+        if (!canForward)
+        {
+            forward.Attributes["aria-disabled"] = "true";
+            forward.TabIndex = -1;
+        }
         row.Children.Add(forward);
         return row;
     }
@@ -598,6 +615,53 @@ internal sealed class ReadingScreen : Component
     // desktop mouse click — and the click a touch tap ends in — is handled here, through the
     // same InterlinearPainter.TapFromRoot conversion the component's tap uses (docs/
     // OPEN-QUESTIONS.md 104b).
+    // Keyboard word walk of one interlinear verse, returning the new cursor: ArrowRight/ArrowDown
+    // step forward, ArrowLeft/ArrowUp back (wrapping), Enter/Space open the word card of the
+    // cursor word — the same OnWordTap a pointer hit of the box runs. Keys not meant for the
+    // surface itself (bubbling from a nested element) are ignored, as in KeyboardActivation.
+    private int OnWordKey(InterlinearPainter painter, ushort verse, KeyEvent ev, int cursor)
+    {
+        if (!ReferenceEquals(ev.Target, ev.CurrentTarget)) return cursor;
+        var boxes = painter.Verse.Layout.Boxes;
+        var words = new List<int>();
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            if (boxes[i].Tier == Tier.Interlinear) words.Add(i);
+        }
+        if (words.Count == 0) return cursor;
+        int pos = words.IndexOf(cursor);
+        switch (ev.Key)
+        {
+            case "ArrowRight":
+            case "ArrowDown":
+                ev.PreventDefault();
+                pos = pos < 0 ? 0 : (pos + 1) % words.Count;
+                break;
+            case "ArrowLeft":
+            case "ArrowUp":
+                ev.PreventDefault();
+                pos = pos < 0 ? words.Count - 1 : (pos - 1 + words.Count) % words.Count;
+                break;
+            case "Enter":
+            case " ":
+                // a held key repeats: open/close toggling on autorepeat is noise, not input
+                if (ev.IsRepeat) return cursor;
+                ev.PreventDefault();
+                if (pos >= 0) OnWordTap(verse, boxes[words[pos]]);
+                return cursor;
+            default:
+                return cursor;
+        }
+        int next = words[pos];
+        _wordCursorVerse = verse;
+        _wordCursorBox = next;
+        painter.Selected = next;
+        // No rebuild happens on a bare cursor move, so the surface is dirtied directly —
+        // the painter version bump alone only reaches the element through a re-diff.
+        if (ev.CurrentTarget is DrawingSurfaceElement surfaceElement) surfaceElement.InvalidatePaint();
+        return next;
+    }
+
     private void OnWordClick(InterlinearPainter painter, PointerEvent e)
     {
         if (IsDragEnd(e) || (e.CurrentTarget ?? e.Target) is not { } target)
@@ -640,10 +704,17 @@ internal sealed class ReadingScreen : Component
             ClearWordCard();
             return;
         }
+        if (_wordVerse.Value != verse && _wordIndex.Value >= 0)
+        {
+            RepaintInterlinearSelection(_wordVerse.Value, null);
+        }
         _wordBox = box;
         _word = source.Word(verse, box);
         _wordIndex.Value = index;
         _wordVerse.Value = verse;
+        _wordCursorVerse = verse;
+        _wordCursorBox = index;
+        RepaintInterlinearSelection(verse, index);
         // the reading position follows a verse the reader is working in, as a text verse tap
         // does in Reading mode (M4)
         ReaderSession.SaveVerse(verse);
@@ -656,8 +727,27 @@ internal sealed class ReadingScreen : Component
         {
             return;
         }
+        RepaintInterlinearSelection(_wordVerse.Value, null);
         _wordIndex.Value = -1;
         _wordVerse.Value = 0;
+    }
+
+    // Selection repaint without a row re-realization: the painters are cached per layout, so
+    // the instance in the realized surface is the same one the next build would use — bumping
+    // its selection and dirtying the surface element repaints the word in place and keeps the
+    // keyboard focus the re-realization would have dropped.
+    private void RepaintInterlinearSelection(ushort verse, int? boxIndex)
+    {
+        if (verse == 0 || _feeds.Source is not { } source || source.Layout(verse) is not { } layout)
+        {
+            return;
+        }
+        source.Painter(layout).Selected = boxIndex;
+        if (_interlinearSurfaces.TryGetValue(verse, out var surfaceRef)
+            && surfaceRef.Current is DrawingSurfaceElement surfaceElement)
+        {
+            surfaceElement.InvalidatePaint();
+        }
     }
 
     private Node BuildWordCard(string bookName, int chapter, double fontScale)
@@ -2308,6 +2398,10 @@ internal sealed class ReadingScreen : Component
             OnPointerUp = OnPanelPointerUp,
             OnClick = OnPanelClick,
             OnTransitionEnd = OnPanelTransitionEnd,
+            // Backdrop of the chapter feed, not a control: taps on blank space close the word
+            // card / study selection, but the panel itself must not be a tab stop (its AT name
+            // would be the whole chapter text). Verse rows inside are focusable on their own.
+            TabIndex = -1,
         };
         if (ReaderSession.Failure is { } failure)
         {
@@ -2324,6 +2418,7 @@ internal sealed class ReadingScreen : Component
         {
             _lastRows = rows;
             _verseRefs.Clear();
+        _interlinearSurfaces.Clear();
         }
         if (_interlinearNotice.Length > 0)
         {
@@ -2337,6 +2432,7 @@ internal sealed class ReadingScreen : Component
         var verseRepeater = new ItemsRepeater
         {
             Class = "sb-verses",
+            AriaLabel = Localization.Tr("Стихи главы", "Chapter verses"),
             Plain = true,
             ItemsSource = rows,
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, chapter, study),
@@ -2450,12 +2546,13 @@ internal sealed class ReadingScreen : Component
                 node.Children.Add(new Text(trimmed.Substring(pos, span.Start - pos)));
             }
             var entry = span.Entry;
-            node.Children.Add(new Text(trimmed.Substring(span.Start, span.End - span.Start))
+            node.Children.Add(KeyboardActivation.Enable(new Text(trimmed.Substring(span.Start, span.End - span.Start))
             {
                 Class = "sb-hl-frag",
                 Style = "background-color:" + span.Hex + ";",
+                AriaLabel = Localization.Tr("Выделение", "Highlight"),
                 OnClick = ev => OpenFragMenu(entry, ev),
-            });
+            }));
             pos = span.End;
         }
         if (pos < trimmed.Length)
@@ -2477,7 +2574,7 @@ internal sealed class ReadingScreen : Component
         if (verse > 0 && _verseNotes.TryGetValue(verse, out var notes) && notes.Count > 0)
         {
             ushort v = verse;
-            flags.Children.Add(new Text("✎")
+            flags.Children.Add(KeyboardActivation.Enable(new Text("✎")
             {
                 Class = "sb-verse-flag note",
                 AriaLabel = Localization.Tr("Заметка стиха", "Verse note"),
@@ -2486,7 +2583,7 @@ internal sealed class ReadingScreen : Component
                     ev.StopPropagation();
                     OpenNoteEditor(v, notes[0].Frag);
                 },
-            });
+            }));
         }
         if (verse > 0 && _verseMarks.ContainsKey(verse))
         {
@@ -2626,12 +2723,12 @@ internal sealed class ReadingScreen : Component
             string markerLabel = note.IsXref
                 ? Localization.Tr("Параллельное место", "Cross-reference")
                 : Localization.Tr("Сноска", "Footnote") + " " + marker;
-            text.Children.Add(new AwAUI.UI.Span(marker)
+            text.Children.Add(KeyboardActivation.Enable(new AwAUI.UI.Span(marker)
             {
                 Class = "sb-note-mark",
                 AriaLabel = markerLabel,
                 OnClick = ev => OpenNoteMarker(verse, noteIndex, ev),
-            });
+            }));
         }
     }
 
@@ -2673,6 +2770,21 @@ internal sealed class ReadingScreen : Component
         if (surface is DrawingSurface drawn)
         {
             drawn.OnClick = ev => OnWordClick(painter, ev);
+            // Keyboard access to the words (review of the a11y Tab fix): the surface is one tab
+            // stop per verse — arrows walk the original words in box order (the highlight follows
+            // the cursor), Enter opens the word card of the cursor word. Word-per-stop would put
+            // hundreds of stops into the chapter, so the surface groups them instead.
+            drawn.TabIndex = 0;
+            drawn.AriaLabel = Localization.Tr("Слова подстрочника", "Interlinear words");
+            var surfaceRef = new Ref<Element>();
+            drawn.Ref = surfaceRef;
+            _interlinearSurfaces[row.Verse] = surfaceRef;
+            // the cursor seeds from the screen-level position, not a fresh -1: both the open
+            // word card (_wordIndex) and the last arrow step (_wordCursorBox) survive the rebuild
+            int cursor = _wordCursorVerse == row.Verse && _wordCursorBox >= 0
+                ? _wordCursorBox
+                : selected ?? -1;
+            drawn.OnKeyDown = ev => cursor = OnWordKey(painter, row.Verse, ev, cursor);
         }
         return new Div
         {
@@ -2745,7 +2857,9 @@ internal sealed class ReadingScreen : Component
     // Row identity of the feed carries the Study state the row paints (mode, footnote markers,
     // the active verse), so switching the mode or arriving notes make the repeater realize the
     // rows again instead of keeping the ones it built before. The interlinear rows carry the
-    // layout generation (a retune re-realizes them) and the selected word of the verse.
+    // layout generation (a retune re-realizes them) but NOT the selected word: a key change
+    // re-realizes the row, the focused surface element is destroyed and the keyboard word walk
+    // loses focus mid-gesture — the selection repaints in place instead (RepaintInterlinearSelection).
     private object RowKey(ReadingRow row, bool study)
     {
         int key = ChapterReadingFeed.KeyOf(row);
@@ -2766,9 +2880,6 @@ internal sealed class ReadingScreen : Component
         }
         return "interlinear:" + source.Generation.ToString(CultureInfo.InvariantCulture)
             + ":" + key.ToString(CultureInfo.InvariantCulture)
-            + (_wordVerse.Value == row.Verse && _wordIndex.Value >= 0
-                ? ":" + _wordIndex.Value.ToString(CultureInfo.InvariantCulture)
-                : string.Empty)
             + entriesKey;
     }
 
@@ -3492,6 +3603,7 @@ internal sealed class ReadingScreen : Component
         {
             Class = "sb-note-card",
             OnClick = ev => ev.StopPropagation(),
+            TabIndex = -1,
         };
         card.Children.Add(new Div
         {
@@ -3545,6 +3657,7 @@ internal sealed class ReadingScreen : Component
         {
             Class = "sb-note-overlay",
             Children = { card },
+            TabIndex = -1,
             OnClick = ev =>
             {
                 // A tap on the dimmed ring around the card closes the dialog; taps inside the
@@ -3645,6 +3758,7 @@ internal sealed class ReadingScreen : Component
         {
             Class = "sb-colorpick",
             Children = { card },
+            TabIndex = -1,
             OnClick = _ =>
             {
                 _colorPickOpen = false;

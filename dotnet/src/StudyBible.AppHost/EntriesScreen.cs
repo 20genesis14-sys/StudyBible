@@ -416,6 +416,7 @@ internal sealed class EntriesScreen : Component
         {
             Class = "sb-note-card",
             OnClick = ev => ev.StopPropagation(),
+            TabIndex = -1,
         };
         card.Children.Add(new Div
         {
@@ -479,6 +480,7 @@ internal sealed class EntriesScreen : Component
         {
             Class = "sb-note-overlay",
             Children = { card },
+            TabIndex = -1,
             OnClick = _ =>
             {
                 _editorOpen = false;

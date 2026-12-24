@@ -347,6 +347,7 @@ internal sealed class ReaderPaneView : IDisposable
         panel.Children.Add(new ItemsRepeater
         {
             Class = "sb-verses",
+            AriaLabel = Localization.Tr("Стихи панели", "Pane verses"),
             Plain = true,
             ItemsSource = rows,
             ItemTemplate = item => BuildRow((ReadingRow)item!, lineClass, fontScale, bookName, position.Chapter, linePad),

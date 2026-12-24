@@ -56,6 +56,7 @@ internal sealed class ChaptersScreen : Component
         page.Children.Add(new ItemsRepeater
         {
             Class = "sb-chapter-grid",
+            AriaLabel = Localization.Tr("Главы книги", "Book chapters"),
             Plain = true,
             ItemsSource = chapters,
             ItemTemplate = item => ChapterTile((int)item!, book, moduleId, router, translation),

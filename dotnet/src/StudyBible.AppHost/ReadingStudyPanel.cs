@@ -184,7 +184,9 @@ internal static class ReadingStudyPanel
             }
             string label = text.Substring(match.Start, match.End - match.Start);
             var reference = match.Ref;
-            nodes.Add(new Span(label)
+            // KeyboardActivation: the note body has no clickable wrapper, so without tabindex
+            // and the guarded Enter/Space activation these links were mouse-only.
+            nodes.Add(KeyboardActivation.Enable(new Span(label)
             {
                 Class = referenceClass,
                 OnClick = ev =>
@@ -193,7 +195,7 @@ internal static class ReadingStudyPanel
                     ev.PreventDefault();
                     openRef?.Invoke(reference);
                 },
-            });
+            }));
             cursor = match.End;
         }
         if (cursor < text.Length)
