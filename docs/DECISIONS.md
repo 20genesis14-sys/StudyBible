@@ -6866,19 +6866,23 @@ The owner revised the Stage 5 Exit criteria (docs/ROADMAP.md, Stage 5):
 
 ## Stage 5 release artifacts built + reproducibility measured (2026-12-24)
 
-Lane `mito/stage-5-sha256` (base dev `4073c11`, lane commit `ca475ed`), full evidence
-`.empryo/tmp/release-stage5/REPORT.md` in the main checkout. Recipe `kapsel.json` now lives at the
-repo root; machine setup: `dpkg` installed via dnf (dpkg-deb), appimagetool continuous binary in
-`.empryo/tmp/release-stage5/tools/` (on PATH for the Kapsel runs), JDK 17 unchanged.
+Lane `mito/stage-5-sha256`, full evidence `.empryo/tmp/release-stage5/REPORT.md` in the main checkout.
+**Build commit `7d9863a` (`7d9863a6d3b0589c563685518931657f5f26c38c`)** — all four artifacts and both
+reproducibility rebuilds were produced from a detached git worktree at exactly this commit; the binaries
+embed `1.0+7d9863a6d3b0589c563685518931657f5f26c38c` (verified with `strings`). Later lane commits are
+documentation-only. (Review 2026-12-24 caught that the first artifact set had been built from the
+uncommitted tree before `ca475ed` existed — retired and rebuilt; all hashes below are the rebuilt ones.)
+Recipe `kapsel.json` at the repo root; machine setup: `dpkg` via dnf (dpkg-deb), appimagetool continuous
+binary in `.empryo/tmp/release-stage5/tools/` (on PATH for the Kapsel runs), JDK 17 unchanged.
 
-**Artifacts (all four Kapsel targets build green on this box):**
+**Artifacts (all four Kapsel targets green, build commit 7d9863a):**
 
 | target | bytes | sha256 |
 |---|---|---|
-| linux-x64:tarGz | 15 544 960 | `8577adb0334d3229d1828c1449321a5891aeaf53edd642de636a96dc583ef6f7` |
-| linux-x64:appImage | 15 116 792 | `4e410e40b88edc3ebd5a7c7123329d98c935916ef63af34f0284ad124b0ad3a2` |
-| linux-x64:deb | 11 785 368 | `fe7ecca6e488d303ae323db097b232f42592dde82e8c47b1e534430a013c723e` |
-| android-arm64:apk | 15 454 855 | `70f9c663abab1516389ceef6de6a97d61bb5b0aca3dcc566ed5f9711298558d6` |
+| linux-x64:tarGz | 15 544 969 | `43b2eaa3e76078573f13ed6530a5a9450dcf859cf86eecab7c93fd904852ba10` |
+| linux-x64:appImage | 15 116 792 | `b60357f5163df423ab3af70206f094cf5df24789277c4809ad0a11bf0dbe1de1` |
+| linux-x64:deb | 11 790 008 | `924f6555f6f8b242cfc47b25f481723067a4645e4570440e9d79821381f07243` |
+| android-arm64:apk | 15 454 855 | `cd97b3fd33aceb7bb93d7ff0a25d241187a92a84fad32bd381a6a72a1fb3c677` |
 
 The APK is signed with the real local release key (`CN=StudyBible` — the existing
 `studybible-release.jks` wired through `KAPSEL_ANDROID_RELEASE_*` env vars, secrets nowhere in
@@ -6887,27 +6891,32 @@ e_sqlite3) are inside. The compressed size dropped 24.4 → 15.5 MB vs the Stage
 because of the slim onnxruntime (owner decision 2026-12-22). No device install (out of lane scope).
 The Java pin moved into `StudyBible.AppHost.Android.csproj` (`MinimumSupportedJavaVersion` 17.0) —
 build, publish and Kapsel all inherit it, no more `-p:` flag (supersedes the OQ 90 flag recipe
-per the owner decision 2026-12-23). The RPM gap is unchanged (AwAUI/Kapsel#1).
+per the owner decision 2026-12-23; for checkouts older than the pin the flag stays the recipe).
+The RPM gap is unchanged (AwAUI/Kapsel#1).
 
 **Windows assessment.** Windows stays a target but cannot be built here: the blocker is upstream,
 not signing — AwAUI 0.3.13 ships no Windows backend (`AwAUI.Desktop.Linux`/X11/Wayland only, no
 Win32 package in the feed), so even the cross-publishable win-x64 self-contained exe (probe passes,
 PE32+ produced) cannot open a window. Additionally `PublishAot=true` is unconditional in
 `StudyBible.AppHost.csproj` so Kapsel refuses the unsigned portableZip route, win-x64 NativeAOT
-needs the MSVC linker, and any signing (signtool, cert in `CurrentUser\My`, MSIX/Inno) needs a
+needs the MSVC linker, and any signing (signtool, cert in `CurrentUser\\My`, MSIX/Inno) needs a
 Windows machine anyway. Needed: Windows machine/runner + AwAUI Windows backend + signing certificate;
 real signing/publication stays an owner decision. The `win-x64:portableZip` probe target is not in the committed
 `kapsel.json` (dropped in review 2026-12-24): with the project-level PublishAot it failed the whole recipe at
-planning; the recipe carries only the four green targets and full `kapsel plan` passes.
+planning; the recipe carries only the four green targets and full `kapsel plan` passes rc=0.
 
 **Reproducible build — strict bit-for-bit NOT achieved yet, contents fully reproducible.** Two clean
-`git archive HEAD` builds of `linux-x64:tarGz` at the same path differ as archives
-(`d9cb23b0…` vs `2ac61bac…`) because Kapsel's tar writer (a) stamps entries with compiler-output
+fresh-extraction builds of commit `7d9863a` (`repro2-run.sh`, nested inside a detached worktree so git
+pins the commit, same path, no bin/obj reuse) differ as raw archives
+(`7a8ea163…` vs `6404f44e…`) because Kapsel's tar writer (a) stamps entries with compiler-output
 mtimes and (b) enumerates entries in filesystem order. Every file content, including the 31.5 MB
-NativeAOT binary, is bit-identical across the builds; normalized (sorted, zero-mtime) repacks of the
-two archives hash identically (`d9ddd363…`), content digest `5bfc2e8d…` matches. Needed for strict
-reproducibility: Kapsel upstream fix — deterministic entry order + pinned mtimes (`SOURCE_DATE_EPOCH`).
-Per the owner decision 2026-12-23 this can defer with F-Droid (OQ 80).
+NativeAOT binary, is bit-identical across the builds. Recorded method `normalize.py` in the evidence
+folder (sorted members, zeroed mtime/uid/gid, gzip mtime 0): normalized sha256 of both rebuilds AND the
+shipped tarGz identical — `3b96b6be099cc8eaee633ef9b5dadcb0b04ca46b6bbc873a9f926408a2488c5b`;
+content digest identical — `d47a388e1b217721d1b6d864fb7144eac8966c0a66cc546d3fd8db7ce30ac0fa`
+(evidence `repro2/sha256.txt`). Needed for strict reproducibility: Kapsel upstream fix — deterministic
+entry order + pinned mtimes (`SOURCE_DATE_EPOCH`). Per the owner decision 2026-12-23 this can defer
+with F-Droid (OQ 80).
 
 ## Stage 5 a11y pass + ModuleCache flake (2026-12-23)
 
