@@ -5,7 +5,7 @@ StudyBible — a cross-platform app for Bible reading and study. Everything work
 <b>Features:</b>
 • Reading and study modes
 • Translation comparison
-• Interlinear and Strong's lexicon
+• Strong's lexicon
 • Cross-references
 • Notes, bookmarks, highlights
 • Text-to-speech (system voices)
